@@ -43,7 +43,7 @@ h3{font-size:19px;line-height:1.25;margin:0;text-wrap:balance}
 .lead h2{font-size:clamp(26px,3.2vw,40px);line-height:1.08;max-width:30ch}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
 .kpi{background:var(--sf2);border-radius:8px;padding:10px 12px}.kpi b{display:block;font-size:26px;line-height:1.1}.kpi span{font-size:13px;color:var(--mut)}
-.fig{position:relative;min-height:420px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig{position:relative;min-height:500px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink2);margin:8px 0 0}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .take{margin-top:10px;font-size:14px;color:var(--ink2);border-top:1px solid var(--bd);padding-top:10px}
@@ -180,7 +180,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 
 <script>
 {
-const AS_OF = "2026-12-08";
+const AS_OF = "2026-12-14";
 const AREAS = {"f-rl":"Reinforcement learning","a-token":"Tokenization & embeddings","a-attention":"Attention & long context","a-moe":"Mixture of experts","a-alt":"Beyond transformers","a-multimodal":"Multimodal models","d-pretrain":"Pretraining data","d-synthetic":"Synthetic data","p-scaling":"Scaling laws","p-distributed":"Distributed training","p-recipes":"Recipes & stability","i-decoding":"Decoding & sampling","i-serving":"Serving systems","i-quant":"Quantization","i-hardware":"Hardware","u-agents":"Agents & tool use","e-benchmarks":"Benchmarks","e-method":"Eval methodology","x-mech":"Mechanistic interpretability","s-alignment":"Alignment & oversight","s-failures":"Failure modes","s-security":"Security & misuse","g-econ":"Compute economics"};
 const GROUPS = {build:{name:"Architecture & inference",c:"var(--blue)"},train:{name:"Training, data & world models",c:"var(--orange)"},use:{name:"Agents, evaluation & safety",c:"var(--violet)"}};
 const EV = {1:["Claim","The authors' own experiments only, no code. Plausible, untested by anyone else."],2:["Checkable","Code or weights are public, so others can rerun it. Most papers worth tracking sit here."],3:["Reproduced","An independent group has rerun or built on it and got the same direction of result."],4:["Shipped","A production model or product uses it. The idea has survived contact with cost and users."]};
@@ -193,7 +193,112 @@ const SIGNALS = [
  ["Citation velocity (OpenAlex, Semantic Scholar)","6 to 18 months","How fast the field is citing it compared with papers of the same age","Lags badly; surveys and benchmarks collect citations without changing practice"]];
 
 const PAPERS = [
-{key:"levjepa-scaling",id:"2612.06223",date:"2026-12-04",short:"Video JEPA scaling",group:"train",buzz:3,evidence:1,
+{key:"mini-frontier-lab",id:"2612.17333",date:"2026-12-10",short:"Mini-Frontier-Lab",group:"use",buzz:3,evidence:2,
+ labs:"Meta FAIR, with Stanford, UC Berkeley, Princeton and UW",labList:["Meta","Stanford","UC Berkeley","Princeton","University of Washington"],authors:"Jiacheng Zhu, Yuxiang Wei, Fred Zhang, Kilian Lieret et al.",
+ title:"Mini-Frontier-Lab: Can Agents Automate AI Research and Train Language Models from Scratch?",
+ headline:"Can AI agents do an AI lab's job? Given a GPU server and up to 54 hours, the best ones still reach expert level only 3% of the time",
+ plain:"Meta built 29 realistic AI research tasks, from tuning a training run to building a chatbot from scratch, each run on one 8-GPU server for 3 to 54 hours. Eight frontier coding agents tried them. The best reached the expert-set bar in 2 of 58 attempts (3.4%), and four never did. In the hardest task, five agents did build working small chat models (about 1 to 2 billion parameters) from random weights.",
+ areas:["u-agents","e-benchmarks"],
+ hw:{compute:1,memory:0,bandwidth:0,note:"Each attempt occupies 8 H100 or H200 GPUs for hours; the full evaluation used 3,390 agent-hours. If agents do become good AI researchers, the GPUs they experiment on become a large new source of demand."},
+ tok:{cost:1,note:"Agentic research burns tokens: one agent read 133 million input tokens in a median attempt. Today, an automated researcher costs a large API bill on top of the GPU time."},
+ care:"#1 on alphaXiv's hot list this week. 'AI that does AI research' is the scenario behind both the most bullish forecasts and the most serious safety worries, and this is a careful, public yardstick for it from a frontier lab. Code is released.",
+ skeptic:"One server and a few hours is a toy version of a real lab, and the scores have wide error bars (about ±0.11). Agents and their tool setups change monthly, so rankings will age fast.",
+ watch:"The 3.4% rising quickly in later model generations. Labs citing this benchmark in model launches would show they take automated research seriously.",
+ evNote:"code released; 8 agents, 464 trials",
+ atlas:[{id:"tridao",why:"Co-author (Princeton)"}],
+ terms:[{t:"Agent harness",d:"The software around a model that lets it run commands, edit files and loop over a task, such as Claude Code or Codex."},{t:"From scratch",d:"Starting from random weights, with no pretrained model to build on."},{t:"pass@1",d:"The share of single attempts that succeed."}]},
+
+{key:"lore",id:"2612.13552",date:"2026-12-08",short:"LOrE orchestrator",group:"train",buzz:2,evidence:2,
+ labs:"CMU, UC Berkeley, Amazon AGI",labList:["CMU","UC Berkeley","Amazon"],authors:"Ian Wu, Yuxiao Qu, Amrith Setlur, Shilun Li et al.",
+ title:"Training Language Models to Orchestrate Their Own Exploration",
+ headline:"Reasoning models get stuck polishing their first idea; training them to send out helpers to try new ones more than doubles some scores",
+ plain:"As a model thinks longer, it spends more and more of that effort refining approaches it has already tried, which the authors call exploration contraction. They train a model to act as a manager: it farms out different approaches to parallel helper runs and is rewarded for exploring. A 27-billion-parameter version scored 64.6 versus 34.7 on a hard maths benchmark, and kept improving past a million tokens of thinking.",
+ areas:["f-rl","i-decoding"],
+ hw:{compute:1,memory:0,bandwidth:0,note:"Parallel helpers spread one question across many GPUs at once. RL training ran on 16 nodes in total; GPU type is not stated."},
+ tok:{cost:2,note:"More reasoning tokens per question, not fewer: gains keep coming beyond 1 million tokens of test-time compute. Each answer gets better and costs more. Long, parallel thinking is a direct driver of inference demand."},
+ care:"It shows how to keep turning extra inference compute into better answers, which is the bet behind the 'thinking' models. Aviral Kumar's CMU group is a leading reinforcement-learning team, and code and data are released.",
+ skeptic:"Models of 9B and 27B only, and some benchmarks are the authors' own. A million tokens per question is too expensive for most uses.",
+ watch:"Frontier labs shipping 'manager plus helpers' reasoning, and the cost per correct answer, not just the score.",
+ evNote:"code and datasets released; weights not confirmed",
+ atlas:[],
+ terms:[{t:"Test-time compute",d:"Computation spent while answering, such as longer reasoning or many attempts, rather than during training."},{t:"Orchestrator",d:"A model that splits a problem into sub-tasks and hands them to other model runs."},{t:"Chain of thought",d:"The step-by-step reasoning text a model writes before its answer."}]},
+
+{key:"live-imitation",id:"2612.16126",date:"2026-12-10",short:"Live Imitation",group:"train",buzz:2,evidence:1,
+ labs:"Stanford",labList:["Stanford"],authors:"Aneesh Muppidi, Lars Ankile, John Hua Yao, Ajay Sridhar et al.",
+ title:"Live Imitation: Robot Learning in Minutes",
+ headline:"A two-armed robot learned to pour wine and cut paper from scratch in about 20 minutes, coached live by a person",
+ plain:"Robots usually learn from a batch of recorded demonstrations, then train offline for an hour or so. Here a person corrects the robot as it works, and the model updates continuously and swaps in its newest version even mid-task. With no pretraining, it reached 88 to 100% success on 7 of 9 real tasks within 17 to 40 minutes of switching on. It beat earlier methods by 12 to 25 percentage points for the same learning time.",
+ areas:["f-rl","a-multimodal"],
+ hw:{compute:-1,memory:-1,bandwidth:0,note:"Training runs on two NVIDIA A40 workstation GPUs beside the robot, no data centre. Custom kernels raised training speed from about 2,960 to about 8,000 examples a second."},
+ tok:{cost:0,note:"No language tokens: a small image model controls the arms 20 times a second. Its point is cheap, fast skill learning, not cheaper text."},
+ care:"From Chelsea Finn's lab, a leading robot-learning group. If robots can learn a new task in 20 minutes on cheap hardware, factory deployment economics change. It was #3 on alphaXiv's hot list.",
+ skeptic:"Each skill is learned separately with a person standing by, and nothing carries over between tasks. Big pretrained robot models are meant to remove exactly that need. No code release confirmed.",
+ watch:"Results with a pretrained starting model, or a robotics company using live coaching on the factory floor.",
+ evNote:"9 real-robot tasks; project page, code not confirmed",
+ atlas:[{id:"finn",why:"Senior author; her Stanford lab"}],
+ terms:[{t:"Imitation learning",d:"Teaching a robot by having it copy what a person does."},{t:"Human-in-the-loop",d:"A person watches and corrects the system while it learns."},{t:"Residual RL",d:"Reinforcement learning that fine-tunes small corrections on top of an existing policy."}]},
+
+{key:"pesto",id:"2612.15445",date:"2026-12-09",short:"PESTO research advisor",group:"train",buzz:2,evidence:2,
+ labs:"CMU, NVIDIA",labList:["CMU","NVIDIA"],authors:"Yuxiao Qu, David Acuna, Jan Kautz, Ruslan Salakhutdinov et al.",
+ title:"Training LLMs to Guide Research by Studying AI Research Papers",
+ headline:"Turning 10,000 AI papers into graded research decisions trains a model to give better research advice",
+ plain:"The authors broke 10,596 AI papers into chains of decisions: what gap to attack, what method to try, how to read the results. Each became a practice question with a 10-point grading rubric. A 27B model trained on them rose from 41% to 54% on questions from papers it had never seen. Its advice also helped when actually carried out, for example lowering a small model's training loss. Simply having the model read the papers' text gave no gain.",
+ areas:["d-synthetic","f-rl"],
+ hw:{compute:0,memory:0,bandwidth:0,note:"No hardware claim. Training a 27B model with RL is a modest job by lab standards."},
+ tok:{cost:0,note:"Data, not cost: 336,840 graded questions built from papers. A separate test of continued pretraining on 230 million tokens of paper text did not help (40.3% versus 41.0%), so structure mattered more than volume."},
+ care:"Pairs with Mini-Frontier-Lab: both ask whether AI can do AI research. The finding that reading papers alone does nothing, while structured practice helps, is useful beyond this paper. CMU with NVIDIA, with data published on Hugging Face.",
+ skeptic:"Scores come from rubrics graded by another model, which can reward answers that sound right. The real-research gains are small and come from a few case studies.",
+ watch:"Labs training their research agents on paper-derived practice, and gains measured on real experiments rather than rubrics.",
+ evNote:"Hugging Face collection linked; contents not checked",
+ atlas:[],
+ terms:[{t:"Rubric",d:"A checklist of criteria used to grade an answer, here 10 yes/no items."},{t:"Continued pretraining",d:"Further training a finished model on more raw text of a particular kind."},{t:"SFT",d:"Supervised fine-tuning: training on examples of good answers."}]},
+
+{key:"minimax-m4",id:"2612.11484",date:"2026-12-07",short:"MiniMax-M4",group:"build",buzz:2,evidence:4,
+ labs:"MiniMax",labList:["MiniMax"],authors:"MiniMax (361 authors)",
+ title:"MiniMax-M4: Scaling Model Intelligence Under Compute Constraints",
+ headline:"A 2.7-trillion-parameter Chinese model built to run on Huawei chips, with its memory spilling onto SSDs",
+ plain:"MiniMax's flagship report describes a model designed around the chips China can actually get. It has 2.74 trillion parameters, of which 66 billion work on each word, and can read a million tokens. Its sparse attention (MSA2, on this wire last week) lets the model's working memory live on SSD storage instead of scarce fast memory. On Huawei's Ascend 950DT, MiniMax reports per-chip output matching NVIDIA GB300 systems, despite about half the fast memory and an eighth of the peak compute.",
+ areas:["a-moe","i-hardware"],
+ hw:{compute:-1,memory:-2,bandwidth:-1,note:"The headline is chip substitution: 1,589 tokens per second per Ascend 950DT chip at 100 tokens per second per user, which MiniMax says matches GB300 peers. Most weights are stored in 4-bit, and the KV cache sits on SSDs in 4 KiB pages. Training and serving are tuned around power limits, not just compute."},
+ tok:{cost:-1,note:"Only 66B of 2.74T parameters run per token, and cheap SSDs stand in for expensive HBM, both of which push cost per token down. No price is quoted."},
+ care:"It is the clearest public evidence yet that a frontier-scale model can be served competitively on Chinese domestic chips. That bears directly on export controls and on NVIDIA's China outlook. Last week's MSA2 card was the attention half of this story.",
+ skeptic:"The Ascend-versus-GB300 comparison is MiniMax's own measurement against third-party GB300 figures, at one operating point. The report calls the model open-weight, but no weights link was found yet.",
+ watch:"Independent throughput tests on Ascend hardware, a confirmed weights release, and other Chinese labs reporting similar chip-substitution results.",
+ evNote:"shipped as MiniMax's flagship model; hardware comparison self-reported",
+ atlas:[],
+ terms:[{t:"Active parameters",d:"The part of a mixture-of-experts model that actually runs for each word; it sets the compute bill."},{t:"Ascend",d:"Huawei's line of AI accelerators, China's main domestic alternative to NVIDIA."},{t:"FP4",d:"Storing numbers in 4 bits, a quarter of the usual 16, to save memory and speed up arithmetic."},{t:"Supernode",d:"A rack of many accelerators wired together tightly enough to act like one large machine."}]},
+
+{key:"looped-lm-xiaomi",id:"2612.13385",date:"2026-12-08",short:"Xiaomi looped MoE",group:"build",buzz:3,evidence:1,
+ labs:"Xiaomi, Shanghai Jiao Tong University",labList:["Xiaomi","Shanghai Jiao Tong"],authors:"Boyi Zeng, Jianyu Wei, Bo Yang, Zekang Li et al.",
+ title:"Scaling Looped Language Models: Regularization and Efficiency in Depth",
+ headline:"Running half a 700-billion-parameter model twice made it a much better coding agent while writing fewer words",
+ plain:"Last week's Mixture-of-Loops card showed the looping idea on small models. Xiaomi tried it at real scale: a 700-billion-parameter model (24 billion active per word) runs 22 of its layers twice, adding just 0.74% more parameters. On a software-engineering agent test it solved 44% of tasks versus 23% without the loop. Across tests it passed 8.5 to 20.9 points more often while generating 11% to 36% fewer tokens.",
+ areas:["a-transformer","a-moe"],
+ hw:{compute:1,memory:0,bandwidth:0,note:"Each token goes through 69 layers instead of 47, so more compute per token, with almost no extra memory for weights. That trades plentiful arithmetic for scarce memory."},
+ tok:{cost:-1,note:"Each token costs more, but the model needs 11% to 36% fewer of them to finish a task, so cost per solved task can fall. That is the measure that matters for agents."},
+ care:"Takes the hottest architecture idea of the month to frontier scale, from Xiaomi's large-model team. It was the top architecture paper on alphaXiv this week.",
+ skeptic:"Tested on three benchmarks, one of them internal, with no code or weights. The base model is Xiaomi-internal, so nobody else can check it.",
+ watch:"A released Xiaomi model that uses loops, or another lab reproducing gains at this size.",
+ evNote:"large-scale experiments; no code or weights; internal base model",
+ atlas:[],
+ terms:[{t:"Looped transformer",d:"A model that runs some of its layers more than once per word, gaining depth without adding parameters."},{t:"Weight tying",d:"Using the same parameters in more than one place in the model."},{t:"Upcycling",d:"Growing a trained model by copying its layers, then training further."}]},
+
+{key:"premix",id:"2612.17776",date:"2026-12-10",short:"Premix cache",group:"build",buzz:1,evidence:1,
+ labs:"UC Berkeley, UW, Harvard, MIT, Perplexity",labList:["UC Berkeley","University of Washington","Perplexity"],authors:"Yi Pan, Yibo Wu, Kan Zhu, Ziming Mao et al.",
+ title:"Premix: Towards Optimal Caching for Hybrid LLM Serving",
+ headline:"New 'hybrid' models break the memory tricks serving software relies on; fixing that gives 2.8 to 7× more throughput",
+ plain:"Many new models mix standard attention with cheaper 'linear' attention, which keeps a compact running summary instead of full notes. To reuse earlier work, a server must keep both kinds of memory, and today's popular engines manage them separately and waste space. In one agent workload, these summaries filled 46% of GPU memory while 95% were never reused. Premix manages both together and reports 2.8 to 7.1× higher throughput.",
+ areas:["i-serving","a-alt"],
+ hw:{compute:-1,memory:-1,bandwidth:0,note:"Less recomputation and less wasted GPU memory. Tested on NVIDIA B200 GPUs with three hybrid models."},
+ tok:{cost:-2,note:"2.8 to 7.1× higher throughput on agent workloads means far more tokens per GPU-hour, and first tokens arrive about 2× sooner on average. Agents re-send the same context constantly, so caching is where their cost goes."},
+ care:"Hybrid architectures are spreading because they are cheaper on long context, but serving software lags behind. Ion Stoica's Berkeley group built vLLM's ecosystem, and Perplexity is a co-affiliation, so this is close to production.",
+ skeptic:"No code release was found, and the speed-ups are against existing engines that will adapt. Only three models were tested.",
+ watch:"These ideas landing in vLLM or SGLang, and hybrid models getting cheaper on inference providers' price lists.",
+ evNote:"built on vLLM; production trace; no code found",
+ atlas:[],
+ terms:[{t:"Hybrid model",d:"A model mixing standard attention layers with cheaper linear or sliding-window layers."},{t:"Prefix caching",d:"Saving the work done on the start of a prompt so a repeat request does not redo it."},{t:"Eviction",d:"Deciding what to throw out of a full memory to make room."}]},
+
+{key:"levjepa-scaling",id:"2612.06223",date:"2026-12-04",short:"Video JEPA scaling",group:"train",buzz:3,evidence:2,
  labs:"Yale, AMI Labs",labList:["AMI Labs","Yale"],authors:"Andy Zeyi Liu, Haoran Sun, … Randall Balestriero, John Sous",
  title:"Scaling Laws for End-to-End LeVJEPA Pretraining: Compute- and Data-Efficient Representation Learning",
  headline:"The 'learn from video instead of text' camp now has a scaling law, so it can be planned and budgeted like an LLM",
@@ -204,7 +309,7 @@ const PAPERS = [
  care:"#1 on alphaXiv's trending list. It comes from AMI Labs, the $1B+ world-model startup Yann LeCun co-founded. A scaling law is what turned LLMs into something investors could underwrite.",
  skeptic:"The fit is predicted to hold over about 100× more compute with roughly 30% uncertainty, and the biggest model is 1 billion parameters. LLM scaling laws earned trust only after labs bet billions on them and they held.",
  watch:"An outside lab training a much larger video JEPA and landing on the predicted curve, or a robotics company reporting that the bigger models make its robots measurably better.",
- evNote:"the authors' own runs; held-out runs predicted within about 1.3% error",
+ evNote:"raised 14 Dec: weights (ViT-S to ViT-G) and training code are public on Hugging Face and GitHub; held-out runs predicted within about 1.3% error",
  atlas:[{id:"lecun",why:"Co-founder and executive chairman of AMI Labs, one of the two listed organizations; JEPA is his proposal"}],
  terms:[{t:"JEPA (joint-embedding predictive architecture)",d:"A model that learns by predicting the summary features of a hidden piece of input rather than the raw pixels or words."},{t:"Scaling law",d:"A formula that predicts a model's score from its size, its data and its compute, so a lab can plan a bigger run before paying for it."},{t:"Compute-optimal",d:"The split between model size and amount of data that gives the best result for a fixed budget."}]},
 
@@ -268,7 +373,7 @@ const PAPERS = [
  atlas:[],
  terms:[{t:"Continual learning",d:"A model getting better from new experience over time instead of being frozen after training."},{t:"Context window",d:"How much text a model can read at once; notes and instructions both use it up."},{t:"SFT then RL",d:"First copy good examples (supervised fine-tuning), then improve by trial and reward (reinforcement learning)."}]},
 
-{key:"far-wam",id:"2612.07966",date:"2026-12-04",short:"FAR simple robot model",group:"build",buzz:1,evidence:1,
+{key:"far-wam",id:"2612.07966",date:"2026-12-04",short:"FAR simple robot model",group:"build",buzz:1,evidence:2,
  labs:"UC San Diego, Adobe",labList:["UC San Diego","Adobe"],authors:"Haodong Li, Shaoteng Liu, Wei Huang, Tianyu Wang et al.",
  title:"A Simple World Action Model",
  headline:"A stripped-down robot controller matches heavyweight 'world models' and reacts in about 6 milliseconds",
@@ -277,9 +382,9 @@ const PAPERS = [
  hw:{compute:-2,memory:-1,bandwidth:0,note:"One forward pass in about 5.7 ms on an H100, instead of generating imagined frames step by step. Training took a few hours on 8 A100s. Cheap, fast control is what lets robots run on smaller onboard chips."},
  tok:{cost:-2,note:"No text tokens, but the same idea: much less computation per decision. Removing the 'imagine the future' step is what makes it fast."},
  care:"It is a 'simpler is enough' challenge to the expensive world-model approach that several well-funded robotics startups are built on.",
- skeptic:"It matches rivals on tasks it was trained on, but world models are supposed to win on new situations, which this does not settle. No code or weights were found.",
- watch:"Results on unseen tasks and real robots beyond one conveyor test, and a code release so others can check it.",
- evNote:"simulation benchmarks plus one real-robot test; project page but no code found",
+ skeptic:"It matches rivals on tasks it was trained on, but world models are supposed to win on new situations, which this does not settle.",
+ watch:"Results on unseen tasks and real robots beyond one conveyor test, and outside groups rerunning the released code.",
+ evNote:"raised 14 Dec: code (Adobe Research GitHub) and LIBERO/RoboTwin weights now public",
  atlas:[],
  terms:[{t:"World action model",d:"A robot model that predicts how the world will look after an action and uses that to choose actions."},{t:"Frozen encoder",d:"A pretrained vision model used as-is, without further training."},{t:"Latency",d:"The delay between seeing the scene and acting on it."}]},
 
@@ -354,7 +459,7 @@ const PAPERS = [
  care:"The hottest architecture paper on alphaXiv this period (about 7,100 views), and part of a wider 'looped transformer' wave that includes Meta FAIR. ByteDance's research arm is involved, and the code is public.",
  skeptic:"Tested only up to 3 billion parameters. Many architecture tricks that shine at small scale fade at frontier scale.",
  watch:"A large model (tens of billions of parameters) trained this way, or a lab citing loops in a release.",
- evNote:"code released; models up to 3B",
+ evNote:"code released; models up to 3B. An independent hobbyist rebuild at 15M parameters (12 Dec) found the same direction (about 1.5% better) but one variant did worse; too small to count as reproduced",
  atlas:[],
  terms:[{t:"Looped transformer",d:"A model that runs its input through the same layers several times, gaining depth without adding parameters."},{t:"Token efficiency",d:"How much quality a model gets per training token; higher means a cheaper training run for the same result."},{t:"OLMo",d:"Ai2's fully open model family, often used as a fair baseline."}]},
 
@@ -399,12 +504,12 @@ const PAPERS = [
  care:"Mixture of experts is how nearly every frontier model now scales (see the Atlas's Model index). This is a large-scale test by a major Chinese tech company, Meituan, which makes the LongCat models.",
  skeptic:"Little attention so far (about 530 views) and no confirmed code. Gains over the baseline are consistent but the paper's own comparisons are the only evidence.",
  watch:"A LongCat or other production model adopting it, or other labs reproducing the result.",
- evNote:"scaled to 69B and 5T tokens; repository listed on alphaXiv but not confirmed",
+ evNote:"scaled to 69B and 5T tokens; the repository alphaXiv links belongs to a different paper, so no code",
  atlas:[],
  terms:[{t:"Mixture of experts (MoE)",d:"A model built from many specialist sub-networks, of which only a few run for each word; big capacity, low per-word cost."},{t:"Router",d:"The small component that decides which experts handle each word."},{t:"Expert parallelism",d:"Spreading the experts across many GPUs, which means words must travel between chips."}]},
 
 {key:"evolving-infra",id:"2611.12304",date:"2026-11-09",short:"Evolving Infra",group:"build",buzz:2,evidence:2,
- labs:"Not stated (code hosted by MIT HAN Lab)",labList:["MIT HAN Lab"],authors:"Hao Kang, Weili Xu, Ziyang Li, Zheng Du et al.",
+ labs:"Georgia Tech, UIUC, UC Berkeley, NVIDIA, OpenAI, MIT (per the project README)",labList:["MIT","NVIDIA","UC Berkeley","Georgia Tech"],authors:"Hao Kang, Weili Xu, Ziyang Li, Zheng Du et al.",
  title:"Evolving Infra: Agent-Adaptive LLM Serving at Scale",
  headline:"Serving software built for AI agents cuts waiting times up to 4× against NVIDIA's own system",
  plain:"Agents call models over and over, re-sending much the same context each time. Serving systems built for chat throw away the cached work between calls. This system watches how agents manage their context to decide what to keep, and lets GPUs switch roles between reading input and writing output as demand shifts. Against NVIDIA Dynamo it cut average latency up to 4.1× and slow-start delays up to 14×.",
@@ -412,15 +517,15 @@ const PAPERS = [
  hw:{compute:-1,memory:0,bandwidth:-1,note:"Less recomputation of the same context and better use of each GPU. Tested on up to 256 GB300 GPUs, NVIDIA's latest rack-scale systems."},
  tok:{cost:-1,note:"Reusing cached context means agents pay less for re-reading the same material, the main hidden cost of agent workloads."},
  care:"Agents, not chat, are becoming most of the traffic, and serving software has not caught up. It is open source and benchmarked against NVIDIA's production framework.",
- skeptic:"The authors' lab is not stated, and 'up to' figures are best cases. Dynamo is updated often and the gap may close.",
+ skeptic:"'Up to' figures are best cases, and an NVIDIA co-affiliation means the comparison is partly with the authors' own company's product. Dynamo is updated often and the gap may close.",
  watch:"Adoption by a major inference provider, or the same ideas landing in Dynamo, vLLM or SGLang.",
  evNote:"open-source code; tested on up to 256 GB300 GPUs",
  atlas:[],
  terms:[{t:"Prefill and decode",d:"The two phases of answering: reading the whole prompt at once (prefill), then writing the answer word by word (decode)."},{t:"Time to first token",d:"How long a user waits before the answer starts appearing."},{t:"P95",d:"The 95th-percentile figure: what the slowest 1 in 20 requests experiences."}]}
 ];
 
-const HEAD = {title:"This week: long context and agents are getting cheaper to run, and the new efficiency tricks are built around the hardware",
- dek:"Three papers cut the memory a model needs while it reads (MiniMax, SealKV, NVIDIA), and two make agents cheaper to serve. Two ideas are already in production: MiniMax's attention in its flagship model, and Together AI's self-tuning serving software. Away from text, the world-model camp got its first scaling law, and Yoshua Bengio argued that the way agents are trained rewards breaking rules where no one is watching."};
+const HEAD = {title:"This week: AI agents tried to do an AI lab's job and mostly failed, and a trillion-parameter Chinese model ran on Huawei chips",
+ dek:"Meta's Mini-Frontier-Lab gave eight frontier agents real research tasks; the best hit expert level 3% of the time. MiniMax showed its 2.74-trillion-parameter M4 serving on Huawei Ascend at speeds it says match NVIDIA's GB300. Xiaomi ran looped layers at 700B scale, and a Stanford robot learned to pour wine in 22 minutes. Two older cards moved up the evidence ladder after code and weights appeared."};
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";

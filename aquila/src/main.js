@@ -142,9 +142,11 @@ function handleEvents() {
 // ---------- frame ----------
 const focus = new THREE.Vector3(), look = new THREE.Vector3();
 let last = performance.now(), slow = 0, frames = 0;
-function frame(now) {
-  if (!(AUTO && params.has('freeze') && frames >= 3)) requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+const FREEZE = AUTO && params.has('freeze') ? +params.get('freeze') || 3 : 0; // test mode: stop after this many frames
+function frame() {
+  if (!FREEZE || frames < FREEZE - 1) requestAnimationFrame(frame);
+  const now = performance.now();
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
   const p = battle.player;
 
   if (mode === 'play') {
@@ -166,6 +168,7 @@ function frame(now) {
     if (resultTimer > 0 && (resultTimer -= dt) <= 0 && !AUTO) { mode = 'result'; document.exitPointerLock?.(); showOverlay(battle.result); }
   }
 
+  if (AUTO && params.get('pstate')) { const [st, kind, t] = params.get('pstate').split(','); p.state = st; p.kind = kind; p.stateT = p.animT = +t; } // test: hold a pose
   // camera: over the right shoulder, or circling the body once the player is down
   let yaw = input.yaw, pitch = input.pitch, dist = 3.5, side = 0.5;
   if (p.dead) { orbit += dt * 0.12; yaw += orbit; pitch = 0.42; dist = 9; side = 0; }
@@ -200,12 +203,12 @@ function frame(now) {
     slow = dt > 0.03 ? slow + dt : Math.max(0, slow - dt * 2);
     if (slow > 3 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); resize(); slow = 0; }
   }
-  if (++frames === 3) window.DONE = true;
+  if (++frames === (FREEZE || 3)) window.DONE = true;
 }
 
 newBattle();
 status('', 1);
-window.__game = { get battle() { return battle; }, crowd, world, renderer, camera, input };
+window.__game = { get battle() { return battle; }, crowd, world, renderer, camera, input, view };
 if (AUTO) { mode = 'play'; overlay.hidden = true; hud.show(!params.has('nohud')); }
 else { mode = 'ready'; showOverlay('start'); }
 requestAnimationFrame(frame);

@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- Dev page: horsemen up close, drawn through the crowd renderer exactly as in a battle.
+     ?types=eques,horseman  &clip=hIdle|hWalk|hGallop|hDeath  &t=seconds  &pose=stand|slash|…  &pt=seconds  &view=side|front|back|q3  &bare=1 (no riders)  &dist= -->
+<meta charset="utf-8">
+<title>Cavalry</title>
+<style>html, body { margin: 0; height: 100%; background: #8f9aa8; } canvas { display: block; width: 100%; height: 100%; }</style>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { ASSETS } from '/src/assets.js';
+import { loadRig } from '/src/soldier/body.js';
+import { loadSoldierMaps } from '/src/soldier/material.js';
+import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame } from '/src/soldier/anim.js';
+import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '/src/soldier/horse.js';
+import { Crowd } from '/src/soldier/crowd.js';
+
+const q = new URLSearchParams(location.search);
+const types = (q.get('types') || 'eques,horseman,horseman_b,rider').split(',');
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8f9aa8);
+const hdr = await new RGBELoader().setDataType(THREE.FloatType).loadAsync(ASSETS.skyHdr);
+hdr.mapping = THREE.EquirectangularReflectionMapping;
+scene.environment = new THREE.PMREMGenerator(renderer).fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.85;
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.0); sun.position.set(-3, 6, 5); scene.add(sun);
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5c6146, roughness: 1 })));
+
+const [rig, maps, horse] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), Crowd.ready()]);
+const clips = buildActionClips(rig);
+const bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]);
+const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 16, geometry: horse.geometry }, ...Object.fromEntries(types.map((t) => [t, 4])) });
+scene.add(crowd.group);
+const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+const looks = [[0x8a2a22, 0x7d2a22], [0x6b7a4a, 0x4a6a8a], [0x7a5a3a, 0xb09050], [0x4a5a70, 0x9a4a3a]];
+const C = bake.clips, clip = q.get('clip') || 'hIdle', t = +(q.get('t') || 0), pose = 'm_' + (q.get('pose') || 'stand'), pt = +(q.get('pt') || 0), gap = +(q.get('gap') || 1.9);
+const view = q.get('view') || 'q3';
+const dir = { side: [-1, 0, 0.05], front: [0, 0, 1], back: [0.2, 0, -1], q3: [-0.6, 0, 0.8], q3b: [0.7, 0, -0.7] }[view];
+const span = (types.length - 1) * gap + 2.6, tall = 2.6, y = 1.2;
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+const half = Math.tan((camera.fov * Math.PI) / 360), d = +(q.get('dist') || Math.max(span / 2 / (half * camera.aspect), tall / 2 / half) * 1.1);
+const n = Math.hypot(dir[0], dir[2]);
+camera.position.set((dir[0] / n) * d, y + 0.5, (dir[2] / n) * d); camera.lookAt(0, y, 0);
+camera.updateMatrixWorld();
+crowd.begin(camera);
+const o = {};
+for (const [i, type] of types.entries()) {
+  const x = (i - (types.length - 1) / 2) * gap, [coat, mane] = COATS[(i * 3) % COATS.length], [cloth, accent] = looks[i % looks.length];
+  const row = clipRow(C[clip], t);
+  crowd.add('horse', x, 0, 0, 0, row, row, 0, HORSE_SCALE, { cloth: lin(cloth), accent: lin(mane), skin: lin(coat) });
+  if (q.get('bare')) continue;
+  seatOffset(C, clip, clipFrame(C[clip], t), 0, HORSE_SCALE, 1, o);
+  const r = clipRow(C[pose], pt);
+  crowd.add(type, x + o.x, o.y, o.z, 0, r, r, 0, 1, { cloth: lin(cloth), accent: lin(accent), skin: lin(0xffffff) });
+}
+crowd.end();
+renderer.render(scene, camera);
+window.DONE = true;
+</script>

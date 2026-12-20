@@ -73,6 +73,13 @@ add('death', split(decode(SRC + 'death_pain_grunts.wav')), -21, 10);
   groups.crowd = [level(loop, -22).map((v, i, a) => v)];
 }
 
+// horses at the gallop: already a loop, so only levelled (no trim, no fades)
+{
+  const x = decode(SRC + 'gallop/gallop_01.ogg'), target = 10 ** (-21 / 20) / (rms(x) + 1e-9);
+  let peak = 0; for (const v of x) peak = Math.max(peak, Math.abs(v));
+  groups.gallop = [x.map((v) => v * Math.min(target, 0.89 / peak))];
+}
+
 const gap = Math.round(0.09 * RATE), index = {}; let total = gap;
 for (const g in groups) for (const c of groups[g]) total += c.length + gap;
 const sprite = new Float32Array(total); let at = gap;

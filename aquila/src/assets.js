@@ -2,6 +2,7 @@
 // single-file build).
 import soldier from './assets/soldier.glb?url';
 import head from './assets/head.glb?url';
+import horse from './assets/horse.glb?url';
 import atlasCol from './assets/atlas_col.jpg?url';
 import atlasNor from './assets/atlas_nor.jpg?url';
 import atlasOrm from './assets/atlas_orm.jpg?url';
@@ -15,4 +16,4 @@ import dryCol from './assets/terrain_dry_col.jpg?url';
 import dryNor from './assets/terrain_dry_nor.jpg?url';
 import sounds from './assets/sounds.mp3?url';
 
-export const ASSETS = { soldier, head, atlasCol, atlasNor, atlasOrm, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, sounds };
+export const ASSETS = { soldier, head, horse, atlasCol, atlasNor, atlasOrm, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, sounds };

@@ -65,7 +65,7 @@ export class Crowd {
    * @param rig   from loadRig
    * @param maps  from loadSoldierMaps
    * @param bake  from bakeAnimations
-   * @param types { name: capacity }
+   * @param types { name: capacity } for soldier types, or { name: { capacity, geometry } } for anything else on the same texture
    */
   constructor(rig, maps, bake, types) {
     this.group = new THREE.Group();
@@ -79,8 +79,8 @@ export class Crowd {
     const matNear = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, false);
     const matFar = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, true);
     this.materials = [matNear, matFar];
-    for (const [type, capacity] of Object.entries(types)) {
-      const base = buildSoldierGeometry(rig, type);
+    for (const [type, spec] of Object.entries(types)) {
+      const capacity = spec.capacity ?? spec, base = spec.geometry || buildSoldierGeometry(rig, type);
       const lods = LOD_RATIO.map((ratio, li) => {
         const g = new THREE.InstancedBufferGeometry();
         for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'tintMask', 'color']) g.setAttribute(k, base.attributes[k]);
@@ -110,7 +110,7 @@ export class Crowd {
   /** Queues one soldier for this frame. tint: { cloth, accent, skin } as [r,g,b] linear. */
   add(type, x, y, z, yaw, rowA, rowB, blend, scale, tint) {
     const dx = x - this.camPos.x, dz = z - this.camPos.z, d2 = dx * dx + dz * dz;
-    if (d2 < 0.8 && Math.abs(y + 1 - this.camPos.y) < 1.6) return; // a man the camera is standing inside would only block the view
+    if (d2 < 0.8 && Math.abs(y + 1 - this.camPos.y) < 1.6 && scale > 0.6) return; // a man the camera is standing inside would only block the view
     const i = this.n++;
     if (i >= this.queue.length) this.queue.push({});
     const q = this.queue[i];

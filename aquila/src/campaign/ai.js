@@ -1,5 +1,5 @@
 // The other powers' turns, and the round that runs after the player ends theirs.
-import { TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, buildCost } from './data.js';
+import { TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost } from './data.js';
 import * as R from './rules.js';
 
 const NONE = { move: async () => {}, battle: null, capture: null, proposal: null };
@@ -43,13 +43,17 @@ function economy(state, f) {
     if (key && state.treasury[f] - buildCost(key, t.b[key]) > 120) R.startBuild(state, i, key);
   }
   // raise troops where the fighting is
-  const kinds = unitsOf(FACTIONS[f].culture).sort((a, b) => UNITS[b].power - UNITS[a].power);
+  const kinds = unitsOf(FACTIONS[f].culture).sort((a, b) => UNITS[b].power * UNITS[b].men - UNITS[a].power * UNITS[a].men);
   let { net } = R.ledger(state, f);
   const posts = mine.slice().sort((a, b) => threat(state, f, b) - R.stackStrength(state.towns[b].units) - (threat(state, f, a) - R.stackStrength(state.towns[a].units)));
   for (const i of posts) {
     const t = state.towns[i], want = isFront(state, f, i) ? 8 : isBorder(state, f, i) ? 4 : 2;
     if (t.units.length + t.queue.length >= want) continue;
-    const kind = kinds.find((k) => !R.canRecruit(state, i, k) && net - UNITS[k].upkeep > -5 && (UNITS[k].barracks === 0 || R.rand(state) < 0.7));
+    // mostly foot, with about one unit in five of bowmen and one in five of horse
+    const have = (role) => t.units.filter((u) => roleOf(u.kind) === role).length + t.queue.filter((q) => roleOf(q.kind) === role).length, all = t.units.length + t.queue.length;
+    const role = all >= 2 && have('horse') < all / 5 ? 'horse' : all >= 2 && have('bows') < all / 5 ? 'bows' : 'foot';
+    const ok = (k) => !R.canRecruit(state, i, k) && net - UNITS[k].upkeep > -5;
+    const kind = kinds.find((k) => roleOf(k) === role && ok(k)) || kinds.find((k) => roleOf(k) === 'foot' && ok(k) && (UNITS[k].barracks === 0 || R.rand(state) < 0.7));
     if (kind && state.treasury[f] - UNITS[kind].cost > 40) { R.recruit(state, i, kind); net -= UNITS[kind].upkeep; }
   }
 }

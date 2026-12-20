@@ -89,7 +89,7 @@ async function quickBattle() {
     const s = await getStage();
     const { standardBattle } = await import('./battle/sim.js');
     const kinds = Object.keys(s.terrains), terrain = params.get('terrain') || kinds[params.has('seed') ? +params.get('seed') % kinds.length : Math.floor(Math.random() * kinds.length)];
-    await s.run({ build: (o) => standardBattle(o), field: { terrain }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}. Four warbands are coming on.` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
+    await s.run({ build: (o) => standardBattle(o), field: { terrain }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true;

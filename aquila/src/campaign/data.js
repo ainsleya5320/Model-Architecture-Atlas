@@ -44,7 +44,7 @@ export const routeBetween = (a, b) => NEIGHBOURS[a].find((n) => n.to === b);
 
 /**
  * Troops. `type` is the soldier model used on the field; `power` is one man's worth when a battle is settled off the field.
- * `barracks` is the level of drill ground needed to raise them.
+ * `barracks` is the level of drill ground needed to raise them. `role` is 'bows' or 'horse' for troops that are not line infantry.
  */
 export const UNITS = {
   watch: { name: 'Town watch', short: 'Watch', culture: 'roman', type: 'levy', men: 40, cost: 70, upkeep: 7, barracks: 0, power: 0.6, turns: 1 },
@@ -52,10 +52,17 @@ export const UNITS = {
   legion: { name: 'Legionary cohort', short: 'Legionaries', culture: 'roman', type: 'legionary', men: 40, cost: 230, upkeep: 24, barracks: 2, power: 1.5, turns: 2 },
   warband: { name: 'Warband', short: 'Warband', culture: 'barbarian', type: 'tribesman', men: 46, cost: 80, upkeep: 10, barracks: 0, power: 0.75, turns: 1, fury: true },
   swords: { name: 'Sworn swords', short: 'Sworn swords', culture: 'barbarian', type: 'noble', men: 36, cost: 200, upkeep: 23, barracks: 1, power: 1.35, turns: 2, fury: true },
+  archers: { name: 'Auxiliary archers', short: 'Archers', culture: 'roman', type: 'archer', role: 'bows', men: 24, cost: 110, upkeep: 12, barracks: 1, power: 0.8, turns: 1 },
+  equites: { name: 'Allied horse', short: 'Horse', culture: 'roman', type: 'cavalry', role: 'horse', men: 16, cost: 220, upkeep: 24, barracks: 2, power: 3.2, turns: 2 },
+  hunters: { name: 'Hunters', short: 'Hunters', culture: 'barbarian', type: 'archer', role: 'bows', men: 24, cost: 70, upkeep: 8, barracks: 0, power: 0.65, turns: 1 },
+  riders: { name: 'Noble horse', short: 'Noble horse', culture: 'barbarian', type: 'cavalry', role: 'horse', men: 16, cost: 210, upkeep: 22, barracks: 1, power: 3.0, turns: 2 },
+  bowmen: { name: 'Bowmen', short: 'Bowmen', culture: 'civilised', type: 'archer', role: 'bows', men: 24, cost: 100, upkeep: 11, barracks: 0, power: 0.75, turns: 1 },
+  lancers: { name: 'Light horse', short: 'Light horse', culture: 'civilised', type: 'lighthorse', role: 'horse', men: 16, cost: 150, upkeep: 17, barracks: 1, power: 2.3, turns: 1 },
   levy: { name: 'Citizen levy', short: 'Levy', culture: 'civilised', type: 'levy', men: 44, cost: 75, upkeep: 10, barracks: 0, power: 0.65, turns: 1 },
   heavy: { name: 'Armoured foot', short: 'Armoured foot', culture: 'civilised', type: 'heavy', men: 40, cost: 190, upkeep: 23, barracks: 1, power: 1.3, turns: 2 },
 };
 export const unitsOf = (culture) => Object.keys(UNITS).filter((k) => UNITS[k].culture === culture);
+export const roleOf = (kind) => UNITS[kind].role || 'foot';
 
 export const BUILDINGS = {
   farms: { name: 'Farms', max: 3, cost: 120, turns: 2, levels: ['Cleared fields', 'Estates', 'Irrigated estates'], effect: 'More people and a little more tax each level' },
@@ -78,12 +85,13 @@ export const WIN_TOWNS = 14;
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 export const START_YEAR = -280;
 
+const BARBARIAN = { cavalry: ['horseman', 'horseman_b'], archer: ['archer_gaul', 'archer_gaul_b'] };
 /** Cloth and shield colours for each power's soldiers on the field. */
 export const LOOKS = [
   { cloth: [0x8a2a22, 0x92302a, 0x7e2620, 0x8d2c1e], accent: [0x7d2a22, 0x86302a], bearer: 'aquilifer' },
-  { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x5a6a5a], accent: [0x2f7a6c, 0x9a4a3a, 0xb09050, 0x4a6a8a, 0x2f7a6c], bearer: 'standard_gaul' },
-  { cloth: [0xd8d0bc, 0xcfc4a8, 0xbfae90, 0x8a5a8a], accent: [0x84468a, 0x74407a, 0xd8cfb8], bearer: 'standard_civ', models: { levy: ['levy_b'], heavy: ['heavy', 'heavy_b'] } },
-  { cloth: [0xd8d2c0, 0xc8c0aa, 0x9aa6b8, 0xb8b09a], accent: [0x2f5fa8, 0x3a68b0, 0xc9a45c], bearer: 'standard_civ', models: { levy: ['levy_b', 'levy'], heavy: ['hoplite'] } },
-  { cloth: [0x6a5a44, 0x7a6a50, 0x554a3c, 0x8a7458, 0x5a5a4a], accent: [0x96601f, 0x70402c, 0xa8a090, 0x96601f], bearer: 'standard_gaul', models: { tribesman: ['tribesman_c', 'tribesman', 'tribesman_c', 'tribesman_b'] } },
-  { cloth: [0x6a6258, 0x7a7060, 0x5a5448, 0x80705a], accent: [0x6b665c, 0x8a8070, 0x5a4a3a], bearer: 'standard_gaul' },
+  { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x5a6a5a], accent: [0x2f7a6c, 0x9a4a3a, 0xb09050, 0x4a6a8a, 0x2f7a6c], bearer: 'standard_gaul', models: { ...BARBARIAN } },
+  { cloth: [0xd8d0bc, 0xcfc4a8, 0xbfae90, 0x8a5a8a], accent: [0x84468a, 0x74407a, 0xd8cfb8], bearer: 'standard_civ', models: { levy: ['levy_b'], heavy: ['heavy', 'heavy_b'], archer: ['archer_civ'] } },
+  { cloth: [0xd8d2c0, 0xc8c0aa, 0x9aa6b8, 0xb8b09a], accent: [0x2f5fa8, 0x3a68b0, 0xc9a45c], bearer: 'standard_civ', models: { levy: ['levy_b', 'levy'], heavy: ['hoplite'], archer: ['archer_civ'] } },
+  { cloth: [0x6a5a44, 0x7a6a50, 0x554a3c, 0x8a7458, 0x5a5a4a], accent: [0x96601f, 0x70402c, 0xa8a090, 0x96601f], bearer: 'standard_gaul', models: { tribesman: ['tribesman_c', 'tribesman', 'tribesman_c', 'tribesman_b'], ...BARBARIAN } },
+  { cloth: [0x6a6258, 0x7a7060, 0x5a5448, 0x80705a], accent: [0x6b665c, 0x8a8070, 0x5a4a3a], bearer: 'standard_gaul', models: { ...BARBARIAN } },
 ];

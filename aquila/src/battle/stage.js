@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { createWorld, heightAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
 import { loadSoldierMaps } from '../soldier/material.js';
-import { buildActionClips, bakeAnimations, clipRow } from '../soldier/anim.js';
+import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN } from '../soldier/anim.js';
+import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '../soldier/horse.js';
+import { arrowParts } from '../soldier/archery.js';
 import { Crowd } from '../soldier/crowd.js';
 import { TYPES, MODELS } from '../soldier/types.js';
 import { makeFigure } from '../soldier/figure.js';
-import { TEAM, ORDERS } from './sim.js';
+import { TEAM, ORDERS, GROUPS } from './sim.js';
 import { Input } from '../game/input.js';
 import { PlayerView } from '../game/player.js';
 import { Hud } from '../game/hud.js';
@@ -20,9 +22,10 @@ const STEP = 1 / 60;
 const LOW = params.get('q') === 'low';
 const DEFAULT_LOOK = [
   { cloth: [0x8a2a22, 0x92302a, 0x7e2620, 0x8d2c1e], accent: [0x7d2a22], bearer: 'aquilifer' },
-  { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x9a8a70, 0x5a6a5a, 0x7a4038], accent: [0x9a4a3a, 0x4a6a8a, 0xb09050, 0x5a7a4a, 0xa8a090, 0x70402c], bearer: 'standard_gaul' },
+  { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x9a8a70, 0x5a6a5a, 0x7a4038], accent: [0x9a4a3a, 0x4a6a8a, 0xb09050, 0x5a7a4a, 0xa8a090, 0x70402c], bearer: 'standard_gaul', models: { cavalry: ['horseman', 'horseman_b'], lighthorse: ['horseman_b'], archer: ['archer_gaul', 'archer_gaul_b'] } },
 ];
 const SKIN = [0xffffff, 0xf2dccb, 0xe6cbb5, 0xfff0e6];
+const GROUP_LABEL = { all: 'All troops', foot: 'Infantry', bows: 'Archers', horse: 'Cavalry' };
 const lin = (hex, v = 1) => { const c = new THREE.Color(hex); return [c.r * v, c.g * v, c.b * v]; };
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
@@ -50,12 +53,12 @@ export async function createStage() {
   status('Surveying the ground…', 0.1); await nextFrame();
   const world = await createWorld(renderer, { grass: LOW ? 30000 : 70000, shadowSize: LOW ? 1024 : 2048 });
   status('Mustering the cohorts…', 0.45); await nextFrame();
-  const [rig, maps] = await Promise.all([loadRig(), loadSoldierMaps(), Crowd.ready()]);
+  const [rig, maps, horse] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), Crowd.ready()]);
   const clips = buildActionClips(rig);
   status('Drilling…', 0.6); await nextFrame();
-  const bake = bakeAnimations(rig, clips);
+  const bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]);
   status('Issuing arms…', 0.75); await nextFrame();
-  const crowd = new Crowd(rig, maps, bake, Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' ? 8 : TYPES[t].standard ? 24 : 420])));
+  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' ? 8 : TYPES[t].standard ? 24 : 420])) });
   world.scene.add(crowd.group);
   const figure = await makeFigure(rig, 'centurion', { tints: { cloth: 0x8f2a20, accent: 0xffffff, skin: 0xffffff } });
   world.scene.add(figure);
@@ -73,13 +76,38 @@ export async function createStage() {
     world.scene.add(mesh);
     return mesh;
   })();
+  // arrows likewise; drawn a little stouter than life so that a volley can be seen at all
+  const ARROWS = 900;
+  const arrows = (() => {
+    const shade = { wood: [0.4, 0.29, 0.17], steel: [0.25, 0.25, 0.27], cloth: [0.5, 0.47, 0.41] }, parts = arrowParts().map((p) => ({ g: (p.tile === 'cloth' ? p.geometry.scale(0.6, 0.6, 1) : p.geometry.scale(2.2, 2.2, 1)).toNonIndexed(), c: shade[p.tile] })); // stout shaft, modest fletching
+    const count = parts.reduce((s, p) => s + p.g.attributes.position.count, 0), geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3);
+    let o = 0;
+    for (const { g, c } of parts) { pos.set(g.attributes.position.array, o); nor.set(g.attributes.normal.array, o); for (let i = 0; i < g.attributes.position.count; i++) col.set(c, o + i * 3); o += g.attributes.position.array.length; }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide }), ARROWS);
+    mesh.frustumCulled = false; mesh.count = 0;
+    world.scene.add(mesh);
+    return mesh;
+  })();
   const jm = new THREE.Matrix4(), jq = new THREE.Quaternion(), je = new THREE.Euler(0, 0, 0, 'YXZ'), jp = new THREE.Vector3(), js = new THREE.Vector3(1, 1, 1);
+  const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1);
   function drawJavelins() {
-    let n = 0;
+    let n = 0, k = 0;
     const put = (x, y, z, yaw, pitch) => { if (n >= JAVELINS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, js); javelins.setMatrixAt(n++, jm); };
-    for (const m of battle.missiles) put(m.x, m.y, m.z, Math.atan2(m.vx, m.vz), Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)));
-    for (const s of battle.stuck) put(s.x, s.y + 0.55, s.z, s.yaw, Math.max(0.5, s.pitch));
+    const arrow = (x, y, z, yaw, pitch, scale) => { if (k >= ARROWS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, scale); arrows.setMatrixAt(k++, jm); };
+    for (const m of battle.missiles) {
+      const yaw = Math.atan2(m.vx, m.vz), pitch = Math.atan2(-m.vy, Math.hypot(m.vx, m.vz));
+      if (m.arrow) arrow(m.x, m.y, m.z, yaw, pitch, flying); else put(m.x, m.y, m.z, yaw, pitch);
+    }
+    for (const s of battle.stuck) {
+      if (!s.arrow) { put(s.x, s.y + 0.55, s.z, s.yaw, Math.max(0.5, s.pitch)); continue; }
+      // an arrow is modelled from its nock: set it back along its line so that only the head is buried
+      const pitch = Math.max(0.45, s.pitch), back = 0.74, c = Math.cos(pitch);
+      arrow(s.x - Math.sin(s.yaw) * c * back, s.y + Math.sin(pitch) * back, s.z - Math.cos(s.yaw) * c * back, s.yaw, pitch, fast);
+    }
     javelins.count = n; javelins.instanceMatrix.needsUpdate = true;
+    arrows.count = k; arrows.instanceMatrix.needsUpdate = true;
   }
   const timing = Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { duration: c.duration, ...(c.userData.hit ? { hit: c.userData.hit, chamber: c.userData.chamber } : {}), ...(c.userData.speed ? { speed: c.userData.speed } : {}) }]));
   status('', 1);
@@ -87,7 +115,7 @@ export async function createStage() {
   const hud = new Hud();
   const audio = new BattleAudio();
   const input = new Input(canvas);
-  let battle = null, tints = [], models = [], mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
+  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
   /** Test helper: drives the player at the nearest enemy and swings. */
@@ -153,7 +181,18 @@ export async function createStage() {
     for (const e of battle.events) {
       if (!skipping) audio.event(e, battle);
       switch (e.type) {
-        case 'volley': if (e.team === TEAM.GAUL && !volleyAnnounced) { volleyAnnounced = true; hud.say('Javelins! Shields up.', 'bad'); } break;
+        case 'volley':
+          if (e.team !== TEAM.GAUL) break;
+          if (e.arrows) { if (!arrowsAnnounced) { arrowsAnnounced = true; hud.say('Their archers are loosing. Shields up.', 'bad'); } }
+          else if (!volleyAnnounced) { volleyAnnounced = true; hud.say('Javelins! Shields up.', 'bad'); }
+          break;
+        case 'cavcharge':
+          if (battle.time - horseSaid < 9) break;
+          horseSaid = battle.time;
+          if (e.team === TEAM.GAUL) hud.say(e.target.mounted ? 'Their horse rides at ours.' : `Enemy horse is riding down on ${e.target.name}!`, 'bad');
+          else hud.say(`${e.unit.name} goes in at the gallop.`, 'good');
+          break;
+        case 'impact': if (e.b === p) shake = Math.min(1, shake + 0.6); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rout': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
@@ -170,7 +209,8 @@ export async function createStage() {
     battle.events.length = 0;
   }
 
-  const focus = new THREE.Vector3(), look = new THREE.Vector3();
+  const focus = new THREE.Vector3(), look = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 };
+  const seat0 = seatOffset(bake.clips, 'hIdle', 0, 0, 1, 0, {}).y; // height of the saddle, in the horse's own units
   let last = performance.now(), slow = 0, frames = 0;
   const FREEZE = AUTO && params.has('freeze') ? +params.get('freeze') || 3 : 0; // test mode: stop after this many frames
   function frame() {
@@ -184,7 +224,8 @@ export async function createStage() {
       const pressed = input.poll(dt);
       for (const code of pressed) {
         const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(code);
-        if (n >= 0) battle.order(ORDERS[n]);
+        if (n >= 0) battle.order(ORDERS[n], null, group);
+        if (code === 'Tab' && groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); }
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'KeyF') battle.input.throw = true;
         if (code === 'KeyM') hud.say(audio.toggleMute() ? 'Sound off.' : 'Sound on.');
@@ -215,6 +256,7 @@ export async function createStage() {
     const jx = (Math.random() - 0.5) * shake * 0.12, jy = (Math.random() - 0.5) * shake * 0.12;
     let fx = p.x, fy = p.y, fz = p.z;
     if (testCam && testCam.length > 5) { fx = testCam[4]; fz = testCam[5]; fy = heightAt(fx, fz); } // test: look from somewhere other than the player
+    if (testCam && params.get('follow')) { const u = battle.units.find((v) => v.name.toLowerCase().includes(params.get('follow'))), m = u?.agents.filter((x) => !x.gone); if (m?.length) { fx = m.reduce((t, x) => t + x.x, 0) / m.length; fz = m.reduce((t, x) => t + x.z, 0) / m.length; fy = heightAt(fx, fz); } } // test: look at a unit
     camera.position.set(fx - sy * cp * dist - cy * side + jx, fy + 1.95 + sp * dist + jy, fz - cy * cp * dist + sy * side);
     camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.35);
     look.set(fx - cy * side + sy * 12, fy + 1.75 - sp * 12 * 0.9, fz + sy * side + cy * 12);
@@ -226,8 +268,20 @@ export async function createStage() {
     for (const a of battle.agents) {
       if (a.gone || a === p) continue;
       if (!enemyNear && a.team !== p.team && !a.dead && (a.x - p.x) ** 2 + (a.z - p.z) ** 2 < 144) enemyNear = true;
-      const rowA = clipRow(C[a.anim], a.animT);
-      crowd.add(models[a.id], a.x, a.y, a.z, a.yaw, rowA, a.blend > 0 ? clipRow(C[a.prevAnim], a.prevT) : rowA, a.blend, a.scale, tints[a.id]);
+      let x = a.x, y = a.y, z = a.z, now = C[a.anim], was = C[a.prevAnim];
+      if (a.mounted) {
+        // the horse, and the man on its back (or coming off it)
+        const coat = coats[a.id], k = HORSE_SCALE * coat.size, row = clipRow(C[a.hAnim], a.hT);
+        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, row, 0, k, coat);
+        seatOffset(C, a.hAnim, clipFrame(C[a.hAnim], a.hT), a.yaw, k, a.scale, seat);
+        was = C['m_' + a.prevAnim] || C.m_ready;
+        if (a.dead) {
+          const f = Math.min(1, a.stateT / 0.55), out = f * (2 - f) * 1.25 * coat.side;
+          x += Math.cos(a.yaw) * out; z -= Math.sin(a.yaw) * out; y = heightAt(x, z) + (a.y - heightAt(a.x, a.z)) + seat0 * k * (1 - f * f);
+        } else { x += seat.x; y += seat.y; z += seat.z; now = C['m_' + a.anim] || C.m_ready; }
+      } else if (a.st.bow) { now = C[BOWMAN[a.anim] || a.anim]; was = C[BOWMAN[a.prevAnim] || a.prevAnim]; }
+      const rowA = clipRow(now, a.animT);
+      crowd.add(models[a.id], x, y, z, a.yaw, rowA, a.blend > 0 ? clipRow(was, a.prevT) : rowA, a.blend, a.scale, tints[a.id]);
     }
     crowd.end();
     drawJavelins();
@@ -272,10 +326,19 @@ export async function createStage() {
       const list = lk.models?.[a.type] || MODELS[a.type];
       return list ? list[Math.floor(a.seed * 9973) % list.length] : a.type;
     });
+    // each horse: its coat and mane, the unit's colour for the saddle cloth, its size, and the side its rider comes off
+    coats = battle.agents.map((a, i) => {
+      if (!a.mounted) return null;
+      const h = (n) => Math.floor(((a.seed * 7919 * n) % 1) * 1000), [coat, mane] = COATS[h(1) % COATS.length];
+      return { skin: lin(coat), accent: lin(mane), cloth: tints[i].cloth, size: 0.96 + (h(2) % 9) / 100, side: h(3) % 2 ? 1 : -1 };
+    });
+    groups = GROUPS.filter((g) => g === 'all' || battle.units.some((u) => u.team === TEAM.ROME && u.group === g));
+    group = 'all';
     input.yaw = 0; input.pitch = 0.2;
     hud.reset(battle);
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; volleyAnnounced = false; frames = 0;
-    if (params.get('order')) battle.order(params.get('order'));
+    hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; frames = 0;
+    if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge
     const skip = +(params.get('skip') || 0);
     skipping = true;
     for (let t = 0; t < skip; t += STEP) { if (params.has('bot')) bot(); battle.step(STEP); handleEvents(); }

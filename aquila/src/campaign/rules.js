@@ -25,15 +25,19 @@ export function newCampaign(seed = 1) {
   war(0, 1); war(2, 3);
   for (const t of TOWNS) {
     const f = FACTIONS[t.owner], capital = f.capital === t.id, kinds = unitsOf(f.culture);
-    const basic = kinds.find((k) => UNITS[k].barracks === 0), best = kinds.filter((k) => UNITS[k].barracks > 0);
+    const foot = kinds.filter((k) => !UNITS[k].role), basic = foot.find((k) => UNITS[k].barracks === 0), best = foot.filter((k) => UNITS[k].barracks > 0);
+    const bows = kinds.find((k) => UNITS[k].role === 'bows'), horse = kinds.find((k) => UNITS[k].role === 'horse');
     const town = { owner: t.owner, origin: t.owner, tax: 1, unrest: 0, pop: t.income * 100, b: { farms: t.income > 100 ? 1 : 0, market: capital || t.income > 90 ? 1 : 0, barracks: capital ? 1 : 0, walls: capital ? 2 : t.strength > 35 ? 1 : 0, temple: 0 }, build: null, queue: [], units: [] };
     if (t.owner === PLAYER) {
-      const set = capital ? ['legion', 'legion', 'legion', 'auxilia', 'auxilia', 'watch'] : ['auxilia', 'auxilia', 'watch'];
+      const set = capital ? ['legion', 'legion', 'legion', 'auxilia', 'archers', 'equites', 'watch'] : ['auxilia', 'auxilia', 'watch'];
       if (capital) town.b.barracks = 2;
       for (const k of set) town.units.push(makeUnit(state, k));
     } else {
       const n = clamp(Math.round(t.strength / 15), 1, 5);
       for (let i = 0; i < n; i++) town.units.push(makeUnit(state, i < (capital ? 2 : t.strength > 45 ? 1 : 0) ? best[0] : basic));
+      // bigger garrisons have bowmen, and the strongest some horse
+      if (n >= 3) town.units.push(makeUnit(state, bows));
+      if (capital || t.strength > 50) town.units.push(makeUnit(state, horse));
     }
     state.towns.push(town);
   }
@@ -180,7 +184,7 @@ function unrestCheck(state, i) {
   }
   // the town goes over to its old masters if they are still fighting, otherwise to rebels
   const back = t.origin !== f && state.alive[t.origin] && atWar(state, f, t.origin) ? t.origin : REBELS;
-  const kinds = unitsOf(FACTIONS[back].culture), basic = kinds.find((k) => UNITS[k].barracks === 0);
+  const kinds = unitsOf(FACTIONS[back].culture), basic = kinds.find((k) => UNITS[k].barracks === 0 && !UNITS[k].role);
   t.owner = back; t.units = [makeUnit(state, basic), makeUnit(state, basic), makeUnit(state, basic)]; t.build = null; t.queue = []; t.unrest = 0; t.tax = 1;
   state.alive[back] = true;
   note(state, `${name} rises against ${the(f)} and ${back === REBELS ? 'shuts its gates to everyone' : `declares for ${the(back)}`}.`, f === PLAYER ? 'bad' : '', i);

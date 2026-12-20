@@ -14,7 +14,9 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
 - **Towns** pay tax and trade, grow, and can riot. Each has five works to build (farms, market, drill
   ground, walls, temple), a tax level, and a muster queue.
 - **Armies** are the units quartered in a town, up to eight. Each unit marches once a season along a
-  road or a sea lane. Marching on a hostile town is an attack.
+  road or a sea lane. Marching on a hostile town is an attack. Every people raises line infantry,
+  bowmen and horse of its own kind; on the field the bowmen form behind the foot and the horse on
+  the wings.
 - **Battles** can be led in person on the 3D field or settled by your officers. Leading in person
   uses the units actually present, at their real strength and experience, and the survivors are
   written back to the campaign. The ground matches the country (meadow, downland, hillside, woodland
@@ -41,11 +43,12 @@ Then open the printed address. Other commands:
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Static site in `dist/` |
-| `npm run build:single` | One self-contained `dist-single/index.html` (about 10 MB) that runs when double-clicked |
+| `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
 | `npm run audio` | Rebuilds the sound sprite (`src/assets/sounds.mp3` and its index) from the downloaded recordings |
+| `npm run horse` | Rebuilds `src/assets/horse.glb` from the downloaded horse model |
 
 Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map, no supersampling).
 
@@ -59,6 +62,7 @@ Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map
 | Mouse flick while pressing | Chooses the direction: right or left for a cut, up for an overhead blow, down for a thrust. The same flick aims a block. |
 | F | Throw a pilum at whoever you are looking at (you carry two) |
 | 1 – 5 | Orders: hold, follow me, advance, charge, shield wall |
+| Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
 | R | Rally nearby men (30 s cooldown) |
 | M | Sound on or off |
 | Esc | Pause |
@@ -71,6 +75,16 @@ Both sides throw javelins as the lines close: legionaries two pila each, most ot
 shield stops most of them. Every unit of a dozen men or more carries a standard; losing its bearer
 shakes the unit.
 
+**Archers** shoot at the nearest enemy within about 75 metres, over the heads of their own side,
+and stop when that enemy is locked in a melee with friends. They carry no shield and fold quickly
+if anyone reaches them. **Cavalry** told to charge choose their own mark (a unit already fighting,
+or archers, before fresh formed infantry), come at it from a flank where they can, ride through,
+pull clear and come round again. A horse at speed knocks men down; men standing in formation facing
+it take much less harm, and a shield wall least of all. Being ridden into from behind shakes a unit
+badly. "Charge" given to all troops is read sensibly: the archers close to bowshot and the horse
+keep pace with the foot until it is at grips. Give the order to the cavalry alone to send them at
+once. You fight on foot.
+
 ## How it is put together
 
 | Path | Contents |
@@ -78,12 +92,12 @@ shakes the unit.
 | `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, movement, battles, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers and the turn runner; `ui.js` is the map screen. |
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
-| `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, standards, and the town's wall and gate. No rendering, so it runs in Node. |
-| `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the sixteen soldier models and which of them each troop type draws on; `anim.js` maps animation clips to actions and bakes them into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels. |
+| `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate. No rendering, so it runs in Node. |
+| `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels. |
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
-| `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up. |
+| `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up; `tools/cavalry.html` shows horses and riders. |
 | `dev/` | Preview pages for a single figure, the crowd renderer, and the world. |
 
 ## Rebuilding the assets
@@ -99,17 +113,25 @@ Then run `npm run assets`.
 
 The sound sprite is built by `npm run audio` from recordings in `assets-src/audio/`; the packs are
 listed in `CREDITS.md`. It expects `rpg/`, `swishes/`, `rpg80/`, `impact/`, `steps/` and `yells/`
-folders plus `death_pain_grunts.wav` and `crowd_shouting.ogg`, and needs ffmpeg.
+folders plus `death_pain_grunts.wav`, `crowd_shouting.ogg` and `gallop/gallop_01.ogg`, and needs ffmpeg.
+
+The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in `assets-src/horse/`;
+`npm run horse` trims it to the clips the game uses.
 
 ## Known limits
 
-- No cavalry, archers or slingers; the only missiles are thrown javelins.
+- The player cannot ride. Horses have no trot or canter, no turning animation, and their riders sit
+  rather stiffly; a rider who is killed slides off beside his horse. No horse archers, slingers or
+  elephants.
+- Archers fight hand to hand with bare fists if it comes to that (no knife is modelled), and arrows
+  that strike a man or a shield vanish; only misses stay standing in the turf.
+- The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Bodies are a neutral rig dressed in generated kit, with one scanned face shared by everyone; hair,
   beards and moustaches are the only variety above the neck. A set of proper body meshes on the same
   rig (Quaternius "Universal Base Characters") would be a drop-in upgrade.
 - Men throw with the sword still in hand; there is no javelin in the fist before the release.
 - A town's wall and gate are solid, but its houses are scenery: nothing stops a man walking through one.
-- No music, and the sound has not been mixed by ear.
+- No music, no horse voices (only hooves), and the sound has not been mixed by ear.
 - Trees are simple.
 
 See `CREDITS.md` for asset licences.

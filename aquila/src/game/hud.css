@@ -27,8 +27,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #aimDir.on, #threat.on { opacity: 0.9; }
 #aimDir.block::before { border-bottom-color: var(--gold); }
 
-#units { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 5px; }
-.unit { display: grid; grid-template-columns: 104px 34px 78px; gap: 8px; align-items: baseline; padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--rome); }
+#units { position: absolute; left: 16px; bottom: 60px; display: flex; flex-direction: column; gap: 5px; }
+.unit { display: grid; grid-template-columns: 118px 34px 78px; gap: 8px; align-items: baseline; padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--rome); }
 .unit .n { font-variant: small-caps; letter-spacing: 0.05em; }
 .unit .c { text-align: right; }
 .unit .m { color: var(--dim); font-style: italic; font-size: 13px; }
@@ -45,6 +45,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 .order kbd { font-family: inherit; color: var(--gold); margin-right: 6px; }
 .order.on { color: var(--ink); border-color: var(--gold); background: rgba(60, 44, 22, 0.78); }
 .order.cool { opacity: 0.5; }
+.order.group { color: var(--ink); border-color: var(--gold); margin-right: 8px; }
+.unit.aside { opacity: 0.5; }
 
 #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(20, 17, 14, 0.55), rgba(10, 8, 6, 0.9)); }
 #overlay[hidden] { display: none; }

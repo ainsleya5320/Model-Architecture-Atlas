@@ -23,8 +23,19 @@ export class Hud {
     this.pila = document.createElement('div');
     this.pila.className = 'order'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
     $('orders').appendChild(this.pila);
+    this.group = 'all';
+    this.groupEl = document.createElement('div');
+    this.groupEl.className = 'order group'; this.groupEl.innerHTML = '<kbd>Tab</kbd><span></span>';
+    $('orders').prepend(this.groupEl);
     this.unitRows = new Map();
     this.feed = [];
+  }
+
+  /** Which of the player's troops the order keys now speak to. A null label hides the chooser (one kind of troops only). */
+  setGroup(group, label) {
+    this.group = group;
+    this.groupEl.style.display = label ? '' : 'none';
+    this.groupEl.lastChild.textContent = label || '';
   }
 
   show(on) { this.el.hidden = !on; }
@@ -61,8 +72,9 @@ export class Hud {
     for (const [u, row] of this.unitRows) {
       row.children[1].textContent = u.alive;
       row.children[2].textContent = u.alive === 0 ? 'destroyed' : u.routed ? 'routing' : u.wavering ? 'wavering' : u.morale > 70 ? 'eager' : 'steady';
-      row.className = 'unit' + (u.routed ? ' rout' : u.wavering ? ' waver' : '');
-      if (!u.routed) order = order ?? u.order;
+      const mine = this.group === 'all' || u.group === this.group;
+      row.className = 'unit' + (u.routed ? ' rout' : u.wavering ? ' waver' : '') + (mine ? '' : ' aside');
+      if (!u.routed && mine && u.alive > 0) order = order ?? u.order;
     }
     for (const o in this.orders) this.orders[o].classList.toggle('on', o === order);
     this.rally.classList.toggle('cool', battle.rallyCooldown > 0);

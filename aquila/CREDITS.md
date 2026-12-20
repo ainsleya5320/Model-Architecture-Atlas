@@ -5,6 +5,7 @@ The code in this folder was written for this project. It uses the following thir
 | Asset | Author | Licence | Used for |
 | --- | --- | --- | --- |
 | Universal Animation Library and Universal Animation Library 2 | Quaternius | CC0 1.0 | Body rig and all animation clips (`src/assets/soldier.glb`) |
+| "Ultimate Animated Animals" (the horse) | Quaternius | CC0 1.0 | Horse model and its gaits (`src/assets/horse.glb`). Changes: recoloured, widened, saddle cloth added. |
 | "Infinite, 3D Head Scan" | Lee Perry-Smith (www.triplegangers.com, www.ir-ltd.net) | Creative Commons Attribution 3.0 Unported | Head mesh and face texture (`src/assets/head.glb`, part of `atlas_*.jpg`). Changes: mesh decimated, eyes painted open, texture colour-matched and packed into an atlas. |
 | Kloofendal 48d Partly Cloudy (Pure Sky) HDRI | Poly Haven | CC0 1.0 | Sky and lighting |
 | Forrest Ground 01, Brown Mud Dry, Grass Path 2 | Poly Haven | CC0 1.0 | Ground textures |
@@ -15,9 +16,10 @@ The code in this folder was written for this project. It uses the following thir
 | "Different steps on wood, stone, leaves, gravel and mud" | TinyWorlds (OpenGameArt) | CC0 1.0 | Footsteps |
 | "Male Grunt/Yelling Sounds" | megaboots (OpenGameArt) | CC0 1.0 | Effort, shouts, war cries and grunts of pain |
 | "Grunts - Male Death and Pain" | Pompei2 (OpenGameArt) | CC0 1.0 | Death cries |
+| "Horse Gallop Loop" (`gallop_01`, from freesound.org/s/403026) | Alan McKinney (alanmcki); loop edit posted to OpenGameArt by AntumDeluge | Creative Commons Attribution 3.0 | Hooves. Changes: levelled and packed into `src/assets/sounds.mp3`. |
 | Campaign map painting (`src/assets/campaign_map.jpg`) | From the project owner's earlier prototype of this game, where it was embedded as generated art | Supplied by the project owner | Campaign map and menu backdrop. Resized. |
 | three.js | three.js authors | MIT | Rendering |
 | meshoptimizer | Arseny Kapoulkine | MIT | Mesh simplification |
 
-The head scan's licence requires attribution wherever the game is distributed; keep this file (or an
-equivalent credit) with any build you publish.
+The head scan and the gallop recording are licensed CC BY, which requires attribution wherever the
+game is distributed; keep this file (or an equivalent credit) with any build you publish.

@@ -32,6 +32,7 @@ export class BattleAudio {
       const sprite = await new Promise((ok, no) => { const p = ctx.decodeAudioData(data, ok, no); p?.then?.(ok, no); });
       const src = sprite.getChannelData(0), rate = sprite.sampleRate;
       for (const group in index) {
+        if (group === 'crowd' || group === 'gallop') continue; // looped beds, cut exactly below
         this.clips[group] = index[group].map(([at, dur]) => {
           const a = Math.max(0, Math.round((at - 0.02) * rate)), n = Math.min(src.length - a, Math.round((dur + 0.05) * rate));
           const buf = ctx.createBuffer(1, n, rate); buf.getChannelData(0).set(src.subarray(a, a + n)); return buf;
@@ -41,6 +42,9 @@ export class BattleAudio {
       const [cAt, cDur] = index.crowd[0], ca = Math.round(cAt * rate), cn = Math.round(cDur * rate);
       const crowd = ctx.createBuffer(1, cn, rate); crowd.getChannelData(0).set(src.subarray(ca, ca + cn));
       this.crowd = this.bed(crowd, 1100);
+      const [gAt, gDur] = index.gallop[0], ga = Math.round(gAt * rate), gn = Math.round(gDur * rate);
+      const gallop = ctx.createBuffer(1, gn, rate); gallop.getChannelData(0).set(src.subarray(ga, ga + gn));
+      this.hooves = this.bed(gallop, 3200);
       // wind: a couple of seconds of smoothed noise
       const wind = ctx.createBuffer(1, rate * 3, rate), w = wind.getChannelData(0); let v = 0;
       for (let i = 0; i < w.length; i++) { v = v * 0.96 + (Math.random() - 0.5) * 0.08; w[i] = v; }
@@ -118,8 +122,17 @@ export class BattleAudio {
     switch (e.type) {
       case 'swing': if (!mine(e.a)) { this.play('swing', e.a.x, e.a.z, 0.5, { gapMs: 60 }); if (Math.random() < 0.14) this.play('effort', e.a.x, e.a.z, 0.5, { gapMs: 160 }); } break;
       case 'throw': if (mine(e.a)) { this.play('swing', undefined, undefined, 0.7, { rate: 0.8, delay: 0.45, must: true }); this.play('effort', undefined, undefined, 0.5, { delay: 0.4, must: true }); } else this.play('swing', e.a.x, e.a.z, 0.6, { rate: 0.8, delay: 0.5, gapMs: 25 }); break;
-      case 'volley': for (let i = 0; i < 3; i++) this.play('effort', e.unit.cx + (Math.random() - 0.5) * 9, e.unit.cz, 0.9, { delay: 0.3 + i * 0.25, must: true }); break;
-      case 'block': this.play('block', e.b.x, e.b.z, mine(e.b) || mine(e.a) ? 1.1 : 0.8, { must: mine(e.b) || mine(e.a) }); if (Math.random() < 0.4) this.play('clash', e.b.x, e.b.z, 0.6, { delay: 0.02 }); break;
+      case 'loose': this.play('swing', e.a.x, e.a.z, 0.45, { rate: 1.7, gapMs: 45 }); break;
+      case 'impact':
+        this.play('block', e.b.x, e.b.z, 0.7 + e.power * 0.5, { rate: 0.5, gapMs: 70, must: mine(e.b) });
+        if (e.b.st.armour > 0.25) this.play('armour', e.b.x, e.b.z, 0.7, { gapMs: 70 });
+        if (mine(e.b) || Math.random() < 0.5) this.play('hurt', e.b.x, e.b.z, 0.8, { delay: 0.08, gapMs: 150, must: mine(e.b) });
+        break;
+      case 'cavcharge': for (let i = 0; i < 3; i++) this.play('cry', e.unit.cx + (Math.random() - 0.5) * 10, e.unit.cz, 0.9, { delay: i * 0.2 + Math.random() * 0.1, must: true }); break;
+      case 'volley': if (!e.arrows) for (let i = 0; i < 3; i++) this.play('effort', e.unit.cx + (Math.random() - 0.5) * 9, e.unit.cz, 0.9, { delay: 0.3 + i * 0.25, must: true }); break;
+      case 'block':
+        if (e.arrow) { this.play('block', e.b.x, e.b.z, mine(e.b) ? 0.9 : 0.5, { rate: 1.35, gapMs: 40, must: mine(e.b) }); break; } // an arrow in a shield: a short knock
+        this.play('block', e.b.x, e.b.z, mine(e.b) || mine(e.a) ? 1.1 : 0.8, { must: mine(e.b) || mine(e.a) }); if (Math.random() < 0.4) this.play('clash', e.b.x, e.b.z, 0.6, { delay: 0.02 }); break;
       case 'parry': this.play('clash', e.b.x, e.b.z, 1.1, { must: mine(e.b) }); break;
       case 'guardbreak': this.play('block', e.b.x, e.b.z, 1.1, { rate: 0.72 }); this.play('clash', e.b.x, e.b.z, 0.7); break;
       case 'wound': {
@@ -163,6 +176,15 @@ export class BattleAudio {
     const roar = playing && engaged ? Math.min(1, Math.sqrt(engaged / 160)) * (22 / (22 + d)) * 0.42 : 0;
     this.crowd.gain.gain.setTargetAtTime(roar, now, 0.6);
     this.wind.gain.gain.setTargetAtTime((playing ? 0.16 : 0.08) * (1 + 0.5 * Math.sin(now * 0.37) * Math.sin(now * 0.11)), now, 0.5);
+    // horses at speed: one loop, as loud as the nearest of them makes it
+    let hoof = 0, fast = 0, riders = 0;
+    if (playing && battle.hasMounted) for (const a of battle.agents) {
+      if (!a.mounted || a.dead || a.gone || a.speed < 3) continue;
+      const dh = Math.hypot(a.x - this.lx, a.z - this.lz);
+      hoof += (a.speed / 9) * (12 / (12 + dh)) ** 2; fast += a.speed; riders++;
+    }
+    this.hooves.gain.gain.setTargetAtTime(Math.min(0.5, Math.sqrt(hoof) * 0.24), now, 0.25);
+    if (riders) this.hooves.src.playbackRate.setTargetAtTime(0.85 + Math.min(0.3, (fast / riders / 9) * 0.3), now, 0.4);
     if (!playing) return;
     // units on the move: the rattle of kit, more of it for bigger units
     for (const u of battle.units) {
@@ -197,6 +219,6 @@ export class BattleAudio {
   quiet() {
     if (!this.ready) return;
     const now = this.ctx.currentTime;
-    this.crowd.gain.gain.setTargetAtTime(0, now, 0.3); this.wind.gain.gain.setTargetAtTime(0, now, 0.3);
+    this.crowd.gain.gain.setTargetAtTime(0, now, 0.3); this.hooves.gain.gain.setTargetAtTime(0, now, 0.3); this.wind.gain.gain.setTargetAtTime(0, now, 0.3);
   }
 }

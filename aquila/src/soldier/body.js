@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS } from '../assets.js';
+import { prepareArchery } from './archery.js';
 
 export async function loadRig(url = ASSETS.soldier, headUrl = ASSETS.head) {
   const loader = new GLTFLoader();
   const [gltf, headGltf] = await Promise.all([loader.loadAsync(url), headUrl ? loader.loadAsync(headUrl) : null]);
   const rig = prepareRig(gltf);
+  prepareArchery(rig);
   if (headGltf) headGltf.scene.traverse((o) => { if (o.isMesh) rig.head = o.geometry; });
   return rig;
 }

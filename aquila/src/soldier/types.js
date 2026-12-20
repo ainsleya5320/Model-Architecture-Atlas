@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MeshBuilder, TINT } from './meshbuilder.js';
 import { addBody, addHead, onBoneBasis } from './parts.js';
 import * as kit from './kit.js';
+import { bow, quiver } from './archery.js';
 
 // Where things sit in the hands (bone-local frames; see tools/inspect-body.mjs for the axes).
 const GRIP_R = { pos: [-0.03, 0.085, 0.0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] }; // blade along the hand's local +Z (thumb side)
@@ -26,6 +27,16 @@ export const TYPES = {
   levy_b: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, shield: 'round', sword: 'gladius', plain: true },
   heavy_b: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BLACK, length: 0.02 }, shield: 'oval', sword: 'gladius', plain: true },
   hoplite: { faction: 'rome', armour: 'cuirass', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.82, 0.8, 0.74] }, beard: { color: BLACK, length: 0.016 }, shield: 'round', sword: 'gladius', greaves: true, plain: true },
+  // horsemen (the horse is drawn separately)
+  eques: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'long' },
+  horseman: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, shield: 'oval', sword: 'long' },
+  horseman_b: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, shield: 'oval', sword: 'long' },
+  rider: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, shield: 'round', sword: 'gladius', plain: true },
+  // archers
+  archer: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, bow: true, plain: true },
+  archer_gaul: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, bow: true },
+  archer_gaul_b: { faction: 'gaul', armour: 'tunic', hair: { color: RED }, beard: { color: RED, length: 0.02 }, bow: true },
+  archer_civ: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.014 }, bow: true, plain: true },
   // standard bearers: one to a unit
   aquilifer: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, standard: 'eagle', sword: 'gladius' },
   standard_gaul: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, standard: 'boar', sword: 'long' },
@@ -33,7 +44,7 @@ export const TYPES = {
 };
 
 /** The models that stand in the ranks for each troop type (picked per man), and who carries each culture's standard. */
-export const MODELS = { legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'] };
+export const MODELS = { cavalry: ['eques'], lighthorse: ['rider'], archer: ['archer'], legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'] };
 export const BEARERS = { roman: 'aquilifer', barbarian: 'standard_gaul', civilised: 'standard_civ' };
 
 export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
@@ -77,6 +88,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   if (def.moustache) kit.moustache(mb, { color: def.moustache });
 
   const sm = onBoneBasis(rig, 'hand_l', s.pos, s.x, s.y, s.z);
+  if (def.bow) { bow(mb); quiver(mb); return mb.toGeometry(); }
   if (def.standard) kit.standard(mb, sm, 'hand_l', def.standard);
   else if (def.shield === 'scutum') kit.scutum(mb, sm, 'hand_l');
   else if (def.shield === 'round') kit.ovalShield(mb, sm, 'hand_l', { h: 0.9, w: 0.9 });

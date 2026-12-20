@@ -3,7 +3,8 @@
 // Rules carried over from the first prototype: stamina-backed guard, timed parry that opens a
 // riposte, guard breaks, morale and routing, rally, and the hold / follow / advance / charge /
 // shield-wall orders. New here: units that keep formation, facing-dependent defence (front, flank,
-// rear), and directional attacks and blocks.
+// rear), directional attacks and blocks, javelins, archers, and cavalry that charges home, fights,
+// pulls out and comes again.
 
 export const TEAM = { ROME: 0, GAUL: 1 };
 export const ORDERS = ['hold', 'follow', 'advance', 'charge', 'wall'];
@@ -17,10 +18,11 @@ export const TIMING = {
   slash: { duration: 1.53, chamber: 0.3, hit: 0.42 },
   overhead: { duration: 1.07, chamber: 0.2, hit: 0.27 },
   backhand: { duration: 1.13, chamber: 0.2, hit: 0.27 },
-  throw: { duration: 1.3, hit: 0.55 },
+  throw: { duration: 1.3, hit: 0.55 }, shoot: { duration: 2.2, hit: 1.25 },
   block: { duration: 0.83 }, hit: { duration: 0.33 }, hitHead: { duration: 0.43 }, stagger: { duration: 1.07 },
   death: { duration: 2.4 }, deathBack: { duration: 0.83 },
   walk: { speed: 1.25 }, jog: { speed: 2.9 }, sprint: { speed: 4.6 }, creep: { speed: 0.8 },
+  hWalk: { speed: 1.7 }, hGallop: { speed: 8.2 }, hDeath: { duration: 1.0 },
 };
 
 export const STATS = {
@@ -31,13 +33,23 @@ export const STATS = {
   levy: { hp: 80, armour: 0.1, guard: 0.5, damage: 30, reach: 1.5, morale: 52, speed: 4.4, mix: [0.5, 0.35, 0.15] },
   heavy: { hp: 105, armour: 0.4, guard: 0.62, damage: 35, reach: 1.5, morale: 72, speed: 4.1, mix: [0.55, 0.3, 0.15] },
   noble: { hp: 112, armour: 0.33, guard: 0.55, damage: 42, reach: 1.72, morale: 76, speed: 4.4, mix: [0.2, 0.5, 0.3] },
+  // horse and rider are one target; speed is the gallop
+  cavalry: { hp: 150, armour: 0.35, guard: 0.5, damage: 40, reach: 1.95, morale: 76, speed: 9.4, mix: [0.15, 0.6, 0.25], mounted: true },
+  lighthorse: { hp: 125, armour: 0.1, guard: 0.42, damage: 35, reach: 1.95, morale: 64, speed: 10.2, mix: [0.2, 0.6, 0.2], mounted: true },
+  archer: { hp: 70, armour: 0.05, guard: 0.2, damage: 20, reach: 1.35, morale: 52, speed: 4.6, mix: [1, 0, 0], bow: true },
 };
+export const GROUPS = ['all', 'foot', 'bows', 'horse'];
+/** How each arm is drawn up: files across, and room per man (or horse). */
+export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 } };
+const CONTACT = new Set(['wound', 'death', 'block', 'parry', 'impact']);
+const groupOf = (type) => (STATS[type].mounted ? 'horse' : STATS[type].bow ? 'bows' : 'foot');
 // javelins each man carries (the legionary's are the heavy pilum)
-const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 1, tribesman: 1, levy: 1, heavy: 1, noble: 0 };
+const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 1, tribesman: 1, levy: 1, heavy: 1, noble: 0, cavalry: 0, lighthorse: 3, archer: 0 };
+const BOW = { speed: 42, range: 78, min: 12, arrows: 24 };
 const MISSILE = { speed: 21, range: 27, min: 8, gravity: 9.8 };
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 // Overall deadliness of a landed blow; lower means longer battles.
-export const TUNE = { lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8 };
+export const TUNE = { lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1 };
 const KIND_GUARD_COST = { thrust: 13, slash: 18, overhead: 26, backhand: 18 };
 
 const CELL = 2, GRID = 160, HALF = (GRID * CELL) / 2;
@@ -68,7 +80,8 @@ export class Battle {
 
   // ---------- setup ----------
   addUnit({ team, name, type, count, cols, x, z, facing, spacing = 0.95, rankSpacing = 1.1, order = 'hold', mix = null, loose = 0, quality = 1, fury = false, look = null, ref = null }) {
-    const unit = { id: this.units.length, team, name, type, cols, spacing, rankSpacing, loose, order, anchor: { x, z }, facing, agents: [], start: count, baseMorale: STATS[type].morale * (0.9 + 0.1 * quality) + (quality - 1) * 30, fury, look, ref, quality, morale: STATS[type].morale, shock: 0, rally: 0, routed: false, wavering: false, engaged: false, speed: 1.5, cx: x, cz: z, alive: count, awake: team === TEAM.ROME };
+    const unit = { id: this.units.length, team, name, type, cols, spacing, rankSpacing, loose, order, anchor: { x, z }, facing, agents: [], start: count, baseMorale: STATS[type].morale * (0.9 + 0.1 * quality) + (quality - 1) * 30, fury, look, ref, quality, morale: STATS[type].morale, shock: 0, rally: 0, routed: false, wavering: false, engaged: false, speed: 1.5, cx: x, cz: z, alive: count, awake: team === TEAM.ROME, mounted: !!STATS[type].mounted, bow: !!STATS[type].bow, group: groupOf(type) };
+    if (unit.mounted) this.hasMounted = true;
     this.units.push(unit);
     for (let i = 0; i < count; i++) {
       const t = mix && this.rand() < mix.chance ? mix.type : type;
@@ -79,7 +92,7 @@ export class Battle {
       a.jx = (this.rand() - 0.5) * loose; a.jz = (this.rand() - 0.5) * loose;
     }
     // one man in the middle of the second rank carries the unit's standard
-    if (count >= 12) { const b = unit.agents[Math.min(count - 1, cols + Math.floor(cols / 2))]; b.bearer = true; b.ammo = 0; unit.bearer = b; }
+    if (count >= 12 && !unit.bow) { const b = unit.agents[Math.min(count - 1, cols + Math.floor(cols / 2))]; b.bearer = true; b.ammo = 0; unit.bearer = b; }
     return unit;
   }
 
@@ -94,6 +107,7 @@ export class Battle {
       anim: 'stand', animT: this.rand() * 3, prevAnim: 'stand', prevT: 0, blend: 0,
       dead: false, gone: false, routing: false, isPlayer: false, lastHitBy: null, flanked: 0,
       scale: 0.96 + this.rand() * 0.08, seed: this.rand(), blockDir: 'down', blockT: 0, held: false, kills: 0, harried: 0, ammo: JAVELINS[type] ?? 0,
+      mounted: !!st.mounted, r: st.mounted ? 0.8 : 0.36, arrows: st.bow ? BOW.arrows : 0, hAnim: 'hIdle', hT: this.rand() * 3, bumped: -9,
     };
     this.agents.push(a);
     return a;
@@ -141,19 +155,27 @@ export class Battle {
   }
 
   // ---------- orders ----------
-  order(name, units = null) {
-    for (const u of units || this.units.filter((u) => u.team === TEAM.ROME)) {
+  order(name, units = null, group = 'all') {
+    for (const u of units || this.units.filter((u) => u.team === TEAM.ROME && (group === 'all' || u.group === group))) {
       if (u.routed) continue;
-      if (name === 'hold' || name === 'wall') {
+      let o = name;
+      if (o === 'wall' && u.group !== 'foot') o = 'hold'; // only infantry can lock shields
+      // "Everyone charge" is not taken literally by those it would get killed: the archers close to
+      // bowshot, and the horse keep pace with the foot until it is at grips, then go in.
+      u.escort = false;
+      if (o === 'charge' && group === 'all' && u.bow) o = 'advance';
+      if (o === 'charge' && group === 'all' && u.mounted && !this.melee && this.footStillFar(u.team, 34)) { o = 'advance'; u.escort = true; }
+      u.cav = null;
+      if (o === 'hold' || o === 'wall') {
         // halt where the unit stands, facing the enemy
         u.anchor.x = u.cx; u.anchor.z = u.cz;
         const e = this.nearestEnemyUnit(u);
         if (e) u.facing = Math.atan2(e.cx - u.cx, e.cz - u.cz);
         this.frontToCentre(u);
       }
-      u.order = name;
+      u.order = o;
     }
-    this.events.push({ type: 'order', name });
+    this.events.push({ type: 'order', name, group });
   }
   /** The anchor is the front-rank centre; after a halt, put it ahead of the unit's centre of mass. */
   frontToCentre(u) {
@@ -178,8 +200,8 @@ export class Battle {
     for (const u of this.units) this.updateUnit(u, dt);
     for (const a of this.agents) {
       if (a.gone) continue;
-      if (a.dead) { a.stateT += dt; a.animT = a.stateT; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.15); continue; }
-      if (a.isPlayer) this.updatePlayer(a, dt); else this.updateSoldier(a, dt);
+      if (a.dead) { a.stateT += dt; a.animT = a.stateT; if (a.mounted) a.hT = a.stateT; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.15); continue; }
+      if (a.isPlayer) this.updatePlayer(a, dt); else if (a.mounted) this.updateRider(a, dt); else this.updateSoldier(a, dt);
       if (this.town) this.townEdge(a);
       a.y = this.heightAt(a.x, a.z);
       if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.18);
@@ -219,14 +241,20 @@ export class Battle {
     const dist = enemy ? Math.hypot(enemy.cx - u.cx, enemy.cz - u.cz) : 1e9;
     u.enemyDist = dist;
     this.volley(u, enemy, dist, dt);
+    if (u.bow) this.pickMark(u, dt);
 
     if (u.team === TEAM.GAUL) {
       // The enemy waits, comes on at a walk, then breaks into a charge. A defending enemy stands
       // its ground until the player's line comes close (or patience runs out).
       const wake = this.enemyDefends ? (dist < 48 || this.time > 80 ? 0 : 1e9) : (u.wake ?? 6);
-      if (!u.awake) { if (this.time > wake) { u.awake = true; u.order = 'advance'; } }
+      if (!u.awake) { if (this.time > wake) { u.awake = true; u.order = 'advance'; u.wokeAt = this.time; } }
+      else if (u.mounted) {
+        // horsemen hang back until the foot are nearly at grips, then go for a flank
+        if (u.order === 'advance' && (this.melee || this.time > u.wokeAt + 28 || !this.footStillFar(u.team, 34))) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u, mounted: true }); }
+      } else if (u.bow) { /* archers come within bowshot and stay there */ }
       else if (u.order === 'advance' && dist < 38) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u }); }
-    }
+    } else if (u.escort && u.order === 'advance' && (this.melee || !this.footStillFar(u.team, 34))) { u.escort = false; u.order = 'charge'; }
+    if (u.mounted && u.order === 'charge') return this.updateCavalry(u, dt);
     const p = this.player;
     if (u.order === 'follow' && p && !p.dead) {
       const idx = this.units.filter((x) => x.team === u.team).indexOf(u), row = (idx - 1) * 11;
@@ -237,8 +265,16 @@ export class Battle {
     } else if (u.order === 'advance' && enemy) {
       const want = Math.atan2(enemy.cx - u.cx, enemy.cz - u.cz);
       u.facing += clamp(wrap(want - u.facing), -0.4 * dt, 0.4 * dt);
-      if (!u.engaged) this.moveAnchor(u, enemy.cx, enemy.cz, 1.45, dt);
+      // archers stop at a comfortable bowshot; horsemen waiting their moment keep behind the foot
+      const stop = u.bow ? dist < BOW.range - 16 : u.mounted && (u.team === TEAM.GAUL || u.escort) ? dist < 60 : u.engaged;
+      if (!stop) this.moveAnchor(u, enemy.cx, enemy.cz, u.mounted && !u.escort ? 1.7 : 1.45, dt);
     }
+  }
+  /** True while this team has infantry in the field and none of it is yet within `gap` metres of the enemy. */
+  footStillFar(team, gap) {
+    let any = false;
+    for (const u of this.units) if (u.team === team && !u.mounted && !u.bow && !u.routed && u.alive > 0) { any = true; if ((u.enemyDist ?? 1e9) < gap) return false; }
+    return any;
   }
   moveAnchor(u, tx, tz, speed, dt) {
     const dx = tx - u.anchor.x, dz = tz - u.anchor.z, d = Math.hypot(dx, dz);
@@ -258,7 +294,10 @@ export class Battle {
     let m = base - TUNE.lossWeight * lost - u.shock;
     m -= 8 * clamp((foes - allies) / Math.max(4, allies), 0, 1.5);
     let routedFriends = 0, routedFoes = 0;
-    for (const o of this.units) { if (o === u || !o.routed) continue; if (o.team === u.team) routedFriends++; else routedFoes++; }
+    // a broken warband counts for more than a broken handful of archers
+    // (each unit counts by its share of its own army, so that a big army does not fold because two small units ran)
+    if (!this.weight) { this.weight = [0, 0]; for (const o of this.units) this.weight[o.team] += o.start * (o.mounted ? 2 : 1); }
+    for (const o of this.units) { if (o === u || !o.routed) continue; const w = Math.min(1, (4 * o.start * (o.mounted ? 2 : 1)) / this.weight[o.team]); if (o.team === u.team) routedFriends += w; else routedFoes += w; }
     m += 9 * routedFoes - 9 * routedFriends;
     if (u.team === TEAM.ROME) {
       const p = this.player;
@@ -269,7 +308,8 @@ export class Battle {
     m += u.rally;
     u.morale = clamp(m, 0, 100);
     u.wavering = u.morale < 34;
-    if (!u.routed && u.morale < 20) {
+    // a unit breaks when its nerve goes, or when there is next to nothing left of it
+    if (!u.routed && (u.morale < 20 || u.alive <= Math.max(1, Math.floor(u.start * 0.15)))) {
       u.routed = true;
       for (const a of u.agents) if (!a.dead) { a.routing = true; a.target = null; }
       this.events.push({ type: 'rout', team: u.team, unit: u });
@@ -345,7 +385,8 @@ export class Battle {
       }
     }
 
-    if (a.state === 'attack' && a.kind === 'throw' && a.aim) face = Math.atan2(a.aim.x - a.x, a.aim.z - a.z);
+    if (a.state === 'attack' && (a.kind === 'throw' || a.kind === 'shoot') && a.aim) face = Math.atan2(a.aim.x - a.x, a.aim.z - a.z);
+    else if (!engaging && u.mark && a.arrows > 0 && a.speed < 0.8) face = Math.atan2(u.mark.cx - a.x, u.mark.cz - a.z);
 
     // --- act ---
     const busy = a.state !== 'idle';
@@ -356,6 +397,8 @@ export class Battle {
     if (!busy && a.throwAt !== undefined && this.time >= a.throwAt) {
       const foe = a.throwFoe; a.throwAt = undefined;
       if (!engaging && a.ammo > 0 && foe && foe.alive > 0) this.startThrow(a, foe);
+    } else if (!busy && !engaging && u.mark && a.arrows > 0 && a.cooldown <= 0 && a.speed < 0.8) {
+      this.startShot(a, u.mark);
     } else if (!busy && t && engaging) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz);
       const off = Math.abs(wrap(Math.atan2(dx, dz) - a.yaw));
@@ -372,7 +415,7 @@ export class Battle {
       else if (v > 3.7) this.setAnim(a, 'sprint', a.animT);
       else if (v > 1.9) this.setAnim(a, 'jog', a.animT);
       else if (v > 0.3) this.setAnim(a, 'walk', a.animT);
-      else this.setAnim(a, t || (u.enemyDist < 30 && a.slot < u.cols * 2) ? 'guard' : a.slot < u.cols ? 'ready' : 'stand', a.animT);
+      else this.setAnim(a, st.bow ? 'stand' : t || (u.enemyDist < 30 && a.slot < u.cols * 2) ? 'guard' : a.slot < u.cols ? 'ready' : 'stand', a.animT);
       const info = this.T[a.anim];
       a.animT += dt * (info && info.speed ? clamp(v / info.speed, 0.5, 1.5) : 1);
     }
@@ -386,8 +429,11 @@ export class Battle {
     // men running for a walled town make for its gate
     const t = this.town;
     if (t && t.walled && t.side === dir && (t.front - a.z) * dir > -6) { gx = clamp(a.x, -t.gate + 1.3, t.gate - 1.3); gz = t.front + dir * 8; }
-    this.move(a, gx, gz, a.st.speed * 1.02, Math.atan2(gx - a.x, gz - a.z), dt, 0.1);
-    if (a.state === 'idle') { this.setAnim(a, 'sprint', a.animT); a.animT += dt * clamp(a.speed / this.T.sprint.speed, 0.5, 1.5); }
+    if (a.mounted) { this.ride(a, gx, gz, a.st.speed, a.yaw, dt, 0.5); this.gait(a, dt); if (a.state === 'idle') this.setAnim(a, 'stand', a.animT); }
+    else {
+      this.move(a, gx, gz, a.st.speed * 1.02, Math.atan2(gx - a.x, gz - a.z), dt, 0.1);
+      if (a.state === 'idle') { this.setAnim(a, 'sprint', a.animT); a.animT += dt * clamp(a.speed / this.T.sprint.speed, 0.5, 1.5); }
+    }
     if (Math.abs(a.z) > 150 || Math.abs(a.x) > 150) a.gone = true;
   }
 
@@ -404,21 +450,28 @@ export class Battle {
     let wantX = 0, wantZ = 0;
     if (d > arrive) { const sp = Math.min(maxSpeed, d * 3); wantX = (dx / d) * sp; wantZ = (dz / d) * sp; }
     // keep clear of neighbours
-    let px = 0, pz = 0;
-    this.near(a.x, a.z, 1.0, (b, d2) => {
-      if (b === a) return;
-      const min = b.team === a.team ? 0.72 : 0.85, dd = Math.sqrt(d2);
-      if (dd >= min) return;
-      const k = (min - dd) / min;
-      if (dd < 1e-3) { px += a.seed - 0.5; pz += 0.5 - a.seed; } else { px += ((a.x - b.x) / dd) * k; pz += ((a.z - b.z) / dd) * k; }
-    });
-    wantX += px * 3.2; wantZ += pz * 3.2;
+    const push = this.crowding(a);
+    wantX += push.x * 3.2; wantZ += push.z * 3.2;
     const acc = 9 * dt;
     a.vx += clamp(wantX - a.vx, -acc, acc); a.vz += clamp(wantZ - a.vz, -acc, acc);
     a.x += a.vx * dt; a.z += a.vz * dt;
     a.speed = Math.hypot(a.vx, a.vz);
     const turn = (a.state === 'attack' ? 2.5 : 7) * dt;
     a.yaw = wrap(a.yaw + clamp(wrap(face - a.yaw), -turn, turn));
+  }
+
+  /** How hard the neighbours are shouldering this one aside (each body has a radius; a horse's is larger). */
+  crowding(a, out = this._push || (this._push = { x: 0, z: 0 })) {
+    let px = 0, pz = 0;
+    this.near(a.x, a.z, a.r + (this.hasMounted ? 0.95 : 0.64), (b, d2) => {
+      if (b === a) return;
+      const min = (a.r + b.r) * (b.team === a.team ? 1 : 1.18), dd = Math.sqrt(d2);
+      if (dd >= min) return;
+      const k = ((min - dd) / min) * (b.mounted && !a.mounted ? 1.8 : 1); // a man gives way to a horse
+      if (dd < 1e-3) { px += a.seed - 0.5; pz += 0.5 - a.seed; } else { px += ((a.x - b.x) / dd) * k; pz += ((a.z - b.z) / dd) * k; }
+    });
+    out.x = px; out.z = pz;
+    return out;
   }
 
   pressing(t) {
@@ -445,8 +498,8 @@ export class Battle {
     if (a.state === 'attack') {
       const t = a.stateT * a.rate, info = T[a.kind];
       a.animT = t;
-      if (!a.struck && t >= info.hit) { a.struck = true; if (a.kind === 'throw') this.release(a); else this.resolveStrike(a); }
-      if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : (2.2 + this.rand() * 4.5) * TUNE.pace; }
+      if (!a.struck && t >= info.hit) { a.struck = true; if (a.kind === 'throw' || a.kind === 'shoot') this.release(a); else this.resolveStrike(a); }
+      if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : a.kind === 'shoot' ? 0.4 + this.rand() * 1.6 : (2.2 + this.rand() * 4.5) * TUNE.pace; }
     } else if (a.state === 'block') {
       a.animT = Math.min(a.stateT + 0.12, T.block.duration);
       if (a.stateT > 0.5) a.state = 'idle';
@@ -465,11 +518,13 @@ export class Battle {
     const arc = a.kind === 'slash' || a.kind === 'backhand' ? 0.95 : 0.5;
     const max = a.isPlayer && (a.kind === 'slash' || a.kind === 'backhand') ? 2 : 1;
     const hits = [];
-    this.near(a.x, a.z, reach + 0.4, (b, d2) => {
+    // a rider leans out and cuts to either side: his blow goes where his man is, not where the horse points
+    const v = a.victim, aim = a.mounted && v && !v.dead ? Math.atan2(v.x - a.x, v.z - a.z) : a.yaw;
+    this.near(a.x, a.z, reach + 0.4 + (this.hasMounted ? 0.5 : 0), (b, d2) => {
       if (b.team === a.team || b === a) return;
-      const d = Math.sqrt(d2);
+      const d = Math.sqrt(d2) - (b.mounted ? 0.45 : 0);
       if (d > reach + 0.35) return;
-      const off = Math.abs(wrap(Math.atan2(b.x - a.x, b.z - a.z) - a.yaw));
+      const off = Math.abs(wrap(Math.atan2(b.x - a.x, b.z - a.z) - aim));
       if (off > arc) return;
       hits.push([b, off + d * 0.3 + (b === a.victim ? -1 : 0)]);
     });
@@ -540,14 +595,15 @@ export class Battle {
     }
   }
 
-  kill(b, by, side) {
+  kill(b, by, side, cause = by && by.mounted ? 'horseman' : 'blade') {
     b.dead = true; b.state = 'dead'; b.stateT = 0; b.hp = 0; b.target = null;
-    b.deathClip = side === 'front' && this.rand() < 0.4 ? 'deathBack' : 'death';
+    b.deathClip = b.mounted || (side === 'front' && this.rand() < 0.4) ? 'deathBack' : 'death';
+    if (b.mounted) { b.hAnim = 'hDeath'; b.hT = 0; b.speed = 0; }
     this.setAnim(b, b.deathClip, 0);
     if (by) by.kills++;
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; b.unit.alive--; }
     if (b.bearer && b.unit && !b.unit.routed) { b.unit.shock += TUNE.standardShock; this.events.push({ type: 'standard', unit: b.unit, team: b.team }); }
-    this.events.push({ type: 'death', a: by, b });
+    this.events.push({ type: 'death', a: by, b, cause });
   }
 
   // ---------- javelins ----------
@@ -577,12 +633,45 @@ export class Battle {
   release(a) {
     const t = a.aim; a.aim = null;
     if (!t) return;
-    const spread = a.isPlayer ? 0.5 : 1.6;
+    const arrow = a.kind === 'shoot';
     let tx = t.x, tz = t.z;
-    const d0 = Math.hypot(tx - a.x, tz - a.z), T = Math.max(0.45, d0 / MISSILE.speed + 0.2);
+    const d0 = Math.hypot(tx - a.x, tz - a.z), T = arrow ? Math.max(0.5, d0 / BOW.speed + 0.25 + d0 * 0.008) : Math.max(0.45, d0 / MISSILE.speed + 0.2);
+    const spread = arrow ? 0.5 + d0 * 0.028 : a.isPlayer ? 0.5 : 1.6;
     tx += (t.vx || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread; tz += (t.vz || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread;
     const y0 = a.y + 1.85, y1 = this.heightAt(tx, tz) + 1.0;
-    this.missiles.push({ x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, heavy: a.type === 'legionary' || a.type === 'centurion' });
+    this.missiles.push({ x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, heavy: a.type === 'legionary' || a.type === 'centurion', arrow });
+    if (arrow) this.events.push({ type: 'loose', a });
+  }
+
+  // ---------- archers ----------
+  /** Which enemy unit a company of archers shoots at: the nearest in bowshot that is not locked in a melee with their friends. */
+  pickMark(u, dt) {
+    u.markWait = (u.markWait ?? 0) - dt;
+    if (u.markWait > 0) return;
+    u.markWait = 0.7;
+    let best = null, bd = 1e9;
+    if (!u.engaged && u.order !== 'charge' && u.order !== 'follow') for (const e of this.units) {
+      if (e.team === u.team || e.routed || e.alive === 0) continue;
+      const d = Math.hypot(e.cx - u.cx, e.cz - u.cz);
+      if (d > BOW.range || d < BOW.min) continue;
+      const score = d + (e.engaged ? 200 : 0);
+      if (score < bd) { bd = score; best = e; }
+    }
+    // an engaged unit is only shot at while it is still clear of friends
+    if (best && best.engaged) { let clear = true; this.near(best.cx, best.cz, 9, (b) => { if (b.team === u.team) clear = false; }); if (!clear) best = null; }
+    if (best && !u.mark) this.events.push({ type: 'volley', unit: u, team: u.team, arrows: true });
+    u.mark = best;
+  }
+
+  startShot(a, foe) {
+    let aim = null;
+    for (let i = 0; i < 3 && !aim; i++) { const b = foe.agents[Math.floor(this.rand() * foe.agents.length)]; if (!b.dead && !b.gone) aim = b; }
+    if (!aim) { a.cooldown = 0.5; return; }
+    const d2 = (aim.x - a.x) ** 2 + (aim.z - a.z) ** 2;
+    if (d2 > (BOW.range + 6) ** 2 || d2 < BOW.min ** 2) { a.cooldown = 0.5; return; }
+    a.aim = aim; a.arrows--;
+    a.state = 'attack'; a.kind = 'shoot'; a.stateT = 0; a.struck = false; a.rate = 0.9 + this.rand() * 0.25; a.victim = null;
+    this.setAnim(a, 'shoot', 0);
   }
 
   updateMissiles(dt) {
@@ -593,15 +682,15 @@ export class Battle {
       const ground = this.heightAt(m.x, m.z);
       if (m.t >= m.T - 0.06 && !m.spent) {
         // coming down at body height: does it find anyone?
-        let hit = null, hd = 0.75 * 0.75;
-        this.near(m.x, m.z, 0.9, (b, d2) => { if (b.team !== m.team && !b.dead && d2 < hd) { hd = d2; hit = b; } });
+        let hit = null, hd = 1e9;
+        this.near(m.x, m.z, 1.3, (b, d2) => { const r = b.mounted ? 1.1 : 0.75; if (b.team !== m.team && !b.dead && d2 < r * r && d2 < hd) { hd = d2; hit = b; } });
         m.spent = true;
         if (hit) { this.missileHit(m, hit); list.splice(i, 1); continue; }
       }
       if (m.y <= ground + 0.25) {
         list.splice(i, 1);
-        this.stuck.push({ x: m.x, y: ground, z: m.z, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)) });
-        if (this.stuck.length > 260) this.stuck.shift();
+        this.stuck.push({ x: m.x, y: ground, z: m.z, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow });
+        if (this.stuck.length > 600) this.stuck.shift();
       }
     }
   }
@@ -612,23 +701,182 @@ export class Battle {
     if (b.isPlayer) blocked = b.state === 'guard' && front;
     else {
       let chance = front && !b.routing ? 0.5 + (b.st.guard - 0.5) * 0.5 + (b.unit && b.unit.order === 'wall' ? 0.36 : 0) : 0.04;
+      if (b.st.bow) chance = 0; // no shield
       if (b.state === 'attack') chance *= 0.5;
       blocked = this.rand() < chance;
     }
     if (blocked) {
       // a pilum in the shield drags the arm down
-      b.stamina = Math.max(5, b.stamina - (m.heavy ? 18 : 9));
+      b.stamina = Math.max(5, b.stamina - (m.arrow ? 3 : m.heavy ? 18 : 9));
       if (!b.isPlayer && b.state === 'idle') { b.state = 'block'; b.stateT = 0; this.setAnim(b, 'block', 0); }
-      this.events.push({ type: 'block', a: by, b, missile: true });
+      this.events.push({ type: 'block', a: by, b, missile: true, arrow: m.arrow });
       return;
     }
-    let dmg = (26 + this.rand() * 14) * (m.heavy ? 1.25 : 1) * (1 - b.st.armour * 0.75) * TUNE.missile;
+    let dmg = m.arrow ? (27 + this.rand() * 14) * (1 - b.st.armour * 0.9) * TUNE.arrow : (26 + this.rand() * 14) * (m.heavy ? 1.25 : 1) * (1 - b.st.armour * 0.75) * TUNE.missile;
     if (by.isPlayer) dmg *= 2.4;
     b.hp -= dmg; b.lastHitBy = by;
-    if (b.unit) b.unit.shock += 0.3;
-    this.events.push({ type: 'wound', a: by, b, dmg, side: front ? 'front' : 'rear', kind: 'throw', missile: true });
-    if (b.hp <= 0) return this.kill(b, by, 'front');
+    if (b.unit) b.unit.shock += m.arrow ? 0.22 : 0.3;
+    this.events.push({ type: 'wound', a: by, b, dmg, side: front ? 'front' : 'rear', kind: 'throw', missile: true, arrow: m.arrow });
+    if (b.hp <= 0) return this.kill(b, by, 'front', m.arrow ? 'arrow' : 'javelin');
     if (b.state !== 'attack' || b.isPlayer) { b.state = 'hit'; b.stateT = 0; this.setAnim(b, 'hit', 0); }
+  }
+
+  // ---------- cavalry ----------
+  /**
+   * Horse ordered to charge work in passes: choose a victim (for preference one already fighting, or
+   * archers), swing round to a flank if it is formed and facing them, ride through it, fight for a
+   * few seconds while the shock lasts, then pull out, re-form and come again.
+   */
+  updateCavalry(u, dt) {
+    const c = u.cav || (u.cav = { phase: 'pick', t: 0 });
+    c.t += dt;
+    const tg = c.target;
+    if (c.phase !== 'pick' && (!tg || tg.routed || tg.alive === 0)) { c.phase = 'pick'; c.t = 0; }
+    if (c.phase === 'pick') {
+      let best = null, bd = 1e9;
+      for (const e of this.units) {
+        if (e.team === u.team || e.alive === 0 || e.routed) continue;
+        const d = Math.hypot(e.cx - u.cx, e.cz - u.cz) - (e.engaged ? 30 : 0) - (e.bow ? 22 : 0) + (e.order === 'wall' ? 25 : 0);
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (!best) return;
+      c.target = best; c.t = 0;
+      // a formed body facing us is not ridden at head on: go round
+      const bearing = Math.atan2(u.cx - best.cx, u.cz - best.cz), frontal = Math.abs(wrap(bearing - best.facing)) < 1.0;
+      if (frontal && !best.mounted && !best.bow && !best.engaged) { c.phase = 'flank'; c.side = wrap(bearing - best.facing) >= 0 ? 1 : -1; if (u.id % 2) c.side = -c.side; }
+      else this.launch(u, c);
+      return;
+    }
+    if (c.phase === 'flank') {
+      // a point off the victim's shoulder and a little behind it
+      const f = tg.facing, wx = tg.cx + Math.cos(f) * c.side * 30 - Math.sin(f) * 14, wz = tg.cz - Math.sin(f) * c.side * 30 - Math.cos(f) * 14;
+      const d = Math.hypot(wx - u.anchor.x, wz - u.anchor.z);
+      u.facing += clamp(wrap(Math.atan2(wx - u.cx, wz - u.cz) - u.facing), -1.2 * dt, 1.2 * dt);
+      this.moveAnchor(u, wx, wz, 7.5, dt);
+      if (d < 5 || c.t > 16 || tg.engaged) this.launch(u, c);
+    } else if (c.phase === 'charge') {
+      const along = (u.cx - tg.cx) * c.dx + (u.cz - tg.cz) * c.dz;
+      let v = 0; for (const a of u.agents) if (!a.dead && !a.gone) v += a.speed;
+      if (along > 5 || c.t > 10 || (c.t > 2.5 && v / u.alive < 2.6)) { c.phase = 'melee'; c.t = 0; }
+    } else if (c.phase === 'melee') {
+      if (c.t > 7 && !tg.mounted) {
+        // out the way we came, or straight on if we are already through
+        let ax = u.cx - tg.cx, az = u.cz - tg.cz; const d = Math.hypot(ax, az) || 1; ax /= d; az /= d;
+        u.anchor.x = clamp(u.cx + ax * 34, -135, 135); u.anchor.z = clamp(u.cz + az * 34, -135, 135);
+        u.facing = Math.atan2(-ax, -az);
+        c.phase = 'withdraw'; c.t = 0;
+      }
+    } else if (c.phase === 'withdraw') {
+      if (Math.hypot(u.cx - u.anchor.x, u.cz - u.anchor.z) < 7 || c.t > 8) { c.phase = 'pick'; c.t = 0; }
+    }
+  }
+  launch(u, c) {
+    const tg = c.target, d = Math.hypot(tg.cx - u.cx, tg.cz - u.cz) || 1;
+    c.dx = (tg.cx - u.cx) / d; c.dz = (tg.cz - u.cz) / d;
+    c.gx = tg.cx + c.dx * 16; c.gz = tg.cz + c.dz * 16;
+    u.facing = Math.atan2(c.dx, c.dz); u.anchor.x = u.cx; u.anchor.z = u.cz; this.frontToCentre(u);
+    c.phase = 'charge'; c.t = 0;
+    this.events.push({ type: 'cavcharge', unit: u, team: u.team, target: tg });
+  }
+
+  updateRider(a, dt) {
+    const u = a.unit, st = a.st, c = u.order === 'charge' ? u.cav : null, phase = c ? c.phase : 'form';
+    a.stateT += dt; a.cooldown -= dt; a.think -= dt; a.flanked = Math.max(0, a.flanked - dt);
+    if (a.state === 'idle') a.stamina = Math.min(100, a.stamina + 7 * dt);
+    if (a.routing) return this.flee(a, dt);
+
+    if (a.think <= 0) {
+      a.think = 0.25 + this.rand() * 0.15;
+      const range = phase === 'flank' || phase === 'withdraw' ? 0 : phase === 'charge' ? 3.2 : phase === 'melee' ? 9 : u.order === 'advance' ? 9 : 5;
+      let best = null, bd = Infinity;
+      if (range) this.near(a.x, a.z, range, (b, d2) => { if (b.team === a.team) return; const sc = d2 + (b === a.target ? -2 : 0); if (sc < bd) { bd = sc; best = b; } });
+      a.target = best;
+    }
+    let t = a.target;
+    if (t && (t.dead || t.gone)) t = a.target = null;
+
+    const slot = this.slotPos(u, a.slot, a._s || (a._s = {}));
+    let gx = slot.x, gz = slot.z, max, face = u.facing, arrive = 0.5;
+    const ds = Math.hypot(gx - a.x, gz - a.z);
+    if (phase === 'charge') {
+      // every rider holds his place in the line and rides for a point beyond the enemy
+      gx = c.gx + (slot.x - u.anchor.x); gz = c.gz + (slot.z - u.anchor.z); max = st.speed; arrive = 2;
+    } else if (phase === 'flank' || phase === 'withdraw') max = ds > 3 ? st.speed : 6;
+    else if (t && (phase === 'melee' || Math.hypot(slot.x - t.x, slot.z - t.z) < (u.order === 'advance' ? 8 : 4))) {
+      const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3, stand = st.reach * 0.8 + (t.mounted ? 0.5 : 0);
+      gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand; max = d > 6 ? st.speed * 0.7 : 3.4; arrive = 0.35; face = Math.atan2(dx, dz);
+    } else max = u.order === 'follow' ? (ds > 4 ? 7 : 3) : ds > 9 ? st.speed * 0.8 : ds > 2.5 ? 4 : 1.7;
+
+    const busy = a.state !== 'idle';
+    if (busy) this.advanceState(a, dt);
+    if (a.dead) return;
+    if (a.state === 'hit' || a.state === 'stagger') max *= 0.5;
+
+    if (!busy && a.throwAt !== undefined && this.time >= a.throwAt) {
+      const foe = a.throwFoe; a.throwAt = undefined;
+      if (a.ammo > 0 && foe && foe.alive > 0) this.startThrow(a, foe);
+    } else if (!busy && t && a.cooldown <= 0) {
+      const d = Math.hypot(t.x - a.x, t.z - a.z) - (t.mounted ? 0.45 : 0);
+      if (d < st.reach + 0.2 && (t.isPlayer ? t.harried <= 0 : this.pressing(t) < 2)) { this.startAttack(a, t); a.cooldown = -1; }
+    }
+    this.ride(a, gx, gz, max, face, dt, arrive);
+    if (a.speed > 4.2) this.rideDown(a);
+    this.gait(a, dt);
+    if (a.state === 'idle') { this.setAnim(a, t ? 'guard' : 'stand', a.animT); a.animT += dt; }
+  }
+
+  /** A horse goes where it is pointed: it turns through an arc, gathers and loses speed gradually, and cannot sidestep. */
+  ride(a, gx, gz, maxSpeed, face, dt, arrive) {
+    const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
+    let want = 0, heading = face;
+    if (d > arrive) { heading = Math.atan2(dx, dz); want = Math.min(maxSpeed, Math.max(1.4, d * 1.1)); }
+    const off = wrap(heading - a.yaw);
+    if (Math.abs(off) > 0.8) want = Math.min(want, 3.2); // collect before a tight turn
+    const turn = (a.speed > 6 ? 1.25 : a.speed > 2.5 ? 2.2 : 3) * dt;
+    a.yaw = wrap(a.yaw + clamp(off, -turn, turn));
+    const acc = (want > a.speed ? 4.2 : 8.5) * dt;
+    a.speed = Math.max(0, a.speed + clamp(want - a.speed, -acc, acc));
+    const push = this.crowding(a);
+    a.vx = Math.sin(a.yaw) * a.speed + push.x * 2.6; a.vz = Math.cos(a.yaw) * a.speed + push.z * 2.6;
+    a.x += a.vx * dt; a.z += a.vz * dt;
+  }
+
+  /** The horse's own animation: its gait follows its speed. */
+  gait(a, dt) {
+    const T = this.T, v = a.speed, next = v > 3.1 ? 'hGallop' : v > 0.3 ? 'hWalk' : 'hIdle';
+    if (next !== a.hAnim) { a.hAnim = next; if (next === 'hIdle') a.hT = a.seed * 3; }
+    a.hT += dt * (next === 'hGallop' ? clamp(v / T.hGallop.speed, 0.55, 1.35) : next === 'hWalk' ? clamp(v / T.hWalk.speed, 0.6, 1.7) : 1);
+  }
+
+  /** A horse at speed bowls over whoever is in front of it, unless they are braced to receive it. */
+  rideDown(a) {
+    const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), power = clamp(a.speed / 9, 0.4, 1.15);
+    this.near(a.x + fx * 1.15, a.z + fz * 1.15, 1.0, (b) => {
+      if (b.team === a.team || b.dead || this.time - b.bumped < 1.2 || a.speed < 4.2) return;
+      b.bumped = this.time;
+      const ub = b.unit;
+      if (b.mounted) { a.speed *= 0.5; b.speed *= 0.6; this.events.push({ type: 'impact', a, b, power: power * 0.5 }); return; }
+      // men standing in formation with their faces to the horse take it on their shields, and may get a blade into it
+      const facing = Math.abs(wrap(Math.atan2(a.x - b.x, a.z - b.z) - b.yaw)) < 1.1;
+      let brace = 1;
+      if (b.isPlayer) brace = b.state === 'guard' && facing ? 0.3 : 1;
+      else if (ub && !ub.routed && facing && !b.routing && b.state !== 'stagger') brace = ub.order === 'wall' ? 0.3 : ub.order === 'hold' || ub.order === 'advance' ? 0.6 : 0.9;
+      if (b.routing) brace = 1.4;
+      const dmg = (20 + this.rand() * 16) * power * brace * (1 - b.st.armour * 0.5) * TUNE.impact;
+      a.speed *= brace < 0.5 ? 0.3 : brace < 0.8 ? 0.5 : 0.68;
+      if (ub) { const rear = Math.abs(wrap(Math.atan2(a.x - ub.cx, a.z - ub.cz) - ub.facing)) > 1.7; ub.shock += (0.4 + (rear ? 0.45 : 0)) * power * brace; }
+      b.hp -= dmg; b.lastHitBy = a;
+      b.vx += fx * a.speed * 0.5; b.vz += fz * a.speed * 0.5;
+      this.events.push({ type: 'impact', a, b, power: power * brace });
+      if (b.hp <= 0) this.kill(b, a, facing ? 'front' : 'rear', 'impact');
+      else if (brace > 0.5 || b.isPlayer) { b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0); }
+      else { b.stamina = Math.max(5, b.stamina - 22); b.state = 'block'; b.stateT = 0; if (!b.isPlayer) this.setAnim(b, 'block', 0); }
+      if (brace < 0.8 && !b.isPlayer && this.rand() < 0.3) {
+        a.hp -= (22 + this.rand() * 16) * TUNE.lethality * 2 * (1 - a.st.armour * 0.5); a.lastHitBy = b;
+        if (a.unit) a.unit.shock += 0.4;
+        if (a.hp <= 0) this.kill(a, b, 'front'); else { a.state = 'hit'; a.stateT = 0; this.setAnim(a, 'hit', 0); }
+      }
+    });
   }
 
   // ---------- player ----------
@@ -690,6 +938,17 @@ export class Battle {
 
   checkResult() {
     if (this.result) return;
+    // A battle must end. If the fighting has died away with both sides still on the field, the enemy
+    // is sent in; if even that brings no contact, the side with fewer men left gives up the ground.
+    for (const e of this.events) if (CONTACT.has(e.type)) { this.lastContact = this.time; break; }
+    if (this.melee && this.time - Math.max(this.lastContact || 0, this.meleeStart) > 35) {
+      const lull = this.time - Math.max(this.lastContact || 0, this.meleeStart), men = [0, 0];
+      for (const u of this.units) if (!u.routed) { men[u.team] += u.alive; if (u.team === TEAM.GAUL && u.awake && u.order !== 'charge') u.order = 'charge'; }
+      if (lull > 95) for (const u of this.units) if (!u.routed && u.alive > 0 && u.team === (men[TEAM.ROME] >= men[TEAM.GAUL] ? TEAM.GAUL : TEAM.ROME)) {
+        u.routed = true; for (const a of u.agents) if (!a.dead) { a.routing = true; a.target = null; }
+        this.events.push({ type: 'rout', team: u.team, unit: u });
+      }
+    }
     let rome = 0, gaul = 0;
     for (const u of this.units) if (!u.routed && u.alive > 0) { if (u.team === TEAM.ROME) rome++; else gaul++; }
     if (gaul === 0) { this.result = 'victory'; this.events.push({ type: 'result', result: 'victory' }); }
@@ -703,7 +962,7 @@ export class Battle {
   }
 }
 
-/** The opening scenario: three centuries against four warbands across a shallow dip. */
+/** The opening scenario: three centuries against four warbands across a shallow dip, each side with archers behind and horse on a wing. */
 export function standardBattle(opts = {}) {
   const b = new Battle(opts);
   const R = TEAM.ROME, G = TEAM.GAUL;
@@ -714,6 +973,12 @@ export function standardBattle(opts = {}) {
   for (let i = 0; i < 4; i++) {
     const u = b.addUnit({ team: G, name: bands[i], type: 'tribesman', fury: true, count: 42, cols: 11, x: (i - 1.5) * 14, z: 52 + (i % 2) * 3, facing: Math.PI, spacing: 1.15, rankSpacing: 1.35, loose: 0.7, mix: { type: 'noble', chance: 0.14 } });
     u.wake = 7 + i * 0.8;
+  }
+  if (!opts.plain) {
+    b.addUnit({ team: R, name: 'Cretan archers', type: 'archer', count: 20, ...ARRAY.archer, cols: 10, x: 0, z: -37, facing: 0 });
+    b.addUnit({ team: R, name: 'Allied horse', type: 'cavalry', count: 12, ...ARRAY.cavalry, cols: 6, x: 34, z: -30, facing: 0 });
+    b.addUnit({ team: G, name: 'Gallic hunters', type: 'archer', count: 20, ...ARRAY.archer, cols: 10, x: 4, z: 66, facing: Math.PI, loose: 0.6 }).wake = 8;
+    b.addUnit({ team: G, name: 'Noble horse', type: 'cavalry', count: 12, ...ARRAY.cavalry, cols: 6, x: -40, z: 60, facing: Math.PI, loose: 0.5 }).wake = 8;
   }
   return b;
 }

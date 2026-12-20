@@ -1,0 +1,44 @@
+<!doctype html><html><body style="margin:0;background:#222"><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const page = +(q.get('page') || 0), per = +(q.get('per') || 8), cols = 7, cw = 200, ch = 210;
+const yaw = +(q.get('yaw') || 0.6);
+const gltf = await new GLTFLoader().loadAsync((await import('/src/assets.js')).ASSETS.soldier);
+const clips = gltf.animations.slice(page * per, page * per + per);
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(cols * cw, clips.length * ch);
+renderer.setScissorTest(true);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x30343a);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.5); sun.position.set(2, 4, 3); scene.add(sun);
+scene.add(gltf.scene);
+const grid = new THREE.GridHelper(4, 8, 0x888888, 0x555555); scene.add(grid);
+// forward marker (+Z in model space)
+const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.02, 0), 0.8, 0xff4444); scene.add(arrow);
+const cam = new THREE.PerspectiveCamera(32, cw / ch, 0.1, 50);
+const mixer = new THREE.AnimationMixer(gltf.scene);
+const labels = [];
+clips.forEach((clip, r) => {
+  const action = mixer.clipAction(clip); action.play();
+  for (let c = 0; c < cols; c++) {
+    mixer.setTime(0); action.time = 0;
+    const t = clip.duration * (c / (cols - 1)) * 0.999;
+    mixer.setTime(t);
+    gltf.scene.updateMatrixWorld(true);
+    const y = (clips.length - 1 - r) * ch;
+    renderer.setViewport(c * cw, y, cw, ch); renderer.setScissor(c * cw, y, cw, ch);
+    cam.position.set(Math.sin(yaw) * 4.6, 1.5, Math.cos(yaw) * 4.6); cam.lookAt(0, 0.95, 0);
+    renderer.render(scene, cam);
+  }
+  action.stop();
+  labels.push(clip.name + ' ' + clip.duration.toFixed(2) + 's');
+});
+const d = document.createElement('div'); d.style.cssText = 'position:absolute;left:0;top:0;font:bold 13px sans-serif;color:#ff0';
+d.innerHTML = labels.map((l, r) => `<div style="position:absolute;top:${r * ch + 3}px;left:4px;white-space:nowrap">${l}</div>`).join('');
+document.body.appendChild(d);
+window.DONE = true;
+</script></body></html>

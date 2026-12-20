@@ -1,0 +1,310 @@
+// The battlefield: rolling terrain with blended ground textures, photographic sky, sun with shadows,
+// haze, grass and a distant tree line.
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ASSETS } from '../assets.js';
+
+const TILE = 5; // metres per ground-texture repeat
+const SIZE = 900; // terrain edge length
+const HAZE = new THREE.Color(0x9aa3b4);
+
+// ---------- deterministic noise ----------
+function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hash2(ix, iz, seed) { let h = (ix * 374761393 + iz * 668265263 + seed * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, z, seed, period = 0) {
+  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+  const w = (a) => (period ? ((a % period) + period) % period : a);
+  const a = hash2(w(ix), w(iz), seed), b = hash2(w(ix + 1), w(iz), seed), c = hash2(w(ix), w(iz + 1), seed), d = hash2(w(ix + 1), w(iz + 1), seed);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+
+/** Ground height in metres. Gentle in the middle where the fighting happens, rising to ridges far out. */
+export function heightAt(x, z) {
+  const r = Math.hypot(x, z);
+  const roll = (vnoise(x / 70, z / 70, 11) - 0.5) * 5 + (vnoise(x / 28, z / 28, 23) - 0.5) * 1.1;
+  const far = Math.max(0, r - 170);
+  const ridge = far * far * 0.00032 * (0.3 + vnoise(x / 160, z / 160, 5) * 1.4) + (far > 0 ? (vnoise(x / 45, z / 45, 31) - 0.5) * Math.min(8, far * 0.05) : 0);
+  return roll + ridge;
+}
+
+// Tileable noise (three independent channels) used both by the ground shader and for scattering.
+const NOISE_N = 256;
+function makeNoise() {
+  const data = new Uint8Array(NOISE_N * NOISE_N * 4);
+  for (let y = 0; y < NOISE_N; y++) for (let x = 0; x < NOISE_N; x++) for (let c = 0; c < 3; c++) {
+    let v = 0, amp = 0.5, f = 8;
+    for (let o = 0; o < 4; o++) { v += amp * vnoise((x / NOISE_N) * f, (y / NOISE_N) * f, 101 + c * 17 + o, f); amp *= 0.5; f *= 2; }
+    data[(y * NOISE_N + x) * 4 + c] = Math.max(0, Math.min(255, (v / 0.9375) * 255));
+    data[(y * NOISE_N + x) * 4 + 3] = 255;
+  }
+  return data;
+}
+const noiseData = makeNoise();
+function noiseAt(u, v, c) {
+  const fx = (((u % 1) + 1) % 1) * NOISE_N, fy = (((v % 1) + 1) % 1) * NOISE_N;
+  const x0 = Math.floor(fx) % NOISE_N, y0 = Math.floor(fy) % NOISE_N, x1 = (x0 + 1) % NOISE_N, y1 = (y0 + 1) % NOISE_N, kx = fx - Math.floor(fx), ky = fy - Math.floor(fy);
+  const g = (x, y) => noiseData[(y * NOISE_N + x) * 4 + c] / 255;
+  return (g(x0, y0) * (1 - kx) + g(x1, y0) * kx) * (1 - ky) + (g(x0, y1) * (1 - kx) + g(x1, y1) * kx) * ky;
+}
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Ground cover at a point: { dry, dirt } in 0..1 (mirrors the shader below). */
+export function coverAt(x, z) {
+  const u = x / TILE, v = z / TILE;
+  const n1 = noiseAt(u * 0.021, v * 0.021, 0), n2 = noiseAt(u * 0.13 + 0.37, v * 0.13 + 0.37, 1), n3 = noiseAt(u * 0.009 + 0.11, v * 0.009 + 0.11, 2);
+  return { dry: sstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35), dirt: sstep(0.64, 0.78, n3 * 0.62 + n2 * 0.38) };
+}
+
+async function loadTextures(urls) {
+  const L = new THREE.TextureLoader();
+  const files = { terrain_grass_col: urls.grassCol, terrain_grass_nor: urls.grassNor, terrain_dirt_col: urls.dirtCol, terrain_dirt_nor: urls.dirtNor, terrain_dry_col: urls.dryCol, terrain_dry_nor: urls.dryNor, sky: urls.sky };
+  const names = Object.keys(files);
+  const tex = await Promise.all(names.map((n) => L.loadAsync(files[n])));
+  const out = {};
+  names.forEach((n, i) => {
+    const t = tex[i];
+    if (n !== 'sky') { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+    if (n.endsWith('_col') || n === 'sky') t.colorSpace = THREE.SRGBColorSpace;
+    out[n] = t;
+  });
+  out.sky.wrapS = THREE.RepeatWrapping; out.sky.wrapT = THREE.ClampToEdgeWrapping;
+  return out;
+}
+
+function makeTerrain(tex) {
+  const seg = 220;
+  const g = new THREE.PlaneGeometry(SIZE, SIZE, seg, seg);
+  g.rotateX(-Math.PI / 2);
+  const P = g.attributes.position, U = g.attributes.uv;
+  for (let i = 0; i < P.count; i++) {
+    // Denser grid in the middle: warp the regular grid so cells are ~2 m near the centre.
+    let x = P.getX(i), z = P.getZ(i);
+    const warp = (a) => Math.sign(a) * (Math.abs(a) / (SIZE / 2)) ** 1.7 * (SIZE / 2);
+    x = warp(x); z = warp(z);
+    P.setXYZ(i, x, heightAt(x, z), z);
+    U.setXY(i, x / TILE, z / TILE);
+  }
+  g.computeVertexNormals();
+  const noise = new THREE.DataTexture(noiseData, NOISE_N, NOISE_N, THREE.RGBAFormat);
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true;
+  const mat = new THREE.MeshStandardMaterial({ map: tex.terrain_grass_col, normalMap: tex.terrain_grass_nor, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
+  mat.normalScale.set(0.9, 0.9);
+  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tNoise: { value: noise } };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise;')
+      .replace('#include <map_fragment>', `
+        vec2 tuv = vMapUv;
+        float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
+        float wDry = smoothstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35);
+        float wDirt = smoothstep(0.64, 0.78, n3 * 0.62 + n2 * 0.38);
+        // each layer is sampled at two scales so the repeat does not show from a distance
+        vec3 cGrass = mix(texture2D(map, tuv).rgb, texture2D(map, tuv * 0.19 + 0.3).rgb, 0.45);
+        vec3 cDry = mix(texture2D(tDry, tuv * 0.8).rgb, texture2D(tDry, tuv * 0.17 + 0.6).rgb, 0.45);
+        vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
+        vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * vec3(0.6, 0.56, 0.5), wDirt);
+        ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r);
+        diffuseColor.rgb *= ground;`)
+      .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', '(mix(mix(texture2D(normalMap, tuv).xyz, texture2D(tDryN, tuv * 0.8).xyz, wDry), texture2D(tDirtN, tuv * 0.7).xyz, wDirt) * 2.0 - 1.0)');
+  };
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function makeSky(tex) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, gain: { value: 1.0 } },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: `uniform sampler2D map; uniform vec3 haze; uniform float gain; varying vec3 vDir;
+      void main(){
+        vec3 d = normalize(vDir);
+        float u = atan(d.z, d.x) / 6.2831853 + 0.5;
+        float v = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963;
+        vec3 c = texture2D(map, vec2(u, clamp(v, 0.004, 0.999))).rgb * gain;
+        c = mix(c, haze, smoothstep(0.1, -0.02, d.y) * 0.9);
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
+  mesh.frustumCulled = false; mesh.renderOrder = -10;
+  return mesh;
+}
+
+/** Direction to the brightest part of an equirect HDR (three.js equirect convention). */
+function sunDirection(hdr) {
+  const { data, width, height } = hdr.image;
+  let best = -1, bx = 0, by = 0;
+  for (let y = 0; y < height / 2; y += 2) for (let x = 0; x < width; x += 2) {
+    const i = (y * width + x) * 4, l = data[i] + data[i + 1] + data[i + 2];
+    if (l > best) { best = l; bx = x; by = y; }
+  }
+  // Data row 0 is the top of the picture for .hdr files (flipY is off for data textures).
+  const u = (bx + 0.5) / width, v = 1 - (by + 0.5) / height;
+  const phi = (u - 0.5) * Math.PI * 2, theta = (v - 0.5) * Math.PI;
+  return new THREE.Vector3(Math.cos(theta) * Math.cos(phi), Math.sin(theta), Math.cos(theta) * Math.sin(phi)).normalize();
+}
+
+function grassTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  const rnd = mulberry(7);
+  for (let i = 0; i < 230; i++) {
+    const x = 16 + rnd() * 480, h = 60 + rnd() * rnd() * 190, lean = (rnd() - 0.5) * 60, w = 1.6 + rnd() * 2.2;
+    const dry = rnd() < 0.35, v = 0.8 + rnd() * 0.4;
+    const col = (r, gg, b) => `rgb(${Math.round(r * v)},${Math.round(gg * v)},${Math.round(b * v)})`;
+    const grad = g.createLinearGradient(0, 256, 0, 256 - h);
+    grad.addColorStop(0, dry ? col(84, 78, 44) : col(52, 62, 30)); grad.addColorStop(1, dry ? col(168, 158, 104) : col(112, 126, 66));
+    g.fillStyle = grad;
+    g.beginPath(); g.moveTo(x - w, 256); g.quadraticCurveTo(x - w * 0.4 + lean * 0.35, 256 - h * 0.6, x + lean, 256 - h); g.quadraticCurveTo(x + w * 0.6 + lean * 0.35, 256 - h * 0.55, x + w, 256); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function makeGrass(count, radius) {
+  const quads = [];
+  for (let k = 0; k < 3; k++) {
+    const q = new THREE.PlaneGeometry(1.0, 0.4); q.translate(0, 0.19, 0); q.rotateY((k * Math.PI) / 3 + 0.2);
+    quads.push(q);
+  }
+  const geo = mergeGeometries(quads);
+  const N = geo.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); // lit like the ground it stands on
+  const mat = new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.5 });
+  mat.onBeforeCompile = (sh) => {
+    // fade tufts into the ground texture with distance instead of popping
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+      vec4 wp = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      float gd = distance(wp.xyz, cameraPosition);
+      transformed.y *= 1.0 - smoothstep(55.0, 95.0, gd);
+      #include <project_vertex>`);
+    // Blades are lit as if they were the ground (straight up), whichever way a card faces.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+  };
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  const rnd = mulberry(99), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  let n = 0;
+  for (let tries = 0; tries < count * 3 && n < count; tries++) {
+    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * radius;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const cov = coverAt(x, z);
+    if (rnd() < cov.dirt * 0.95 + 0.05) continue;
+    const k = 0.7 + rnd() * 0.7;
+    p.set(x, heightAt(x, z) - 0.02, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k, k * (0.6 + rnd() * 0.9), k);
+    mesh.setMatrixAt(n, m.compose(p, q, s));
+    const v = 0.75 + rnd() * 0.4;
+    col.setRGB(v * (0.9 + cov.dry * 0.3), v * (1.0 + cov.dry * 0.1), v * (0.8 + cov.dry * 0.1));
+    mesh.setColorAt(n, col);
+    n++;
+  }
+  mesh.count = n;
+  mesh.receiveShadow = true; mesh.castShadow = false; mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Paints a broadleaf tree (trunk, boughs, then thousands of leaf dabs lit from the sun side). */
+function paintTree(g, ox, size, rnd) {
+  const cx = ox + size / 2, ground = size - 4;
+  const crownY = size * (0.4 + rnd() * 0.06), crownRx = size * (0.33 + rnd() * 0.1), crownRy = size * (0.3 + rnd() * 0.06);
+  g.strokeStyle = '#2c2218'; g.lineCap = 'round';
+  const bough = (x0, y0, x1, y1, w) => { g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + (rnd() - 0.5) * size * 0.06, (y0 + y1) / 2, x1, y1); g.stroke(); };
+  bough(cx, ground, cx + (rnd() - 0.5) * size * 0.04, crownY + crownRy * 0.3, size * 0.05);
+  for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (rnd() - 0.5) * 2.2; bough(cx, crownY + crownRy * 0.55, cx + Math.cos(a) * crownRx * 0.8, crownY + Math.sin(a) * crownRy * 0.7, size * 0.018); }
+  const clumps = [];
+  for (let i = 0; i < 16; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()); clumps.push([cx + Math.cos(a) * r * crownRx * 0.78, crownY + Math.sin(a) * r * crownRy * 0.74, size * (0.09 + rnd() * 0.07)]); }
+  clumps.sort((p, q) => q[1] - p[1]); // lower clumps first so upper ones overlap them
+  const dab = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, r, r * 0.62, rnd() * 3.14, 0, 6.28); g.fill(); };
+  const tones = [[24, 33, 16], [38, 52, 24], [58, 76, 34], [84, 102, 48], [112, 128, 64]];
+  for (const [x, y, r] of clumps) {
+    for (let pass = 0; pass < tones.length; pass++) {
+      const n = 150 - pass * 22, t = tones[pass];
+      // each lighter tone is confined closer to the lit (upper left) side of the clump
+      const sx = -r * 0.12 * pass, sy = -r * 0.16 * pass, rr = r * (1 - pass * 0.13);
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * 6.28, d = Math.sqrt(rnd()) * rr, v = 0.85 + rnd() * 0.3;
+        dab(x + sx + Math.cos(a) * d, y + sy + Math.sin(a) * d * 0.85, size * 0.012 * (0.7 + rnd() * 0.7), `rgb(${Math.round(t[0] * v)},${Math.round(t[1] * v)},${Math.round(t[2] * v)})`);
+      }
+    }
+  }
+}
+
+function makeTrees(count) {
+  const rnd = mulberry(4242);
+  const V = 4, S = 512;
+  const c = document.createElement('canvas'); c.width = S * V; c.height = S;
+  const g = c.getContext('2d');
+  for (let v = 0; v < V; v++) paintTree(g, v * S, S, rnd);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, fog: true });
+  mat.color.setScalar(1.25);
+  const group = new THREE.Group();
+  const per = Math.ceil(count / V);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  // Trees stand in copses around the field, never on it.
+  const copses = [];
+  for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = 130 + rnd() * 230; copses.push([Math.cos(a) * r, Math.sin(a) * r, 12 + rnd() * 40]); }
+  for (let v = 0; v < V; v++) {
+    const quads = [0, 1].map((k) => {
+      const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(k * Math.PI / 2);
+      const U = quad.attributes.uv; for (let i = 0; i < U.count; i++) U.setX(i, (v + U.getX(i)) / V);
+      return quad;
+    });
+    const mesh = new THREE.InstancedMesh(mergeGeometries(quads), mat, per);
+    for (let i = 0; i < per; i++) {
+      const cp = copses[Math.floor(rnd() * copses.length)], a = rnd() * 6.28, r = Math.sqrt(rnd()) * cp[2];
+      const x = cp[0] + Math.cos(a) * r, z = cp[1] + Math.sin(a) * r, k = 9 + rnd() * 7;
+      p.set(x, heightAt(x, z) - 0.3, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k * (0.9 + rnd() * 0.3), k, k * (0.9 + rnd() * 0.3));
+      mesh.setMatrixAt(i, m.compose(p, q, s));
+      const sh = 0.8 + rnd() * 0.35; mesh.setColorAt(i, new THREE.Color(sh, sh, sh * 0.95));
+    }
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  }
+  return group;
+}
+
+export async function createWorld(renderer, { assets = ASSETS, grass = 70000, shadowSize = 2048 } = {}) {
+  const [tex, hdr] = await Promise.all([loadTextures(assets), new RGBELoader().setDataType(THREE.FloatType).loadAsync(assets.skyHdr)]);
+  const scene = new THREE.Scene();
+  hdr.mapping = THREE.EquirectangularReflectionMapping;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(hdr).texture;
+  scene.environmentIntensity = 0.85;
+  pmrem.dispose();
+  scene.fog = new THREE.FogExp2(HAZE, 0.0026);
+
+  const sky = makeSky(tex); scene.add(sky);
+  const terrain = makeTerrain(tex); scene.add(terrain);
+  const grassMesh = makeGrass(grass, 110); scene.add(grassMesh);
+  scene.add(makeTrees(320));
+
+  const sunDir = sunDirection(hdr);
+  if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows a readable length
+  hdr.dispose();
+  const sun = new THREE.DirectionalLight(0xfff0d8, 3.3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
+  const R = 46;
+  Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 260 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  scene.add(sun, sun.target);
+
+  const texel = (R * 2) / shadowSize;
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize(), upv = new THREE.Vector3().crossVectors(sunDir, right).normalize();
+  const tmp = new THREE.Vector3();
+  /** Keeps the shadowed area centred ahead of the camera, snapped to shadow texels so edges do not shimmer. */
+  function update(camera, focus) {
+    sky.position.copy(camera.position);
+    tmp.copy(focus);
+    const a = Math.round(tmp.dot(right) / texel) * texel, b = Math.round(tmp.dot(upv) / texel) * texel, c = tmp.dot(sunDir);
+    tmp.set(0, 0, 0).addScaledVector(right, a).addScaledVector(upv, b).addScaledVector(sunDir, c);
+    sun.target.position.copy(tmp);
+    sun.position.copy(tmp).addScaledVector(sunDir, 120);
+    sun.target.updateMatrixWorld();
+  }
+  return { scene, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE };
+}

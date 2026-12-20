@@ -1,0 +1,89 @@
+// On-screen battle interface (plain DOM over the canvas).
+import { TEAM, ORDERS, BLOCK_FOR } from '../battle/sim.js';
+
+const $ = (id) => document.getElementById(id);
+const ORDER_LABEL = { hold: 'Hold', follow: 'Follow me', advance: 'Advance', charge: 'Charge', wall: 'Shield wall' };
+const ROTATE = { up: 0, right: 90, down: 180, left: 270 };
+const ATTACK_ARROW = { overhead: 'up', slash: 'right', backhand: 'left', thrust: 'down' };
+const ATTACK_NAME = { overhead: 'overhead blow', slash: 'cut from the right', backhand: 'cut from the left', thrust: 'thrust' };
+
+export class Hud {
+  constructor() {
+    this.el = $('hud');
+    this.orders = {};
+    $('orders').innerHTML = '';
+    ORDERS.forEach((o, i) => {
+      const d = document.createElement('div');
+      d.className = 'order'; d.innerHTML = `<kbd>${i + 1}</kbd>${ORDER_LABEL[o]}`;
+      $('orders').appendChild(d); this.orders[o] = d;
+    });
+    this.rally = document.createElement('div');
+    this.rally.className = 'order'; this.rally.innerHTML = '<kbd>R</kbd>Rally';
+    $('orders').appendChild(this.rally);
+    this.unitRows = new Map();
+    this.feed = [];
+  }
+
+  show(on) { this.el.hidden = !on; }
+
+  reset(battle) {
+    $('units').innerHTML = ''; this.unitRows.clear();
+    for (const u of battle.units) {
+      if (u.team !== TEAM.ROME) continue;
+      const row = document.createElement('div');
+      row.className = 'unit'; row.innerHTML = `<span class="n">${u.name}</span><span class="c"></span><span class="m"></span>`;
+      $('units').appendChild(row); this.unitRows.set(u, row);
+    }
+    $('feed').innerHTML = ''; this.feed = [];
+  }
+
+  say(text, tone = '') {
+    const p = document.createElement('p');
+    p.textContent = text; p.className = tone;
+    $('feed').appendChild(p);
+    requestAnimationFrame(() => p.classList.add('on'));
+    const item = { p, t: 5.5 };
+    this.feed.push(item);
+    while (this.feed.length > 4) this.feed.shift().p.remove();
+  }
+
+  update(battle, input, dt) {
+    const r = battle.count(TEAM.ROME), g = battle.count(TEAM.GAUL);
+    $('romeCount').textContent = r.alive; $('gaulCount').textContent = g.alive;
+    const total = r.alive + g.alive || 1;
+    $('romeBar').style.width = (r.alive / total) * 100 + '%'; $('gaulBar').style.width = (g.alive / total) * 100 + '%';
+
+    let order = null;
+    for (const [u, row] of this.unitRows) {
+      row.children[1].textContent = u.alive;
+      row.children[2].textContent = u.alive === 0 ? 'destroyed' : u.routed ? 'routing' : u.wavering ? 'wavering' : u.morale > 70 ? 'eager' : 'steady';
+      row.className = 'unit' + (u.routed ? ' rout' : u.wavering ? ' waver' : '');
+      if (!u.routed) order = order ?? u.order;
+    }
+    for (const o in this.orders) this.orders[o].classList.toggle('on', o === order);
+    this.rally.classList.toggle('cool', battle.rallyCooldown > 0);
+    this.rally.lastChild.textContent = battle.rallyCooldown > 0 ? `Rally ${Math.ceil(battle.rallyCooldown)}` : 'Rally';
+
+    const p = battle.player;
+    $('hp').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
+    $('stamina').style.width = Math.max(0, p.stamina) + '%';
+
+    // armed direction, and the direction of a blow that is on its way
+    const aim = $('aimDir'), threat = $('threat');
+    let stance = '';
+    if (p.state === 'guard') { aim.className = 'on block'; this.arrow(aim, p.blockDir, 26); stance = 'shield up'; }
+    else if (p.state === 'chamber' || p.state === 'attack') { aim.className = 'on'; this.arrow(aim, ATTACK_ARROW[p.kind], 26); stance = ATTACK_NAME[p.kind]; }
+    else { aim.className = ''; if (p.state === 'stagger') stance = 'guard broken'; }
+    $('stance').textContent = p.dead ? 'you have fallen' : stance;
+    let incoming = null;
+    if (!p.dead) battle.near(p.x, p.z, 3, (a) => { if (a.team !== p.team && a.state === 'attack' && a.victim === p && !a.struck) incoming = a; });
+    if (incoming) { threat.className = 'on'; this.arrow(threat, BLOCK_FOR[incoming.kind], 44); } else threat.className = '';
+
+    for (const f of this.feed) { f.t -= dt; if (f.t < 0) f.p.classList.remove('on'); }
+  }
+
+  arrow(el, dir, dist) {
+    const a = ROTATE[dir] ?? 0, rad = (a * Math.PI) / 180;
+    el.style.transform = `translate(${Math.sin(rad) * dist}px, ${-Math.cos(rad) * dist}px) rotate(${a}deg)`;
+  }
+}

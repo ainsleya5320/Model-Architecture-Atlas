@@ -1,0 +1,80 @@
+import * as THREE from 'three';
+import { tileUV } from './atlas.js';
+
+const WHITE = [1, 1, 1];
+export const TINT = { none: [0, 0, 0], cloth: [1, 0, 0], accent: [0, 1, 0], skin: [0, 0, 1] };
+
+/** Accumulates skinned geometry for one soldier type (everything in bind/T-pose space). */
+export class MeshBuilder {
+  constructor(rig) {
+    this.rig = rig;
+    this.pos = []; this.nor = []; this.uv = []; this.si = []; this.sw = []; this.tint = []; this.col = []; this.idx = [];
+  }
+  get count() { return this.pos.length / 3; }
+  /** bones: [[boneIndex, weight], ...] (max 4) */
+  vertex(p, n, uv, bones, tint = TINT.none, color = WHITE) {
+    const i = this.count;
+    this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.uv.push(uv[0], uv[1]);
+    if (bones.length > 1) bones = [...bones].sort((a, b) => b[1] - a[1]); // heaviest first: far LODs use only the first two
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += bones[k]?.[1] ?? 0;
+    for (let k = 0; k < 4; k++) { this.si.push(bones[k]?.[0] ?? 0); this.sw.push((bones[k]?.[1] ?? 0) / (sum || 1)); }
+    this.tint.push(tint[0], tint[1], tint[2]);
+    this.col.push(color[0] ** 2.2, color[1] ** 2.2, color[2] ** 2.2); // given as sRGB, stored linear
+    return i;
+  }
+  tri(a, b, c) { this.idx.push(a, b, c); }
+  quad(a, b, c, d) { this.idx.push(a, b, c, a, c, d); }
+
+  bodyWeights(i) {
+    const { skinIndex, skinWeight } = this.rig.body, out = [];
+    for (let k = 0; k < 4; k++) if (skinWeight[i * 4 + k] > 0) out.push([skinIndex[i * 4 + k], skinWeight[i * 4 + k]]);
+    return out;
+  }
+  /** Weights copied from the closest body vertex (optionally restricted to a subset). */
+  nearestWeights(p, subset) {
+    const P = this.rig.body.position;
+    let best = -1, bd = Infinity;
+    const test = (i) => { const dx = P[i * 3] - p.x, dy = P[i * 3 + 1] - p.y, dz = P[i * 3 + 2] - p.z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; best = i; } };
+    if (subset) for (const i of subset) test(i); else for (let i = 0; i < this.rig.body.count; i++) test(i);
+    return this.bodyWeights(best);
+  }
+  bone(name) { return [[this.rig.boneIndex[name], 1]]; }
+
+  /**
+   * Adds a three.js BufferGeometry (already positioned in bind space).
+   * weights: bone name | fn(position) -> [[idx,w],...]
+   * uv: tile name (uses the geometry's own uv, scaled by uvScale) | fn(pos, normal, uv) -> [u,v] atlas coords
+   */
+  add(geometry, weights, uv, tint = TINT.none, uvScale = [1, 1], color = WHITE) {
+    const g = geometry.index ? geometry : geometry.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+    const base = this.count, p = new THREE.Vector3(), n = new THREE.Vector3(), t = [0, 0];
+    const fixed = typeof weights === 'string' ? this.bone(weights) : null;
+    for (let i = 0; i < P.count; i++) {
+      p.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i);
+      const gu = U ? U.getX(i) : 0, gv = U ? U.getY(i) : 0;
+      const a = typeof uv === 'string' ? tileUV(uv, gu * uvScale[0], (1 - gv) * uvScale[1], t) : uv(p, n, gu, gv);
+      this.vertex(p, n, a, fixed || weights(p), tint, color);
+    }
+    if (g.index) for (let i = 0; i < g.index.count; i++) this.idx.push(base + g.index.getX(i));
+    else for (let i = 0; i < P.count; i++) this.idx.push(base + i);
+    return this;
+  }
+
+  toGeometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
+    g.setAttribute('tintMask', new THREE.Float32BufferAttribute(this.tint, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    g.boundingSphere.radius = 1.6; g.boundingSphere.center.set(0, 0.95, 0);
+    return g;
+  }
+}

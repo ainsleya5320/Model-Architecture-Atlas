@@ -1,0 +1,40 @@
+<!doctype html><html><body style="margin:0;background:#222"><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { createWorld } from '/src/world/world.js';
+import { loadRig } from '/src/soldier/body.js';
+import { loadSoldierMaps } from '/src/soldier/material.js';
+import { buildActionClips, bakeAnimations, clipRow } from '/src/soldier/anim.js';
+import { Crowd } from '/src/soldier/crowd.js';
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 1500), H = +(q.get('h') || 800);
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(q.get('exp') || 0.8);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const world = await createWorld(renderer, { grass: +(q.get('grass') || 42000) });
+const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 50), W / H, 0.1, 1500);
+const cp = (q.get('cam') || '0,2,30').split(',').map(Number), ct = (q.get('look') || '0,1,0').split(',').map(Number);
+cam.position.set(cp[0], world.heightAt(cp[0], cp[2]) + cp[1], cp[2]); cam.lookAt(ct[0], world.heightAt(ct[0], ct[2]) + ct[1], ct[2]);
+if (!q.get('empty')) {
+  const rig = await loadRig(); const maps = await loadSoldierMaps(); await Crowd.ready();
+  const bake = bakeAnimations(rig, buildActionClips(rig));
+  const crowd = new Crowd(rig, maps, bake, { legionary: 200, centurion: 8, tribesman: 200, noble: 50 });
+  world.scene.add(crowd.group);
+  const lin = (h) => new THREE.Color(h).toArray();
+  const rnd = (i) => { const x = Math.sin(i * 127.1) * 43758.5453; return x - Math.floor(x); };
+  crowd.begin(cam);
+  for (let u = 0; u < 3; u++) for (let r = 0; r < 4; r++) for (let c = 0; c < 12; c++) {
+    const i = u * 100 + r * 12 + c, cl = bake.clips[r === 0 ? 'ready' : 'stand'], x = (u - 1) * 16 + (c - 5.5) * 0.95, z = -6 - r * 1.1;
+    crowd.add(c === 0 && r === 0 ? 'centurion' : 'legionary', x, world.heightAt(x, z), z, 0, clipRow(cl, rnd(i) * 2), 0, 0, 0.97 + rnd(i + 5) * 0.06, { cloth: lin(0x8a2a22), accent: [1, 1, 1], skin: lin([0xffffff, 0xe8d0c0, 0xd9b9a0][i % 3]) });
+  }
+  const cloths = [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x9a8a70];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 34; c++) {
+    const i = 1000 + r * 34 + c, cl = bake.clips[['guard', 'walk', 'jog'][r % 3]], x = (c - 16.5) * 1.15 + rnd(i) * 0.5, z = 14 + r * 1.4 + rnd(i + 1) * 0.6;
+    crowd.add(rnd(i) < 0.15 ? 'noble' : 'tribesman', x, world.heightAt(x, z), z, Math.PI + (rnd(i + 2) - 0.5) * 0.3, clipRow(cl, rnd(i) * 2), 0, 0, 0.96 + rnd(i + 5) * 0.09, { cloth: lin(cloths[i % 6]), accent: lin([0x9a4a3a, 0x4a6a8a, 0xb09050, 0x5a7a4a][i % 4]), skin: lin([0xffffff, 0xf0d8c8][i % 2]) });
+  }
+  crowd.end();
+}
+world.update(cam, new THREE.Vector3(ct[0], 0, ct[2]));
+renderer.render(world.scene, cam);
+window.DONE = true;
+</script></body></html>

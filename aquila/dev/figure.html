@@ -1,0 +1,46 @@
+<!doctype html><html><body style="margin:0;background:#222"><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { loadRig } from '/src/soldier/body.js';
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 1500), H = +(q.get('h') || 900);
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setScissorTest(true);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x50565c);
+const hdr = await new RGBELoader().loadAsync((await import('/src/assets.js')).ASSETS.skyHdr); hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr;
+const sun = new THREE.DirectionalLight(0xfff1dd, 3); sun.position.set(2, 5, 4); scene.add(sun);
+const rig = await loadRig();
+let figure;
+if (q.get('raw')) {
+  rig.scene.traverse(o => { if (o.isSkinnedMesh) o.material = new THREE.MeshStandardMaterial({ color: 0xc89878, roughness: 0.6 }); });
+  figure = rig.scene;
+} else {
+  const { makeFigure } = await import('/src/soldier/figure.js');
+  const opts = q.get('opts') ? JSON.parse(q.get('opts')) : {};
+  if (q.get('tints')) { const [c, a, k] = q.get('tints').split(',').map(x => parseInt(x, 16)); opts.tints = { cloth: c, accent: a, skin: k }; }
+  figure = await makeFigure(rig, q.get('type') || 'legionary', opts);
+}
+scene.add(figure);
+const mixer = new THREE.AnimationMixer(figure);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+// views: [yaw, targetY, distance, heightOffset]
+const V = { front: [0, 0.95, 5.2, 0.3], side: [Math.PI / 2, 0.95, 5.2, 0.3], rside: [-Math.PI / 2, 0.95, 5.2, 0.3], back: [Math.PI, 0.95, 5.2, 0.3], q3: [0.7, 0.95, 5.2, 0.5], q3b: [2.5, 0.95, 5.2, 0.5], lq3: [-0.7, 0.95, 5.2, 0.5], lq3b: [-2.5, 0.95, 5.2, 0.5],
+  head: [0.35, 1.68, 1.25, 0.05], headside: [1.57, 1.68, 1.25, 0.02], headfront: [0, 1.7, 0.9, 0.0], torso: [0.5, 1.25, 2.2, 0.15], torsoback: [2.6, 1.25, 2.2, 0.15], legs: [0.4, 0.5, 2.6, 0.2], top: [0.3, 1.0, 4, 3.2] };
+// cells: "view|clip|t;view|clip|t" (clip and t optional); falls back to views=... with a single clip/t
+const cells = q.get('cells') ? q.get('cells').split(';').map(c => c.split('|')) : (q.get('views') || 'front').split(',').map(v => [v, q.get('clip') || '', q.get('t') || '0']);
+let action = null;
+cells.forEach(([name, clipName, t], i) => {
+  if (action) { action.stop(); action = null; }
+  mixer.stopAllAction();
+  if (clipName) { action = mixer.clipAction(rig.clips.find(c => c.name === clipName)); action.reset().play(); mixer.setTime(0); mixer.update(+(t || 0) * action.getClip().duration); }
+  scene.updateMatrixWorld(true);
+  const [yaw, ty, d, ho] = V[name]; const w = W / cells.length;
+  renderer.setViewport(i * w, 0, w, H); renderer.setScissor(i * w, 0, w, H);
+  cam.aspect = w / H; cam.updateProjectionMatrix();
+  cam.position.set(Math.sin(yaw) * d, ty + ho, Math.cos(yaw) * d); cam.lookAt(0, ty, 0);
+  renderer.render(scene, cam);
+});
+window.DONE = true;
+</script></body></html>

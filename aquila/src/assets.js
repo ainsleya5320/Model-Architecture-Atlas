@@ -1,0 +1,17 @@
+// Every binary asset goes through here so the bundler can fingerprint it (or inline it for the
+// single-file build).
+import soldier from './assets/soldier.glb?url';
+import head from './assets/head.glb?url';
+import atlasCol from './assets/atlas_col.jpg?url';
+import atlasNor from './assets/atlas_nor.jpg?url';
+import atlasOrm from './assets/atlas_orm.jpg?url';
+import sky from './assets/sky.jpg?url';
+import skyHdr from './assets/sky_1k.hdr?url';
+import grassCol from './assets/terrain_grass_col.jpg?url';
+import grassNor from './assets/terrain_grass_nor.jpg?url';
+import dirtCol from './assets/terrain_dirt_col.jpg?url';
+import dirtNor from './assets/terrain_dirt_nor.jpg?url';
+import dryCol from './assets/terrain_dry_col.jpg?url';
+import dryNor from './assets/terrain_dry_nor.jpg?url';
+
+export const ASSETS = { soldier, head, atlasCol, atlasNor, atlasOrm, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor };

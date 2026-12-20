@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aquila — field battle</title>
+<link rel="stylesheet" href="./src/game/hud.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div id="balance">
+    <div class="side rome"><span class="name">Rome</span><span class="count" id="romeCount"></span></div>
+    <div class="bar"><i id="romeBar"></i><b id="gaulBar"></b></div>
+    <div class="side gaul"><span class="count" id="gaulCount"></span><span class="name">Gauls</span></div>
+  </div>
+  <div id="feed"></div>
+  <div id="reticle"><i id="aimDir"></i><i id="threat"></i></div>
+  <div id="units"></div>
+  <div id="self">
+    <div class="meter health"><i id="hp"></i></div>
+    <div class="meter stamina"><i id="stamina"></i></div>
+    <div id="stance"></div>
+  </div>
+  <div id="orders"></div>
+</div>
+
+<div id="overlay">
+  <div class="card">
+    <h1>AQUILA</h1>
+    <p class="sub" id="overlaySub">A field battle in Gaul</p>
+    <div id="progress"><i></i></div>
+    <p id="status">Mustering the cohort…</p>
+    <table id="help">
+      <tr><th>W A S D</th><td>move</td><th>Shift</th><td>run</td></tr>
+      <tr><th>Left mouse</th><td>hold to draw back, release to strike</td><th>Right mouse</th><td>raise shield</td></tr>
+      <tr><th>Mouse flick</th><td colspan="3">as you press: right or left for a cut, up for an overhead blow, down for a thrust. The same flick aims a block; meet a blow from the right direction, at the last moment, to turn it and stagger the man.</td></tr>
+      <tr><th>1 – 5</th><td colspan="3">orders: hold · follow me · advance · charge · shield wall</td></tr>
+      <tr><th>R</th><td>rally nearby men</td><th>Esc</th><td>pause</td></tr>
+    </table>
+    <button id="begin" disabled>Take the field</button>
+    <p class="fine" id="fine">Three centuries hold the low ground. Four warbands are coming down the slope.</p>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

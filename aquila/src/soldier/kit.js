@@ -1,0 +1,433 @@
+// Clothing, armour and weapons, built at historical dimensions around the body.
+// Units are metres; the body is ~1.83 m tall, faces +Z, and its left side is +X.
+import * as THREE from 'three';
+import { TINT } from './meshbuilder.js';
+import { bodyProfile, loft, surface, addProp, addShell, onBone, place } from './parts.js';
+
+const V3 = THREE.Vector3;
+const TAU = Math.PI * 2;
+const UP = new V3(0, 1, 0), FRONT = new V3(0, 0, 1), ZERO = new V3();
+const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep;
+
+const TORSO = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
+const CHEST = [...TORSO, 'clavicle_l', 'clavicle_r', 'neck_01'];
+const HIPS = ['pelvis', 'thigh_l', 'thigh_r', 'spine_01'];
+
+function ctx(mb) {
+  // Cached body cross-sections shared by all garments of this soldier.
+  if (!mb._ctx) {
+    const rig = mb.rig;
+    mb._ctx = {
+      torso: bodyProfile(rig, { origin: ZERO, axis: UP, ref: FRONT, bones: TORSO }),
+      chest: bodyProfile(rig, { origin: ZERO, axis: UP, ref: FRONT, bones: CHEST }),
+      hips: bodyProfile(rig, { origin: ZERO, axis: UP, ref: FRONT, bones: HIPS, smooth: 4 }),
+    };
+  }
+  return mb._ctx;
+}
+const nearest = (mb, prof) => (p) => mb.nearestWeights(p, prof.subset);
+
+// ---------------------------------------------------------------- cloth
+/** Knee-length tunic skirt hanging from the waist. */
+export function tunicSkirt(mb, { top = 1.07, hem = 0.6, flare = 0.05, ease = 0.02, tint = TINT.cloth, tile = 'cloth' } = {}) {
+  const { hips, torso } = ctx(mb);
+  const B = mb.rig.boneIndex;
+  const hemR = (th) => hips(0.86, th) + ease; // widest girth, kept constant below the hips so the skirt hangs
+  loft(mb, {
+    origin: ZERO, axis: UP, ref: FRONT, t0: top, t1: hem, rows: 9, segs: 32, tile, tint, uv: [5, 3],
+    radius: (t, th) => {
+      const fall = clamp((top - t) / (top - hem), 0, 1);
+      const body = t > 0.9 ? Math.max(hips(t, th), torso(t, th)) + ease : hemR(th);
+      const folds = 0.006 * Math.sin(th * 11) * fall;
+      return Math.max(body, lerp(body, hemR(th), smooth(fall, 0.25, 0.6))) + flare * fall * fall + folds;
+    },
+    weights: (p, t) => {
+      if (t > 0.98) return mb.nearestWeights(p, torso.subset);
+      const leg = clamp((0.95 - t) / 0.3, 0, 0.82), l = smooth(p.x, -0.07, 0.07);
+      return [[B.pelvis, 1 - leg], [B.thigh_l, leg * l], [B.thigh_r, leg * (1 - l)]];
+    },
+  });
+}
+
+/** Short sleeves over the upper arms. */
+export function sleeves(mb, { from = 0.15, to = 0.33, ease = 0.016, tint = TINT.cloth, tile = 'cloth' } = {}) {
+  for (const s of [1, -1]) {
+    const L = s > 0 ? 'l' : 'r';
+    const axis = new V3(s, 0, 0), origin = new V3(0, 1.441, -0.062);
+    const arm = bodyProfile(mb.rig, { origin, axis, ref: UP, bones: ['upperarm_' + L, 'clavicle_' + L], segs: 20, slab: 0.04 });
+    loft(mb, {
+      origin, axis, ref: UP, t0: from, t1: to, rows: 4, segs: 18, tile, tint, uv: [2, 1],
+      radius: (t, th) => Math.min(arm(t, th), 0.075) + ease + 0.012 * ((t - from) / (to - from)),
+      weights: nearest(mb, arm),
+    });
+  }
+}
+
+/** Neck scarf (focale): hides the join between head and body. */
+/** Smooth skin over the mannequin's elbow joints (the rig's ball-joint seams read as a toy otherwise). */
+export function elbows(mb, { from = 0.36, to = 0.6 } = {}) {
+  for (const s of [1, -1]) {
+    const L = s > 0 ? 'l' : 'r';
+    const axis = new V3(s, 0, 0), origin = new V3(0, 1.441, -0.067);
+    const arm = bodyProfile(mb.rig, { origin, axis, ref: UP, bones: ['upperarm_' + L, 'lowerarm_' + L], segs: 20, slab: 0.03 });
+    const smooth = (t, th) => (arm(t - 0.05, th) + arm(t - 0.025, th) + arm(t, th) + arm(t + 0.025, th) + arm(t + 0.05, th)) / 5;
+    loft(mb, {
+      origin, axis, ref: UP, t0: from, t1: to, rows: 8, segs: 16, tile: 'skin', tint: TINT.skin, uv: [1, 1],
+      radius: (t, th) => { const k = Math.sin(Math.PI * (t - from) / (to - from)); return Math.min(smooth(t, th), 0.052) + 0.005 * k - 0.004 * (1 - k); },
+      weights: nearest(mb, arm),
+    });
+  }
+}
+
+export function scarf(mb, { tint = TINT.cloth } = {}) {
+  const B = mb.rig.boneIndex;
+  loft(mb, {
+    origin: new V3(0, 0, -0.012), axis: UP, ref: FRONT, t0: 1.452, t1: 1.552, rows: 4, segs: 20, tile: 'cloth', tint, uv: [2, 0.6],
+    radius: (t, th) => {
+      const k = (t - 1.452) / 0.1, bulge = Math.sin(k * Math.PI);
+      const rx = lerp(0.098, 0.068, k), rz = lerp(0.105, 0.078, k);
+      return (rx * rz) / Math.hypot(rz * Math.sin(th), rx * Math.cos(th)) + 0.014 * bulge + 0.004 * Math.sin(th * 7 + k * 3);
+    },
+    weights: () => [[B.neck_01, 0.6], [B.spine_03, 0.4]],
+  });
+}
+
+/** Long trousers (bracae). */
+export function trousers(mb, { tint = TINT.cloth, tile = 'plaid', ease = 0.014 } = {}) {
+  const { hips } = ctx(mb);
+  const B = mb.rig.boneIndex;
+  loft(mb, {
+    origin: ZERO, axis: UP, ref: FRONT, t0: 1.04, t1: 0.84, rows: 4, segs: 28, tile, tint, uv: [4, 1.2],
+    radius: (t, th) => hips(t, th) + ease + 0.004,
+    weights: (p, t) => { const leg = clamp((0.95 - t) / 0.25, 0, 0.7), l = smooth(p.x, -0.05, 0.05); return [[B.pelvis, 1 - leg], [B.thigh_l, leg * l], [B.thigh_r, leg * (1 - l)]]; },
+  });
+  for (const s of [1, -1]) {
+    const L = s > 0 ? 'l' : 'r';
+    const origin = new V3(0.089 * s, 0, -0.005);
+    const leg = bodyProfile(mb.rig, { origin, axis: UP, ref: FRONT, bones: ['thigh_' + L, 'calf_' + L], segs: 20, slab: 0.04 });
+    loft(mb, {
+      origin, axis: UP, ref: FRONT, t0: 0.9, t1: 0.14, rows: 12, segs: 18, tile, tint, uv: [2.4, 4.5], uvOffset: [s * 0.37, 0],
+      radius: (t, th) => leg(t, th) + ease + 0.01 * Math.sin(clamp((t - 0.14) / 0.76, 0, 1) * Math.PI) + 0.003 * Math.sin(th * 5 + t * 40),
+      weights: nearest(mb, leg),
+    });
+  }
+}
+
+/** Knee breeches (feminalia) worn under the tunic. */
+export function breeches(mb, { to = 0.44, color = [0.36, 0.3, 0.24] } = {}) {
+  for (const s of [1, -1]) {
+    const L = s > 0 ? 'l' : 'r';
+    const origin = new V3(0.089 * s, 0, -0.005);
+    const leg = bodyProfile(mb.rig, { origin, axis: UP, ref: FRONT, bones: ['thigh_' + L, 'calf_' + L], segs: 20, slab: 0.04 });
+    loft(mb, {
+      origin, axis: UP, ref: FRONT, t0: 0.69, t1: to, rows: 6, segs: 16, tile: 'cloth', color, uv: [2, 2], uvOffset: [s * 0.3, 0],
+      radius: (t, th) => leg(t, th) + 0.008 + 0.002 * Math.sin(th * 5 + t * 50),
+      weights: nearest(mb, leg),
+    });
+  }
+}
+
+/** Sleeveless or long-sleeved tunic body over the torso (used on its own for unarmoured warriors). */
+export function tunicBody(mb, { top = 1.47, bottom = 1.05, ease = 0.016, tint = TINT.cloth, tile = 'cloth' } = {}) {
+  const { chest, torso } = ctx(mb);
+  loft(mb, {
+    origin: ZERO, axis: UP, ref: FRONT, t0: top, t1: bottom, rows: 9, segs: 32, tile, tint, uv: [5, 3],
+    radius: (t, th) => (t > 1.36 ? Math.min(chest(t, th), torsoCap(t, th, torso)) : torso(t, th)) + ease + 0.004 * Math.sin(th * 9 + t * 20),
+    weights: (p) => mb.nearestWeights(p, chest.subset),
+  });
+}
+// Above the armpits the chest profile runs out into the shoulders; limit how far a garment follows it.
+function torsoCap(t, th, torso) {
+  const lateral = Math.abs(Math.sin(th));
+  return lerp(0.2, lerp(0.19, 0.115, clamp((t - 1.36) / 0.11, 0, 1)), lateral);
+}
+
+// ---------------------------------------------------------------- armour
+/** Lorica segmentata: banded iron girdle, chest/back plates and shoulder guards. */
+/** Height of the top of the shoulders/neck base above a point on the ground plane, read from the body mesh. */
+function shoulderTop(mb) {
+  if (mb._top) return mb._top;
+  const { position: P, dominant, count } = mb.rig.body, names = mb.rig.bones.map((b) => b.name);
+  const pts = [];
+  for (let i = 0; i < count; i++) if (/^(clavicle|spine_03|neck_01|upperarm)/.test(names[dominant[i]]) && P[i * 3 + 1] > 1.3) pts.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+  return (mb._top = (x, z) => {
+    let best = 0, near = 1e9, nearY = 1.4;
+    for (let i = 0; i < pts.length; i += 3) {
+      const d = (pts[i] - x) ** 2 + (pts[i + 2] - z) ** 2;
+      if (d < 0.0026 && pts[i + 1] > best) best = pts[i + 1];
+      if (d < near) { near = d; nearY = pts[i + 1]; }
+    }
+    return best || nearY;
+  });
+}
+
+/** Collar piece spanning neck to shoulder tips, closing the gap between a garment's body and its sleeves. */
+export function yoke(mb, { tile = 'cloth', tint = TINT.none, lift = 0.014, color, uv = [3, 1] } = {}) {
+  const { chest } = ctx(mb), top = shoulderTop(mb);
+  surface(mb, {
+    rows: 6, segs: 28, tile, tint, color, uv, weights: (p) => mb.nearestWeights(p, chest.subset),
+    point: (u, v, out) => {
+      const th = u * TAU, lat = Math.sin(th) ** 2;
+      const r1 = lerp(chest(1.4, th) + 0.03, 0.215, lat), y1 = lerp(1.4, 1.44, lat);
+      const r = lerp(0.07, r1, v), x = Math.sin(th) * r, z = Math.cos(th) * r - 0.022;
+      // ride on the shoulders, but never climb the neck, and drop to the garment's edge at the rim
+      const ride = Math.max(lerp(1.5, y1, v), Math.min(top(x, z), 1.535) + lift);
+      const y = lerp(ride, Math.min(ride, y1 + 0.012), smooth(v, 0.72, 1));
+      return out.set(x, y, z);
+    },
+  });
+}
+
+export function segmentata(mb) {
+  yoke(mb, { tile: 'bands', uv: [2, 1 / 8] });
+  const { torso, chest } = ctx(mb);
+  const LAMES = 7, top = 1.365, bottom = 1.035, h = (top - bottom) / LAMES;
+  for (let k = 0; k < LAMES; k++) {
+    const y0 = top - k * h, y1 = y0 - h - 0.006;
+    loft(mb, {
+      origin: ZERO, axis: UP, ref: FRONT, t0: y0, t1: y1, rows: 1, segs: 32, tile: 'bands', uv: [3, 1 / 8], uvOffset: [0.13 * k, k / 8],
+      radius: (t, th) => torso(t, th) + lerp(0.024, 0.036, (y0 - t) / (y0 - y1)),
+      weights: nearest(mb, torso),
+    });
+  }
+  // Upper chest and back plates, closing in toward the neck.
+  for (let k = 0; k < 2; k++) {
+    const y0 = 1.365 + (k + 1) * 0.052, y1 = y0 - 0.058;
+    loft(mb, {
+      origin: ZERO, axis: UP, ref: FRONT, t0: y0, t1: y1, rows: 2, segs: 32, tile: 'bands', uv: [3, 1 / 8], uvOffset: [0.31 * k, (k + 5) / 8],
+      radius: (t, th) => Math.min(chest(t, th), torsoCap(t, th, torso)) + lerp(0.026, 0.037, (y0 - t) / (y0 - y1)),
+      weights: (p) => mb.nearestWeights(p, chest.subset),
+    });
+  }
+  // Shoulder guards: curved lames over each shoulder.
+  for (const s of [1, -1]) {
+    const L = s > 0 ? 'l' : 'r';
+    const axis = new V3(s, 0, 0), origin = new V3(0, 1.405, -0.05);
+    const arm = bodyProfile(mb.rig, { origin, axis, ref: UP, bones: ['upperarm_' + L, 'clavicle_' + L], segs: 20, slab: 0.045 });
+    const N = 5, x0 = 0.075, w = 0.045;
+    for (let k = 0; k < N; k++) {
+      const a = x0 + k * w, b = a + w + 0.008;
+      const span = lerp(1.25, 1.75, k / (N - 1)); // outer lames wrap further round the arm
+      loft(mb, {
+        origin, axis, ref: UP, t0: a, t1: b, rows: 1, segs: 12, arc: [-span, span], tile: 'bands', uv: [1.4, 1 / 8], uvOffset: [0.2 * k, k / 8],
+        radius: (t, th) => clamp(arm(t, th), 0.062, 0.105) + lerp(0.03, 0.044, (t - a) / (b - a)) + 0.004 * (N - 1 - k),
+        weights: nearest(mb, arm),
+      });
+    }
+  }
+}
+
+/** Mail shirt (lorica hamata) to the upper thigh with short sleeves. */
+export function mail(mb) {
+  tunicBody(mb, { top: 1.47, bottom: 1.04, ease: 0.024, tint: TINT.none, tile: 'mail' });
+  tunicSkirt(mb, { top: 1.06, hem: 0.8, flare: 0.012, ease: 0.026, tint: TINT.none, tile: 'mail' });
+  sleeves(mb, { from: 0.14, to: 0.29, ease: 0.024, tint: TINT.none, tile: 'mail' });
+}
+
+/** Belt, optionally with the legionary's studded apron straps. */
+export function belt(mb, { y = 1.02, apron = false, width = 0.05 } = {}) {
+  const { torso } = ctx(mb);
+  const B = mb.rig.boneIndex;
+  const r = (t, th) => torso(t, th) + 0.043;
+  loft(mb, { origin: ZERO, axis: UP, ref: FRONT, t0: y + width / 2, t1: y - width / 2, rows: 1, segs: 28, tile: 'leather', uv: [3, 0.3], radius: r, weights: nearest(mb, torso) });
+  // buckle plate
+  addProp(mb, new THREE.BoxGeometry(0.05, 0.042, 0.008), place([0, y, r(y, 0) + 0.003]), 'pelvis', 'bronze', { uvScale: [0.3, 0.3] });
+  if (apron) {
+    for (let i = 0; i < 4; i++) {
+      const x = (i - 1.5) * 0.034, th = Math.atan2(x, 0.12);
+      const g = new THREE.BoxGeometry(0.026, 0.19, 0.006, 1, 4, 1);
+      addProp(mb, g, place([x, y - 0.12, r(y, th) * Math.cos(th) + 0.004], [0.1, 0, 0]), 'pelvis', 'leather', { uvScale: [0.12, 0.6] });
+      for (let k = 0; k < 4; k++) addProp(mb, new THREE.SphereGeometry(0.009, 6, 4), place([x, y - 0.045 - k * 0.045, r(y, th) * Math.cos(th) + 0.012 + k * 0.004], [0, 0, 0], [1, 1, 0.5]), 'pelvis', 'bronze', { uvScale: [0.1, 0.1] });
+    }
+  }
+}
+
+/** Leather footwear following the foot and ankle. */
+export function shoes(mb, { height = 0.17 } = {}) {
+  addShell(mb, (bone, x, y) => (/^(foot|ball)_/.test(bone) || /^calf_/.test(bone)) && y < height, 0.007, 'leather', { uvScale: 5 });
+}
+
+/** Greaves / shin wrappings. */
+export function legWraps(mb, { tint = TINT.none, tile = 'leather' } = {}) {
+  addShell(mb, (bone, x, y) => /^calf_/.test(bone) && y < 0.47 && y > 0.14, 0.006, tile, { tint, uvScale: 6 });
+}
+
+// ---------------------------------------------------------------- head gear
+/** Measurements of the fitted head scan, used to size helmets and hair. */
+export function headMetrics(rig, { scale = 0.052, offset = new V3(0, 1.625, 0.012) } = {}) {
+  const P = rig.head.attributes.position;
+  const eyeY = 1.55 * scale + offset.y;
+  let xmax = 0, zmin = 1e9, zmax = -1e9, ymax = -1e9;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i) * scale, y = P.getY(i) * scale + offset.y, z = P.getZ(i) * scale + offset.z;
+    if (y < eyeY + 0.035) continue;
+    xmax = Math.max(xmax, Math.abs(x)); zmin = Math.min(zmin, z); zmax = Math.max(zmax, z); ymax = Math.max(ymax, y);
+  }
+  return { eyeY, top: ymax, rx: xmax, cz: (zmin + zmax) / 2, rz: (zmax - zmin) / 2, cy: eyeY + 0.035 };
+}
+
+/**
+ * Helmet. style: 'imperial' (Roman: bowl, brow band, neck guard, cheek guards) or 'montefortino' (conical bowl with knob).
+ * crest: null | 'transverse' | 'fore-aft'.
+ */
+export function helmet(mb, { style = 'imperial', tile = 'steel', crest = null, pad = 0.014 } = {}) {
+  const m = headMetrics(mb.rig);
+  const c = new V3(0, m.cy, m.cz);
+  const rx = m.rx + pad, rz = m.rz + pad, ry = m.top - m.cy + pad + (style === 'montefortino' ? 0.035 : 0.004);
+  const browY = m.cy + 0.012, napeY = m.cy - 0.062, earY = m.cy - 0.012;
+  const rim = (th) => { const back = (1 - Math.cos(th)) / 2; return lerp(lerp(browY, earY, smooth(back, 0.15, 0.5)), napeY, smooth(back, 0.55, 0.95)); };
+  const shell = (th, y, out, extra = 0) => {
+    const k = clamp((y - c.y) / ry, -1, 1);
+    const ring = Math.sqrt(Math.max(0, 1 - Math.max(0, k) ** (style === 'montefortino' ? 1.6 : 2)));
+    const r = ((rx * rz) / Math.hypot(rz * Math.sin(th), rx * Math.cos(th))) * ring + extra;
+    return out.set(c.x + Math.sin(th) * r, y, c.z + Math.cos(th) * r);
+  };
+  // bowl
+  surface(mb, { rows: 9, segs: 28, weights: 'Head', tile, uv: [2, 1], point: (u, v, out) => { const th = u * TAU; return shell(th, lerp(c.y + ry * 0.999, rim(th), v), out); } });
+  // brow reinforcement and rim trim
+  surface(mb, { rows: 2, segs: 28, weights: 'Head', tile: 'bronze', uv: [2, 0.1], point: (u, v, out) => { const th = u * TAU; return shell(th, rim(th) + 0.014 * (1 - v), out, 0.004 + 0.003 * Math.sin(v * Math.PI)); } });
+  // neck guard: flange sweeping out and down from the back rim
+  const guard = style === 'imperial' ? 0.075 : 0.035;
+  surface(mb, {
+    rows: 3, segs: 14, weights: 'Head', tile, uv: [1, 0.3],
+    point: (u, v, out) => { const th = lerp(Math.PI * 0.6, Math.PI * 1.4, u); const taper = Math.sin(u * Math.PI); shell(th, rim(th), out); out.y -= v * 0.03 * taper; const o = v * guard * taper; out.x += Math.sin(th) * o; out.z += Math.cos(th) * o; return out; },
+  });
+  // cheek guards
+  for (const s of [1, -1]) {
+    surface(mb, {
+      rows: 5, segs: 6, weights: 'Head', tile, uv: [0.5, 0.5], flip: s < 0,
+      point: (u, v, out) => {
+        const th = s * lerp(0.62, 1.5, u);
+        const drop = (style === 'imperial' ? 0.125 : 0.1) * Math.sin(lerp(0.12, 1, u) * Math.PI * 0.86) ** 0.6;
+        const y = rim(th) - v * drop;
+        shell(th, Math.max(y, c.y), out, 0.002);
+        // below the bowl's equator follow the face inward toward the jaw
+        const below = clamp((c.y - y) / 0.13, 0, 1);
+        out.y = y; out.x *= 1 - 0.2 * below; out.z -= 0.012 * below;
+        return out;
+      },
+    });
+  }
+  if (style === 'montefortino') addProp(mb, new THREE.SphereGeometry(0.014, 8, 6), place([c.x, c.y + ry + 0.006, c.z]), 'Head', 'bronze', { uvScale: [0.1, 0.1] });
+  if (crest) {
+    // Horsehair crest: a fan standing on the bowl.
+    const across = crest === 'transverse';
+    for (const side of [1, -1]) {
+      surface(mb, {
+        rows: 3, segs: 14, weights: 'Head', tile: 'hair', color: [0.62, 0.12, 0.1], uv: [3, 1], flip: side < 0,
+        point: (u, v, out) => {
+          const a = lerp(-1.15, 1.15, u), k = Math.cos(a), sgn = Math.sin(a);
+          const base = across ? shell(sgn > 0 ? Math.PI / 2 : -Math.PI / 2, c.y + ry * k, out) : shell(sgn > 0 ? 0 : Math.PI, c.y + ry * k, out);
+          const h = (0.035 + 0.075 * v) * (0.75 + 0.25 * k);
+          const dir = across ? new V3(sgn * Math.sqrt(1 - k * k) * 0.9, k, 0) : new V3(0, k, sgn * Math.sqrt(1 - k * k) * 0.9);
+          out.addScaledVector(dir.normalize(), h);
+          if (across) out.z += side * 0.012 * (1 - v * 0.4); else out.x += side * 0.012 * (1 - v * 0.4);
+          return out;
+        },
+      });
+    }
+  }
+}
+
+/** Hair as a close cap over the scalp (the scan is bald). */
+export function hair(mb, { length = 0.03, color = [0.2, 0.14, 0.09] } = {}) {
+  const m = headMetrics(mb.rig);
+  const c = new V3(0, m.cy, m.cz);
+  const rx = m.rx + 0.005, rz = m.rz + 0.006, ry = m.top - m.cy + 0.007;
+  const line = (th) => { const back = (1 - Math.cos(th)) / 2; return lerp(m.cy + 0.036, m.cy - 0.05 - length, smooth(back, 0.1, 0.55)) + 0.005 * Math.sin(th * 7) + 0.004 * Math.sin(th * 17 + 1); };
+  surface(mb, {
+    rows: 9, segs: 24, weights: 'Head', tile: 'hair', color, uv: [3, 1],
+    point: (u, v, out) => {
+      const th = u * TAU, y = lerp(c.y + ry * 0.999, line(th), v), k = clamp((y - c.y) / ry, -1, 1);
+      const ring = Math.sqrt(Math.max(0, 1 - Math.max(0, k) ** 2));
+      const r = ((rx * rz) / Math.hypot(rz * Math.sin(th), rx * Math.cos(th))) * ring * (y < c.y ? 1 - 0.25 * clamp((c.y - y) / 0.12, 0, 1) : 1) + 0.004 * Math.sin(th * 13 + v * 5);
+      return out.set(Math.sin(th) * r, y, c.z + Math.cos(th) * r - (y < c.y ? 0.01 : 0));
+    },
+  });
+}
+
+// ---------------------------------------------------------------- shields
+/** Roman scutum: curved rectangular shield ~1.05 x 0.66 m with a central iron boss. */
+export function scutum(mb, matrix, bone) {
+  const H = 1.05, R = 0.42, half = 0.86; // half-angle of the curve; chord ≈ 2 R sin(half) ≈ 0.64 m
+  const P = (u, v, out, d = 0) => { const a = lerp(-half, half, u); return out.set(Math.sin(a) * (R + d), lerp(H / 2, -H / 2, v), Math.cos(a) * (R + d) - R).applyMatrix4(matrix); };
+  surface(mb, { rows: 6, segs: 12, weights: bone, tile: 'scutum', point: (u, v, out) => P(u, v, out, 0) });
+  surface(mb, { rows: 6, segs: 12, weights: bone, tile: 'wood', uv: [1, 1.5], flip: true, point: (u, v, out) => P(u, v, out, -0.012) });
+  // bronze edge binding
+  const edge = (fn) => surface(mb, { rows: 1, segs: 12, weights: bone, tile: 'bronze', uv: [1, 0.05], point: fn });
+  edge((u, v, out) => P(u, 0, out, v ? -0.014 : 0.003));
+  edge((u, v, out) => P(1 - u, 1, out, v ? -0.014 : 0.003));
+  edge((u, v, out) => P(0, 1 - u, out, v ? -0.014 : 0.003));
+  edge((u, v, out) => P(1, u, out, v ? -0.014 : 0.003));
+  // boss: square plate with a domed centre
+  const boss = new THREE.SphereGeometry(0.085, 14, 8, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.75);
+  addProp(mb, boss, new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, 0.004])), bone, 'steel', { uvScale: [0.3, 0.3] });
+  surface(mb, { rows: 2, segs: 2, weights: bone, tile: 'steel', uv: [0.25, 0.25], point: (u, v, out) => P(lerp(0.36, 0.64, u), lerp(0.4, 0.6, v), out, 0.005) });
+  // horizontal grip bar behind the boss
+  addProp(mb, new THREE.CylinderGeometry(0.014, 0.014, 0.2, 6).rotateZ(Math.PI / 2), new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, -0.05])), bone, 'wood', { uvScale: [0.2, 0.2] });
+}
+
+/** Gallic shield: flat oval ~1.1 x 0.55 m with a wooden spine and an iron boss strap. */
+export function ovalShield(mb, matrix, bone, { h = 1.08, w = 0.54 } = {}) {
+  const P = (u, v, out, d = 0) => {
+    // polar disc → ellipse, slightly dished
+    const a = u * TAU, r = v;
+    return out.set(Math.cos(a) * r * w / 2, Math.sin(a) * r * h / 2, d + 0.02 * (1 - r * r)).applyMatrix4(matrix);
+  };
+  const uvDisc = (tile) => ({
+    rows: 4, segs: 24, weights: bone, tile,
+  });
+  // front (uv mapped planar so the painted motif reads correctly)
+  const g = new THREE.CircleGeometry(1, 28).scale(w / 2, h / 2, 1);
+  addProp(mb, g, new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, 0.012])), bone, 'gshield', { tint: TINT.accent });
+  addProp(mb, new THREE.CircleGeometry(1, 28).scale(w / 2, h / 2, 1).rotateY(Math.PI), matrix, bone, 'wood', { uvScale: [1, 1.5] });
+  surface(mb, { rows: 1, segs: 28, weights: bone, tile: 'leather', uv: [3, 0.05], point: (u, v, out) => { const a = u * TAU; return out.set(Math.cos(a) * w / 2, Math.sin(a) * h / 2, v * 0.012).applyMatrix4(matrix); } });
+  // spine and boss
+  addProp(mb, new THREE.BoxGeometry(0.04, h * 0.86, 0.028), new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, 0.022])), bone, 'wood', { uvScale: [0.1, 1] });
+  addProp(mb, new THREE.SphereGeometry(0.075, 12, 8, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1.2, 1, 0.8), new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, 0.03])), bone, 'steel', { uvScale: [0.3, 0.3] });
+  addProp(mb, new THREE.CylinderGeometry(0.014, 0.014, 0.18, 6), new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, -0.04])), bone, 'wood', { uvScale: [0.2, 0.2] });
+}
+
+// ---------------------------------------------------------------- weapons
+function bladeGeometry(length, width, thick, tip) {
+  // Diamond-section blade along +Y from y=0, tapering to a point over `tip`.
+  const g = new THREE.BufferGeometry(), pos = [], idx = [], uv = [];
+  const rows = 6;
+  for (let j = 0; j <= rows; j++) {
+    const y = j < rows ? (length - tip) * (j / (rows - 1)) : length;
+    const k = j < rows ? 1 - 0.1 * (j / (rows - 1)) : 0.02;
+    pos.push(-width / 2 * k, y, 0, 0, y, thick / 2 * k, width / 2 * k, y, 0, 0, y, -thick / 2 * k);
+    for (let i = 0; i < 4; i++) uv.push(0.3 + i * 0.1, y / length);
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < 4; i++) {
+    const a = j * 4 + i, b = j * 4 + ((i + 1) % 4), c = a + 4, d = b + 4;
+    idx.push(a, b, d, a, d, c);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const flat = g.toNonIndexed(); flat.computeVertexNormals();
+  return flat;
+}
+
+/** Sword built along local +Y with the grip centred on the origin. kind: 'gladius' | 'long'. */
+export function sword(mb, matrix, bone, kind = 'gladius') {
+  const M = (pos, rot, scale) => new THREE.Matrix4().multiplyMatrices(matrix, place(pos, rot, scale));
+  const long = kind === 'long';
+  const grip = 0.09, blade = long ? 0.78 : 0.52, width = long ? 0.048 : 0.058;
+  addProp(mb, bladeGeometry(blade, width, 0.009, long ? 0.07 : 0.13), M([0, grip / 2 + 0.018, 0]), bone, 'steel', { uvScale: [1, 1] });
+  addProp(mb, new THREE.CylinderGeometry(0.0135, 0.015, grip, 8), M([0, 0, 0]), bone, long ? 'leather' : 'wood', { uvScale: [0.3, 0.3] });
+  // guard and pommel
+  addProp(mb, new THREE.SphereGeometry(0.5, 10, 6), M([0, grip / 2 + 0.008, 0], [0, 0, 0], long ? [0.1, 0.022, 0.03] : [0.085, 0.034, 0.042]), bone, long ? 'bronze' : 'wood', { uvScale: [0.3, 0.3] });
+  addProp(mb, new THREE.SphereGeometry(0.5, 10, 6), M([0, -grip / 2 - 0.016, 0], [0, 0, 0], long ? [0.05, 0.04, 0.03] : [0.052, 0.046, 0.046]), bone, long ? 'bronze' : 'wood', { uvScale: [0.3, 0.3] });
+}
+
+/** Scabbard hanging at the hip. side: +1 left, -1 right. */
+export function scabbard(mb, { side = -1, length = 0.5 } = {}) {
+  const m = place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]);
+  addProp(mb, new THREE.BoxGeometry(0.058, length, 0.02), m, 'pelvis', 'leather', { uvScale: [0.2, 1] });
+  addProp(mb, new THREE.BoxGeometry(0.064, 0.03, 0.026), new THREE.Matrix4().multiplyMatrices(m, place([0, length / 2 - 0.015, 0])), 'pelvis', 'bronze', { uvScale: [0.2, 0.1] });
+  addProp(mb, new THREE.BoxGeometry(0.064, 0.05, 0.026), new THREE.Matrix4().multiplyMatrices(m, place([0, -length / 2 + 0.025, 0])), 'pelvis', 'bronze', { uvScale: [0.2, 0.1] });
+}
+
+export { onBone, place };

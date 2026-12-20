@@ -1,0 +1,254 @@
+// A town behind the defenders' line: houses on a terrace, behind a palisade or stone walls with an open gate.
+// Everything is built from boxes, prisms and cylinders with painted textures, and merged into one mesh per material.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// ---------- painted textures (made once) ----------
+function paint(size, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size, mulberry(size + draw.length * 31 + draw.name.length));
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const rgb = (r, g, b, v = 1) => `rgb(${Math.round(r * v)},${Math.round(g * v)},${Math.round(b * v)})`;
+function mottle(g, S, rnd, base, n, spread, size = 26) {
+  g.fillStyle = rgb(...base); g.fillRect(0, 0, S, S);
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 4 + rnd() * size, v = 1 + (rnd() - 0.5) * spread;
+    g.fillStyle = rgb(...base, v); g.globalAlpha = 0.22;
+    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.ellipse(x + ox, y + oy, r, r * (0.5 + rnd() * 0.8), rnd() * 3, 0, 6.3); g.fill(); }
+  }
+  g.globalAlpha = 1;
+}
+function streaks(g, S, rnd, n, len, tones, width = 1.4) {
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * S, y = rnd() * S, l = len * (0.4 + rnd()), t = tones[Math.floor(rnd() * tones.length)];
+    g.strokeStyle = rgb(...t, 0.85 + rnd() * 0.3); g.lineWidth = width * (0.5 + rnd()); g.globalAlpha = 0.5 + rnd() * 0.4;
+    for (const oy of [0, S, -S]) { g.beginPath(); g.moveTo(x, y + oy); g.lineTo(x + (rnd() - 0.5) * 5, y + oy + l); g.stroke(); }
+  }
+  g.globalAlpha = 1;
+}
+const PAINTERS = {
+  thatch(g, S, rnd) { mottle(g, S, rnd, [116, 100, 62], 60, 0.4); streaks(g, S, rnd, 1500, 46, [[150, 132, 84], [92, 78, 48], [128, 112, 70], [70, 60, 38]]); for (let y = 0; y < S; y += S / 4) { g.fillStyle = 'rgba(40,32,18,0.28)'; g.fillRect(0, y, S, 5); } },
+  wattle(g, S, rnd) { mottle(g, S, rnd, [142, 124, 94], 160, 0.3); streaks(g, S, rnd, 140, 30, [[100, 86, 62], [164, 146, 112]], 1); for (let i = 0; i < 24; i++) { g.strokeStyle = 'rgba(60,48,32,0.35)'; g.lineWidth = 1; g.beginPath(); const x = rnd() * S, y = rnd() * S; g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 40, y + (rnd() - 0.5) * 40); g.stroke(); } },
+  plaster(g, S, rnd) { mottle(g, S, rnd, [196, 184, 158], 220, 0.2); streaks(g, S, rnd, 60, 90, [[150, 138, 112], [168, 154, 128]], 3); g.fillStyle = 'rgba(96,82,60,0.25)'; g.fillRect(0, S - 22, S, 22); },
+  tile(g, S, rnd) {
+    mottle(g, S, rnd, [140, 86, 62], 120, 0.35);
+    const rows = 8, cols = 10, h = S / rows, w = S / cols;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const v = 0.8 + rnd() * 0.4, x = c * w + (r % 2 ? w / 2 : 0), y = r * h;
+      g.fillStyle = rgb(146, 88, 64, v); g.globalAlpha = 0.6; g.fillRect(x + 1, y, w - 2, h); if (x + w > S) g.fillRect(x - S + 1, y, w - 2, h);
+      g.globalAlpha = 1; g.fillStyle = 'rgba(52,26,18,0.5)'; g.fillRect(x, y, 2, h); g.fillRect(x - S, y, 2, h);
+    }
+    for (let r = 0; r < rows; r++) { g.fillStyle = 'rgba(48,24,16,0.55)'; g.fillRect(0, r * h, S, 3); g.fillStyle = 'rgba(214,150,116,0.3)'; g.fillRect(0, r * h + 3, S, 2); }
+  },
+  timber(g, S, rnd) { mottle(g, S, rnd, [104, 82, 58], 80, 0.4); streaks(g, S, rnd, 900, 80, [[74, 58, 40], [128, 104, 76], [92, 72, 50], [58, 46, 32]], 1.6); },
+  stone(g, S, rnd) {
+    g.fillStyle = rgb(104, 98, 86); g.fillRect(0, 0, S, S);
+    const rows = 8, h = S / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = -rnd() * 40;
+      while (x < S) {
+        const w = 44 + rnd() * 46, v = 0.82 + rnd() * 0.34, t = rnd();
+        g.fillStyle = rgb(176 + t * 14, 168 + t * 8, 150 - t * 6, v);
+        for (const ox of [0, S]) g.fillRect(x + ox + 1.5, r * h + 1.5, w - 3, h - 3);
+        x += w;
+      }
+    }
+    g.globalCompositeOperation = 'multiply';
+    for (let i = 0; i < 260; i++) { const v = 215 + rnd() * 40; g.fillStyle = `rgba(${v},${v},${v - 8},0.45)`; g.beginPath(); g.ellipse(rnd() * S, rnd() * S, 6 + rnd() * 26, 4 + rnd() * 14, rnd() * 3, 0, 6.3); g.fill(); }
+    g.globalCompositeOperation = 'source-over';
+    streaks(g, S, rnd, 40, 120, [[96, 92, 80]], 4);
+  },
+};
+const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4 }; // world size of one texture repeat
+let mats = null;
+function materials() {
+  if (mats) return mats;
+  mats = {};
+  for (const k of Object.keys(PAINTERS)) mats[k] = new THREE.MeshStandardMaterial({ map: paint(256, PAINTERS[k]), vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 1.25, side: k === 'thatch' || k === 'tile' ? THREE.DoubleSide : THREE.FrontSide });
+  return mats;
+}
+
+// ---------- geometry ----------
+/** Collects pieces per material. Each piece gets UVs in metres and a vertex tint that darkens towards the ground. */
+class Builder {
+  constructor() { this.parts = {}; }
+  /** mapping: 'box' (by facing), 'roof' (rows run along local x), 'round' (keeps the geometry's own UVs, scaled) */
+  add(mat, geo, { tint = [1, 1, 1], mapping = 'box', matrix = null, su = 1, sv = 1, grime = 1 } = {}) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const P = g.attributes.position, N = g.attributes.normal, n = P.count, uv = g.attributes.uv ? g.attributes.uv.array : new Float32Array(n * 2), col = new Float32Array(n * 3), M = METRES[mat];
+    let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, P.getY(i));
+    for (let i = 0; i < n; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i));
+      if (mapping === 'roof') { uv[i * 2] = x / M; uv[i * 2 + 1] = Math.hypot(y, z) / M; }
+      else if (mapping === 'round') { uv[i * 2] *= su / M; uv[i * 2 + 1] *= sv / M; }
+      else if (ay > 0.8) { uv[i * 2] = x / M; uv[i * 2 + 1] = z / M; }
+      else if (ax > az) { uv[i * 2] = z / M; uv[i * 2 + 1] = y / M; }
+      else { uv[i * 2] = x / M; uv[i * 2 + 1] = y / M; }
+      const k = 1 - 0.3 * grime * Math.max(0, 1 - (y - lo) / 1.1) ** 2;
+      col[i * 3] = tint[0] * k; col[i * 3 + 1] = tint[1] * k; col[i * 3 + 2] = tint[2] * k;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (matrix) g.applyMatrix4(matrix);
+    (this.parts[mat] ??= []).push(g);
+  }
+  build() {
+    const group = new THREE.Group(), M = materials();
+    for (const [k, list] of Object.entries(this.parts)) {
+      const mesh = new THREE.Mesh(mergeGeometries(list), M[k]);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+}
+const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
+/** A gable roof with its ridge along x: two slopes (returned first) and the two gable-end triangles. */
+function gable(w, d, rise, over = 0.4) {
+  const hw = w / 2 + over, hd = d / 2 + over, y0 = -rise * (over / (d / 2));
+  const slope = (s) => { const v = [-hw, y0, s * hd, hw, y0, s * hd, hw, rise, 0, -hw, y0, s * hd, hw, rise, 0, -hw, rise, 0]; if (s < 0) for (let i = 0; i < 18; i += 9) { for (let k = 0; k < 3; k++) { const t = v[i + 3 + k]; v[i + 3 + k] = v[i + 6 + k]; v[i + 6 + k] = t; } } return v; };
+  const roof = new THREE.BufferGeometry(); roof.setAttribute('position', new THREE.Float32BufferAttribute([...slope(1), ...slope(-1)], 3)); roof.computeVertexNormals();
+  const e = w / 2, f = d / 2;
+  const ends = new THREE.BufferGeometry(); ends.setAttribute('position', new THREE.Float32BufferAttribute([e, 0, f, e, 0, -f, e, rise, 0, -e, 0, -f, -e, 0, f, -e, rise, 0], 3)); ends.computeVertexNormals();
+  return [roof, ends];
+}
+
+function house(B, rnd, m, culture) {
+  const at = (g, y = 0) => g.translate(0, y, 0);
+  if (culture === 'barbarian') {
+    const shade = 0.8 + rnd() * 0.35, thatch = [shade, shade * 0.97, shade * 0.9];
+    if (rnd() < 0.62) {
+      // round house: wattle wall under a deep conical thatch
+      const r = 2.5 + rnd() * 1.9, wall = 1.45, rise = 3.0 + r * 0.45;
+      B.add('wattle', new THREE.CylinderGeometry(r, r, wall, 14, 1, true).translate(0, wall / 2, 0), { matrix: m, mapping: 'round', su: r * 6.28, sv: wall, tint: [shade, shade, shade] });
+      B.add('thatch', new THREE.ConeGeometry(r + 0.75, rise, 16, 1, true).translate(0, wall - 0.3 + rise / 2, 0), { matrix: m, mapping: 'round', su: (r + 0.75) * 6.28, sv: Math.hypot(rise, r), tint: thatch, grime: 0.5 });
+      B.add('timber', box(0.12, 1.25, 0.95, r + 0.02, 0, 0), { matrix: m, tint: [0.3, 0.28, 0.26] });
+    } else {
+      const w = 8 + rnd() * 6, d = 4.6 + rnd() * 1.6, wall = 1.7, rise = d * 0.52;
+      B.add(rnd() < 0.5 ? 'wattle' : 'timber', box(w, wall, d), { matrix: m, tint: [shade, shade, shade] });
+      const [roof, ends] = gable(w, d, rise, 0.55);
+      B.add('thatch', at(roof, wall), { matrix: m, mapping: 'roof', tint: thatch, grime: 0 }); B.add('timber', at(ends, wall), { matrix: m, tint: [0.9, 0.9, 0.9], grime: 0 });
+      B.add('timber', box(1.0, 1.4, 0.12, (rnd() - 0.5) * w * 0.5, 0, d / 2 + 0.02), { matrix: m, tint: [0.3, 0.28, 0.26] });
+    }
+    return;
+  }
+  // masonry house: plastered walls, low tiled roof, shuttered openings
+  const storeys = rnd() < 0.3 ? 2 : 1, w = 7 + rnd() * 6, d = 5 + rnd() * 2.4, wall = storeys * 2.9 + 0.3, rise = d * 0.21;
+  const tone = [[1, 0.98, 0.93], [1.0, 0.93, 0.8], [0.96, 0.86, 0.74], [1.03, 1, 0.96]][Math.floor(rnd() * 4)], v = 0.85 + rnd() * 0.2, rt = 0.85 + rnd() * 0.3;
+  B.add('plaster', box(w, wall, d), { matrix: m, tint: tone.map((c) => c * v) });
+  const [roof, ends] = gable(w, d, rise, 0.45);
+  B.add('tile', at(roof, wall), { matrix: m, mapping: 'roof', tint: [rt, rt, rt], grime: 0 }); B.add('plaster', at(ends, wall), { matrix: m, tint: tone.map((c) => c * v), grime: 0 });
+  const dark = [0.24, 0.21, 0.19];
+  B.add('timber', box(1.05, 2.0, 0.1, (rnd() - 0.5) * w * 0.4, 0, d / 2 + 0.02), { matrix: m, tint: dark, grime: 0 });
+  for (let s = 0; s < storeys; s++) for (let k = -1; k <= 1; k += 2) {
+    if (rnd() < 0.25) continue;
+    B.add('timber', box(0.6, 0.75, 0.1, k * w * (0.26 + rnd() * 0.1), 1.45 + s * 2.9, d / 2 + 0.02), { matrix: m, tint: dark, grime: 0 });
+    B.add('timber', box(0.1, 0.75, 0.6, w / 2 + 0.02, 1.45 + s * 2.9, k * d * 0.22), { matrix: m, tint: dark, grime: 0 });
+  }
+}
+
+/** The one public building: a small temple on a podium, its porch towards the field. */
+function temple(B, m) {
+  const pale = [1.04, 1.02, 0.97];
+  B.add('stone', box(17, 1.3, 9.5), { matrix: m, tint: [1.05, 1.03, 0.98] });
+  B.add('plaster', box(11, 5.4, 7.2, -2.4, 1.3, 0), { matrix: m, tint: pale });
+  for (let i = 0; i < 4; i++) for (const x of [7.4, 4.6]) { if (x < 7 && i > 0 && i < 3) continue; B.add('plaster', new THREE.CylinderGeometry(0.36, 0.43, 5.4, 10).translate(x, 1.3 + 2.7, -3.6 + i * 2.4), { matrix: m, mapping: 'round', su: 2.5, sv: 5.4, tint: pale, grime: 0.4 }); }
+  B.add('plaster', box(16.4, 0.7, 8.6, 0, 6.7, 0), { matrix: m, tint: pale, grime: 0 });
+  const [roof, ends] = gable(16.4, 8.6, 2.0, 0.3);
+  B.add('tile', roof.translate(0, 7.4, 0), { matrix: m, mapping: 'roof', grime: 0 }); B.add('plaster', ends.translate(0, 7.4, 0), { matrix: m, tint: pale, grime: 0 });
+}
+
+/**
+ * Builds the town. t = { side, front, half, depth, gate, culture, walls, seed, heightAt }: `front` is the z of the wall line,
+ * `side` the direction (±1) the town lies in from there. Returns a Group with .dispose().
+ */
+export function makeTown(t) {
+  const { side, front, half, depth, gate, culture, walls, heightAt } = t;
+  const rnd = mulberry(1000 + t.seed * 31), B = new Builder(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+  const place = (x, d, yaw = 0, sink = 0.25) => { const z = front + side * d; return new THREE.Matrix4().compose(P.set(x, heightAt(x, z) - sink, z), Q.setFromAxisAngle(UP, yaw), S); };
+  const facing = side > 0 ? Math.PI / 2 : -Math.PI / 2; // turns local +x to face the field
+
+  // houses, kept off the street that runs in from the gate
+  const spots = [];
+  const masonry = culture !== 'barbarian';
+  if (masonry) { spots.push([34 * (rnd() < 0.5 ? -1 : 1), 34, 11]); temple(B, place(spots[0][0], spots[0][1], facing, 0.1)); }
+  const want = masonry ? 60 : 72, gapMin = masonry ? 10.5 : 8.5;
+  for (let tries = 0; tries < 4000 && spots.length < want; tries++) {
+    const x = (rnd() * 2 - 1) * (half - 9), d = (walls ? 9 : 3) + rnd() * (depth - 14);
+    if (Math.abs(x) < 6.5 && d < depth * 0.7) continue;
+    if (spots.some((s) => Math.hypot(s[0] - x, s[1] - d) < (s[2] || gapMin))) continue;
+    spots.push([x, d]);
+    const yaw = masonry ? (rnd() < 0.5 ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.25 : rnd() * 6.28;
+    house(B, rnd, place(x, d, yaw), culture);
+  }
+  const group = new THREE.Group();
+
+  const span = (x0, x1) => [Math.min(x0, x1), Math.abs(x1 - x0)];
+  if (walls >= 2) {
+    // stone curtain wall with a parapet, square towers and a gatehouse
+    const H = 5.6, T = 2.2;
+    const run = (ax, ad, bx, bd) => {
+      const len = Math.hypot(bx - ax, bd - ad), along = Math.abs(bx - ax) > Math.abs(bd - ad), n = Math.max(1, Math.round(len / 12));
+      for (let i = 0; i < n; i++) {
+        // short lengths, each seated on its own patch of ground
+        const f0 = i / n, f1 = (i + 1) / n, x = ax + (bx - ax) * (f0 + f1) / 2, d = ad + (bd - ad) * (f0 + f1) / 2, l = len / n + 0.05;
+        const m = place(x, d, along ? 0 : Math.PI / 2, 1.2);
+        B.add('stone', box(l, H + 1.2, T), { matrix: m, grime: 1.4 });
+        for (let k = 0; k < Math.floor(l / 1.9); k++) B.add('stone', box(1.0, 0.85, 0.5, -l / 2 + 0.95 + k * 1.9, H + 1.2, along ? -side * (T / 2 - 0.25) : (bx > 0 ? 1 : -1) * (T / 2 - 0.25)), { matrix: m, grime: 0 });
+      }
+    };
+    const tower = (x, d, h = 8.6, w = 5.4) => {
+      const m = place(x, d, 0, 1.2);
+      B.add('stone', box(w, h + 1.2, w), { matrix: m, tint: [0.97, 0.97, 0.97], grime: 1.4 });
+      for (let k = 0; k < 3; k++) for (const [ox, oz, bw, bd] of [[(k - 1) * (w / 2 - 0.5) * 1, w / 2 - 0.25, 1.0, 0.5], [(k - 1) * (w / 2 - 0.5), -(w / 2 - 0.25), 1.0, 0.5], [w / 2 - 0.25, (k - 1) * (w / 2 - 0.5), 0.5, 1.0], [-(w / 2 - 0.25), (k - 1) * (w / 2 - 0.5), 0.5, 1.0]]) B.add('stone', box(bw, 0.9, bd, ox, h + 1.2, oz), { matrix: m, grime: 0 });
+    };
+    const G = gate + 2.7;
+    run(-half, 0, -G, 0); run(G, 0, half, 0); run(-half, 0, -half, depth); run(half, 0, half, depth);
+    for (const x of [-half, -half * 0.66, -half * 0.33, half * 0.33, half * 0.66, half]) tower(x, 0);
+    for (const x of [-half, half]) for (const d of [depth * 0.5, depth]) tower(x, d);
+    tower(-G, 0.4, 10.2, 5.8); tower(G, 0.4, 10.2, 5.8);
+    B.add('stone', box(gate * 2 + 0.2, 3.4, T + 1.2, 0, 4.4, 0), { matrix: place(0, 0.4, 0, 0), grime: 0 });
+    for (const k of [-1, 1]) B.add('timber', box(0.22, 4.3, gate - 0.2, 0, 0, 0), { matrix: place(k * (gate - 0.15), 2.6 + gate / 2, 0, 0.1), tint: [0.7, 0.66, 0.6] });
+  } else if (walls === 1) {
+    // gate towers of a timber palisade: four posts, a fighting platform, a thatched cap
+    for (const k of [-1, 1]) {
+      const m = place(k * (gate + 1.6), 0.6, 0, 0.3);
+      for (const [x, z] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) B.add('timber', new THREE.CylinderGeometry(0.17, 0.2, 7.4, 7).translate(x, 3.7, z), { matrix: m, mapping: 'round', su: 1.2, sv: 7.4 });
+      B.add('timber', box(3.6, 0.22, 3.6, 0, 4.3, 0), { matrix: m, grime: 0 });
+      for (const [x, z, w, d] of [[0, -1.75, 3.6, 0.1], [0, 1.75, 3.6, 0.1], [-1.75, 0, 0.1, 3.6], [1.75, 0, 0.1, 3.6]]) B.add('timber', box(w, 1.1, d, x, 4.5, z), { matrix: m, tint: [0.9, 0.88, 0.84], grime: 0 });
+      B.add('thatch', new THREE.ConeGeometry(3.3, 2.1, 4, 1, true).rotateY(Math.PI / 4).translate(0, 7.4 + 1.0, 0), { matrix: m, mapping: 'round', su: 14, sv: 3.4, grime: 0 });
+      B.add('timber', box(0.2, 3.3, gate - 0.3, 0, 0, 0), { matrix: place(k * (gate - 0.2), 2.4 + gate / 2, 0, 0.1), tint: [0.8, 0.76, 0.7] });
+    }
+    B.add('timber', box(gate * 2 + 1.2, 0.4, 0.4, 0, 4.0, 0), { matrix: place(0, 0, 0, 0), grime: 0 });
+  }
+  group.add(B.build());
+
+  if (walls === 1) {
+    // the palisade itself: sharpened logs set side by side, each on its own bit of ground
+    const log = mergeGeometries([new THREE.CylinderGeometry(0.15, 0.185, 3.5, 6).translate(0, 1.75, 0), new THREE.ConeGeometry(0.15, 0.55, 6).translate(0, 3.5 + 0.27, 0)]);
+    const U = log.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * 0.7, U.getY(i) * 2.2);
+    const line = [];
+    const run = (ax, ad, bx, bd) => { const len = Math.hypot(bx - ax, bd - ad), n = Math.round(len / 0.36); for (let i = 0; i <= n; i++) line.push([ax + (bx - ax) * i / n, ad + (bd - ad) * i / n]); };
+    const G = gate + 0.2;
+    run(-half, depth, -half, 0); run(-half, 0, -G, 0); run(G, 0, half, 0); run(half, 0, half, depth);
+    const mat = materials().timber.clone(); mat.vertexColors = false;
+    const mesh = new THREE.InstancedMesh(log, mat, line.length), col = new THREE.Color();
+    line.forEach(([x, d], i) => {
+      const z = front + side * d, k = 0.85 + rnd() * 0.3;
+      Q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.06, rnd() * 6.28, (rnd() - 0.5) * 0.06));
+      mesh.setMatrixAt(i, M.compose(P.set(x + (rnd() - 0.5) * 0.05, heightAt(x, z) - 0.3, z + (rnd() - 0.5) * 0.05), Q, S.set(1, k, 1)));
+      const v = 0.75 + rnd() * 0.4; mesh.setColorAt(i, col.setRGB(v, v * 0.97, v * 0.92));
+    });
+    S.set(1, 1, 1);
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    mesh.userData.own = [log, mat];
+    group.add(mesh);
+  }
+
+  group.dispose = () => group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.own) o.userData.own[1].dispose(); } });
+  return group;
+}

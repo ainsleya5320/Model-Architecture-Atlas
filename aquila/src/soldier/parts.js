@@ -28,13 +28,15 @@ export function addBody(mb, hide = () => false) {
   }
 }
 
-/** The scanned head, scaled onto the Head bone. Triangles below `cutY` (scan shoulders) are dropped. */
+/** The scanned head, scaled onto the Head bone. Triangles below `cutY`, and the scan's shoulders, are dropped. */
 export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.012), cutY = 1.5, neckBlend = 0.06 } = {}) {
   const P = head.attributes.position, N = head.attributes.normal, U = head.attributes.uv, I = head.index;
   const iHead = mb.rig.boneIndex.Head, iNeck = mb.rig.boneIndex.neck_01;
   const map = new Int32Array(P.count).fill(-1);
   const p = new V3(), n = new V3(), uv = [0, 0];
   const y = (i) => P.getY(i) * scale + offset.y;
+  // the scan's shoulders spread out below the jaw: keep only the column of the neck, or they poke through a collar when the body leans
+  const wide = (i) => y(i) < 1.57 && Math.hypot(P.getX(i) * scale, P.getZ(i) * scale + offset.z + 0.012) > 0.088;
   const get = (i) => {
     if (map[i] < 0) {
       p.fromBufferAttribute(P, i).multiplyScalar(scale).add(offset);
@@ -47,7 +49,7 @@ export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.0
   };
   for (let t = 0; t < I.count; t += 3) {
     const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2);
-    if (y(a) < cutY || y(b) < cutY || y(c) < cutY) continue;
+    if (y(a) < cutY || y(b) < cutY || y(c) < cutY || wide(a) || wide(b) || wide(c)) continue;
     mb.tri(get(a), get(b), get(c));
   }
 }

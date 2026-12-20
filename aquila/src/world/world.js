@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS } from '../assets.js';
+import { makeTown } from './town.js';
 
 const TILE = 5; // metres per ground-texture repeat
 const SIZE = 900; // terrain edge length
@@ -20,13 +21,40 @@ function vnoise(x, z, seed, period = 0) {
   return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
 }
 
-/** Ground height in metres. Gentle in the middle where the fighting happens, rising to ridges far out. */
-export function heightAt(x, z) {
-  const r = Math.hypot(x, z);
-  const roll = (vnoise(x / 70, z / 70, 11) - 0.5) * 5 + (vnoise(x / 28, z / 28, 23) - 0.5) * 1.1;
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/**
+ * Kinds of ground a battle can be fought on. roll/fine: height of the swells in metres; slope: rise towards the
+ * defender; dry/dirt: bias of the ground cover; tint: colour cast; copses: how close the woods come; fog: haze density.
+ */
+export const TERRAINS = {
+  meadow: { label: 'open meadow', roll: 5, fine: 1.1, slope: 0, dry: 0, dirt: 0, tint: [1, 1, 1], copses: 0, fog: 0.0026 },
+  downs: { label: 'rolling downland', roll: 10, fine: 1.7, slope: 0, dry: 0.1, dirt: -0.03, tint: [1.05, 1, 0.92], copses: 0, fog: 0.0023 },
+  hillside: { label: 'a long hillside', roll: 3, fine: 0.9, slope: 0.07, dry: 0.04, dirt: 0, tint: [1.02, 1, 0.96], copses: 0, fog: 0.0025 },
+  woodland: { label: 'a clearing among the woods', roll: 4, fine: 1.4, slope: 0, dry: -0.12, dirt: 0.02, tint: [0.9, 1.0, 0.9], copses: 1, fog: 0.0036 },
+  heath: { label: 'a dry, open heath', roll: 2.4, fine: 0.8, slope: 0, dry: 0.3, dirt: 0.07, tint: [1.12, 1.0, 0.84], copses: 0, fog: 0.0021 },
+};
+// The field in use. `town` (when a battle is fought before one) = { side, front, half, depth, level, rise, walled, gate }.
+const F = { ...TERRAINS.meadow, kind: 'meadow', ox: 0, oz: 0, uphill: 1, town: null };
+const TOWN = { half: 108, depth: 74, rise: 0.075, gate: 3.6 };
+
+/** How far inside the town's footprint a point is: 0 outside, 1 within. */
+function townWeight(x, z) {
+  const t = F.town, d = (z - t.front) * t.side;
+  return sstep(-16, -2, d) * (1 - sstep(t.depth + 10, t.depth + 60, d)) * (1 - sstep(t.half + 8, t.half + 45, Math.abs(x)));
+}
+function rawHeight(x, z) {
+  const r = Math.hypot(x, z), X = x + F.ox, Z = z + F.oz;
+  const roll = (vnoise(X / 70, Z / 70, 11) - 0.5) * F.roll + (vnoise(X / 28, Z / 28, 23) - 0.5) * F.fine;
   const far = Math.max(0, r - 170);
-  const ridge = far * far * 0.00032 * (0.3 + vnoise(x / 160, z / 160, 5) * 1.4) + (far > 0 ? (vnoise(x / 45, z / 45, 31) - 0.5) * Math.min(8, far * 0.05) : 0);
-  return roll + ridge;
+  const ridge = far * far * 0.00032 * (0.3 + vnoise(X / 160, Z / 160, 5) * 1.4) + (far > 0 ? (vnoise(X / 45, Z / 45, 31) - 0.5) * Math.min(8, far * 0.05) : 0);
+  return roll + ridge + F.slope * 55 * Math.tanh(z / 55) * F.uphill;
+}
+/** Ground height in metres. Gentle in the middle where the fighting happens, rising to ridges far out; a town stands on a levelled terrace. */
+export function heightAt(x, z) {
+  let h = rawHeight(x, z);
+  if (F.town) { const w = townWeight(x, z); if (w > 0) h += (F.town.level + F.town.rise * Math.max(0, (z - F.town.front) * F.town.side) - h) * w; }
+  return h;
 }
 
 // Tileable noise (three independent channels) used both by the ground shader and for scattering.
@@ -48,12 +76,19 @@ function noiseAt(u, v, c) {
   const g = (x, y) => noiseData[(y * NOISE_N + x) * 4 + c] / 255;
   return (g(x0, y0) * (1 - kx) + g(x1, y0) * kx) * (1 - ky) + (g(x0, y1) * (1 - kx) + g(x1, y1) * kx) * ky;
 }
-const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Ground cover at a point: { dry, dirt } in 0..1 (mirrors the shader below). */
 export function coverAt(x, z) {
   const u = x / TILE, v = z / TILE;
   const n1 = noiseAt(u * 0.021, v * 0.021, 0), n2 = noiseAt(u * 0.13 + 0.37, v * 0.13 + 0.37, 1), n3 = noiseAt(u * 0.009 + 0.11, v * 0.009 + 0.11, 2);
-  return { dry: sstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35), dirt: sstep(0.64, 0.78, n3 * 0.62 + n2 * 0.38) };
+  let dirt = sstep(0.64, 0.78, n3 * 0.62 + n2 * 0.38 + F.dirt);
+  if (F.town) {
+    // trodden earth inside the town and on the road out of its gate
+    const t = F.town, d = (z - t.front) * t.side;
+    const inside = sstep(-6, 2, d) * (1 - sstep(t.depth, t.depth + 25, d)) * (1 - sstep(t.half, t.half + 14, Math.abs(x)));
+    const road = (1 - sstep(1.4, 3.4, Math.abs(x + (n1 - 0.5) * 9))) * sstep(-78, -50, d) * (d < 4 ? 1 : 0);
+    dirt = Math.max(dirt, Math.min(1, Math.max(inside, road) * (0.5 + n2 * 0.75)));
+  }
+  return { dry: sstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35 + F.dry), dirt };
 }
 
 async function loadTextures(urls) {
@@ -82,35 +117,48 @@ function makeTerrain(tex) {
     let x = P.getX(i), z = P.getZ(i);
     const warp = (a) => Math.sign(a) * (Math.abs(a) / (SIZE / 2)) ** 1.7 * (SIZE / 2);
     x = warp(x); z = warp(z);
-    P.setXYZ(i, x, heightAt(x, z), z);
+    P.setXYZ(i, x, 0, z);
     U.setXY(i, x / TILE, z / TILE);
   }
-  g.computeVertexNormals();
   const noise = new THREE.DataTexture(noiseData, NOISE_N, NOISE_N, THREE.RGBAFormat);
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true;
   const mat = new THREE.MeshStandardMaterial({ map: tex.terrain_grass_col, normalMap: tex.terrain_grass_nor, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
   mat.normalScale.set(0.9, 0.9);
-  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tNoise: { value: noise } };
+  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise; uniform vec2 uBias; uniform vec3 uTint; uniform vec4 uTown;')
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
-        float wDry = smoothstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35);
-        float wDirt = smoothstep(0.64, 0.78, n3 * 0.62 + n2 * 0.38);
+        float wDry = smoothstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35 + uBias.x);
+        float wDirt = smoothstep(0.64, 0.78, n3 * 0.62 + n2 * 0.38 + uBias.y);
+        if (uTown.y != 0.0) {
+          vec2 wp = tuv * ${TILE.toFixed(1)};
+          float td = (wp.y - uTown.x) * uTown.y;
+          float tIn = smoothstep(-6.0, 2.0, td) * (1.0 - smoothstep(uTown.w, uTown.w + 25.0, td)) * (1.0 - smoothstep(uTown.z, uTown.z + 14.0, abs(wp.x)));
+          float road = (1.0 - smoothstep(1.4, 3.4, abs(wp.x + (n1 - 0.5) * 9.0))) * smoothstep(-78.0, -50.0, td) * step(td, 4.0);
+          wDirt = max(wDirt, min(1.0, max(tIn, road) * (0.5 + n2 * 0.75)));
+        }
         // each layer is sampled at two scales so the repeat does not show from a distance
         vec3 cGrass = mix(texture2D(map, tuv).rgb, texture2D(map, tuv * 0.19 + 0.3).rgb, 0.45);
         vec3 cDry = mix(texture2D(tDry, tuv * 0.8).rgb, texture2D(tDry, tuv * 0.17 + 0.6).rgb, 0.45);
         vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
         vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * vec3(0.6, 0.56, 0.5), wDirt);
-        ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r);
+        ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r) * uTint;
         diffuseColor.rgb *= ground;`)
       .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', '(mix(mix(texture2D(normalMap, tuv).xyz, texture2D(tDryN, tuv * 0.8).xyz, wDry), texture2D(tDirtN, tuv * 0.7).xyz, wDirt) * 2.0 - 1.0)');
   };
   const mesh = new THREE.Mesh(g, mat);
   mesh.receiveShadow = true;
+  /** Re-shapes the ground for the field in use. */
+  mesh.rebuild = () => {
+    for (let i = 0; i < P.count; i++) P.setY(i, heightAt(P.getX(i), P.getZ(i)));
+    P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+    uniforms.uBias.value.set(F.dry, F.dirt); uniforms.uTint.value.fromArray(F.tint);
+    const t = F.town; if (t) uniforms.uTown.value.set(t.front, t.side, t.half, t.depth); else uniforms.uTown.value.set(0, 0, 0, 0);
+  };
   return mesh;
 }
 
@@ -153,9 +201,9 @@ function grassTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d');
   const rnd = mulberry(7);
-  for (let i = 0; i < 230; i++) {
+  for (let i = 0; i < 170; i++) {
     const x = 16 + rnd() * 480, h = 60 + rnd() * rnd() * 190, lean = (rnd() - 0.5) * 60, w = 1.6 + rnd() * 2.2;
-    const dry = rnd() < 0.35, v = 0.8 + rnd() * 0.4;
+    const dry = rnd() < 0.22, v = 0.8 + rnd() * 0.4;
     const col = (r, gg, b) => `rgb(${Math.round(r * v)},${Math.round(gg * v)},${Math.round(b * v)})`;
     const grad = g.createLinearGradient(0, 256, 0, 256 - h);
     grad.addColorStop(0, dry ? col(84, 78, 44) : col(52, 62, 30)); grad.addColorStop(1, dry ? col(168, 158, 104) : col(112, 126, 66));
@@ -169,7 +217,8 @@ function grassTexture() {
 function makeGrass(count, radius) {
   const quads = [];
   for (let k = 0; k < 3; k++) {
-    const q = new THREE.PlaneGeometry(1.0, 0.4); q.translate(0, 0.19, 0); q.rotateY((k * Math.PI) / 3 + 0.2);
+    // the cards of a tuft stand apart, so that from above it does not read as a star
+    const q = new THREE.PlaneGeometry(0.9, 0.4); q.translate(0, 0.19, [0.22, -0.2, 0.05][k]); q.rotateY((k * Math.PI) / 3 + 0.2 + k * 0.35);
     quads.push(q);
   }
   const geo = mergeGeometries(quads);
@@ -186,7 +235,9 @@ function makeGrass(count, radius) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
   };
   const mesh = new THREE.InstancedMesh(geo, mat, count);
-  const rnd = mulberry(99), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  mesh.rebuild = () => {
+  const rnd = mulberry(99 + F.ox);
   let n = 0;
   for (let tries = 0; tries < count * 3 && n < count; tries++) {
     const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * radius;
@@ -197,11 +248,12 @@ function makeGrass(count, radius) {
     p.set(x, heightAt(x, z) - 0.02, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k, k * (0.6 + rnd() * 0.9), k);
     mesh.setMatrixAt(n, m.compose(p, q, s));
     const v = 0.75 + rnd() * 0.4;
-    col.setRGB(v * (0.9 + cov.dry * 0.3), v * (1.0 + cov.dry * 0.1), v * (0.8 + cov.dry * 0.1));
+    col.setRGB(v * (0.83 + cov.dry * 0.37) * F.tint[0], v * (0.94 + cov.dry * 0.16) * F.tint[1], v * (0.73 + cov.dry * 0.17) * F.tint[2]);
     mesh.setColorAt(n, col);
     n++;
   }
-  mesh.count = n;
+  mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+  };
   mesh.receiveShadow = true; mesh.castShadow = false; mesh.frustumCulled = false;
   return mesh;
 }
@@ -244,9 +296,6 @@ function makeTrees(count) {
   const group = new THREE.Group();
   const per = Math.ceil(count / V);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  // Trees stand in copses around the field, never on it.
-  const copses = [];
-  for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = 130 + rnd() * 230; copses.push([Math.cos(a) * r, Math.sin(a) * r, 12 + rnd() * 40]); }
   for (let v = 0; v < V; v++) {
     const quads = [0, 1].map((k) => {
       const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(k * Math.PI / 2);
@@ -254,18 +303,36 @@ function makeTrees(count) {
       return quad;
     });
     const mesh = new THREE.InstancedMesh(mergeGeometries(quads), mat, per);
-    for (let i = 0; i < per; i++) {
-      const cp = copses[Math.floor(rnd() * copses.length)], a = rnd() * 6.28, r = Math.sqrt(rnd()) * cp[2];
-      const x = cp[0] + Math.cos(a) * r, z = cp[1] + Math.sin(a) * r, k = 9 + rnd() * 7;
-      p.set(x, heightAt(x, z) - 0.3, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k * (0.9 + rnd() * 0.3), k, k * (0.9 + rnd() * 0.3));
-      mesh.setMatrixAt(i, m.compose(p, q, s));
-      const sh = 0.8 + rnd() * 0.35; mesh.setColorAt(i, new THREE.Color(sh, sh, sh * 0.95));
-    }
     mesh.frustumCulled = false;
     group.add(mesh);
   }
+  /** Trees stand in copses around the field, never on it or in a town. */
+  group.rebuild = () => {
+    const rnd = mulberry(4242 + F.ox), t = F.town;
+    const clear = (x, z) => { if (Math.abs(x) < 52 && z > -62 && z < 88) return false; if (!t) return true; const d = (z - t.front) * t.side; return !(d > -75 && d < t.depth + 18 && Math.abs(x) < (d > -14 ? t.half + 14 : 9)); };
+    const copses = [];
+    for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = 130 + rnd() * 230; copses.push([Math.cos(a) * r, Math.sin(a) * r, 12 + rnd() * 40]); }
+    // woodland: the trees close in on both flanks and behind
+    if (F.copses) for (let i = 0; i < 34; i++) { const a = rnd() * 6.28, r = 78 + rnd() * 70; copses.push([Math.cos(a) * r * 1.05, Math.sin(a) * r, 14 + rnd() * 26]); }
+    const col = new THREE.Color();
+    for (const mesh of group.children) {
+      let n = 0;
+      for (let tries = 0; tries < per * 4 && n < per; tries++) {
+        const cp = copses[Math.floor(rnd() * copses.length)], a = rnd() * 6.28, r = Math.sqrt(rnd()) * cp[2];
+        const x = cp[0] + Math.cos(a) * r, z = cp[1] + Math.sin(a) * r, k = 9 + rnd() * 7;
+        if (!clear(x, z)) continue;
+        p.set(x, heightAt(x, z) - 0.3, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k * (0.9 + rnd() * 0.3), k, k * (0.9 + rnd() * 0.3));
+        mesh.setMatrixAt(n, m.compose(p, q, s));
+        const sh = 0.8 + rnd() * 0.35; mesh.setColorAt(n, col.setRGB(sh * F.tint[0], sh * F.tint[1], sh * 0.95 * F.tint[2]));
+        n++;
+      }
+      mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+    }
+  };
   return group;
 }
+
+const LOWTREES = (grass) => (grass < 50000 ? 320 : 460);
 
 export async function createWorld(renderer, { assets = ASSETS, grass = 70000, shadowSize = 2048 } = {}) {
   const [tex, hdr] = await Promise.all([loadTextures(assets), new RGBELoader().setDataType(THREE.FloatType).loadAsync(assets.skyHdr)]);
@@ -280,7 +347,27 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   const sky = makeSky(tex); scene.add(sky);
   const terrain = makeTerrain(tex); scene.add(terrain);
   const grassMesh = makeGrass(grass, 110); scene.add(grassMesh);
-  scene.add(makeTrees(320));
+  const trees = makeTrees(LOWTREES(grass)); scene.add(trees);
+  let town = null;
+  /**
+   * Lays out the ground for a battle. field = { terrain, seed, defender: +1 (the enemy holds the far side) | -1,
+   * town: { culture, walls } | null }. Returns what the battle rules need to know about the town, or null.
+   */
+  function setField({ terrain: kind = 'meadow', seed = 0, defender = 1, town: settlement = null } = {}) {
+    const rnd = mulberry(seed * 7919 + 17);
+    Object.assign(F, TERRAINS[kind] || TERRAINS.meadow, { kind, ox: seed ? Math.floor(rnd() * 4000) : 0, oz: seed ? Math.floor(rnd() * 4000) : 0, uphill: defender, town: null });
+    if (settlement) {
+      const front = defender > 0 ? 96 : -68;
+      let level = 0; for (let i = -4; i <= 4; i++) level += rawHeight(i * 20, front) / 9;
+      F.town = { ...TOWN, side: defender, front, level, walled: settlement.walls > 0 };
+    }
+    scene.fog.density = F.fog;
+    terrain.rebuild(); grassMesh.rebuild(); trees.rebuild();
+    if (town) { scene.remove(town); town.dispose(); town = null; }
+    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt }); scene.add(town); }
+    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled };
+  }
+  setField();
 
   const sunDir = sunDirection(hdr);
   if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows a readable length
@@ -306,5 +393,5 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     sun.position.copy(tmp).addScaledVector(sunDir, 120);
     sun.target.updateMatrixWorld();
   }
-  return { scene, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE };
+  return { scene, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE, setField, field: F };
 }

@@ -23,6 +23,9 @@ async function getStage() {
   return stage;
 }
 
+/** The kind of ground a town's battles are fought on, from where it lies. */
+const terrainOf = (t) => (/Mountain|Upland|plateau/.test(t.blurb) ? 'hillside' : /Germania|Danube|Britannia|Gaul ·|Dalmatia/.test(t.blurb) ? 'woodland' : /Africa|Numidia|Baetica|Hispania|Attica|Sicilia|Apulia|Lusitania/.test(t.blurb) ? 'heath' : /valley|plain|Vale|Latium/.test(t.blurb) ? 'meadow' : 'downs');
+
 /** Fight a campaign battle on the field. Returns the outcome in campaign terms, or null if the field cannot be shown. */
 async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
@@ -37,8 +40,9 @@ async function fight(ctx) {
   try {
     const s = await getStage();
     const { battleFromArmies, battleOutcome } = await import('./battle/scenario.js');
-    const name = TOWNS[ctx.to].name;
+    const town = TOWNS[ctx.to], name = town.name, terrain = terrainOf(town);
     battle = await s.run({
+      field: { terrain, seed: ctx.to + 1, defender: attacking ? 1 : -1, town: { culture: FACTIONS[town.owner].culture, walls: ctx.walls } },
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: attacking ? [tired, walls] : [walls, tired] }),
       intro: {
         sub: attacking ? `The assault on ${name}` : `The defence of ${name}`,
@@ -84,7 +88,8 @@ async function quickBattle() {
   try {
     const s = await getStage();
     const { standardBattle } = await import('./battle/sim.js');
-    await s.run({ build: (o) => standardBattle(o), intro: { sub: 'A field battle in Gaul', fine: 'Three centuries hold the low ground. Four warbands are coming down the slope.' }, exit: 'Back to the menu', withdraw: 'Quit the field' });
+    const kinds = Object.keys(s.terrains), terrain = params.get('terrain') || kinds[params.has('seed') ? +params.get('seed') % kinds.length : Math.floor(Math.random() * kinds.length)];
+    await s.run({ build: (o) => standardBattle(o), field: { terrain }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}. Four warbands are coming on.` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true;

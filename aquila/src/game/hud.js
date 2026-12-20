@@ -20,6 +20,9 @@ export class Hud {
     this.rally = document.createElement('div');
     this.rally.className = 'order'; this.rally.innerHTML = '<kbd>R</kbd>Rally';
     $('orders').appendChild(this.rally);
+    this.pila = document.createElement('div');
+    this.pila.className = 'order'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
+    $('orders').appendChild(this.pila);
     this.unitRows = new Map();
     this.feed = [];
   }
@@ -66,6 +69,7 @@ export class Hud {
     this.rally.lastChild.textContent = battle.rallyCooldown > 0 ? `Rally ${Math.ceil(battle.rallyCooldown)}` : 'Rally';
 
     const p = battle.player;
+    this.pila.lastChild.textContent = `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', p.ammo === 0);
     $('hp').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
     $('stamina').style.width = Math.max(0, p.stamina) + '%';
 

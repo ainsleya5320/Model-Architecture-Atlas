@@ -31,7 +31,7 @@ export const ACTIONS = {
   stagger: { src: 'Idle_Shield_Break' },
   death: { src: 'Death01' },
   deathBack: { src: 'Hit_Knockback' },
-  throw: { src: 'OverhandThrow', shield: true, hit: 0.55 },
+  throw: { src: 'OverhandThrow', shield: true, chamber: 0.3, hit: 0.55 },
 };
 
 /** Builds the game clips from the rig's source clips. Returns { name: AnimationClip } with .userData = action. */

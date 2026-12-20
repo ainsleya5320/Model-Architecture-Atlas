@@ -9,6 +9,12 @@ The code in this folder was written for this project. It uses the following thir
 | Kloofendal 48d Partly Cloudy (Pure Sky) HDRI | Poly Haven | CC0 1.0 | Sky and lighting |
 | Forrest Ground 01, Brown Mud Dry, Grass Path 2 | Poly Haven | CC0 1.0 | Ground textures |
 | Brown Leather, Hessian 230, Dark Wood, Rusty Metal 02 and other material scans | Poly Haven | CC0 1.0 | Source material for the soldier texture atlas |
+| "RPG Sound Pack" and "Swishes Sound Pack" (all sound is in `src/assets/sounds.mp3`) | artisticdude (OpenGameArt) | CC0 1.0 | Metal clashes, armour, cloth and drawn swords; sword swings |
+| "80 CC0 RPG SFX" | rubberduck (OpenGameArt) | CC0 1.0 | Blade clashes, blows on wood, mail |
+| "10 Impact/Shield Blocks" and "Crowd Shouting/Speaking Ambience" | Insaniscape_Micah / starninjas (OpenGameArt) | CC0 1.0 | Shield blocks; the distant roar of the battle |
+| "Different steps on wood, stone, leaves, gravel and mud" | TinyWorlds (OpenGameArt) | CC0 1.0 | Footsteps |
+| "Male Grunt/Yelling Sounds" | megaboots (OpenGameArt) | CC0 1.0 | Effort, shouts, war cries and grunts of pain |
+| "Grunts - Male Death and Pain" | Pompei2 (OpenGameArt) | CC0 1.0 | Death cries |
 | Campaign map painting (`src/assets/campaign_map.jpg`) | From the project owner's earlier prototype of this game, where it was embedded as generated art | Supplied by the project owner | Campaign map and menu backdrop. Resized. |
 | three.js | three.js authors | MIT | Rendering |
 | meshoptimizer | Arseny Kapoulkine | MIT | Mesh simplification |

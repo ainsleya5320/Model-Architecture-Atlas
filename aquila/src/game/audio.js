@@ -1,0 +1,202 @@
+// Battle sound. One packed file of short recordings (see tools/build-audio.mjs), played back
+// positioned around the camera: quieter, duller and panned with distance and bearing.
+import { ASSETS } from '../assets.js';
+import index from '../assets/sounds.json';
+
+const MAX_VOICES = 28;
+const LEVEL = 1.5; // master gain; a limiter follows it
+const MUTE_KEY = 'aquila.mute';
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const vary = (amount) => 1 + (Math.random() - 0.5) * amount;
+
+export class BattleAudio {
+  constructor() {
+    this.ctx = null; this.ready = false; this.failed = false;
+    this.clips = {}; this.voices = 0; this.last = {};
+    this.lx = 0; this.lz = 0; this.lyaw = 0;
+    this.stepDist = 0; this.unitClock = new Map(); this.prevState = 'idle';
+    try { this.muted = localStorage.getItem(MUTE_KEY) === '1'; } catch { this.muted = false; }
+  }
+
+  /** Must be called from a click or key press: browsers only start audio on a user gesture. */
+  async unlock() {
+    if (this.ctx) { this.ctx.resume?.(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { this.failed = true; return; }
+    try {
+      const ctx = (this.ctx = new AC());
+      this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : LEVEL;
+      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+      this.master.connect(comp).connect(ctx.destination);
+      const data = await (await fetch(ASSETS.sounds)).arrayBuffer();
+      const sprite = await new Promise((ok, no) => { const p = ctx.decodeAudioData(data, ok, no); p?.then?.(ok, no); });
+      const src = sprite.getChannelData(0), rate = sprite.sampleRate;
+      for (const group in index) {
+        this.clips[group] = index[group].map(([at, dur]) => {
+          const a = Math.max(0, Math.round((at - 0.02) * rate)), n = Math.min(src.length - a, Math.round((dur + 0.05) * rate));
+          const buf = ctx.createBuffer(1, n, rate); buf.getChannelData(0).set(src.subarray(a, a + n)); return buf;
+        });
+      }
+      // the crowd bed loops exactly, so it is cut without the safety margin
+      const [cAt, cDur] = index.crowd[0], ca = Math.round(cAt * rate), cn = Math.round(cDur * rate);
+      const crowd = ctx.createBuffer(1, cn, rate); crowd.getChannelData(0).set(src.subarray(ca, ca + cn));
+      this.crowd = this.bed(crowd, 1100);
+      // wind: a couple of seconds of smoothed noise
+      const wind = ctx.createBuffer(1, rate * 3, rate), w = wind.getChannelData(0); let v = 0;
+      for (let i = 0; i < w.length; i++) { v = v * 0.96 + (Math.random() - 0.5) * 0.08; w[i] = v; }
+      for (let i = 0; i < 2000; i++) { const t = i / 2000; w[i] = w[i] * t + w[w.length - 2000 + i] * (1 - t); }
+      const windLoop = ctx.createBuffer(1, w.length - 2000, rate); windLoop.getChannelData(0).set(w.subarray(0, w.length - 2000));
+      this.wind = this.bed(windLoop, 650);
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180; // no rumble
+      this.wind.lp.disconnect(); this.wind.lp.connect(hp).connect(this.wind.gain);
+      this.ready = true;
+    } catch (err) { console.warn('sound unavailable', err); this.failed = true; }
+  }
+
+  bed(buffer, cutoff) {
+    const ctx = this.ctx, src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), gain = ctx.createGain();
+    src.buffer = buffer; src.loop = true; lp.type = 'lowpass'; lp.frequency.value = cutoff; gain.gain.value = 0;
+    src.connect(lp).connect(gain).connect(this.master); src.start();
+    return { src, lp, gain };
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    try { localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0'); } catch { /* not stored */ }
+    if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : LEVEL, this.ctx.currentTime, 0.05);
+    return this.muted;
+  }
+
+  /** Play one clip of a group at a place on the field (or, with no place, in the listener's ear). */
+  play(group, x, z, gain = 1, { rate = 1, delay = 0, gapMs = 30, must = false } = {}) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    let pan = 0, cutoff = 0;
+    if (x !== undefined) {
+      const dx = x - this.lx, dz = z - this.lz, d = Math.hypot(dx, dz);
+      gain *= 7 / (7 + d);
+      if (gain < 0.02) return;
+      const right = dx * Math.cos(this.lyaw) - dz * Math.sin(this.lyaw);
+      pan = Math.max(-0.85, Math.min(0.85, right / (d + 3)));
+      if (d > 10) cutoff = Math.max(700, 16000 / (1 + (d - 10) / 12));
+    }
+    if (!must) {
+      if (this.voices >= MAX_VOICES || (this.voices > MAX_VOICES * 0.7 && gain < 0.12)) return;
+      if (now * 1000 - (this.last[group] || 0) < gapMs) return;
+    }
+    this.last[group] = now * 1000;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = pick(this.clips[group]); src.playbackRate.value = rate * vary(0.12);
+    g.gain.value = Math.min(1.2, gain) * vary(0.2);
+    let node = src;
+    if (cutoff) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cutoff; node.connect(lp); node = lp; }
+    node.connect(g);
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(this.master); } else g.connect(this.master);
+    this.voices++; src.onended = () => { this.voices--; };
+    src.start(now + delay);
+  }
+
+  /** A brass call: two or three held notes. Synthesised, since no free recording of a cornu was to be had. */
+  horn(notes, gain = 0.1) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, t0 = ctx.currentTime + 0.05;
+    for (const [freq, at, dur] of notes) {
+      const lp = ctx.createBiquadFilter(), g = ctx.createGain(), a = t0 + at;
+      lp.type = 'lowpass'; lp.Q.value = 1.5; lp.frequency.setValueAtTime(260, a); lp.frequency.linearRampToValueAtTime(1500, a + 0.12); lp.frequency.linearRampToValueAtTime(950, a + dur);
+      g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(gain, a + 0.07); g.gain.setValueAtTime(gain * 0.85, a + dur - 0.12); g.gain.linearRampToValueAtTime(0, a + dur + 0.1);
+      for (const [mul, type, lvl] of [[1, 'sawtooth', 1], [1.006, 'sawtooth', 0.7], [0.5, 'square', 0.25]]) {
+        const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; o.frequency.value = freq * mul; og.gain.value = lvl;
+        o.connect(og).connect(lp); o.start(a); o.stop(a + dur + 0.15);
+      }
+      lp.connect(g).connect(this.master);
+    }
+  }
+
+  event(e, battle) {
+    if (!this.ready) return;
+    const p = battle.player, mine = (a) => a === p;
+    switch (e.type) {
+      case 'swing': if (!mine(e.a)) { this.play('swing', e.a.x, e.a.z, 0.5, { gapMs: 60 }); if (Math.random() < 0.14) this.play('effort', e.a.x, e.a.z, 0.5, { gapMs: 160 }); } break;
+      case 'throw': if (mine(e.a)) { this.play('swing', undefined, undefined, 0.7, { rate: 0.8, delay: 0.45, must: true }); this.play('effort', undefined, undefined, 0.5, { delay: 0.4, must: true }); } else this.play('swing', e.a.x, e.a.z, 0.6, { rate: 0.8, delay: 0.5, gapMs: 25 }); break;
+      case 'volley': for (let i = 0; i < 3; i++) this.play('effort', e.unit.cx + (Math.random() - 0.5) * 9, e.unit.cz, 0.9, { delay: 0.3 + i * 0.25, must: true }); break;
+      case 'block': this.play('block', e.b.x, e.b.z, mine(e.b) || mine(e.a) ? 1.1 : 0.8, { must: mine(e.b) || mine(e.a) }); if (Math.random() < 0.4) this.play('clash', e.b.x, e.b.z, 0.6, { delay: 0.02 }); break;
+      case 'parry': this.play('clash', e.b.x, e.b.z, 1.1, { must: mine(e.b) }); break;
+      case 'guardbreak': this.play('block', e.b.x, e.b.z, 1.1, { rate: 0.72 }); this.play('clash', e.b.x, e.b.z, 0.7); break;
+      case 'wound': {
+        const close = mine(e.a) || mine(e.b);
+        this.play('block', e.b.x, e.b.z, close ? 1 : 0.7, { rate: 0.62, must: close });
+        if (e.b.st.armour > 0.25 && Math.random() < 0.5) this.play('clash', e.b.x, e.b.z, 0.55, { gapMs: 50 });
+        if (e.b.st.armour > 0.25) this.play('armour', e.b.x, e.b.z, 0.6, { gapMs: 70 });
+        if (mine(e.b) || Math.random() < 0.3) this.play('hurt', e.b.x, e.b.z, mine(e.b) ? 0.9 : 0.6, { delay: 0.05, gapMs: 180, must: mine(e.b) });
+        break;
+      }
+      case 'death':
+        if (mine(e.b) || Math.random() < 0.55) this.play('death', e.b.x, e.b.z, 0.75, { gapMs: 260, must: mine(e.b) });
+        this.play('cloth', e.b.x, e.b.z, 0.7, { delay: 0.55, rate: 0.8, gapMs: 90 });
+        break;
+      case 'clash': {
+        const f = battle.units.find((u) => u.engaged) || battle.units[0];
+        for (let i = 0; i < 7; i++) this.play(i % 2 ? 'block' : 'cry', f.cx + (Math.random() - 0.5) * 14, f.cz, 0.9, { delay: i * 0.09, must: true });
+        break;
+      }
+      case 'charge': for (let i = 0; i < 4; i++) this.play('cry', e.unit.cx + (Math.random() - 0.5) * 10, e.unit.cz, 1, { delay: i * 0.17 + Math.random() * 0.1, must: true }); break;
+      case 'order': this.play('shout', undefined, undefined, 0.55, { must: true }); if (e.name === 'charge') this.horn([[196, 0.15, 0.45], [294, 0.62, 1.0]]); else if (e.name === 'advance') this.horn([[220, 0.15, 0.7]], 0.07); break;
+      case 'rally': this.play('shout', undefined, undefined, 0.8, { must: true }); for (let i = 0; i < 4; i++) this.play('shout', p.x + (Math.random() - 0.5) * 12, p.z + (Math.random() - 0.5) * 12, 0.9, { delay: 0.5 + i * 0.14, must: true }); break;
+      case 'standard': this.play('cry', e.unit.cx, e.unit.cz, 1.0, { must: true }); this.play('hurt', e.unit.cx, e.unit.cz, 0.8, { delay: 0.3, must: true }); break;
+      case 'rout': for (let i = 0; i < 3; i++) this.play('hurt', e.unit.cx + (Math.random() - 0.5) * 8, e.unit.cz, 0.9, { delay: i * 0.2, must: true }); break;
+      case 'result':
+        if (e.result === 'victory') { for (let i = 0; i < 8; i++) this.play('cry', p.x + (Math.random() - 0.5) * 30, p.z + (Math.random() - 0.5) * 30, 1, { delay: 0.4 + i * 0.22, must: true }); this.horn([[196, 0.3, 0.4], [247, 0.75, 0.4], [294, 1.2, 1.3]]); }
+        else this.horn([[196, 0.3, 0.9], [165, 1.3, 1.6]], 0.07);
+        break;
+    }
+  }
+
+  /** Once a frame: where the listener is, the beds, marching columns and the player's own feet and sword arm. */
+  frame(battle, camera, yaw, dt, playing) {
+    if (!this.ready) return;
+    const ctx = this.ctx, now = ctx.currentTime, p = battle.player;
+    this.lx = camera.position.x; this.lz = camera.position.z; this.lyaw = yaw;
+    // how much fighting there is, and how near
+    let engaged = 0, ex = 0, ez = 0;
+    for (const u of battle.units) if (u.engaged && !u.routed) { engaged += u.alive; ex += u.cx * u.alive; ez += u.cz * u.alive; }
+    const d = engaged ? Math.hypot(ex / engaged - this.lx, ez / engaged - this.lz) : 0;
+    const roar = playing && engaged ? Math.min(1, Math.sqrt(engaged / 160)) * (22 / (22 + d)) * 0.42 : 0;
+    this.crowd.gain.gain.setTargetAtTime(roar, now, 0.6);
+    this.wind.gain.gain.setTargetAtTime((playing ? 0.16 : 0.08) * (1 + 0.5 * Math.sin(now * 0.37) * Math.sin(now * 0.11)), now, 0.5);
+    if (!playing) return;
+    // units on the move: the rattle of kit, more of it for bigger units
+    for (const u of battle.units) {
+      if (u.routed || u.alive === 0 || u.engaged) continue;
+      let c = this.unitClock.get(u);
+      if (!c) this.unitClock.set(u, (c = { t: Math.random() * 0.6, x: u.cx, z: u.cz, span: 0.6 }));
+      if ((c.t -= dt) > 0) continue;
+      const speed = Math.hypot(u.cx - c.x, u.cz - c.z) / c.span; // over the whole interval, so men shuffling in place do not count
+      c.x = u.cx; c.z = u.cz; c.t = c.span = 0.45 + Math.random() * 0.35;
+      if (speed > 0.7) this.play(Math.random() < 0.6 ? 'armour' : 'step', u.cx + (Math.random() - 0.5) * 8, u.cz, 0.35 + Math.sqrt(u.alive) * 0.08, { rate: 0.85, gapMs: 20 });
+    }
+    // the player's own feet, kit and sword arm
+    if (!p.dead) {
+      this.stepDist += p.speed * dt;
+      const stride = p.speed > 3.5 ? 1.25 : 0.78;
+      if (this.stepDist > stride) { this.stepDist = 0; this.play('step', undefined, undefined, 0.32, { must: true }); if (Math.random() < 0.5) this.play('armour', undefined, undefined, 0.14, { must: true }); }
+      if (p.state === 'attack' && this.prevState !== 'attack') { this.play('swing', undefined, undefined, 0.75, { must: true }); if (Math.random() < 0.6) this.play('effort', undefined, undefined, 0.45, { must: true }); }
+      if (p.state === 'guard' && this.prevState !== 'guard') this.play('cloth', undefined, undefined, 0.3, { must: true });
+      this.prevState = p.state;
+    }
+  }
+
+  /** Battle start: swords out along the line. */
+  begin(battle) {
+    this.unitClock.clear(); this.prevState = 'idle';
+    if (!this.ready) return;
+    const p = battle.player;
+    for (let i = 0; i < 5; i++) this.play('draw', p.x + (Math.random() - 0.5) * 16, p.z - 2 - Math.random() * 3, 0.9, { delay: 0.2 + i * 0.13, must: true });
+  }
+
+  /** Fade the beds out when the field is left. */
+  quiet() {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    this.crowd.gain.gain.setTargetAtTime(0, now, 0.3); this.wind.gain.gain.setTargetAtTime(0, now, 0.3);
+  }
+}

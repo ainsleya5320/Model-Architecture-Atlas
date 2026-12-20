@@ -9,6 +9,7 @@
     "build:single": "vite build --mode single",
     "preview": "vite preview",
     "assets": "node tools/build-assets.mjs && node tools/build-head.mjs && node tools/build-textures.mjs",
+    "audio": "node tools/build-audio.mjs",
     "sim": "node tools/sim-test.mjs",
     "campaign": "node tools/campaign-test.mjs"
   },

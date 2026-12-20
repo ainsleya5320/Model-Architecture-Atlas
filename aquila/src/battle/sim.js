@@ -17,6 +17,7 @@ export const TIMING = {
   slash: { duration: 1.53, chamber: 0.3, hit: 0.42 },
   overhead: { duration: 1.07, chamber: 0.2, hit: 0.27 },
   backhand: { duration: 1.13, chamber: 0.2, hit: 0.27 },
+  throw: { duration: 1.3, hit: 0.55 },
   block: { duration: 0.83 }, hit: { duration: 0.33 }, hitHead: { duration: 0.43 }, stagger: { duration: 1.07 },
   death: { duration: 2.4 }, deathBack: { duration: 0.83 },
   walk: { speed: 1.25 }, jog: { speed: 2.9 }, sprint: { speed: 4.6 }, creep: { speed: 0.8 },
@@ -31,9 +32,12 @@ export const STATS = {
   heavy: { hp: 105, armour: 0.4, guard: 0.62, damage: 35, reach: 1.5, morale: 72, speed: 4.1, mix: [0.55, 0.3, 0.15] },
   noble: { hp: 112, armour: 0.33, guard: 0.55, damage: 42, reach: 1.72, morale: 76, speed: 4.4, mix: [0.2, 0.5, 0.3] },
 };
+// javelins each man carries (the legionary's are the heavy pilum)
+const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 1, tribesman: 1, levy: 1, heavy: 1, noble: 0 };
+const MISSILE = { speed: 21, range: 27, min: 8, gravity: 9.8 };
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 // Overall deadliness of a landed blow; lower means longer battles.
-export const TUNE = { lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18 };
+export const TUNE = { lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8 };
 const KIND_GUARD_COST = { thrust: 13, slash: 18, overhead: 26, backhand: 18 };
 
 const CELL = 2, GRID = 160, HALF = (GRID * CELL) / 2;
@@ -53,10 +57,13 @@ export class Battle {
     this.time = 0; this.events = [];
     this.player = null;
     this.cellHead = new Int32Array(GRID * GRID); this.next = new Int32Array(0);
+    this.town = null; // { side, front, gate, walled } when the battle is fought before a town
     this.result = null; // 'victory' | 'defeat'
     this.melee = false; // set once the lines first meet
     this.input = { mx: 0, mz: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false };
     this.rallyCooldown = 0;
+    this.missiles = []; // javelins in the air
+    this.stuck = []; // and those that found only the ground
   }
 
   // ---------- setup ----------
@@ -71,6 +78,8 @@ export class Battle {
       a.x = s.x + (this.rand() - 0.5) * loose; a.z = s.z + (this.rand() - 0.5) * loose;
       a.jx = (this.rand() - 0.5) * loose; a.jz = (this.rand() - 0.5) * loose;
     }
+    // one man in the middle of the second rank carries the unit's standard
+    if (count >= 12) { const b = unit.agents[Math.min(count - 1, cols + Math.floor(cols / 2))]; b.bearer = true; b.ammo = 0; unit.bearer = b; }
     return unit;
   }
 
@@ -84,7 +93,7 @@ export class Battle {
       target: null, think: this.rand() * 0.4, unit: null, slot: 0, jx: 0, jz: 0,
       anim: 'stand', animT: this.rand() * 3, prevAnim: 'stand', prevT: 0, blend: 0,
       dead: false, gone: false, routing: false, isPlayer: false, lastHitBy: null, flanked: 0,
-      scale: 0.96 + this.rand() * 0.08, seed: this.rand(), blockDir: 'down', blockT: 0, held: false, kills: 0, harried: 0,
+      scale: 0.96 + this.rand() * 0.08, seed: this.rand(), blockDir: 'down', blockT: 0, held: false, kills: 0, harried: 0, ammo: JAVELINS[type] ?? 0,
     };
     this.agents.push(a);
     return a;
@@ -171,9 +180,11 @@ export class Battle {
       if (a.gone) continue;
       if (a.dead) { a.stateT += dt; a.animT = a.stateT; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.15); continue; }
       if (a.isPlayer) this.updatePlayer(a, dt); else this.updateSoldier(a, dt);
+      if (this.town) this.townEdge(a);
       a.y = this.heightAt(a.x, a.z);
       if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.18);
     }
+    this.updateMissiles(dt);
     this.rallyCooldown = Math.max(0, this.rallyCooldown - dt);
     this.checkResult();
   }
@@ -207,6 +218,7 @@ export class Battle {
     const enemy = this.nearestEnemyUnit(u);
     const dist = enemy ? Math.hypot(enemy.cx - u.cx, enemy.cz - u.cz) : 1e9;
     u.enemyDist = dist;
+    this.volley(u, enemy, dist, dt);
 
     if (u.team === TEAM.GAUL) {
       // The enemy waits, comes on at a walk, then breaks into a charge. A defending enemy stands
@@ -333,13 +345,18 @@ export class Battle {
       }
     }
 
+    if (a.state === 'attack' && a.kind === 'throw' && a.aim) face = Math.atan2(a.aim.x - a.x, a.aim.z - a.z);
+
     // --- act ---
     const busy = a.state !== 'idle';
     if (busy) this.advanceState(a, dt);
     if (a.dead) return;
     if (a.state !== 'idle') maxSpeed *= a.state === 'attack' ? 0.25 : 0.1;
 
-    if (!busy && t && engaging) {
+    if (!busy && a.throwAt !== undefined && this.time >= a.throwAt) {
+      const foe = a.throwFoe; a.throwAt = undefined;
+      if (!engaging && a.ammo > 0 && foe && foe.alive > 0) this.startThrow(a, foe);
+    } else if (!busy && t && engaging) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz);
       const off = Math.abs(wrap(Math.atan2(dx, dz) - a.yaw));
       // no more than two men press one opponent at a time; the rest wait for an opening
@@ -365,10 +382,20 @@ export class Battle {
     // away from the enemy, towards the side the unit came from
     const dir = a.team === TEAM.ROME ? -1 : 1;
     if (a.state !== 'idle') { this.advanceState(a, dt); if (a.dead) return; }
-    const gx = a.x + (a.seed - 0.5) * 30, gz = a.z + dir * 40;
+    let gx = a.x + (a.seed - 0.5) * 30, gz = a.z + dir * 40;
+    // men running for a walled town make for its gate
+    const t = this.town;
+    if (t && t.walled && t.side === dir && (t.front - a.z) * dir > -6) { gx = clamp(a.x, -t.gate + 1.3, t.gate - 1.3); gz = t.front + dir * 8; }
     this.move(a, gx, gz, a.st.speed * 1.02, Math.atan2(gx - a.x, gz - a.z), dt, 0.1);
     if (a.state === 'idle') { this.setAnim(a, 'sprint', a.animT); a.animT += dt * clamp(a.speed / this.T.sprint.speed, 0.5, 1.5); }
     if (Math.abs(a.z) > 150 || Math.abs(a.x) > 150) a.gone = true;
+  }
+
+  /** A town's wall stops everyone except at the gate; its own men are safe once they are inside. */
+  townEdge(a) {
+    const t = this.town, d = (a.z - t.front) * t.side;
+    if (a.routing && !a.isPlayer && d > (t.walled ? 4 : 12) && a.team === (t.side > 0 ? TEAM.GAUL : TEAM.ROME)) { a.gone = true; return; }
+    if (t.walled && d > -0.9 && d < 2 && Math.abs(a.x) > t.gate - 0.4) { a.z = t.front - t.side * 0.9; a.vz = 0; }
   }
 
   move(a, gx, gz, maxSpeed, face, dt, arrive) {
@@ -410,6 +437,7 @@ export class Battle {
     if (target.isPlayer) { a.rate = 0.6; target.harried = 1.5 + this.rand() * 0.6; } else a.rate = 0.9 + this.rand() * 0.2;
     a.stamina = Math.max(0, a.stamina - 9);
     this.setAnim(a, a.kind, 0);
+    this.events.push({ type: 'swing', a });
   }
 
   advanceState(a, dt) {
@@ -417,7 +445,7 @@ export class Battle {
     if (a.state === 'attack') {
       const t = a.stateT * a.rate, info = T[a.kind];
       a.animT = t;
-      if (!a.struck && t >= info.hit) { a.struck = true; this.resolveStrike(a); }
+      if (!a.struck && t >= info.hit) { a.struck = true; if (a.kind === 'throw') this.release(a); else this.resolveStrike(a); }
       if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : (2.2 + this.rand() * 4.5) * TUNE.pace; }
     } else if (a.state === 'block') {
       a.animT = Math.min(a.stateT + 0.12, T.block.duration);
@@ -518,7 +546,89 @@ export class Battle {
     this.setAnim(b, b.deathClip, 0);
     if (by) by.kills++;
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; b.unit.alive--; }
+    if (b.bearer && b.unit && !b.unit.routed) { b.unit.shock += TUNE.standardShock; this.events.push({ type: 'standard', unit: b.unit, team: b.team }); }
     this.events.push({ type: 'death', a: by, b });
+  }
+
+  // ---------- javelins ----------
+  /** A unit that comes within a cast of the enemy lets fly together, front to back over a second or so. */
+  volley(u, enemy, dist, dt) {
+    u.volleyWait = (u.volleyWait ?? 1 + this.rand() * 2) - dt;
+    if (u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || u.order === 'wall') return;
+    if (dist > MISSILE.range + 4 || dist < MISSILE.min + 3) return;
+    let any = false;
+    for (const a of u.agents) if (!a.dead && !a.routing && a.ammo > 0 && a.state === 'idle') { a.throwAt = this.time + this.rand() * 1.1; a.throwFoe = enemy; any = true; }
+    u.volleyWait = any ? 4.5 + this.rand() : 1e9;
+    if (any) this.events.push({ type: 'volley', unit: u, team: u.team });
+  }
+
+  startThrow(a, foe) {
+    // pick a man in the enemy unit, the nearer ones more likely
+    let aim = null, bd = 1e9;
+    for (let i = 0; i < 4; i++) { const b = foe.agents[Math.floor(this.rand() * foe.agents.length)]; if (b.dead || b.gone) continue; const d = (b.x - a.x) ** 2 + (b.z - a.z) ** 2; if (d < bd) { bd = d; aim = b; } }
+    if (!aim || bd > (MISSILE.range + 2) ** 2 || bd < MISSILE.min ** 2) return;
+    a.aim = aim; a.ammo--;
+    a.state = 'attack'; a.kind = 'throw'; a.stateT = 0; a.struck = false; a.rate = 0.95 + this.rand() * 0.15; a.victim = null;
+    this.setAnim(a, 'throw', 0);
+    this.events.push({ type: 'throw', a });
+  }
+
+  /** The javelin leaves the hand: a lobbed flight to where the target will be, give or take. */
+  release(a) {
+    const t = a.aim; a.aim = null;
+    if (!t) return;
+    const spread = a.isPlayer ? 0.5 : 1.6;
+    let tx = t.x, tz = t.z;
+    const d0 = Math.hypot(tx - a.x, tz - a.z), T = Math.max(0.45, d0 / MISSILE.speed + 0.2);
+    tx += (t.vx || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread; tz += (t.vz || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread;
+    const y0 = a.y + 1.85, y1 = this.heightAt(tx, tz) + 1.0;
+    this.missiles.push({ x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, heavy: a.type === 'legionary' || a.type === 'centurion' });
+  }
+
+  updateMissiles(dt) {
+    const list = this.missiles;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i];
+      m.t += dt; m.x += m.vx * dt; m.z += m.vz * dt; m.y += m.vy * dt; m.vy -= MISSILE.gravity * dt;
+      const ground = this.heightAt(m.x, m.z);
+      if (m.t >= m.T - 0.06 && !m.spent) {
+        // coming down at body height: does it find anyone?
+        let hit = null, hd = 0.75 * 0.75;
+        this.near(m.x, m.z, 0.9, (b, d2) => { if (b.team !== m.team && !b.dead && d2 < hd) { hd = d2; hit = b; } });
+        m.spent = true;
+        if (hit) { this.missileHit(m, hit); list.splice(i, 1); continue; }
+      }
+      if (m.y <= ground + 0.25) {
+        list.splice(i, 1);
+        this.stuck.push({ x: m.x, y: ground, z: m.z, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)) });
+        if (this.stuck.length > 260) this.stuck.shift();
+      }
+    }
+  }
+
+  missileHit(m, b) {
+    const by = m.by, from = Math.abs(wrap(Math.atan2(-m.vx, -m.vz) - b.yaw)), front = from < 1.3;
+    let blocked;
+    if (b.isPlayer) blocked = b.state === 'guard' && front;
+    else {
+      let chance = front && !b.routing ? 0.5 + (b.st.guard - 0.5) * 0.5 + (b.unit && b.unit.order === 'wall' ? 0.36 : 0) : 0.04;
+      if (b.state === 'attack') chance *= 0.5;
+      blocked = this.rand() < chance;
+    }
+    if (blocked) {
+      // a pilum in the shield drags the arm down
+      b.stamina = Math.max(5, b.stamina - (m.heavy ? 18 : 9));
+      if (!b.isPlayer && b.state === 'idle') { b.state = 'block'; b.stateT = 0; this.setAnim(b, 'block', 0); }
+      this.events.push({ type: 'block', a: by, b, missile: true });
+      return;
+    }
+    let dmg = (26 + this.rand() * 14) * (m.heavy ? 1.25 : 1) * (1 - b.st.armour * 0.75) * TUNE.missile;
+    if (by.isPlayer) dmg *= 2.4;
+    b.hp -= dmg; b.lastHitBy = by;
+    if (b.unit) b.unit.shock += 0.3;
+    this.events.push({ type: 'wound', a: by, b, dmg, side: front ? 'front' : 'rear', kind: 'throw', missile: true });
+    if (b.hp <= 0) return this.kill(b, by, 'front');
+    if (b.state !== 'attack' || b.isPlayer) { b.state = 'hit'; b.stateT = 0; this.setAnim(b, 'hit', 0); }
   }
 
   // ---------- player ----------
@@ -545,7 +655,20 @@ export class Battle {
     } else {
       p.stamina = Math.min(100, p.stamina + (I.sprint && p.speed > 3 ? -9 : 11) * dt);
       if (I.block) { p.state = 'guard'; p.stateT = 0; p.blockDir = I.blockDir; }
+      else if (I.throw && p.ammo > 0) {
+        // a pilum goes where you are looking: at the nearest enemy in that direction, or else a fair cast ahead
+        let best = null, bs = 1e9;
+        for (const b of this.agents) {
+          if (b.team === p.team || b.dead || b.gone) continue;
+          const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz), off = Math.abs(wrap(Math.atan2(dx, dz) - I.aim));
+          if (d > 5 && d < MISSILE.range + 4 && off < 0.3 && d + off * 60 < bs) { bs = d + off * 60; best = b; }
+        }
+        p.aim = best || { x: p.x + Math.sin(I.aim) * 20, z: p.z + Math.cos(I.aim) * 20, vx: 0, vz: 0, y: null };
+        p.state = 'attack'; p.kind = 'throw'; p.stateT = 0; p.rate = 1; p.struck = false; p.victim = null; p.ammo--; p.stamina = Math.max(0, p.stamina - 10);
+        this.events.push({ type: 'throw', a: p });
+      }
       else if (I.attack && p.stamina > 8) { p.state = 'chamber'; p.stateT = 0; p.kind = I.attackDir; p.charge = 1; }
+      I.throw = false;
     }
 
     const moving = Math.hypot(I.mx, I.mz) > 0.05;

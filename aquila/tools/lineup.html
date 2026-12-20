@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Dev page: a row of soldiers up close, to check kit. Served by `npm run dev` at /tools/lineup.html
+     ?types=legionary,tribesman  &def={"armour":"none"} (override the kit)  &pose=stand|block|…  &t=seconds  &view=front|back|side  &zoom=head|body -->
+<meta charset="utf-8">
+<title>Line-up</title>
+<style>html, body { margin: 0; height: 100%; background: #8f9aa8; } canvas { display: block; width: 100%; height: 100%; }</style>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { ASSETS } from '/src/assets.js';
+import { loadRig } from '/src/soldier/body.js';
+import { buildActionClips } from '/src/soldier/anim.js';
+import { makeFigure } from '/src/soldier/figure.js';
+import { TYPES } from '/src/soldier/types.js';
+import { PlayerView } from '/src/game/player.js';
+
+const q = new URLSearchParams(location.search);
+const types = (q.get('types') || Object.keys(TYPES).join(',')).split(',');
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8f9aa8);
+const hdr = await new RGBELoader().setDataType(THREE.FloatType).loadAsync(ASSETS.skyHdr);
+hdr.mapping = THREE.EquirectangularReflectionMapping;
+scene.environment = new THREE.PMREMGenerator(renderer).fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.85;
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.0); sun.position.set(-3, 6, 5); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5c6146, roughness: 1 })); scene.add(ground);
+
+const rig = await loadRig(), clips = buildActionClips(rig);
+const looks = [[0x8a2a22, 0x7d2a22], [0x6b7a4a, 0x4a6a8a], [0x7a5a3a, 0xb09050], [0x4a5a70, 0x9a4a3a], [0x8a7a55, 0x5a7a4a]];
+const gap = +(q.get('gap') || (q.get('zoom') === 'head' ? 0.55 : 0.9)), pose = q.get('pose') || 'stand', t = +(q.get('t') || 0);
+for (const [i, type] of types.entries()) {
+  const [cloth, accent] = looks[i % looks.length];
+  const fig = await makeFigure(rig, type, { tints: { cloth, accent, skin: 0xffffff }, def: q.get('def') ? JSON.parse(q.get('def')) : undefined });
+  fig.position.x = (i - (types.length - 1) / 2) * gap;
+  scene.add(fig);
+  const view = new PlayerView(fig, clips);
+  view.set('lower', pose, t, 1); view.set('upper', pose, t, 1); view.mixer.update(0);
+}
+const view = q.get('view') || 'right', head = q.get('zoom') === 'head';
+const span = (types.length - 1) * gap + (head ? 0.4 : 1.0), top = +(q.get('top') || 2.05), y = head ? 1.63 : top / 2, tall = head ? 0.5 : top + 0.1;
+const camera = new THREE.PerspectiveCamera(head ? 14 : 30, innerWidth / innerHeight, 0.1, 100);
+const half = Math.tan((camera.fov * Math.PI) / 360), d = Math.max(span / 2 / (half * camera.aspect), tall / 2 / half) * 1.08;
+// the shield is on the left arm, so the default view is from the soldier's right front
+const dir = view === 'back' ? [0.25, 0, -1] : view === 'side' ? [-1, 0, 0.1] : view === 'left' ? [0.7, 0, 0.8] : view === 'front' ? [0, 0, 1] : [-0.55, 0, 0.85];
+const n = Math.hypot(dir[0], dir[2]);
+camera.position.set((dir[0] / n) * d, y + (head ? 0.03 : 0.3), (dir[2] / n) * d); camera.lookAt(0, y, 0);
+renderer.render(scene, camera);
+window.DONE = true;
+</script>

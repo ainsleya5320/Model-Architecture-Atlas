@@ -27,6 +27,8 @@ export const STATS = {
   centurion: { hp: 135, armour: 0.5, guard: 0.7, damage: 38, reach: 1.5, morale: 88, speed: 4.2, mix: [0.55, 0.3, 0.15] },
   auxiliary: { hp: 90, armour: 0.3, guard: 0.54, damage: 33, reach: 1.5, morale: 62, speed: 4.3, mix: [0.5, 0.35, 0.15] },
   tribesman: { hp: 85, armour: 0.08, guard: 0.4, damage: 39, reach: 1.72, morale: 60, speed: 4.6, mix: [0.18, 0.52, 0.3] },
+  levy: { hp: 80, armour: 0.1, guard: 0.5, damage: 30, reach: 1.5, morale: 52, speed: 4.4, mix: [0.5, 0.35, 0.15] },
+  heavy: { hp: 105, armour: 0.4, guard: 0.62, damage: 35, reach: 1.5, morale: 72, speed: 4.1, mix: [0.55, 0.3, 0.15] },
   noble: { hp: 112, armour: 0.33, guard: 0.55, damage: 42, reach: 1.72, morale: 76, speed: 4.4, mix: [0.2, 0.5, 0.3] },
 };
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
@@ -58,12 +60,12 @@ export class Battle {
   }
 
   // ---------- setup ----------
-  addUnit({ team, name, type, count, cols, x, z, facing, spacing = 0.95, rankSpacing = 1.1, order = 'hold', mix = null, loose = 0 }) {
-    const unit = { id: this.units.length, team, name, type, cols, spacing, rankSpacing, loose, order, anchor: { x, z }, facing, agents: [], start: count, morale: STATS[type].morale, shock: 0, rally: 0, routed: false, wavering: false, engaged: false, speed: 1.5, cx: x, cz: z, alive: count, awake: team === TEAM.ROME };
+  addUnit({ team, name, type, count, cols, x, z, facing, spacing = 0.95, rankSpacing = 1.1, order = 'hold', mix = null, loose = 0, quality = 1, fury = false, look = null, ref = null }) {
+    const unit = { id: this.units.length, team, name, type, cols, spacing, rankSpacing, loose, order, anchor: { x, z }, facing, agents: [], start: count, baseMorale: STATS[type].morale * (0.9 + 0.1 * quality) + (quality - 1) * 30, fury, look, ref, quality, morale: STATS[type].morale, shock: 0, rally: 0, routed: false, wavering: false, engaged: false, speed: 1.5, cx: x, cz: z, alive: count, awake: team === TEAM.ROME };
     this.units.push(unit);
     for (let i = 0; i < count; i++) {
       const t = mix && this.rand() < mix.chance ? mix.type : type;
-      const a = this.spawn(t, team, 0, 0, facing);
+      const a = this.spawn(t, team, 0, 0, facing, quality);
       a.unit = unit; a.slot = i; unit.agents.push(a);
       const s = this.slotPos(unit, i);
       a.x = s.x + (this.rand() - 0.5) * loose; a.z = s.z + (this.rand() - 0.5) * loose;
@@ -72,8 +74,9 @@ export class Battle {
     return unit;
   }
 
-  spawn(type, team, x, z, yaw) {
-    const st = STATS[type];
+  spawn(type, team, x, z, yaw, quality = 1) {
+    // quality (1 = ordinary, about 1.3 = veteran) scales toughness and guard
+    const base = STATS[type], st = quality === 1 ? base : { ...base, hp: base.hp * quality, guard: Math.min(0.85, base.guard * (0.7 + 0.3 * quality)), damage: base.damage * (0.8 + 0.2 * quality) };
     const a = {
       id: this.agents.length, type, team, x, z, y: 0, yaw, vx: 0, vz: 0, speed: 0,
       hp: st.hp, maxHp: st.hp, stamina: 100, st,
@@ -206,8 +209,10 @@ export class Battle {
     u.enemyDist = dist;
 
     if (u.team === TEAM.GAUL) {
-      // Warbands wait, come on at a walk, then break into a charge.
-      if (!u.awake) { if (this.time > (u.wake ?? 6)) { u.awake = true; u.order = 'advance'; } }
+      // The enemy waits, comes on at a walk, then breaks into a charge. A defending enemy stands
+      // its ground until the player's line comes close (or patience runs out).
+      const wake = this.enemyDefends ? (dist < 48 || this.time > 80 ? 0 : 1e9) : (u.wake ?? 6);
+      if (!u.awake) { if (this.time > wake) { u.awake = true; u.order = 'advance'; } }
       else if (u.order === 'advance' && dist < 38) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u }); }
     }
     const p = this.player;
@@ -231,7 +236,7 @@ export class Battle {
   }
 
   updateMorale(u) {
-    const base = STATS[u.type].morale;
+    const base = u.baseMorale + (this.moraleBonus?.[u.team] || 0);
     const lost = 1 - u.alive / u.start;
     let allies = 0, foes = 0, engaged = 0;
     this.near(u.cx, u.cz, 16, (a) => { if (a.routing) return; if (a.team === u.team) allies++; else foes++; });
@@ -247,7 +252,8 @@ export class Battle {
       const p = this.player;
       if (p && p.dead) m -= 14; else if (p && (p.x - u.cx) ** 2 + (p.z - u.cz) ** 2 < 45 * 45) m += 7;
       if (u.order === 'wall') m += 6;
-    } else if (this.melee && this.time - this.meleeStart < 25) m += 10; // the fury of the first rush
+    }
+    if (u.fury && this.melee && this.time - this.meleeStart < 25) m += 10; // the fury of the first rush
     m += u.rally;
     u.morale = clamp(m, 0, 100);
     u.wavering = u.morale < 34;
@@ -556,6 +562,9 @@ export class Battle {
   }
 
   // ---------- outcome ----------
+  /** The player's side quits the field. */
+  withdraw() { if (!this.result) { this.result = 'defeat'; this.withdrawn = true; this.events.push({ type: 'result', result: 'defeat' }); } }
+
   checkResult() {
     if (this.result) return;
     let rome = 0, gaul = 0;
@@ -580,7 +589,7 @@ export function standardBattle(opts = {}) {
   b.addPlayer(0, -22.5, 0);
   const bands = ['Arverni warband', 'Aedui warband', 'Sequani warband', 'Helvetii warband'];
   for (let i = 0; i < 4; i++) {
-    const u = b.addUnit({ team: G, name: bands[i], type: 'tribesman', count: 42, cols: 11, x: (i - 1.5) * 14, z: 52 + (i % 2) * 3, facing: Math.PI, spacing: 1.15, rankSpacing: 1.35, loose: 0.7, mix: { type: 'noble', chance: 0.14 } });
+    const u = b.addUnit({ team: G, name: bands[i], type: 'tribesman', fury: true, count: 42, cols: 11, x: (i - 1.5) * 14, z: 52 + (i % 2) * 3, facing: Math.PI, spacing: 1.15, rankSpacing: 1.35, loose: 0.7, mix: { type: 'noble', chance: 0.14 } });
     u.wake = 7 + i * 0.8;
   }
   return b;

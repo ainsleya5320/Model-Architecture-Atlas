@@ -35,6 +35,7 @@ export class Hud {
       $('units').appendChild(row); this.unitRows.set(u, row);
     }
     $('feed').innerHTML = ''; this.feed = [];
+    $('nameA').textContent = battle.sides?.[0] || 'Rome'; $('nameB').textContent = battle.sides?.[1] || 'Gauls';
   }
 
   say(text, tone = '') {

@@ -12,6 +12,8 @@ export const TYPES = {
   legionary: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial' }, shield: 'scutum', sword: 'gladius' },
   centurion: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial', crest: 'transverse' }, shield: 'scutum', sword: 'gladius', greaves: true },
   auxiliary: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'gladius' },
+  levy: { faction: 'rome', armour: 'tunic', hair: true, shield: 'oval', sword: 'gladius', plain: true },
+  heavy: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, shield: 'oval', sword: 'gladius', plain: true },
   tribesman: { faction: 'gaul', armour: 'tunic', hair: true, shield: 'oval', sword: 'long' },
   noble: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, shield: 'oval', sword: 'long' },
 };
@@ -32,8 +34,10 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     kit.tunicSkirt(mb);
     kit.sleeves(mb);
     kit.scarf(mb);
-    if (def.armour === 'segmentata') kit.segmentata(mb); else { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2] }); }
-    kit.belt(mb, { apron: true });
+    if (def.armour === 'segmentata') kit.segmentata(mb);
+    else if (def.armour === 'tunic') { kit.tunicBody(mb); kit.yoke(mb, { tile: 'cloth', tint: TINT.cloth }); }
+    else { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2] }); }
+    kit.belt(mb, { apron: !def.plain });
     kit.breeches(mb);
     kit.shoes(mb);
     if (def.greaves) kit.legWraps(mb, { tile: 'bronze' });

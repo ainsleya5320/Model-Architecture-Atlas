@@ -60,6 +60,36 @@ console.log('   log:', state.log.slice(-4).map((l) => l.text || l.t || JSON.stri
   ok(R.supplyTown(s, army) !== roma, `none from a besieged town (now ${R.supplyTown(s, army) < 0 ? 'none' : TOWNS[R.supplyTown(s, army)].name})`);
 }
 
+// --- siege works
+{
+  const W = (g) => ['ram', 'tower', 'mine'].map((k) => g.works[k]).join('/');
+  const season = (s, i) => R.beginTurn(s, s.towns[i].owner); // (a siege is counted in the season of the town's owner)
+  /** A siege by the player of some enemy town with these walls and deep stores. */
+  const lay = (walls, farms = 2) => {
+    const s = R.newCampaign(11), i = s.towns.findIndex((t, k) => t.owner !== PLAYER && t.owner < 5 && t.units.length && !s.armies.some((x) => x.at === k)), t = s.towns[i];
+    t.b.walls = walls; t.b.farms = farms; t.units.forEach((u) => { u.men = 60; });
+    s.armies.push({ id: 900, f: PLAYER, at: i, units: s.towns[roma].units.splice(0, 3) }); t.siege = { by: PLAYER, turns: 0 };
+    return { s, i, t };
+  };
+  let { s, i, t } = lay(2);
+  ok(R.nextWork(t.siege, 2) === 'ram' && R.breachOf(t.siege, 2) === 0, 'a new siege of a stone wall starts on a ram');
+  const seen = [];
+  for (let n = 0; n < 5; n++) { season(s, i); seen.push(`${W(t.siege)} ${R.breachOf(t.siege, 2).toFixed(1)}`); }
+  ok(seen[0] === '1/0/0 0.2' && seen[1] === '1/1/0 0.4' && seen[2] === '1/1/0 0.4' && seen[3] === '1/1/1 0.6', `left to themselves the engineers build ram, tower, mine: ${seen.join(', ')}`);
+  ({ s, i, t } = lay(2));
+  ok(R.setWork(s, i, 'mine') && R.nextWork(t.siege, 2) === 'mine', 'told to mine, they mine');
+  season(s, i); ok(W(t.siege) === '0/0/0' && t.siege.done.mine === 1, 'a mine under stone is half dug after a season');
+  R.setWork(s, i, 'ram'); season(s, i); ok(W(t.siege) === '1/0/0' && t.siege.done.mine === 1, 'the digging keeps while they build a ram');
+  R.setWork(s, i, 'mine'); season(s, i); ok(W(t.siege) === '1/0/1', 'and is finished in one more season');
+  ok(R.prepareStorm(s, i).works.mine === 1, 'the storm is told what there is');
+  ok(!R.setWork(s, i, 'ram'), 'a second ram is refused');
+  ({ s, i, t } = lay(1));
+  ok(!R.setWork(s, i, 'tower'), 'no tower against a palisade');
+  season(s, i); season(s, i); ok(W(t.siege) === '1/0/1', 'a palisade is gapped in a single season');
+  ({ s, i, t } = lay(2)); t.siege.turns = 2;
+  ok(R.breachOf(t.siege, 2) === 0.4 && W(t.siege) === '1/1/0', 'a two-season siege from an older save has a ram and a tower');
+}
+
 // --- merging and command
 {
   const s = R.newCampaign(9), t = s.towns[roma];

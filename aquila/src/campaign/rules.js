@@ -695,11 +695,51 @@ function tidy(state) {
 // ---------- sieges ----------
 // An army that sits down before a garrisoned enemy town besieges it. The garrison thins each season and yields when its
 // stores run out. Until then it can sally, its friends can march to its relief, and the besiegers can storm: an open town
-// at once, a walled one after a season spent on rams and ladders. Marching away raises the siege.
+// at once, a walled one after a season's work on ladders and an engine of their choice. Marching away raises the siege.
 /** How many seasons a town's stores last. */
 export const siegeHold = (state, i) => { const t = state.towns[i]; return [2, 3, 5][t.b.walls] + (t.b.farms >= 2 ? 1 : 0); };
+/**
+ * What a season in the siege lines can build against a walled town. A ram and a tower have still to be pushed up to the
+ * wall on the day; a mine has done its work before the storm begins. `worth` is how much of the wall's value each cancels.
+ */
+export const WORKS = {
+  ram: { name: 'Ram', max: [0, 1, 1], turns: [0, 1, 1], worth: [0, 0.2, 0.2], text: 'Beats in the gate on the day of the storm, if its crew live to do it.' },
+  tower: { name: 'Siege tower', max: [0, 0, 2], turns: [0, 0, 1], worth: [0, 0, 0.2], text: 'Rolls up to the wall and drops a bridge onto it. Two files of men climb inside, under cover.' },
+  mine: { name: 'Mine', max: [0, 1, 1], turns: [0, 1, 2], worth: [0, 0.3, 0.4], text: 'Brings a length of the wall down before the storm begins.' },
+};
+const WORK_ORDER = ['ram', 'tower', 'mine', 'tower']; // what is built when nobody says otherwise
+const buildable = (works, k, walls) => works[k] < WORKS[k].max[walls];
+/** What the besiegers of a town with these walls are building this season, or null when there is nothing left to build. */
+export function nextWork(siege, walls) {
+  const w = worksOf(siege, walls);
+  return siege.next && buildable(w, siege.next, walls) ? siege.next : WORK_ORDER.find((k, i) => buildable(w, k, walls) && w[k] <= WORK_ORDER.slice(0, i).filter((x) => x === k).length) || null;
+}
+function workSeason(siege, walls) {
+  const k = nextWork(siege, walls);
+  if (!k) return null;
+  siege.done ??= {};
+  siege.done[k] = (siege.done[k] || 0) + 1;
+  if (siege.done[k] < WORKS[k].turns[walls]) return null;
+  siege.done[k] = 0; siege.works[k]++;
+  if (siege.next === k) siege.next = null;
+  return k;
+}
+/** What has been built: { ram, tower, mine }. A siege saved before there was a choice has what its seasons would have built. */
+export function worksOf(siege, walls) {
+  if (siege.works) return siege.works;
+  siege.works = { ram: 0, tower: 0, mine: 0 };
+  for (let n = 0; walls && n < siege.turns; n++) workSeason(siege, walls);
+  return siege.works;
+}
+/** The player says what to build next. */
+export function setWork(state, i, k) {
+  const t = state.towns[i];
+  if (!t.siege || t.siege.by !== PLAYER || !WORKS[k] || !buildable(worksOf(t.siege, t.b.walls), k, t.b.walls)) return false;
+  t.siege.next = k;
+  return true;
+}
 /** How far the besiegers' works have cancelled the walls: 0 to 0.6. */
-export const breachOf = (siege) => Math.min(0.6, 0.2 * siege.turns);
+export const breachOf = (siege, walls) => { const w = worksOf(siege, walls); return Math.min(0.6, Object.keys(WORKS).reduce((s, k) => s + w[k] * WORKS[k].worth[walls], 0)); };
 export function canStorm(state, i) {
   const t = state.towns[i], army = besiegers(state, i);
   return !!army && (t.siege.turns >= 1 || !t.b.walls) && marchesLeft(army.units) > 0;
@@ -708,7 +748,11 @@ export const canSally = (state, i) => { const t = state.towns[i]; return !!besie
 /** A besieged town at the start of its owner's season. */
 function besieged(state, i) {
   const t = state.towns[i], s = t.siege, name = TOWNS[i].name, hold = siegeHold(state, i), army = besiegers(state, i);
+  worksOf(s, t.b.walls); // (settle what an older save has built before this season is counted)
   s.turns++;
+  const built = workSeason(s, t.b.walls);
+  if (built && s.by === PLAYER) note(state, { ram: `Your engineers have a ram ready before ${name}.`, tower: `A siege tower stands ready before ${name}.`, mine: `Your miners have brought down a length of the wall of ${name}.` }[built], 'good', i);
+  else if (built && t.owner === PLAYER) note(state, { ram: `The besiegers have built a ram before ${name}.`, tower: `The besiegers have raised a siege tower before ${name}.`, mine: `A length of the wall of ${name} has fallen in: it was undermined.` }[built], 'bad', i);
   const hunger = 0.05 + 0.03 * (s.turns - 1);
   for (const u of t.units) u.men = Math.max(1, Math.round(u.men * (1 - hunger)));
   t.pop = Math.max(400, Math.round(t.pop * 0.985));
@@ -745,7 +789,7 @@ export function prepareAssault(state, army, i) {
 }
 export function prepareStorm(state, i) {
   const t = state.towns[i], army = besiegers(state, i);
-  return { kind: 'storm', attacker: army.f, defender: t.owner, from: i, to: i, att: army.units.slice(), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: breachOf(t.siege), sea: false };
+  return { kind: 'storm', attacker: army.f, defender: t.owner, from: i, to: i, att: army.units.slice(), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: breachOf(t.siege, t.b.walls), works: { ...worksOf(t.siege, t.b.walls) }, sea: false };
 }
 export function prepareSally(state, i) {
   const t = state.towns[i], army = besiegers(state, i);

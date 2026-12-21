@@ -5,11 +5,24 @@
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
+// ---------- siege engines ----------
+// Both are pushed by a crew from where they were built to their mark at the wall. d is the depth of the middle of the
+// engine, hl and hw half its length and width, `need` the hands it takes to go at its full pace.
+export const ENGINES = {
+  ram: { hl: 3, hw: 1.35, need: 8, pace: 1.3, stations: [2.1, 0.7, -0.7, -2.1].flatMap((d) => [[-0.8, d], [0.8, d]]) },
+  tower: { hl: 2.2, hw: 1.95, need: 10, pace: 1.05, stations: [...[-1.35, -0.45, 0.45, 1.35].flatMap((x) => [[x, -2.75], [x, -0.5]]), [-1.2, 0.9], [1.2, 0.9]] },
+};
+export const RAM_BEAT = 2.5; // seconds from one stroke of a fully manned ram to the next
+const START = -46; // where the engines stand when the storm begins
+const SPAN = 1.6; // the level part of a tower's way in: its upper floor and the bridge
+
 /**
  * walls: 1 = palisade with a fighting step, 2 = stone curtain backed by an earth bank.
- * breach: how far the siege works have got (0 to 0.6): 0.4 has broken the gate, 0.6 has also opened the wall.
+ * works = { ram, tower, mine }: what the besiegers have built. A ram has still to break the gate and a tower to reach
+ * the wall; a mine has already brought a length of the wall down. (breach, 0 to 0.6, is an older way of saying how far
+ * the siege had got, kept for tests: 0.4 has broken the gate before the battle, 0.6 has also opened the wall.)
  */
-export function makeRampart({ walls, gate, half, breach = 0, seed = 1 }) {
+export function makeRampart({ walls, gate, half, breach = 0, works = null, seed = 1 }) {
   const stone = walls >= 2;
   const R = stone
     ? { stone, H: 5.6, d0: -1.1, d1: 2.7, B: 8, run: 2.0, Rx: 5.6, pace: 0.43, cap: 3, guard: 1 }
@@ -17,15 +30,16 @@ export function makeRampart({ walls, gate, half, breach = 0, seed = 1 }) {
   R.walls = walls; R.half = half; R.gate = gate; R.breach = breach;
   // ladders either side of the gate, where the best of the garrison stands: a palisade is low enough to be rushed in more places
   R.slope = Math.hypot(R.run, R.H) / R.H; // metres of ladder for each metre of height
-  R.lanes = (stone ? [13.5, 20.5, 27.5] : [8.5, 13.5, 18.5, 23.5, 28.5]).flatMap((x) => [x, -x]).map((x) => ({ x, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null }));
+  R.lanes = (stone ? [13.5, 20.5, 27.5] : [8.5, 13.5, 18.5, 23.5, 28.5]).flatMap((x) => [x, -x]).map((x) => ({ x, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null, run: R.run, foot: R.d0 - R.run, cap: R.cap, pace: R.pace, tower: null }));
   // a ladder is carried up by two men (lane.b0 at its foot end, lane.b1 further back) and lies where it is dropped if they fall:
   // fx, fz = where its foot end is, yaw = the way it points, lift = 1 while it is off the ground in their hands
   R.ladder = Math.hypot(R.run, R.H) + 0.8; // its length
   R.face = stone ? R.d0 : 0; R.top = stone ? R.H + 0.45 : 3.4; // where the wall's outer face stands and how high it stops a missile
   // openings at ground level: the gateway (shut unless the siege has broken it) and any breach
   const sign = seed % 2 ? 1 : -1;
-  R.gaps = [{ x: 0, half: gate, open: breach >= 0.39, gate: true }];
-  if (breach >= 0.59) R.gaps.push({ x: sign * (stone ? 50 : 38), half: 3.4, open: true, gate: false });
+  const mined = works ? works.mine > 0 : breach >= 0.59;
+  R.gaps = [{ x: 0, half: gate, open: !works && breach >= 0.39, broken: !works && breach >= 0.39, gate: true, hp: stone ? 130 : 80 }];
+  if (mined) R.gaps.push({ x: sign * (stone ? 50 : 38), half: 3.4, open: true, gate: false });
   // towers a man on the wall has to go round the back of
   R.blocks = stone ? [gate + 2.7, -gate - 2.7, half * 0.33, -half * 0.33, half * 0.66, -half * 0.66].map((x, i) => ({ x, hw: i < 2 ? 3.1 : 2.9, d: i < 2 ? 1.5 : 3.1 })) : [];
   // stretches of walkway a unit can man: the two beside the gate, then the two beyond
@@ -33,6 +47,18 @@ export function makeRampart({ walls, gate, half, breach = 0, seed = 1 }) {
     ? [{ x: 21.3, len: 22 }, { x: -21.3, len: 22 }, { x: 53.5, len: 28 }, { x: -53.5, len: 28 }]
     : [{ x: 18, len: 24 }, { x: -18, len: 24 }, { x: 43, len: 22 }, { x: -43, len: 22 }];
   R.inside = R.d1 + R.B; // where the bank meets the street
+  // engines: the ram makes for the gate; a tower for the mark of one of the ladders, whose place it takes
+  R.engines = [];
+  const engine = (kind, x, stop) => { const E = { kind, ...ENGINES[kind], x, d: START, stop, crew: [], hands: 0, v: 0, at: false, done: false, t: 0, swing: 0, bridge: 0, roll: 0, stoneT: 0 }; R.engines.push(E); return E; };
+  R.gateAt = stone ? 0.4 : 0.05; // where the leaves of the gate hang
+  if (works?.ram) engine('ram', 0, R.gateAt - 1.3 - ENGINES.ram.hl);
+  if (stone) for (let i = 0; i < Math.min(2, works?.tower || 0); i++) {
+    const x = 20.5 * sign * (i ? 1 : -1), E = engine('tower', x, R.d0 - 0.3 - ENGINES.tower.hl); // (the first on the side away from the mine)
+    R.lanes = R.lanes.filter((l) => l.x !== x);
+    // two ladders side by side inside it, up to the floor the bridge drops from
+    for (const k of [-0.65, 0.65]) R.lanes.push({ x: x + k, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null, run: R.run, foot: R.d0 - R.run - SPAN, cap: 5, pace: 0.62, tower: E });
+  }
+  R.ladders = R.lanes.filter((l) => !l.tower).length; // (tower lanes come last)
   return R;
 }
 
@@ -70,5 +96,16 @@ export function climbTime(R, climb) { return ((climb * R.slope - CLIMB.offset) /
 
 /** Height of a man on a ladder: 0 at its foot, the wall's height as he steps onto it. */
 export function ladderHeight(R, lane, d) {
-  return R.H * clamp((d - (R.d0 - R.run)) / R.run, 0, 1);
+  return R.H * clamp((d - lane.foot) / lane.run, 0, 1);
+}
+
+/** The engine in whose way (or inside whose walls) a point lies, grown by a margin; a docked tower can be entered from behind. */
+export function engineAt(R, x, d, margin) {
+  for (const E of R.engines) {
+    const ax = Math.abs(x - E.x);
+    if (ax >= E.hw + margin || Math.abs(d - E.d) >= E.hl + margin) continue;
+    if (E.kind === 'tower' && E.done && ax < 1.3) continue;
+    return E;
+  }
+  return null;
 }

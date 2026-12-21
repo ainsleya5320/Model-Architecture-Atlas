@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rampartHeight, wallTop } from '../battle/rampart.js';
+import { makeRam, makeTower } from './engines.js';
 
 function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -64,6 +65,14 @@ const PAINTERS = {
     g.globalCompositeOperation = 'source-over';
     streaks(g, S, rnd, 40, 120, [[96, 92, 80]], 4);
   },
+  // raw hides, hair side out, patched and stitched
+  hide(g, S, rnd) {
+    mottle(g, S, rnd, [118, 88, 62], 150, 0.5, 34);
+    mottle2(g, S, rnd, [66, 46, 34], 26, 0.7); mottle2(g, S, rnd, [170, 144, 112], 16, 0.55);
+    streaks(g, S, rnd, 900, 13, [[88, 64, 44], [142, 110, 80], [70, 50, 36]], 1);
+    g.strokeStyle = 'rgba(34,22,14,0.7)'; g.lineWidth = 3;
+    for (const [x0, y0, x1, y1] of [[0, S * 0.52, S, S * 0.46], [S * 0.46, 0, S * 0.54, S * 0.5], [S * 0.3, S * 0.49, S * 0.24, S]]) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+  },
   // trodden earth of a rampart: soil with a thin skin of grass
   earth(g, S, rnd) {
     mottle(g, S, rnd, [108, 94, 66], 240, 0.5, 22);
@@ -75,7 +84,7 @@ function mottle2(g, S, rnd, tone, n, alpha) {
   for (let i = 0; i < n; i++) { const x = rnd() * S, y = rnd() * S, r = 5 + rnd() * 20; g.fillStyle = rgb(...tone, 0.85 + rnd() * 0.3); g.globalAlpha = alpha * (0.4 + rnd() * 0.6); for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.ellipse(x + ox, y + oy, r, r * (0.5 + rnd() * 0.7), rnd() * 3, 0, 6.3); g.fill(); } }
   g.globalAlpha = 1;
 }
-const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4, earth: 3 }; // world size of one texture repeat
+const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4, earth: 3, hide: 2.2 }; // world size of one texture repeat
 let mats = null;
 function materials() {
   if (mats) return mats;
@@ -315,7 +324,7 @@ export function makeTown(t) {
     for (let y = 0.35; y < L - 0.1; y += 0.32) rungs.push(box(0.56, 0.045, 0.045, 0, y, 0));
     const ladderGeo = mergeGeometries(rungs);
     const U = ladderGeo.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * 0.2, U.getY(i) * 2);
-    const ladders = R.lanes.map((l, i) => {
+    const ladders = R.lanes.filter((l) => !l.tower).map((l, i) => {
       const mesh = new THREE.Mesh(ladderGeo, wood), pivot = new THREE.Group(), z = front + side * (R.d0 - R.run);
       mesh.castShadow = true; if (!i) mesh.userData.own = [ladderGeo, wood];
       pivot.position.set(l.x, heightAt(l.x, z) + 0.03, z); pivot.rotation.y = side > 0 ? 0 : Math.PI; pivot.add(mesh); group.add(pivot);
@@ -333,6 +342,18 @@ export function makeTown(t) {
       mesh.position.set(k * gate, heightAt(0, z) - 0.1, z); group.add(mesh);
       return { k, mesh };
     });
+    // --- the engines, where the rules have got them to; dressed by the tilt of the ground under them ---
+    const engines = R.engines.map((E) => {
+      const m = (E.kind === 'ram' ? makeRam : makeTower)(E, R, () => new Builder()), pivot = new THREE.Group();
+      pivot.rotation.order = 'YXZ'; pivot.rotation.y = side > 0 ? 0 : Math.PI; pivot.add(m.group); group.add(pivot);
+      return { E, m, pivot };
+    });
+    const settle = ({ E, m, pivot }) => {
+      const z = front + side * E.d, a = heightAt(E.x, z - side * E.hl * 0.8), b = heightAt(E.x, z + side * E.hl * 0.8);
+      pivot.position.set(E.x, (a + b) / 2 + 0.02, z); pivot.rotation.x = -Math.atan2(b - a, E.hl * 1.6) * (E.kind === 'ram' ? 1 : 0.5);
+      m.tick(E);
+    };
+    let fallen = gap.broken ? 1 : 0;
     let swing = gap.open ? 1 : 0, last = performance.now();
     group.tick = () => {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -344,6 +365,17 @@ export function makeTown(t) {
         pivot.position.set(l.fx, heightAt(l.fx, l.fz) + 0.05 + 0.92 * l.lift, l.fz); pivot.rotation.y = l.yaw;
         mesh.position.x = 0.36 * l.lift; mesh.rotation.x = l.up ? flat + (lean - flat) * e : flat;
       }
+      for (const e of engines) settle(e);
+      if (gap.broken && gap.ram) {
+        // beaten in: the bar gives, and the leaves are torn off their pins and thrown down inside
+        fallen = Math.min(1, fallen + dt / 0.75);
+        const f = fallen * fallen;
+        for (const { k, mesh } of leaves) { mesh.rotation.order = 'YXZ'; mesh.rotation.y = (k < 0 ? 0 : Math.PI) + 0.12 * k * f; mesh.rotation.x = (k < 0 ? 1 : -1) * side * (Math.PI / 2 - 0.06) * f; mesh.position.y = heightAt(0, front + side * gd) - 0.1 + 0.16 * f; }
+        return;
+      }
+      // shaken by each stroke of the ram
+      const ram = R.engines.find((e) => e.kind === 'ram' && e.at && !e.done), jar = ram && ram.t % 1 < 0.09 ? 0.035 * side : 0;
+      for (const { mesh } of leaves) mesh.position.z = front + side * gd + jar;
       swing += Math.max(-dt / 1.3, Math.min(dt / 1.3, (gap.open ? 1 : 0) - swing));
       const e = swing * swing * (3 - 2 * swing) * 0.93;
       for (const { k, mesh } of leaves) mesh.rotation.y = k < 0 ? -side * (Math.PI / 2) * e : Math.PI + side * (Math.PI / 2) * e;

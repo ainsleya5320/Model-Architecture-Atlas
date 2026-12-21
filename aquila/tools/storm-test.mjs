@@ -7,12 +7,14 @@ import { makeRampart } from '../src/battle/rampart.js';
 
 const walls = +(process.argv[2] || 2), breach = +(process.argv[3] || 0.2), mode = process.argv[4] || 'attack', seeds = +(process.argv[5] || 3), order = process.argv[6] || 'charge';
 const army = (name, list, look) => ({ name, colour: '#888', units: list.map(([type, men, fury], i) => ({ type, men, xp: 0, name: `${type} ${i + 1}`, fury: !!fury, look })) });
+const kit = (process.env.WORKS ?? '').split(',').filter(Boolean), works = process.env.WORKS === undefined ? null : { ram: +kit.includes('ram'), tower: kit.filter((k) => k === 'tower').length, mine: +kit.includes('mine') }; // WORKS=ram,tower,tower,mine (or empty: ladders alone)
+const first = +(process.env.SEED || 1);
 const N = +(process.env.ATT || 4), M = +(process.env.DEF || 2), LEG = +(process.env.LEG || 80), TRI = +(process.env.TRI || 100);
 const romans = (n) => army('Rome', [...Array(n).fill(['legionary', LEG]), ['archer', 24], ['cavalry', 16]], { bearer: 'aquilifer' });
 const gauls = (n) => army('Gauls', [...Array(n).fill(['tribesman', TRI, true]), ['archer', 24], ['cavalry', 16]], { bearer: 'standard_gaul' });
-for (let s = 1; s <= seeds; s++) {
+for (let s = first; s < first + seeds; s++) {
   const side = mode === 'attack' ? 1 : -1, front = side > 0 ? 60 : -30;
-  const town = { side, front, gate: 3.6, walled: true, rampart: makeRampart({ walls, gate: 3.6, half: 108, breach, seed: s }) };
+  const town = { side, front, gate: 3.6, walled: true, rampart: makeRampart({ walls, gate: 3.6, half: 108, breach, works, seed: s }) };
   const b = battleFromArmies({ seed: s, heightAt: () => 0, mine: mode === 'attack' ? romans(N) : romans(M), theirs: mode === 'attack' ? gauls(M) : gauls(N), enemyAttacks: mode !== 'attack', moraleBonus: mode === 'attack' ? [0, 8] : [8, 0], town });
   if (mode === 'attack') b.order(order);
   b.player.hp = b.player.maxHp = 1e9;
@@ -22,7 +24,7 @@ for (let s = 1; s <= seeds; s++) {
     b.step(1 / 30); t += 1 / 30;
     for (const e of b.events) {
       if (e.type === 'death') { const c = causes[e.b.team]; c[e.cause] = (c[e.cause] || 0) + 1; }
-      if (['rout', 'rallied', 'clash', 'ladder', 'overwall', 'gate'].includes(e.type)) log.push(`${t.toFixed(0)}s ${e.type}${e.unit ? ' ' + e.unit.name : ''}`);
+      if (['rout', 'rallied', 'clash', 'ladder', 'overwall', 'gate', 'engine', 'bridge'].includes(e.type)) log.push(`${t.toFixed(0)}s ${e.type}${e.kind && !e.unit ? ' ' + e.kind : ''}${e.broken ? ' broken' : ''}${e.unit ? ' ' + e.unit.name : ''}`);
     }
     b.events.length = 0;
     if (process.env.PEEK && Math.abs(t - +process.env.PEEK) < 1 / 60) {

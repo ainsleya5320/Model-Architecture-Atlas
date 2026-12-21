@@ -82,7 +82,7 @@ export class PlayerView {
     // in the saddle the legs stay put, and the body turns from the waist towards whatever the rider is dealing with
     if (seat && !p.dead) { lower = 'm_stand'; lowerT = 0; if (upper === 'walk' || upper === 'jog' || upper === 'sprint') { upper = enemyNear ? 'guard' : 'stand'; } }
     // on a ladder: hand over hand, facing it, unless he has a blow or his guard in hand
-    if (p.climb > 0 && !p.dead && !seat) { if (upper === lower) { upper = 'climb'; upperT = p.climbT; } lower = 'climb'; lowerT = p.climbT; this.root.rotation.y = p.wallYaw; }
+    if (p.climb > 0 && !p.span && !p.dead && !seat) { if (upper === lower) { upper = 'climb'; upperT = p.climbT; } lower = 'climb'; lowerT = p.climbT; this.root.rotation.y = p.wallYaw; }
     this.set('lower', lower, lowerT, dt);
     this.set('upper', upper, upperT, dt);
     // Take last frame's turns of the spine and neck off again before the clips are applied. The mixer writes a bone only

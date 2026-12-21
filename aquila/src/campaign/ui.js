@@ -259,13 +259,24 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     if (!th || state.towns[i].siege) return '';
     return `<div class="threatbox"><h3>Within a season's march</h3>${th.map((x) => `<button class="row" data-act="${x.army >= 0 ? 'army' : 'goto'}" data-i="${x.army >= 0 ? x.army : x.at}"><span><i class="dotc" style="background:${FACTIONS[x.f].colour}"></i>${x.army >= 0 ? `An army of ${the(x.f)} ${isTown(x.at) ? 'before ' + TOWNS[x.at].name : 'on the road'}` : `The garrison of ${TOWNS[x.at].name}`}</span><span>${plural(x.units.length, 'unit')} · ${plural(men(x.units), 'man')}</span></button>`).join('')}</div>`;
   }
+  /** What the besiegers have built; the player's own engineers take their orders here. */
+  function worksBox(i, t, s, mineLines) {
+    const w = R.worksOf(s, t.b.walls), kinds = Object.keys(R.WORKS).filter((k) => R.WORKS[k].max[t.b.walls]), next = R.nextWork(s, t.b.walls), pc = Math.round(R.breachOf(s, t.b.walls) * 100);
+    const have = kinds.filter((k) => w[k]).map((k) => ({ ram: 'a ram', tower: w.tower > 1 ? 'two siege towers' : 'a siege tower', mine: 'a breach in the wall' })[k]);
+    const worth = `<p>${have.length ? `Ladders${have.length > 1 ? ', ' + have.slice(0, -1).join(', ') : ''} and ${have[have.length - 1]}: ${mineLines ? 'your' : 'their'} works cancel ${pc}% of what the walls are worth.` : s.turns ? 'Only the ladders are ready.' : mineLines ? 'The ladders will be ready next season, with whatever your engineers build.' : ''}</p>`;
+    if (!mineLines) return worth;
+    return worth + (next ? `<h4>Your engineers are building</h4><div class="works">${kinds.map((k) => {
+      const full = w[k] >= R.WORKS[k].max[t.b.walls], left = R.WORKS[k].turns[t.b.walls] - (s.done?.[k] || 0), text = k === 'mine' && t.b.walls === 1 ? 'Cuts and burns a gap in the palisade before the storm begins.' : R.WORKS[k].text;
+      return `<button data-act="work" data-i="${i}" data-k="${k}" aria-pressed="${k === next}" class="${k === next ? 'on' : ''}" title="${text}" ${full ? 'disabled' : ''}><b>${R.WORKS[k].name}</b><span>${full ? 'built' : plural(left, 'season')}</span></button>`;
+    }).join('')}</div><p class="hint">${next === 'mine' && t.b.walls === 1 ? 'Cuts and burns a gap in the palisade before the storm begins.' : R.WORKS[next].text}</p>` : '<p class="hint">Everything your engineers can build is ready.</p>');
+  }
   /** A siege, as the side panel shows it for the town or for the army before it. */
   function siegeBox(i, rows = true) {
     const t = state.towns[i], s = t.siege, own = t.owner === PLAYER, lines = R.besiegers(state, i), mineLines = s.by === PLAYER, left = R.siegeHold(state, i) - s.turns;
     let h = `<div class="siegebox"><h3>${mineLines ? 'Your siege lines' : `Besieged by ${the(s.by)}`} <small>${s.turns ? `${plural(s.turns, 'season')} so far` : 'just begun'}</small></h3>
-      <p>${left <= 0 ? 'The stores are gone. The garrison will yield before the season is out.' : own ? `The stores will last ${seasons(left)}. After that the garrison must yield.` : `The town's stores will last ${seasons(left)}.`}${s.turns && t.b.walls ? ` The siege works have cancelled ${Math.round(R.breachOf(s) * 100)}% of what the walls are worth.` : ''}</p>
+      <p>${left <= 0 ? 'The stores are gone. The garrison will yield before the season is out.' : own ? `The stores will last ${seasons(left)}. After that the garrison must yield.` : `The town's stores will last ${seasons(left)}.`}</p>${t.b.walls ? worksBox(i, t, s, mineLines) : ''}
       ${rows && lines ? lines.units.map((u) => unitRow(u, false, mineLines)).join('') : ''}`;
-    if (mineLines) h += `<div class="pair"><button class="big attack" data-act="storm" data-i="${i}" ${R.canStorm(state, i) ? '' : `disabled title="${s.turns < 1 && t.b.walls ? 'The ladders and rams are not ready. Give the works a season' : 'These men have done their marching and fighting for the season'}"`}>Storm the ${t.b.walls ? 'walls' : 'town'}</button>${rows && lines ? `<button class="big" data-act="army" data-i="${lines.id}">Orders for the army</button>` : `<button class="big" data-act="goto" data-i="${i}">Show ${TOWNS[i].name}</button>`}</div><p class="hint">To raise the siege, march the army away.</p>`;
+    if (mineLines) h += `<div class="pair"><button class="big attack" data-act="storm" data-i="${i}" ${R.canStorm(state, i) ? '' : `disabled title="${s.turns < 1 && t.b.walls ? 'The ladders are not ready. Give the works a season' : 'These men have done their marching and fighting for the season'}"`}>Storm the ${t.b.walls ? 'walls' : 'town'}</button>${rows && lines ? `<button class="big" data-act="army" data-i="${lines.id}">Orders for the army</button>` : `<button class="big" data-act="goto" data-i="${i}">Show ${TOWNS[i].name}</button>`}</div><p class="hint">To raise the siege, march the army away.</p>`;
     else if (own) h += `<button class="big attack" data-act="sally" data-i="${i}" ${R.canSally(state, i) ? '' : 'disabled title="The garrison has already fought this season"'}>Sally out against them</button><p class="hint">Or march an army to its relief: that army and the garrison will fall on the besiegers together.</p>`;
     return h + '</div>';
   }
@@ -421,7 +432,8 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       const attacking = ctx.attacker === PLAYER, name = placeName(ctx.to), where = atPlace(ctx.to), o = R.odds(ctx), foe = attacking ? ctx.defender : ctx.attacker;
       lookAt(ctx.to);
       const walls = ctx.walls ? ` and its ${BUILDINGS.walls.levels[ctx.walls - 1].toLowerCase()}` : '';
-      const worn = ctx.breach ? ` After ${plural(Math.round(ctx.breach * 5), 'season')} of siege works the walls count for ${ctx.breach >= 0.6 ? 'less than half' : 'less'}.` : '';
+      const kit = ctx.works ? [ctx.works.ram && 'a ram', ctx.works.tower && (ctx.works.tower > 1 ? 'two siege towers' : 'a siege tower'), ctx.works.mine && 'a breach already made'].filter(Boolean) : [];
+      const worn = kit.length ? ` ${attacking ? 'You have' : 'They have'} ladders${kit.length > 1 ? ', ' + kit.slice(0, -1).join(', ') : ''} and ${kit[kit.length - 1]}.` : '';
       const text = {
         assault: attacking ? [`Assault on ${name}`, `Your men stand before ${name}${walls}.`] : [`${name} is attacked`, `${the(foe, true)} ${verb(foe, ctx.sea ? 'land' : 'march')} against ${name}.`],
         storm: attacking ? [`The storming of ${name}`, ctx.walls ? `Ladders up. Your men go at ${name}${walls}.${worn}` : `Your men leave their camp and go at ${name}.`] : [`${name} is stormed`, `${the(foe, true)} ${verb(foe, 'come')} out of ${FACTIONS[foe].plural ? 'their' : 'its'} lines and at the walls.${worn}`],
@@ -650,6 +662,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     else if (act === 'tax') { state.towns[sel].tax = i; render(); }
     else if (act === 'games') { R.holdGames(state, sel); render(); }
     else if (act === 'storm' || act === 'sally') siegeAct(act, i);
+    else if (act === 'work') { if (R.setWork(state, i, k)) render(); }
     else if (act === 'build') { R.startBuild(state, sel, k); render(); }
     else if (act === 'cancelBuild') { R.cancelBuild(state, sel); render(); }
     else if (act === 'recruit') { R.recruit(state, sel, k); render(); }

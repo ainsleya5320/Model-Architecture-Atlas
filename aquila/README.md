@@ -39,8 +39,8 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   wall, according to what has been built. The fight is before the gate: walls make the defenders
   steadier, and beaten defenders run for it.
 - **Sieges.** An army that arrives before an open town can assault it at once or camp before it. A
-  walled town must be besieged: the army sits down outside, and after a season's work on rams and
-  ladders it may storm. Each season the garrison thins and the walls count for less, and when the
+  walled town must be besieged: the army sits down outside, and after a season's work on ladders
+  and engines it may storm. Each season the garrison thins and the walls count for less, and when the
   stores run out (two to six seasons, by walls and farms) the town yields without a fight. Until
   then the garrison may sally, and a friendly army may march to break the lines together with the
   garrison. Marching the besiegers away raises the siege. A besieged town earns little, builds
@@ -51,12 +51,21 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   ladder for every seven or so of the foot; a ladder whose bearers fall lies where it dropped
   until someone takes it up). At the wall each is raised, the men file up behind it two abreast
   and go up hand over hand a few at a time, and the men at the top fight for a footing. The wall
-  stops arrows and javelins that do not clear it, a shut gate included. One season of siege gives ladders only; two have broken the
-  gate; three have also opened a breach in the wall. Attackers who hold the gateway from inside
+  stops arrows and javelins that do not clear it, a shut gate included. Attackers who hold the gateway from inside
   throw the gate open. Nobody rides at a wall, so the horse of both sides fight on foot. You can
   climb too: get down (E), walk onto the foot of a ladder and keep going; when you hold the wall
   you start on the walkway with your horse in the street. By the headless test, ladders alone
   want about a third more men than an even fight in the open, and a great deal of nerve.
+- **Siege engines.** Each season in the lines the besiegers' engineers build one thing, chosen in the
+  siege panel: a **ram** (one season), a **siege tower** (one season, stone walls only, up to two) or
+  a **mine** (two seasons under stone, one against a palisade). The ram and the towers have to be
+  pushed to the wall on the day by men of the foot, who go to them once ordered to advance or
+  charge; fallen men are replaced, and an engine with fewer than three hands on it stands still. The
+  ram beats the gate in, a stroke every two and a half seconds, while the garrison drops stones on
+  its crew. A tower drops a bridge on the wall and lets two files climb inside under cover; you can
+  go up it too. A mine has opened its breach before the storm begins. By the headless test, at even
+  numbers against stone, ladders alone lose every time, and adding a ram wins four or five in six.
+  Rival powers build ram, tower and mine in that order.
 - **Generals** ride with one unit and steady every unit beside them, on the field and when a battle
   is settled off it; in a town they govern it (better order, more tax). They gain command by
   winning hard fights, die in lost ones, of old age, and sometimes when you fall leading them
@@ -86,7 +95,7 @@ Then open the printed address. Other commands:
 | `npm run build` | Static site in `dist/` |
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
-| `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds) |
+| `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
@@ -153,6 +162,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
 | `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
+| `src/world/engines.js` | The ram and the siege tower. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
 | `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up; `tools/cavalry.html` shows horses and riders. |
@@ -207,8 +217,9 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - On a wall: the climbing motion is made in code (the animation library has none), so a climber
   keeps his sword in the hand he grips the rail with and holds his shield out to one side. A
   carried ladder floats at the bearers' hips, not in their hands, and it raises itself once it is
-  at its mark. Ladders cannot be pushed off, and there are no rams or towers on the field: what
-  the siege works achieved is already done when the battle opens. Towers are solid, but nobody
+  at its mark. Ladders cannot be pushed off, engines cannot be burnt, and the
+  garrison has no engines of its own. A ram's crew walk beside it with their weapons in hand and
+  do not touch the beam. The wall's own towers are solid, but nobody
   fights from the top of one. Only walled towns are stormed this
   way; an open town, an assault without a siege, a sally and a relief are still fought in front of
   the town. A siege by sea is treated like one by land.

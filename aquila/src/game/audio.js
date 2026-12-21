@@ -144,6 +144,10 @@ export class BattleAudio {
         break;
       case 'unhorsed': this.play('block', undefined, undefined, 1, { rate: 0.5, must: true }); this.play('hurt', undefined, undefined, 0.9, { delay: 0.1, must: true }); this.play('cloth', undefined, undefined, 0.8, { delay: 0.35, rate: 0.8, must: true }); break;
       case 'call': if (!e.refused) this.whistle(); break;
+      // a ladder thumps against the wall; a gate's bar is thrown down and the leaves groan open
+      case 'ladder': this.play('block', e.x, e.z, 0.9, { rate: 0.55, delay: 0.9, must: true }); this.play('effort', e.x, e.z, 0.7, { delay: 0.2 }); break;
+      case 'overwall': for (let i = 0; i < 3; i++) this.play('cry', e.x + (Math.random() - 0.5) * 6, e.z, 0.9, { delay: i * 0.22, must: true }); break;
+      case 'gate': this.play('block', e.x, e.z, 1.2, { rate: 0.42, must: true }); this.play('block', e.x, e.z, 1.0, { rate: 0.36, delay: 0.5, must: true }); for (let i = 0; i < 3; i++) this.play('cry', e.x + (Math.random() - 0.5) * 6, e.z, 1, { delay: 0.7 + i * 0.2, must: true }); break;
       case 'mount': if (!e.refused && !e.reining) { this.play('cloth', undefined, undefined, 0.6, { must: true }); this.play('armour', undefined, undefined, 0.3, { delay: 0.25, must: true }); } break;
       case 'dismount': this.play('cloth', undefined, undefined, 0.5, { must: true }); this.play('step', undefined, undefined, 0.5, { delay: 0.32, must: true }); break;
       case 'horsehit': this.play('block', undefined, undefined, 0.6, { rate: 0.62, gapMs: 80 }); break;

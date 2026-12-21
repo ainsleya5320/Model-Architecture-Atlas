@@ -4,6 +4,7 @@ import { createWorld, heightAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
 import { loadSoldierMaps } from '../soldier/material.js';
 import { FACES } from '../soldier/atlas.js';
+import { gapAt } from './rampart.js';
 import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN } from '../soldier/anim.js';
 import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '../soldier/horse.js';
 import { arrowParts } from '../soldier/archery.js';
@@ -118,7 +119,7 @@ export async function createStage() {
   const hud = new Hud();
   const audio = new BattleAudio();
   const input = new Input(canvas);
-  let ladderSaid = false;
+  let ladderSaid = false, wallHint = 0;
   let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, horseWarned = false, camLift = 0, fovNow = 58, leans = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
@@ -220,6 +221,12 @@ export async function createStage() {
       }
     }
     battle.events.length = 0;
+    if (battle.rampart && wallHint < 3 && !p.dead && p.team !== battle.home) {
+      // the first time he rides up under a wall, and the first time he stands by a ladder: how it is done
+      const R = battle.rampart, d = battle.depth(p.z);
+      if (!(wallHint & 1) && p.mounted && d > R.face - 12 && d < R.face && !gapAt(R, p.x, -8)) { wallHint |= 1; hud.say('A horse cannot climb. Rein in and press E to get down, then make for a ladder.'); }
+      if (!(wallHint & 2) && !p.mounted && d > R.face - R.run - 5 && d < R.face && R.lanes.some((l) => l.up && Math.abs(l.x - p.x) < 4)) { wallHint |= 2; hud.say('Walk onto the foot of a ladder to climb it. You can strike and guard from it.'); }
+    }
   }
 
   const focus = new THREE.Vector3(), look = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 };
@@ -287,6 +294,11 @@ export async function createStage() {
     if (testCam && params.get('follow')) { const u = battle.units.find((v) => v.name.toLowerCase().includes(params.get('follow'))), m = u?.agents.filter((x) => !x.gone); if (m?.length) { fx = m.reduce((t, x) => t + x.x, 0) / m.length; fz = m.reduce((t, x) => t + x.z, 0) / m.length; fy = heightAt(fx, fz); } } // test: look at a unit
     if (!testCam || testCam.length < 6) fy += camLift * 0.9;
     camera.position.set(fx - sy * cp * dist - cy * side + jx, fy + 1.95 + sp * dist + jy, fz - cy * cp * dist + sy * side);
+    if (battle && battle.rampart && !testCam) {
+      // under a wall the camera stays on his side of it (it would otherwise be carried through the stonework and up onto the top)
+      const R = battle.rampart, lim = R.face - 0.5, dp = battle.depth(fz), dc = battle.depth(camera.position.z);
+      if (dp < lim && dc > lim && !gapAt(R, camera.position.x, -0.5)) { look.set(fx, fy + 1.9, fz); camera.position.sub(look).multiplyScalar(Math.max(0.1, (lim - dp) / (dc - dp))).add(look); }
+    }
     camera.position.y = Math.max(camera.position.y, (battle ? battle.surface(camera.position.x, camera.position.z) : heightAt(camera.position.x, camera.position.z)) + 0.35);
     look.set(fx - cy * side + sy * 12, fy + 1.75 - sp * 12 * 0.9, fz + sy * side + cy * 12);
     camera.lookAt(look);
@@ -389,7 +401,7 @@ export async function createStage() {
     input.yaw = 0; input.pitch = 0.2;
     hud.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = false; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length);
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = false; wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge

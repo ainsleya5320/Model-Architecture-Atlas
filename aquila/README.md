@@ -40,8 +40,11 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   nothing and musters no one.
 - **Storming a wall.** A storm of a palisade or stone wall is fought at the wall itself. The
   garrison mans the walkway either side of the gate, with bowmen further along and a reserve in
-  the street behind. Foot who reach the wall raise ladders and go up them a few at a time, and the
-  men at the top fight for a footing. One season of siege gives ladders only; two have broken the
+  the street behind. The attackers' foot carry ladders up with them, two men to a ladder (one
+  ladder for every seven or so of the foot; a ladder whose bearers fall lies where it dropped
+  until someone takes it up). At the wall each is raised, the men file up behind it two abreast
+  and go up hand over hand a few at a time, and the men at the top fight for a footing. The wall
+  stops arrows and javelins that do not clear it, a shut gate included. One season of siege gives ladders only; two have broken the
   gate; three have also opened a breach in the wall. Attackers who hold the gateway from inside
   throw the gate open. Nobody rides at a wall, so the horse of both sides fight on foot. You can
   climb too: get down (E), walk onto the foot of a ladder and keep going; when you hold the wall
@@ -189,11 +192,12 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   they do not always sit on the roads painted on the map. A power has one army in a place at most,
   of eight units; a general cannot change the unit he rides with. Armies in the field are not
   reinforced: only a garrison's units are brought back up to strength.
-- On a wall: men go up a ladder at a slowed walk, standing upright (there is no climbing
-  animation), and the ladders raise themselves once two men reach the foot: nobody is seen carrying
-  one. Ladders cannot be pushed off, and there are no rams or towers on the field: what the siege
-  works achieved is already done when the battle opens. Towers are solid, but nobody fights from
-  the top of one. Arrows can pass through the wall's stonework. Only walled towns are stormed this
+- On a wall: the climbing motion is made in code (the animation library has none), so a climber
+  keeps his sword in the hand he grips the rail with and holds his shield out to one side. A
+  carried ladder floats at the bearers' hips, not in their hands, and it raises itself once it is
+  at its mark. Ladders cannot be pushed off, and there are no rams or towers on the field: what
+  the siege works achieved is already done when the battle opens. Towers are solid, but nobody
+  fights from the top of one. Only walled towns are stormed this
   way; an open town, an assault without a siege, a sally and a relief are still fought in front of
   the town. A siege by sea is treated like one by land.
 - The rival powers storm as soon as the odds allow, so they rarely starve a town out, and they do

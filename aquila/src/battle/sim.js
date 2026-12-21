@@ -6,7 +6,7 @@
 // rear), directional attacks and blocks, javelins, archers, and cavalry that charges home, fights,
 // pulls out and comes again.
 
-import { rampartHeight, gapAt, ladderHeight } from './rampart.js';
+import { rampartHeight, gapAt, ladderHeight, climbTime, wallTop } from './rampart.js';
 
 export const TEAM = { ROME: 0, GAUL: 1 };
 export const ORDERS = ['hold', 'follow', 'advance', 'charge', 'wall'];
@@ -477,19 +477,22 @@ export class Battle {
       if (g.via) { gx = g.x; gz = g.z; if (!engaging) { face = Math.atan2(gx - a.x, gz - a.z); if (u.order !== 'charge') maxSpeed = Math.max(maxSpeed, 3.4); } }
       else gz = g.z;
     }
+    if (a.bear != null) maxSpeed = Math.min(maxSpeed, 3.2); // a ladder is not run with
+    if (a.climb > 0) face = this.town.side > 0 ? 0 : Math.PI; // a man on a ladder faces it, going up or coming down
     this.move(a, gx, gz, maxSpeed, face, dt, engaging ? 0.25 : 0.12);
 
     // --- animation ---
     if (a.state === 'idle') {
       const v = a.speed;
       if (u.order === 'wall' && !engaging) this.setAnim(a, v > 0.25 ? 'creep' : 'crouch', a.animT);
-      else if (a.climb > 0) this.setAnim(a, 'walk', a.animT);
+      else if (a.climb > 0) this.setAnim(a, 'climb', a.climbT);
       else if (v > 3.7) this.setAnim(a, 'sprint', a.animT);
       else if (v > 1.9) this.setAnim(a, 'jog', a.animT);
       else if (v > 0.3) this.setAnim(a, 'walk', a.animT);
       else this.setAnim(a, st.bow ? 'stand' : t || (u.enemyDist < 30 && a.slot < u.cols * 2) ? 'guard' : a.slot < u.cols ? 'ready' : 'stand', a.animT);
       const info = this.T[a.anim];
-      a.animT += dt * (info && info.speed ? clamp(v / info.speed, 0.5, 1.5) : 1);
+      if (a.anim === 'climb') a.animT = a.climbT; // hand over hand: the stride follows the height
+      else a.animT += dt * (info && info.speed ? clamp(v / info.speed, 0.5, 1.5) : 1);
     }
   }
 
@@ -535,7 +538,7 @@ export class Battle {
       if (a.pd !== undefined && dt) d = clamp(d, a.pd - R.pace * dt, a.pd + R.pace * dt);
       if (d <= foot) { a.ladder = null; a.climb = 0; a.in = false; }
       else if (d >= lip) { a.ladder = null; a.climb = 0; a.in = true; }
-      else { a.in = d >= R.d0; a.climb = a.in ? 0 : ladderHeight(R, l, d); const v = Math.hypot(a.vx, a.vz); if (v > R.pace * 2.5) { a.vx *= (R.pace * 2.5) / v; a.vz *= (R.pace * 2.5) / v; } a.speed = Math.min(a.speed, 1.1); }
+      else { a.in = d >= R.d0; a.climb = a.in ? 0 : ladderHeight(R, l, d); a.climbT = climbTime(R, a.climb); a.wallYaw = t.side > 0 ? 0 : Math.PI; const v = Math.hypot(a.vx, a.vz); if (v > R.pace * 2.5) { a.vx *= (R.pace * 2.5) / v; a.vz *= (R.pace * 2.5) / v; } a.speed = Math.min(a.speed, 1.1); }
     } else if (gapAt(R, a.x, a.r * 0.5)) { a.in = d >= R.d0; a.climb = 0; }
     else {
       a.climb = 0;
@@ -567,11 +570,19 @@ export class Battle {
     if (gin === ain) return o;
     if (a.team === this.home && ain) { o.z = Z(R.d0 + 0.8); return o; }
     const nL = R.lanes.length;
+    if (a.bear != null) {
+      // carrying a ladder: its foot end goes to the mark below the wall, the man at the other end keeps his place along it
+      const l = R.lanes[a.bear], lead = l.b0 === a, back = lead ? 0 : R.ladder * 0.55;
+      o.via = true; a.via = a.bear;
+      if (lead && l.grip) { o.x = l.x; o.z = Z(R.d0 - R.run - 0.6); }
+      else { o.x = l.fx - Math.sin(l.yaw) * back; o.z = l.fz - Math.cos(l.yaw) * back; }
+      return o;
+    }
     if (a.via === undefined || this.time > a.viaT) {
       let best = -1, bc = 1e9;
       if (!a.mounted && a.team !== this.home) for (let i = 0; i < nL; i++) {
         const l = R.lanes[i];
-        if (ain && !l.up) continue;
+        if (!l.has || (ain && !l.up)) continue;
         const c = Math.abs(a.x - l.x) + 0.4 * Math.abs(gx - l.x) + (l.up ? 0 : 5) + R.load[i] * 1.6 - (a.via === i ? 4 : 0);
         if (c < bc) { bc = c; best = i; }
       }
@@ -588,7 +599,13 @@ export class Battle {
     if (a.via < nL) {
       const l = R.lanes[a.via], foot = R.d0 - R.run, dx = Math.abs(a.x - l.x);
       o.x = l.x;
-      if (!ain) o.z = l.up && dx < 0.5 && da > foot - 1.3 ? Z(R.d0 + 1.6) : Z(foot - 0.6);
+      if (!ain) {
+        // the next man up goes to the foot and on; the rest wait their turn in a file two abreast behind him
+        const k = a.isPlayer ? 0 : (a.q ?? 8) + (l.up ? 0 : 1);
+        if (a.ladder != null) o.z = Z(R.d0 + 1.6); // on it: up and over
+        else if (k === 0) o.z = l.up && dx < 0.5 && da > foot - 1.3 ? Z(foot + 0.2) : Z(foot - 0.6); // onto the bottom rung when there is room (not on past it, under the ladder)
+        else { o.x = l.x + (k % 2 ? -0.5 : 0.5); o.z = Z(foot - 0.75 - Math.min(8, Math.ceil(k / 2)) * 0.95); }
+      }
       else { a.descend = true; o.z = dx < 0.35 && da < R.d0 + 1.4 ? Z(foot - 3) : Z(R.d0 + 0.9); }
     } else {
       const g = R.gaps[a.via - nL], x = g.x + clamp(a.x - g.x, -(g.half - 1), g.half - 1);
@@ -598,32 +615,81 @@ export class Battle {
     return o;
   }
 
-  /** The storm as a whole: ladders going up, who has got in, the garrison turning on them, the gate opened from within. */
+  /** The storm as a whole: ladders carried up and raised, who has got in, the garrison turning on them, the gate opened from within. */
   stormStep(dt) {
-    const R = this.rampart, t = this.town, foot = R.d0 - R.run;
-    for (const l of R.lanes) {
+    const R = this.rampart, t = this.town, foot = R.d0 - R.run, L = R.ladder, wallYaw = t.side > 0 ? 0 : Math.PI;
+    const Z = (d) => t.front + d * t.side;
+    for (let i = 0; i < R.lanes.length; i++) {
+      const l = R.lanes[i];
       l.was = l.n; l.wasLow = l.low; l.n = 0; l.low = 9; // who was on it a moment ago
-      if (l.up) { l.k = Math.min(1, l.k + dt / 1.1); continue; }
+      if (l.up) {
+        // planted: its foot settles on the mark and it swings square to the wall as it goes up
+        const e = Math.min(1, dt * 6);
+        l.k = Math.min(1, l.k + dt / 1.1); l.fx += (l.x - l.fx) * e; l.fz += (Z(foot) - l.fz) * e; l.yaw += wrap(wallYaw - l.yaw) * e; l.lift = Math.max(0, l.lift - dt * 3);
+        continue;
+      }
+      if (!l.placed) continue;
+      const ok = (a) => a && !a.dead && !a.gone && !a.routing && !a.in && a.bear === i;
+      if (!ok(l.b1)) { if (l.b1 && l.b1.bear === i) l.b1.bear = null; l.b1 = null; }
+      if (!ok(l.b0)) { if (l.b0 && l.b0.bear === i) l.b0.bear = null; l.b0 = l.b1; l.b1 = null; l.grip = false; } // the other man must come forward and take it up
+      const a = l.b0;
+      if (a) {
+        if (!l.grip && Math.hypot(a.x - l.fx, a.z - l.fz) < 1.1) l.grip = true;
+        if (l.grip) {
+          // the foot end goes with the leading man and the rest trails after him
+          const rx = l.fx - Math.sin(l.yaw) * L, rz = l.fz - Math.cos(l.yaw) * L, dx = a.x - rx, dz = a.z - rz;
+          l.fx = a.x; l.fz = a.z;
+          if (dx * dx + dz * dz > 0.04) l.yaw = Math.atan2(dx, dz);
+        }
+      }
+      l.lift += clamp((l.grip ? 1 : 0) - l.lift, -dt * 2.5, dt * 2.5);
+      // at the mark, with a second man there to help, it goes up
       let n = 0;
-      this.near(l.x, t.front + (foot - 0.8) * t.side, 2.4, (b) => { if (b.team !== this.home && !b.mounted && !b.routing) n++; });
-      if (n >= 2) { l.t += dt; if (l.t > 2.5) { l.up = true; this.events.push({ type: 'ladder', lane: l, team: this.home === TEAM.GAUL ? TEAM.ROME : TEAM.GAUL }); } }
-      else l.t = Math.max(0, l.t - dt * 0.5);
+      if (l.grip && Math.hypot(l.fx - l.x, l.fz - Z(foot - 0.6)) < 1.4) this.near(l.x, Z(foot - 0.8), 2.8, (b) => { if (b.team !== this.home && !b.mounted && !b.routing && !b.dead) n++; });
+      if (n >= 2) {
+        l.t += dt;
+        if (l.t > 1.6) { l.up = true; for (const b of [l.b0, l.b1]) if (b) b.bear = null; l.b0 = l.b1 = null; this.events.push({ type: 'ladder', lane: l, x: l.x, z: Z(foot), team: this.home === TEAM.GAUL ? TEAM.ROME : TEAM.GAUL }); }
+      } else l.t = Math.max(0, l.t - dt * 0.5);
     }
     this.stormT -= dt;
     if (this.stormT > 0) return;
-    this.stormT = 0.8;
+    this.stormT = 0.4;
     const I = this.inside; I.n = 0; I.x = 0; I.d = 0;
     let atGate = 0, guard = 0;
     R.load.fill(0);
+    const free = [], lines = this._lines || (this._lines = R.lanes.map(() => []));
+    for (const q of lines) q.length = 0;
     for (const a of this.agents) {
       if (a.dead || a.gone || a.routing) continue;
       const d = this.depth(a.z);
       if (a.team === this.home) { if (Math.abs(a.x) < 10 && d > R.d0 && d < R.inside + 8) guard++; continue; }
       if (a.via >= 0 && !a.in) R.load[a.via]++;
       if (a.in) { I.n++; I.x += a.x; I.d += d; if (Math.abs(a.x) < 10 && d < R.inside + 8) atGate++; }
+      else if (!a.mounted && !a.isPlayer && a.ladder == null) {
+        if (a.bear == null && !a.st.bow) free.push(a);
+        if (a.via >= 0 && a.via < R.lanes.length && a.bear == null) { a.qd = Math.hypot(a.x - R.lanes[a.via].x, d - foot) - (a.q === 0 ? 1.2 : 0); lines[a.via].push(a); }
+      }
+    }
+    // the file at each ladder's foot: nearest first, and the man at its head keeps his place
+    for (const q of lines) { q.sort((a, b) => a.qd - b.qd); for (let k = 0; k < q.length; k++) q[k].q = k; }
+    // ladders: one for every seven or so of the foot, the lanes nearest the gate first; and hands to carry each
+    if (this.ladders === undefined && free.length) this.ladders = clamp(Math.floor(free.length / 7), 2, R.lanes.length);
+    const nearest = (x, z, within) => { let best = null, bd = within * within; for (const a of free) { if (a.bear != null) continue; const d2 = (a.x - x) ** 2 + (a.z - z) ** 2; if (d2 < bd) { bd = d2; best = a; } } return best; };
+    for (let i = 0; i < (this.ladders || 0); i++) {
+      const l = R.lanes[i];
+      if (l.up) continue;
+      l.has = true;
+      if (!l.placed) {
+        // it starts in the hands of the men who will be first to its mark
+        const a = nearest(l.x, Z(foot), 400);
+        if (!a) continue;
+        l.placed = true; l.grip = true; l.fx = a.x; l.fz = a.z; l.yaw = wallYaw; l.lift = 1; l.b0 = a; a.bear = i;
+      }
+      if (!l.b0) { const a = nearest(l.fx, l.fz, 60); if (a) { l.b0 = a; a.bear = i; l.grip = false; } }
+      if (l.b0 && !l.b1) { const a = nearest(l.fx - Math.sin(l.yaw) * L * 0.55, l.fz - Math.cos(l.yaw) * L * 0.55, 30); if (a) { l.b1 = a; a.bear = i; } }
     }
     if (I.n) { I.x /= I.n; I.d /= I.n; }
-    if (I.n && !this.overWall) { this.overWall = true; this.events.push({ type: 'overwall', team: this.home }); }
+    if (I.n && !this.overWall) { this.overWall = true; this.events.push({ type: 'overwall', team: this.home, x: I.x, z: Z(I.d) }); }
     // the garrison's reserves, and the men on the wall nearest to it, go for whoever has got in
     if (I.n >= 5) for (const u of this.units) {
       if (u.team !== this.home || !u.garrison || u.routed || u.bow || u.order === 'charge' || !u.auto) continue;
@@ -633,7 +699,7 @@ export class Battle {
     const gate = R.gaps[0];
     if (!gate.open) {
       this.gateT = atGate >= 4 && guard <= 1 ? this.gateT + 1 : 0;
-      if (this.gateT >= 4) { gate.open = true; this.events.push({ type: 'gate', team: this.home }); }
+      if (this.gateT >= 8) { gate.open = true; this.events.push({ type: 'gate', team: this.home, x: 0, z: Z(0) }); }
     }
   }
 
@@ -883,6 +949,17 @@ export class Battle {
       const m = list[i];
       m.t += dt; m.x += m.vx * dt; m.z += m.vz * dt; m.y += m.vy * dt; m.vy -= MISSILE.gravity * dt;
       const ground = this.surface(m.x, m.z);
+      if (this.rampart) {
+        // the wall stops what does not clear it (a shut gate too); it sticks where it strikes
+        const R = this.rampart, d = this.depth(m.z), was = m.pd; m.pd = d;
+        if (was !== undefined && (was - R.face) * (d - R.face) < 0 && !gapAt(R, m.x, 0) && m.y < this.heightAt(m.x, m.z) + R.top * wallTop(R, m.x)) {
+          list.splice(i, 1);
+          const f = (R.face - was) / (d - was), back = (1 - f) * dt;
+          this.stuck.push({ x: m.x - m.vx * back, y: m.y - m.vy * back, z: m.z - m.vz * back, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow });
+          if (this.stuck.length > 600) this.stuck.shift();
+          continue;
+        }
+      }
       if (m.t >= m.T - 0.06 && !m.spent) {
         // coming down at body height: does it find anyone?
         let hit = null, hd = 1e9;

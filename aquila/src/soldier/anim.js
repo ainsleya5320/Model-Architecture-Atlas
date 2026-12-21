@@ -2,6 +2,7 @@
 // into one float texture of bone matrices for the instanced crowd.
 import * as THREE from 'three';
 import { shootClip } from './archery.js';
+import { climbClip } from './climb.js';
 
 const SHIELD_ARM = ['clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l'];
 const LOWER = /^(root|pelvis|thigh_|calf_|foot_|ball_)/;
@@ -122,6 +123,7 @@ export function buildActionClips(rig) {
     out[name] = clip;
   }
   out.shoot = shootClip(rig, out.b_stand);
+  out.climb = climbClip(rig, out.stand);
   // the same again for men on horseback
   const seat = seatedPose(rig, byName.Idle_Loop), hip = byName.Idle_Loop.tracks.find((t) => t.name === 'pelvis.position').values.slice(0, 3);
   for (const name of MOUNTED) {

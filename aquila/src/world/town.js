@@ -308,7 +308,7 @@ export function makeTown(t) {
     bankMesh.castShadow = true; bankMesh.receiveShadow = true;
     group.add(bankMesh);
 
-    // --- ladders: lying ready until the rules raise them ---
+    // --- ladders: carried up by two men, then raised against the wall (the rules say where each one is) ---
     const wood = mats.timber.clone(); wood.vertexColors = false; wood.color.setRGB(1.25, 1.12, 0.9);
     const L = Math.hypot(R.run, R.H) + 0.8, lean = Math.atan2(R.run, R.H), flat = -(Math.PI / 2 - 0.04);
     const rungs = [box(0.07, L, 0.07, -0.26, 0, 0), box(0.07, L, 0.07, 0.26, 0, 0)];
@@ -336,7 +336,14 @@ export function makeTown(t) {
     let swing = gap.open ? 1 : 0, last = performance.now();
     group.tick = () => {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
-      for (const { l, mesh, pivot } of ladders) { const e = l.k * l.k * (3 - 2 * l.k); pivot.visible = l.up || l.t > 0.15; mesh.rotation.x = l.up ? flat + (lean - flat) * e : flat; }
+      for (const { l, mesh, pivot } of ladders) {
+        const e = l.k * l.k * (3 - 2 * l.k);
+        pivot.visible = l.placed;
+        if (!l.placed) continue;
+        // in the hands it rides at the hip, beside the men; dropped, it lies on the grass
+        pivot.position.set(l.fx, heightAt(l.fx, l.fz) + 0.05 + 0.92 * l.lift, l.fz); pivot.rotation.y = l.yaw;
+        mesh.position.x = 0.36 * l.lift; mesh.rotation.x = l.up ? flat + (lean - flat) * e : flat;
+      }
       swing += Math.max(-dt / 1.3, Math.min(dt / 1.3, (gap.open ? 1 : 0) - swing));
       const e = swing * swing * (3 - 2 * swing) * 0.93;
       for (const { k, mesh } of leaves) mesh.rotation.y = k < 0 ? -side * (Math.PI / 2) * e : Math.PI + side * (Math.PI / 2) * e;

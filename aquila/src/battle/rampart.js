@@ -16,7 +16,12 @@ export function makeRampart({ walls, gate, half, breach = 0, seed = 1 }) {
     : { stone, H: 2.4, d0: 0.25, d1: 2.85, B: 4, run: 1.0, Rx: 3.5, pace: 0.5, cap: 2, guard: 1.7 } // (guard: how well a man coming over can cover himself, against the usual for a ladder);
   R.walls = walls; R.half = half; R.gate = gate; R.breach = breach;
   // ladders either side of the gate, where the best of the garrison stands: a palisade is low enough to be rushed in more places
-  R.lanes = (stone ? [13.5, 20.5, 27.5] : [8.5, 13.5, 18.5, 23.5, 28.5]).flatMap((x) => [x, -x]).map((x) => ({ x, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9 }));
+  R.slope = Math.hypot(R.run, R.H) / R.H; // metres of ladder for each metre of height
+  R.lanes = (stone ? [13.5, 20.5, 27.5] : [8.5, 13.5, 18.5, 23.5, 28.5]).flatMap((x) => [x, -x]).map((x) => ({ x, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null }));
+  // a ladder is carried up by two men (lane.b0 at its foot end, lane.b1 further back) and lies where it is dropped if they fall:
+  // fx, fz = where its foot end is, yaw = the way it points, lift = 1 while it is off the ground in their hands
+  R.ladder = Math.hypot(R.run, R.H) + 0.8; // its length
+  R.face = stone ? R.d0 : 0; R.top = stone ? R.H + 0.45 : 3.4; // where the wall's outer face stands and how high it stops a missile
   // openings at ground level: the gateway (shut unless the siege has broken it) and any breach
   const sign = seed % 2 ? 1 : -1;
   R.gaps = [{ x: 0, half: gate, open: breach >= 0.39, gate: true }];
@@ -54,7 +59,16 @@ export function gapAt(R, x, margin = 0.2) {
   return null;
 }
 
-/** Height of a man on a ladder: t = 0 at its foot, 1 as he steps onto the wall. */
+/**
+ * The climbing animation is one stride long, in which each foot goes up two rungs; its time comes
+ * from how far up the ladder a man is, so that his feet stay on the rungs. `offset` is how far up
+ * he is when a foot first lands on the bottom rung.
+ */
+export const CLIMB = { duration: 1, stride: 0.64, offset: 0.13, lean: 0.36 };
+/** Where in the climbing stride a man is who stands `climb` metres above the ladder's foot. */
+export function climbTime(R, climb) { return ((climb * R.slope - CLIMB.offset) / CLIMB.stride) * CLIMB.duration; }
+
+/** Height of a man on a ladder: 0 at its foot, the wall's height as he steps onto it. */
 export function ladderHeight(R, lane, d) {
   return R.H * clamp((d - (R.d0 - R.run)) / R.run, 0, 1);
 }

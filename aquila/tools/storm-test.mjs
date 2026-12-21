@@ -28,6 +28,8 @@ for (let s = 1; s <= seeds; s++) {
     if (process.env.PEEK && Math.abs(t - +process.env.PEEK) < 1 / 60) {
       console.log(b.units.map((u) => `${u.name}: ${u.alive} ${u.order}${u.routed ? ' routed' : ''} at ${u.cx.toFixed(0)},${u.cz.toFixed(0)} m${u.morale.toFixed(0)}`).join('\n'));
       const R = town.rampart; console.log('load', R.load.join(' '), 'inside', b.inside.n, 'lanes', R.lanes.map((l) => (l.up ? 'U' : '-')).join(''));
+      console.log('ladders', b.ladders, R.lanes.map((l) => `${l.x}:${l.placed ? (l.up ? 'up' : l.grip ? 'carried' : 'down') : 'none'}@${l.fx.toFixed(0)},${b.depth(l.fz).toFixed(1)} b${l.b0 ? 1 : 0}${l.b1 ? 1 : 0} t${l.t.toFixed(1)}`).join('  '));
+      if (process.env.QUEUE) { const l = R.lanes[0], foot = R.d0 - R.run; console.log(b.agents.filter((a) => a.via === 0 && !a.in && !a.dead && !a.routing).sort((x, y) => (x.q ?? 99) - (y.q ?? 99)).slice(0, 12).map((a) => `q${a.q} dx${(a.x - l.x).toFixed(2)} dd${(b.depth(a.z) - foot).toFixed(2)} v${a.speed.toFixed(1)} ${a.state}${a.ladder != null ? ' L' : ''}${a.bear != null ? ' B' : ''} ${a.unit.name.slice(0, 6)}`).join('\n')); console.log('lane0', JSON.stringify({ was: l.was, wasLow: l.wasLow, n: l.n })); }
       const climbers = b.agents.filter((a) => a.climb > 0 && !a.dead); console.log('climbing', climbers.length, climbers.slice(0, 5).map((a) => `${a.x.toFixed(1)},${b.depth(a.z).toFixed(2)},y${a.y.toFixed(1)}`).join(' '));
     }
     if (b.agents.some((a) => Number.isNaN(a.x) || Number.isNaN(a.y))) { console.log('NaN at', t); break; }

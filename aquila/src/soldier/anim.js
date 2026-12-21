@@ -44,6 +44,7 @@ export const BOWMAN = { stand: 'b_stand', ready: 'b_stand', guard: 'b_stand', wa
 
 // Actions a rider can perform from the saddle: the same clips above the hips, a fixed seat below.
 export const MOUNTED = ['stand', 'ready', 'guard', 'thrust', 'slash', 'overhead', 'backhand', 'block', 'hit', 'hitHead', 'stagger', 'throw'];
+export const RIDE_LEAN = 0.3; // how far a rider leans forward at the gallop (radians)
 const SEAT_BONES = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
 
 /** The legs of a man astride a horse: thighs forward and apart, knees bent, heels down. Returns local quaternions. */
@@ -131,6 +132,20 @@ export function buildActionClips(rig) {
     const clip = new THREE.AnimationClip('m_' + name, base.duration, tracks);
     clip.userData = { ...base.userData, name: 'm_' + name };
     out['m_' + name] = clip;
+  }
+  // leaning into a gallop: the ready seat with the back pitched forward from the hips and the head kept up
+  {
+    const X = new THREE.Vector3(1, 0, 0), q = new THREE.Quaternion();
+    const about = (frame, angle) => frame.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(X, angle)).multiply(frame);
+    const hips = parentQ.clone().multiply(new THREE.Quaternion().fromArray(seat.pelvis));
+    const shoulders = new THREE.Quaternion().setFromAxisAngle(X, RIDE_LEAN).multiply(rig.bones[rig.boneIndex.neck_01].parent.getWorldQuaternion(new THREE.Quaternion()));
+    const tracks = out.m_ready.tracks.map((t) => t.clone());
+    for (const [bone, turn] of [['spine_01', about(hips, RIDE_LEAN)], ['neck_01', about(shoulders, -RIDE_LEAN * 0.65)]]) {
+      const t = tracks.find((x) => x.name === bone + '.quaternion');
+      if (t) for (let i = 0; i < t.values.length; i += 4) q.fromArray(t.values, i).premultiply(turn).toArray(t.values, i);
+    }
+    out.m_ride = new THREE.AnimationClip('m_ride', out.m_ready.duration, tracks);
+    out.m_ride.userData = { ...out.m_ready.userData, name: 'm_ride' };
   }
   return out;
 }

@@ -62,8 +62,10 @@ Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map
 | Right mouse | Raise the shield |
 | Mouse flick while pressing | Chooses the direction: right or left for a cut, up for an overhead blow, down for a thrust. The same flick aims a block. |
 | F | Throw a pilum at whoever you are looking at (you carry two) |
-| E | Get down from your horse, or back up when you are standing beside it |
-| Mounted: W, Shift, S, A D | Canter, gallop, rein in (then back up), turn the horse |
+| Mounted: W | Hold to let the horse out: a tap gives a walk, longer a canter, longer still the gallop. It keeps the pace when you let go |
+| Mounted: S, A D | Rein in (keep holding to back up); turn the horse. The view turns with it |
+| E | Get down from your horse (it is reined in first if it is moving), or back up when you are standing beside it |
+| Q | Whistle your horse to you |
 | 1 – 5 | Orders: hold, follow me, advance, charge, shield wall |
 | Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
 | R | Rally nearby men (30 s cooldown) |
@@ -88,12 +90,15 @@ badly. "Charge" given to all troops is read sensibly: the archers close to bowsh
 keep pace with the foot until it is at grips. Give the order to the cavalry alone to send them at
 once.
 
-**You begin mounted.** The horse goes where you steer it and turns wider the faster it is going;
-the mouse is free to look, and you cut, thrust, throw and guard towards wherever you are looking,
-short of straight behind. A blow from a moving horse lands harder, and at speed the horse knocks
+**You begin mounted.** The horse keeps whatever pace you last gave it, so your hands are free for
+the fight: hold W to let it out, S to rein it in. It turns wider the faster it is going, and the
+view turns with it; the mouse still looks freely, and you cut, thrust, throw and guard towards
+wherever you are looking, short of straight behind. Men who stand their ground against it check it,
+and it has to be put at them again. A blow from a moving horse lands harder, and at speed the horse knocks
 men down like any other. The price is the horse: about two blows in five meant for you land on it
 instead, men braced to receive you can get a blade into it, and if it is killed you are thrown and
-fight on where you land. Rein in and press E to get down; the horse waits where you leave it.
+fight on where you land. E gets you down (reining in first if need be); the horse waits where you
+leave it and comes to your whistle (Q), shouldering through whoever is in the way.
 
 ## How it is put together
 
@@ -130,10 +135,12 @@ The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in
 
 ## Known limits
 
-- Mounting and dismounting are instant, with no animation. Your horse will not follow you or come
-  when called, cannot jump, and is not attacked while it stands riderless.
-- Horses have no trot or canter (a slow gallop stands in), no turning or backing animation, and
-  their riders sit rather stiffly; a rider who is killed slides off beside his horse. No horse
+- Getting up and down is a quick vault, not a proper animation of a man climbing into the saddle.
+  Your horse cannot jump, does not lean into its turns, and is not attacked while it stands
+  riderless.
+- Horses have no trot or canter (a slow gallop stands in) and back up by playing the walk in
+  reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
+  off beside his horse. The whistle is synthesised. No horse
   archers, slingers or elephants.
 - Archers fight hand to hand with bare fists if it comes to that (no knife is modelled), and arrows
   that strike a man or a shield vanish; only misses stay standing in the turf.

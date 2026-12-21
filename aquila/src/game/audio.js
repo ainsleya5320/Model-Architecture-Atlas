@@ -116,6 +116,20 @@ export class BattleAudio {
     }
   }
 
+  /** Two rising notes whistled through the teeth, to call a horse. Synthesised. */
+  whistle(gain = 0.045) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, t = ctx.currentTime + 0.03, o = ctx.createOscillator(), g = ctx.createGain(), wob = ctx.createOscillator(), depth = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(2250, t + 0.17); o.frequency.setValueAtTime(2250, t + 0.29);
+    o.frequency.exponentialRampToValueAtTime(1750, t + 0.35); o.frequency.exponentialRampToValueAtTime(2850, t + 0.64);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.04); g.gain.setValueAtTime(gain, t + 0.25); g.gain.linearRampToValueAtTime(gain * 0.08, t + 0.31);
+    g.gain.linearRampToValueAtTime(gain * 1.1, t + 0.38); g.gain.setValueAtTime(gain * 1.1, t + 0.62); g.gain.linearRampToValueAtTime(0, t + 0.72);
+    wob.frequency.value = 27; depth.gain.value = 16; wob.connect(depth).connect(o.frequency); // breath: a slight flutter in the pitch
+    o.connect(g).connect(this.master);
+    o.start(t); wob.start(t); o.stop(t + 0.76); wob.stop(t + 0.76);
+  }
+
   event(e, battle) {
     if (!this.ready) return;
     const p = battle.player, mine = (a) => a === p;
@@ -129,6 +143,9 @@ export class BattleAudio {
         if (mine(e.b) || Math.random() < 0.5) this.play('hurt', e.b.x, e.b.z, 0.8, { delay: 0.08, gapMs: 150, must: mine(e.b) });
         break;
       case 'unhorsed': this.play('block', undefined, undefined, 1, { rate: 0.5, must: true }); this.play('hurt', undefined, undefined, 0.9, { delay: 0.1, must: true }); this.play('cloth', undefined, undefined, 0.8, { delay: 0.35, rate: 0.8, must: true }); break;
+      case 'call': if (!e.refused) this.whistle(); break;
+      case 'mount': if (!e.refused && !e.reining) { this.play('cloth', undefined, undefined, 0.6, { must: true }); this.play('armour', undefined, undefined, 0.3, { delay: 0.25, must: true }); } break;
+      case 'dismount': this.play('cloth', undefined, undefined, 0.5, { must: true }); this.play('step', undefined, undefined, 0.5, { delay: 0.32, must: true }); break;
       case 'horsehit': this.play('block', undefined, undefined, 0.6, { rate: 0.62, gapMs: 80 }); break;
       case 'cavcharge': for (let i = 0; i < 3; i++) this.play('cry', e.unit.cx + (Math.random() - 0.5) * 10, e.unit.cz, 0.9, { delay: i * 0.2 + Math.random() * 0.1, must: true }); break;
       case 'volley': if (!e.arrows) for (let i = 0; i < 3; i++) this.play('effort', e.unit.cx + (Math.random() - 0.5) * 9, e.unit.cz, 0.9, { delay: 0.3 + i * 0.25, must: true }); break;
@@ -185,6 +202,8 @@ export class BattleAudio {
       const dh = Math.hypot(a.x - this.lx, a.z - this.lz);
       hoof += (a.speed / 9) * (12 / (12 + dh)) ** 2; fast += a.speed; riders++;
     }
+    const lh = p.horse; // the player's own horse, coming to his whistle
+    if (playing && lh && !p.mounted && !lh.dead && lh.speed >= 3) { hoof += (lh.speed / 9) * (12 / (12 + Math.hypot(lh.x - this.lx, lh.z - this.lz))) ** 2; fast += lh.speed; riders++; }
     this.hooves.gain.gain.setTargetAtTime(Math.min(0.5, Math.sqrt(hoof) * 0.24), now, 0.25);
     if (riders) this.hooves.src.playbackRate.setTargetAtTime(0.85 + Math.min(0.3, (fast / riders / 9) * 0.3), now, 0.4);
     if (!playing) return;
@@ -200,6 +219,9 @@ export class BattleAudio {
     }
     // the player's own feet, kit and sword arm
     if (!p.dead) {
+      // at a walk the horse's feet fall one at a time; faster than that the gallop loop above takes over
+      this.hoofDist = (this.hoofDist || 0) + (p.mounted && Math.abs(p.speed) < 3.2 ? Math.abs(p.speed) * dt : 0);
+      if (this.hoofDist > 0.62) { this.hoofDist = 0; this.play('step', undefined, undefined, 0.24, { rate: 0.72, must: true }); }
       this.stepDist += p.mounted ? 0 : p.speed * dt;
       const stride = p.speed > 3.5 ? 1.25 : 0.78;
       if (this.stepDist > stride) { this.stepDist = 0; this.play('step', undefined, undefined, 0.32, { must: true }); if (Math.random() < 0.5) this.play('armour', undefined, undefined, 0.14, { must: true }); }

@@ -19,7 +19,7 @@ export class Input {
     document.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code); this.pressed.push(e.code);
-      if (this.locked && ['Tab', 'Space', 'KeyR', 'KeyE'].includes(e.code)) e.preventDefault();
+      if (this.locked && ['Tab', 'Space', 'KeyR', 'KeyE', 'KeyQ'].includes(e.code)) e.preventDefault();
     });
     document.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => { this.keys.clear(); this.attack = this.block = false; });

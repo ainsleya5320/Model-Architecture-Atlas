@@ -91,9 +91,12 @@ export class Hud {
     this.mount.style.display = h && !p.dead ? '' : 'none';
     if (h) {
       $('horseHp').style.width = Math.max(0, (h.hp / h.maxHp) * 100) + '%';
-      const d = Math.hypot(h.x - p.x, h.z - p.z), text = p.mounted ? 'Dismount' : h.dead ? 'Horse killed' : d < 3 ? 'Mount' : `Horse ${Math.round(d)} m off`;
+      // E gets up and down; out of reach of the horse the chip turns into Q, which whistles it up
+      const d = Math.hypot(h.x - p.x, h.z - p.z), far = !p.mounted && !h.dead && d >= 3;
+      const key = far ? 'Q' : 'E', text = p.mounted ? (p.getDown ? 'Reining in' : 'Dismount') : h.dead ? 'Horse killed' : far ? (h.called ? `Horse coming, ${Math.round(d)} m` : `Call horse, ${Math.round(d)} m`) : 'Mount';
+      if (this.mount.firstChild.textContent !== key) this.mount.firstChild.textContent = key;
       if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
-      this.mount.classList.toggle('cool', !p.mounted && (h.dead || d >= 3));
+      this.mount.classList.toggle('cool', !p.mounted && h.dead);
     }
     $('hp').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
     $('stamina').style.width = Math.max(0, p.stamina) + '%';
@@ -103,7 +106,11 @@ export class Hud {
     let stance = '';
     if (p.state === 'guard') { aim.className = 'on block'; this.arrow(aim, p.blockDir, 26); stance = 'shield up'; }
     else if (p.state === 'chamber' || p.state === 'attack') { aim.className = 'on'; this.arrow(aim, ATTACK_ARROW[p.kind], 26); stance = ATTACK_NAME[p.kind]; }
-    else { aim.className = ''; if (p.state === 'stagger') stance = 'guard broken'; }
+    else {
+      aim.className = '';
+      if (p.state === 'stagger') stance = 'guard broken';
+      else if (p.mounted) { const v = p.speed; stance = v < -0.2 ? 'backing' : v < 0.3 ? (p.rein > 0.3 ? 'moving off' : 'halted') : p.hAnim === 'hWalk' ? 'at a walk' : v < 7.6 ? 'at a canter' : 'at the gallop'; }
+    }
     $('stance').textContent = p.dead ? 'you have fallen' : stance;
     let incoming = null;
     if (!p.dead) battle.near(p.x, p.z, 3, (a) => { if (a.team !== p.team && a.state === 'attack' && a.victim === p && !a.struck) incoming = a; });

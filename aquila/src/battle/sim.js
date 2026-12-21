@@ -22,7 +22,7 @@ export const TIMING = {
   block: { duration: 0.83 }, hit: { duration: 0.33 }, hitHead: { duration: 0.43 }, stagger: { duration: 1.07 },
   death: { duration: 2.4 }, deathBack: { duration: 0.83 },
   walk: { speed: 1.25 }, jog: { speed: 2.9 }, sprint: { speed: 4.6 }, creep: { speed: 0.8 },
-  hWalk: { speed: 1.7 }, hGallop: { speed: 8.2 }, hDeath: { duration: 1.0 },
+  hWalk: { speed: 1.7 }, hGallop: { speed: 8.2 }, hDeath: { duration: 1.0 }, hHit: { duration: 0.8 },
 };
 
 export const STATS = {
@@ -74,7 +74,7 @@ export class Battle {
     this.town = null; // { side, front, gate, walled } when the battle is fought before a town
     this.result = null; // 'victory' | 'defeat'
     this.melee = false; // set once the lines first meet
-    this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false };
+    this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false, call: false };
     this.rallyCooldown = 0;
     this.missiles = []; // javelins in the air
     this.stuck = []; // and those that found only the ground
@@ -109,7 +109,7 @@ export class Battle {
       anim: 'stand', animT: this.rand() * 3, prevAnim: 'stand', prevT: 0, blend: 0,
       dead: false, gone: false, routing: false, isPlayer: false, lastHitBy: null, flanked: 0,
       scale: 0.96 + this.rand() * 0.08, seed: this.rand(), blockDir: 'down', blockT: 0, held: false, kills: 0, harried: 0, ammo: JAVELINS[type] ?? 0,
-      mounted: !!st.mounted, r: st.mounted ? 0.8 : 0.36, arrows: st.bow ? BOW.arrows : 0, hAnim: 'hIdle', hT: this.rand() * 3, bumped: -9,
+      mounted: !!st.mounted, r: st.mounted ? 0.8 : 0.36, arrows: st.bow ? BOW.arrows : 0, hAnim: 'hIdle', hT: this.rand() * 3, hPrev: 'hIdle', hPrevT: 0, hBlend: 0, bumped: -9,
     };
     this.agents.push(a);
     return a;
@@ -119,8 +119,9 @@ export class Battle {
     const p = this.spawn(type, TEAM.ROME, x, z, yaw);
     p.isPlayer = true; p.hp = p.maxHp = 160; p.scale = 1.0;
     this.player = p;
-    // the commander's horse: ridden at the start, and left standing wherever he gets down
-    p.horse = { x, z, yaw, hp: HORSE.hp, maxHp: HORSE.hp, dead: false, anim: 'hIdle', t: 0 };
+    // the commander's horse: ridden at the start. It keeps its own place, pace and stride, so that it can be left, called and ridden again
+    p.horse = { x, z, yaw, speed: 0, hp: HORSE.hp, maxHp: HORSE.hp, dead: false, called: false, hAnim: 'hIdle', hT: 0, hPrev: 'hIdle', hPrevT: 0, hBlend: 0, seed: 0.37, r: 0.8, mounted: true, team: p.team };
+    p.rein = 0; p.getDown = false;
     p.mounted = true; p.r = 0.8; p.mountWait = 0;
     this.hasMounted = true;
     return p;
@@ -129,9 +130,11 @@ export class Battle {
   /** The player gets down (how = 'down'), is thrown as his horse is killed ('thrown'), or falls from it dead ('fell'). */
   unhorse(p, how) {
     const h = p.horse, side = how === 'down' ? 1.15 : 1.3;
-    h.x = p.x; h.z = p.z; h.yaw = p.yaw; h.t = how === 'thrown' ? 0 : p.hT; h.anim = how === 'thrown' ? 'hDeath' : 'hIdle';
-    if (how === 'thrown') h.dead = true;
-    p.mounted = false; p.r = 0.36; p.speed = 0; p.vx = p.vz = 0; p.mountWait = 0.7;
+    h.x = p.x; h.z = p.z; h.yaw = p.yaw; h.called = false;
+    if (how === 'thrown') { h.dead = true; h.speed = 0; h.hAnim = 'hDeath'; h.hT = 0; h.hBlend = 0; }
+    else { h.speed = Math.max(0, p.speed); h.hAnim = p.hAnim; h.hT = p.hT; h.hPrev = p.hPrev; h.hPrevT = p.hPrevT; h.hBlend = p.hBlend; } // a horse that loses its rider at speed runs on a little
+    p.mounted = false; p.r = 0.36; p.speed = 0; p.vx = p.vz = 0; p.mountWait = 0.7; p.rein = 0; p.getDown = false;
+    if (how === 'down') this.events.push({ type: 'dismount' });
     p.x += Math.cos(p.yaw) * side; p.z -= Math.sin(p.yaw) * side; // to the near (left) side
     if (how === 'thrown') {
       p.hp = Math.max(1, p.hp - 14); p.state = 'stagger'; p.stateT = 0; this.setAnim(p, 'stagger', 0);
@@ -141,7 +144,7 @@ export class Battle {
   /** A blow or a missile meant for the mounted player that finds his horse instead. */
   hurtHorse(p, dmg, by) {
     const h = p.horse;
-    h.hp -= dmg;
+    h.hp -= dmg; p.hFlinch = this.T.hHit.duration;
     this.events.push({ type: 'horsehit', a: by, b: p, dmg });
     if (h.hp <= 0) { h.hp = 0; this.unhorse(p, 'thrown'); }
   }
@@ -225,7 +228,7 @@ export class Battle {
     this.rebuildGrid();
     for (const u of this.units) this.updateUnit(u, dt);
     const ph = this.player && this.player.horse;
-    if (ph) { const p = this.player; if (p.mounted) { ph.x = p.x; ph.z = p.z; ph.yaw = p.yaw; ph.anim = p.hAnim; ph.t = p.hT; } else ph.t += dt; }
+    if (ph) { const p = this.player; if (p.mounted) { ph.x = p.x; ph.z = p.z; ph.yaw = p.yaw; ph.speed = Math.abs(p.speed); ph.hAnim = p.hAnim; ph.hT = p.hT; ph.hPrev = p.hPrev; ph.hPrevT = p.hPrevT; ph.hBlend = p.hBlend; } else this.looseHorse(p, ph, dt); }
     for (const a of this.agents) {
       if (a.gone) continue;
       if (a.dead) { a.stateT += dt; a.animT = a.stateT; if (a.mounted) a.hT = a.stateT; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.15); continue; }
@@ -633,7 +636,7 @@ export class Battle {
     b.dead = true; b.state = 'dead'; b.stateT = 0; b.hp = 0; b.target = null;
     b.deathClip = b.mounted || (side === 'front' && this.rand() < 0.4) ? 'deathBack' : 'death';
     if (b.isPlayer) { if (b.mounted) this.unhorse(b, 'fell'); } // his horse lives on
-    else if (b.mounted) { b.hAnim = 'hDeath'; b.hT = 0; b.speed = 0; }
+    else if (b.mounted) { b.hAnim = 'hDeath'; b.hT = 0; b.hBlend = 0; b.speed = 0; }
     this.setAnim(b, b.deathClip, 0);
     if (by) by.kills++;
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; b.unit.alive--; }
@@ -878,10 +881,45 @@ export class Battle {
   }
 
   /** The horse's own animation: its gait follows its speed. */
-  gait(a, dt) {
-    const T = this.T, v = a.speed, next = v > 3.1 ? 'hGallop' : v > 0.3 ? 'hWalk' : 'hIdle';
-    if (next !== a.hAnim) { a.hAnim = next; if (next === 'hIdle') a.hT = a.seed * 3; }
-    a.hT += dt * (next === 'hGallop' ? clamp(v / T.hGallop.speed, 0.55, 1.35) : next === 'hWalk' ? clamp(v / T.hWalk.speed, 0.6, 1.7) : 1);
+  gait(a, dt, dir = 1) {
+    const T = this.T, v = a.speed, was = a.hAnim;
+    const rate = (g) => (g === 'hGallop' ? clamp(v / T.hGallop.speed, 0.55, 1.35) : g === 'hWalk' ? clamp(v / T.hWalk.speed, 0.6, 1.7) : 1);
+    // standing or walking, a horse that is struck throws its head and flinches
+    if (a.hFlinch > 0) a.hFlinch -= dt;
+    const next = a.hFlinch > 0 && v < 1.2 ? 'hHit' : v > (was === 'hGallop' ? 2.8 : 3.4) ? 'hGallop' : v > 0.3 ? 'hWalk' : 'hIdle';
+    if (next !== was) {
+      // one stride is blended into the next; a change of mind half way goes back the way it came
+      if (a.hBlend > 0 && next === a.hPrev) { const t = a.hT; a.hT = a.hPrevT; a.hPrevT = t; a.hBlend = 1 - a.hBlend; }
+      else { a.hPrevT = a.hT; a.hBlend = 1; if (next === 'hIdle') a.hT = a.seed * 3; else if (next === 'hHit') a.hT = 0; }
+      a.hPrev = was; a.hAnim = next;
+    }
+    a.hT += dt * dir * rate(next);
+    if (a.hBlend > 0) { a.hBlend = Math.max(0, a.hBlend - dt / 0.3); a.hPrevT += dt * dir * rate(a.hPrev); }
+  }
+
+  /** The player's horse with nobody on its back: it stands where it was left, and comes when it is called. */
+  looseHorse(p, h, dt) {
+    if (h.dead) { h.hT += dt; return; }
+    let want = 0;
+    if (h.called) {
+      const dx = p.x - h.x, dz = p.z - h.z, d = Math.hypot(dx, dz);
+      if (p.dead || d < 2.4) h.called = false;
+      else {
+        const off = wrap(Math.atan2(dx, dz) - h.yaw), turn = (h.speed > 5 ? 1.9 : 3) * dt;
+        h.yaw = wrap(h.yaw + clamp(off, -turn, turn));
+        want = Math.abs(off) > 1 ? 1.8 : clamp((d - 1.4) * 1.5, 1.6, 8.8); // turn first, then come on, easing up on arrival
+      }
+    }
+    const acc = (want > h.speed ? 5 : 8) * dt;
+    h.speed += clamp(want - h.speed, -acc, acc);
+    if (h.speed > 0.02) {
+      const push = this.crowding(h);
+      // it shoulders its way through a press of men where a ridden horse would be held up
+      h.x = clamp(h.x + (Math.sin(h.yaw) * h.speed + push.x * 1.3) * dt, -140, 140);
+      h.z = clamp(h.z + (Math.cos(h.yaw) * h.speed + push.z * 1.3) * dt, -140, 140);
+      if (this.town) this.townEdge(h);
+    }
+    this.gait(h, dt);
   }
 
   /** A horse at speed bowls over whoever is in front of it, unless they are braced to receive it. */
@@ -958,11 +996,13 @@ export class Battle {
 
     // getting up and down
     p.mountWait -= dt;
-    const h = p.horse, wants = I.mount; I.mount = false;
+    const h = p.horse, wants = I.mount, call = I.call; I.mount = I.call = false;
+    if (call && h && !p.mounted) { if (!h.dead) h.called = true; this.events.push({ type: 'call', refused: h.dead ? 'dead' : null }); }
     if (wants && h && p.mountWait <= 0 && (p.state === 'idle' || p.state === 'guard')) {
-      if (p.mounted) { if (p.speed < 3) this.unhorse(p, 'down'); else this.events.push({ type: 'mount', refused: 'fast' }); }
+      if (p.mounted) { if (Math.abs(p.speed) < 3) this.unhorse(p, 'down'); else { p.getDown = true; this.events.push({ type: 'mount', reining: true }); } }
       else if (!h.dead && (h.x - p.x) ** 2 + (h.z - p.z) ** 2 < MOUNT_REACH * MOUNT_REACH) {
-        p.mounted = true; p.r = 0.8; p.x = h.x; p.z = h.z; p.yaw = h.yaw; p.speed = 0; p.vx = p.vz = 0; p.hAnim = 'hIdle'; p.hT = h.t; p.mountWait = 0.7;
+        p.mounted = true; p.r = 0.8; p.x = h.x; p.z = h.z; p.yaw = h.yaw; p.speed = Math.min(h.speed, 2); p.rein = 0; p.getDown = false; p.vx = p.vz = 0; p.mountWait = 0.7;
+        p.hAnim = h.hAnim; p.hT = h.hT; p.hPrev = h.hPrev; p.hPrevT = h.hPrevT; p.hBlend = h.hBlend; h.called = false;
         this.events.push({ type: 'mount' });
       } else this.events.push({ type: 'mount', refused: h.dead ? 'dead' : 'far' });
     }
@@ -986,21 +1026,35 @@ export class Battle {
    * A and D turn the horse, which like any horse turns wider the faster it goes. The sword arm is
    * free of all that: blows go where the player is looking.
    */
+  /**
+   * In the saddle the horse keeps the pace it was last given: W lets it out a little more for as long as it is held,
+   * S reins it in and then backs it, A and D turn it. The rider's hands are free for the fight.
+   */
   ridePlayer(p, dt) {
     const I = this.input, stunned = p.state === 'hit' || p.state === 'stagger';
-    let want = I.fwd > 0 ? (I.sprint ? HORSE.gallop : HORSE.canter) : I.fwd < 0 ? (p.speed > 0.4 ? 0 : -1.3) : 0;
-    if (stunned) want = Math.min(want, 3);
+    p.spur = I.fwd > 0 ? (p.spur || 0) + dt : 0;
+    if (I.fwd > 0) { p.rein = Math.min(HORSE.gallop, Math.max(p.rein, HORSE.walk) + (p.spur > 0.2 ? 6 * dt : 0)); p.getDown = false; } // a touch of the heel is a walk
+    else if (I.fwd < 0) p.rein = p.rein > 0.05 ? Math.max(0, p.rein - 10 * dt) : p.speed < 0.3 ? -1.3 : 0;
+    else if (p.rein < 0) p.rein = 0;
+    if (p.getDown) {
+      // asked to get down at speed: pull up first
+      p.rein = 0;
+      if (Math.abs(p.speed) < 1.5 && (p.state === 'idle' || p.state === 'guard')) return this.unhorse(p, 'down');
+    }
+    const want = stunned ? Math.min(p.rein, 3) : p.rein, hard = I.fwd < 0 || p.getDown;
     const turn = (Math.abs(p.speed) > 7 ? 1.35 : Math.abs(p.speed) > 3 ? 2.1 : 2.8) * dt;
     p.yaw = wrap(p.yaw - I.turn * turn * (p.speed < -0.1 ? -1 : 1));
-    const acc = (want > p.speed ? (p.speed < 0 ? 6 : 4.6) : I.fwd < 0 ? 11 : 5) * dt;
+    const acc = (want > p.speed ? (p.speed < 0 ? 6 : 4.6) : hard ? 8.5 : 6) * dt;
     p.speed += clamp(want - p.speed, -acc, acc);
     const push = this.crowding(p);
     p.vx = Math.sin(p.yaw) * p.speed + push.x * 2.6; p.vz = Math.cos(p.yaw) * p.speed + push.z * 2.6;
     p.x = clamp(p.x + p.vx * dt, -140, 140); p.z = clamp(p.z + p.vz * dt, -140, 140);
+    const before = p.speed;
     if (p.speed > 4.2) this.rideDown(p);
     if (!p.mounted) return; // the horse was killed in the collision
+    if (p.speed < before * 0.55) p.rein = Math.min(p.rein, 3); // checked by men who stood their ground: it must be put at them again
     // gait() reads speed as a magnitude
-    const v = p.speed; p.speed = Math.abs(v); this.gait(p, dt); p.speed = v;
+    const v = p.speed; p.speed = Math.abs(v); this.gait(p, dt, v < 0 ? -1 : 1); p.speed = v;
     p.forward = 1;
     p.stamina = Math.min(100, p.stamina + (p.state === 'idle' ? 9 : 0) * dt);
   }

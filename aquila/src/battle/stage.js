@@ -116,7 +116,7 @@ export async function createStage() {
   const hud = new Hud();
   const audio = new BattleAudio();
   const input = new Input(canvas);
-  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, horseWarned = false, camLift = 0, mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
+  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, horseWarned = false, camLift = 0, fovNow = 58, leans = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
   /** Test helper: drives the player at the nearest enemy and swings. */
@@ -128,7 +128,7 @@ export async function createStage() {
     const d = Math.sqrt(bd), yaw = Math.atan2(best.x - p.x, best.z - p.z);
     input.yaw = I.aim = yaw;
     I.mx = d > 1.4 ? Math.sin(yaw) : 0; I.mz = d > 1.4 ? Math.cos(yaw) : 0; I.sprint = d > 8;
-    if (p.mounted) { const off = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)); I.turn = Math.max(-1, Math.min(1, -off * 2)); I.fwd = d > 2.2 ? 1 : 0; I.sprint = d > 14; }
+    if (p.mounted) { const off = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)); I.turn = Math.max(-1, Math.min(1, -off * 2)); const pace = d > 14 ? 9.4 : d > 2.2 ? 6.2 : 0; I.fwd = p.rein < pace - 0.4 ? 1 : p.rein > pace + 0.4 ? -1 : 0; }
     const phase = (battle.time % 2.4) / 2.4;
     I.attack = d < 2.2 && phase < 0.3; I.attackDir = ['slash', 'thrust', 'overhead', 'backhand'][Math.floor(battle.time / 2.4) % 4];
     I.block = d < 3 && phase > 0.6; I.blockDir = 'left';
@@ -170,7 +170,7 @@ export async function createStage() {
     mode = 'play'; overlay.hidden = true; hud.show(true);
     input.lock();
     audio.unlock().then(() => { if (first) audio.begin(battle); });
-    if (first && battle.player.mounted) hud.say('You are mounted. E to get down and fight on foot.');
+    if (first && battle.player.mounted) hud.say('You are mounted. Hold W to let the horse out, S to rein in. E to get down.');
   });
   $('leave').addEventListener('click', () => {
     if (mode !== 'pause') return;
@@ -198,7 +198,8 @@ export async function createStage() {
         case 'impact': if (e.b === p) shake = Math.min(1, shake + 0.6); else if (e.a === p) shake = Math.min(1, shake + 0.2); break;
         case 'horsehit': shake = Math.min(1, shake + 0.2); if (p.horse.hp > 0 && p.horse.hp < p.horse.maxHp * 0.35 && !horseWarned) { horseWarned = true; hud.say('Your horse is badly hurt.', 'bad'); } break;
         case 'unhorsed': shake = 1; hud.say('Your horse is killed under you.', 'bad'); break;
-        case 'mount': if (e.refused === 'fast') hud.say('Rein in before you get down.'); else if (e.refused === 'far') hud.say('Your horse is too far off.'); break;
+        case 'mount': if (e.reining) hud.say('You rein in to get down.'); else if (e.refused === 'far') hud.say('Your horse is too far off. Q to call it.'); break;
+        case 'call': hud.say(e.refused ? 'Your horse is dead.' : 'You whistle for your horse.'); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rout': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
@@ -215,7 +216,16 @@ export async function createStage() {
     battle.events.length = 0;
   }
 
-  const focus = new THREE.Vector3(), look = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 };
+  const focus = new THREE.Vector3(), look = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 };
+  /** Where a horse's saddle is just now (into `seat`), carried smoothly through a change of gait. */
+  function saddle(h, yaw, k, riderScale) {
+    const C = bake.clips;
+    seatOffset(C, h.hAnim, clipFrame(C[h.hAnim], h.hT), yaw, k, riderScale, seat);
+    if (h.hBlend > 0) {
+      seatOffset(C, h.hPrev, clipFrame(C[h.hPrev], h.hPrevT), yaw, k, riderScale, seatWas);
+      seat.x += (seatWas.x - seat.x) * h.hBlend; seat.y += (seatWas.y - seat.y) * h.hBlend; seat.z += (seatWas.z - seat.z) * h.hBlend;
+    }
+  }
   const seat0 = seatOffset(bake.clips, 'hIdle', 0, 0, 1, 0, {}).y; // height of the saddle, in the horse's own units
   let last = performance.now(), slow = 0, frames = 0;
   const FREEZE = AUTO && params.has('freeze') ? +params.get('freeze') || 3 : 0; // test mode: stop after this many frames
@@ -235,6 +245,7 @@ export async function createStage() {
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'KeyF') battle.input.throw = true;
         if (code === 'KeyE') battle.input.mount = true;
+        if (code === 'KeyQ') battle.input.call = true;
         if (code === 'KeyM') hud.say(audio.toggleMute() ? 'Sound off.' : 'Sound on.');
       }
       if (params.has('bot')) bot();
@@ -243,8 +254,11 @@ export async function createStage() {
         Object.assign(battle.input, { aim: input.yaw, attack: input.attack, attackDir: input.attackDir, block: input.block, blockDir: input.blockDir });
       }
       acc += dt;
+      const rode = p.mounted, yaw0 = p.yaw;
       for (let i = 0; i < 4 && acc >= STEP; i++) { battle.step(STEP); acc -= STEP; }
       if (acc > STEP) acc = 0;
+      // the view turns with the horse, so the rider keeps looking the same way over its ears
+      if (rode && p.mounted && !params.has('bot')) input.yaw += Math.atan2(Math.sin(p.yaw - yaw0), Math.cos(p.yaw - yaw0));
       handleEvents();
       if (resultTimer > 0 && (resultTimer -= dt) <= 0) {
         if (!AUTO) { mode = 'result'; document.exitPointerLock?.(); showOverlay(battle.result); }
@@ -255,7 +269,7 @@ export async function createStage() {
     if (AUTO && params.get('pstate')) { const [st, kind, t] = params.get('pstate').split(','); p.state = st; p.kind = kind; p.stateT = p.animT = +t; } // test: hold a pose
     // camera: over the right shoulder, or circling the body once the player is down
     camLift += ((p.mounted ? 1 : 0) - camLift) * Math.min(1, (dt || 0.016) * 5); // higher and further back in the saddle
-    let yaw = input.yaw, pitch = input.pitch, dist = 3.5 + camLift * 1.6, side = 0.5 + camLift * 0.25;
+    let yaw = input.yaw, pitch = input.pitch, dist = 3.5 + camLift * 1.6 + (fovNow - 58) * 0.12, side = 0.5 + camLift * 0.25; // and it falls back a little more at the gallop
     if (p.dead) { orbit += dt * 0.12; yaw += orbit; pitch = 0.42; dist = 9; side = 0; }
     const testCam = params.get('cam') ? params.get('cam').split(',').map(Number) : null;
     if (testCam) { yaw = testCam[0]; pitch = testCam[1]; dist = testCam[2]; side = testCam[3] ?? side; }
@@ -270,6 +284,9 @@ export async function createStage() {
     camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.35);
     look.set(fx - cy * side + sy * 12, fy + 1.75 - sp * 12 * 0.9, fz + sy * side + cy * 12);
     camera.lookAt(look);
+    // the field of view opens a little at the gallop
+    fovNow += (58 + (p.mounted ? 7 * Math.max(0, Math.min(1, (Math.abs(p.speed) - 4) / 5)) : 0) - fovNow) * Math.min(1, (dt || 0.016) * 3);
+    if (Math.abs(camera.fov - fovNow) > 0.05) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
 
     let enemyNear = false;
     crowd.begin(camera);
@@ -281,13 +298,22 @@ export async function createStage() {
       if (a.mounted) {
         // the horse, and the man on its back (or coming off it)
         const coat = coats[a.id], k = HORSE_SCALE * coat.size, row = clipRow(C[a.hAnim], a.hT);
-        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, row, 0, k, coat);
-        seatOffset(C, a.hAnim, clipFrame(C[a.hAnim], a.hT), a.yaw, k, a.scale, seat);
+        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat);
+        saddle(a, a.yaw, k, a.scale);
         was = C['m_' + a.prevAnim] || C.m_ready;
         if (a.dead) {
           const f = Math.min(1, a.stateT / 0.55), out = f * (2 - f) * 1.25 * coat.side;
           x += Math.cos(a.yaw) * out; z -= Math.sin(a.yaw) * out; y = heightAt(x, z) + (a.y - heightAt(a.x, a.z)) + seat0 * k * (1 - f * f);
-        } else { x += seat.x; y += seat.y; z += seat.z; now = C['m_' + a.anim] || C.m_ready; }
+        } else {
+          x += seat.x; y += seat.y; z += seat.z; now = C['m_' + a.anim];
+          // riding with nothing else to do, he leans into the gallop
+          const easy = !now || a.anim === 'ready' || a.anim === 'stand', lean = leans[a.id] += ((easy && a.speed > 5 ? 1 : 0) - leans[a.id]) * Math.min(1, (dt || 0.016) * 4);
+          now ||= C.m_ready;
+          if (lean > 0.02 && a.blend <= 0 && easy) {
+            crowd.add(models[a.id], x, y, z, a.yaw, clipRow(C.m_ride, a.animT), clipRow(now, a.animT), 1 - lean, a.scale, tints[a.id]);
+            continue;
+          }
+        }
       } else if (a.st.bow) { now = C[BOWMAN[a.anim] || a.anim]; was = C[BOWMAN[a.prevAnim] || a.prevAnim]; }
       const rowA = clipRow(now, a.animT);
       crowd.add(models[a.id], x, y, z, a.yaw, rowA, a.blend > 0 ? clipRow(was, a.prevT) : rowA, a.blend, a.scale, tints[a.id]);
@@ -295,9 +321,9 @@ export async function createStage() {
     // the player's own horse, under him or standing where he left it
     const ph = p.horse;
     if (ph) {
-      const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.anim], ph.t);
-      crowd.add('horse', ph.x, heightAt(ph.x, ph.z), ph.z, ph.yaw, row, row, 0, k, MY_HORSE);
-      if (p.mounted) seatOffset(C, ph.anim, clipFrame(C[ph.anim], ph.t), ph.yaw, k, 1, seat);
+      const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.hAnim], ph.hT);
+      crowd.add('horse', ph.x, heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE);
+      if (p.mounted) saddle(ph, ph.yaw, k, 1);
     }
     crowd.end();
     drawJavelins();
@@ -353,8 +379,9 @@ export async function createStage() {
     input.yaw = 0; input.pitch = 0.2;
     hud.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0;
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
+    if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge
     const skip = +(params.get('skip') || 0);
     skipping = true;

@@ -1,10 +1,10 @@
 // The player's own soldier: a normally skinned figure whose legs and upper body are animated
 // separately, so you can walk while winding up a cut or holding a block.
 import * as THREE from 'three';
-import { splitClip } from '../soldier/anim.js';
+import { splitClip, RIDE_LEAN } from '../soldier/anim.js';
 
-const FADE = 0.14;
-const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+const FADE = 0.14, VAULT = 0.42; // seconds: blending between clips; getting into or out of the saddle
+const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3();
 const FULL_BODY = new Set(['hit', 'hitHead', 'stagger', 'death', 'deathBack']);
 
 export class PlayerView {
@@ -22,8 +22,10 @@ export class PlayerView {
         this.layers[layer][name] = { action, weight: 0 };
       }
     }
-    this.legT = 0; this.twist = 0;
+    this.legT = 0; this.twist = 0; this.lean = 0;
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => figure.getObjectByName(n)).filter(Boolean);
+    this.neck = figure.getObjectByName('neck_01');
+    this.seated = null; this.vault = 1; this.from = new THREE.Vector3(); this.fromYaw = 0;
     this.set('lower', 'stand', 0, 1); this.set('upper', 'stand', 0, 1);
   }
 
@@ -46,8 +48,18 @@ export class PlayerView {
 
   /** seat: where the saddle is relative to the horse's feet, when the player is mounted. aim: where he is looking. */
   update(p, dt, enemyNear, seat = null, aim = 0) {
+    // getting up or down (or being thrown) carries the body between the ground and the saddle in a short arc
+    if (this.seated !== null && this.seated !== !!seat) { this.from.copy(this.root.position); this.fromYaw = this.root.rotation.y; this.vault = 0; }
+    this.seated = !!seat;
     this.root.position.set(p.x + (seat ? seat.x : 0), p.y + (seat ? seat.y : 0), p.z + (seat ? seat.z : 0));
     this.root.rotation.y = p.yaw;
+    if (this.vault < 1) {
+      this.vault = Math.min(1, this.vault + dt / VAULT);
+      const f = this.vault, e = f * f * (3 - 2 * f), turn = Math.atan2(Math.sin(p.yaw - this.fromYaw), Math.cos(p.yaw - this.fromYaw));
+      this.root.position.lerpVectors(this.from, this.root.position, e);
+      this.root.position.y += Math.sin(Math.PI * f) * 0.28;
+      this.root.rotation.y = this.fromYaw + turn * e;
+    }
 
     let lower, upper, upperT;
     const v = p.speed;
@@ -73,14 +85,24 @@ export class PlayerView {
     let want = 0;
     if (seat && !p.dead && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = Math.max(-1.5, Math.min(1.5, d)); }
     this.twist += (want - this.twist) * Math.min(1, dt * 9);
+    // he leans into the gallop, less so with a blow in hand, and keeps his head up
+    const fast = seat && !p.dead ? Math.max(0, Math.min(1, (Math.abs(p.speed) - 3.5) / 4.5)) : 0;
+    this.lean += (fast * RIDE_LEAN * (p.state === 'idle' ? 1 : 0.45) - this.lean) * Math.min(1, dt * 4);
+    if (this.lean > 0.005 && this.spine.length) {
+      SIDE.set(Math.cos(this.root.rotation.y), 0, -Math.sin(this.root.rotation.y));
+      this.turn(this.spine[0], SIDE, this.lean);
+      if (this.neck) this.turn(this.neck, SIDE, -this.lean * 0.65);
+    }
     if (Math.abs(this.twist) > 0.01 && this.spine.length) {
       // a turn about the vertical, shared between the spine bones (the mixer has just reset them, so this does not accumulate)
-      const step = this.twist / this.spine.length;
-      for (const b of this.spine) {
-        b.parent.updateWorldMatrix(true, false);
-        const pq = b.parent.getWorldQuaternion(Q1), local = Q2.copy(pq).invert().multiply(Q3.setFromAxisAngle(UP, step)).multiply(pq);
-        b.quaternion.premultiply(local);
-      }
+      for (const b of this.spine) this.turn(b, UP, this.twist / this.spine.length);
     }
+  }
+
+  /** Turns a bone about an axis given in the world, on top of whatever the clips have just set. */
+  turn(b, axis, angle) {
+    b.parent.updateWorldMatrix(true, false);
+    const pq = b.parent.getWorldQuaternion(Q1), local = Q2.copy(pq).invert().multiply(Q3.setFromAxisAngle(axis, angle)).multiply(pq);
+    b.quaternion.premultiply(local);
   }
 }

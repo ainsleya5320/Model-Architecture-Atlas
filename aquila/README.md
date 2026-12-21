@@ -13,7 +13,9 @@ road network come from that prototype; everything else was rewritten.
 You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
 
 - **Towns** pay tax and trade, grow, and can riot. Each has five works to build (farms, market, drill
-  ground, walls, temple), a tax level, and a muster queue.
+  ground, walls, temple), a tax level, and a muster queue. Games and a grain dole buy a restless
+  town's good humour for a season or two. Past five towns, a growing share of the income sticks to
+  the fingers of governors and tax farmers.
 - **Armies** are the units quartered in a town, up to eight. Each unit marches once a season along a
   road or a sea lane. Marching on a hostile town is an attack. Every people raises line infantry,
   bowmen and horse of its own kind; on the field the bowmen form behind the foot and the horse on
@@ -22,8 +24,21 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   uses the units actually present, at their real strength and experience, and the survivors are
   written back to the campaign. The ground matches the country (meadow, downland, hillside, woodland
   clearing or heath) and the town stands behind its defenders: an open village, a palisade or a stone
-  wall, according to what has been built. There are no siege works: the fight is before the gate, walls
-  make the defenders steadier, and beaten defenders run for the gate.
+  wall, according to what has been built. The fight is before the gate: walls make the defenders
+  steadier, and beaten defenders run for it.
+- **Sieges.** A walled town can be assaulted at once or besieged. The besieging army camps outside
+  it; each season the garrison thins and the walls count for less, and when the stores run out
+  (three to six seasons, by walls and farms) the town yields without a fight. Until then the
+  besiegers may storm the walls, the garrison may sally, and a friendly army from a neighbouring
+  town may march to break the lines together with the garrison. A besieged town earns little,
+  builds nothing and musters no one.
+- **Generals** ride with one unit and steady every unit beside them, on the field and when a battle
+  is settled off it; in a town they govern it (better order, more tax). They gain command by
+  winning hard fights, die in lost ones, of old age, and sometimes when you fall leading them
+  yourself. A captain who wins without a general may be raised to one.
+- **The Senate** gives you one instruction at a time (take a town, raise a building, keep so many
+  units under arms) and votes you money if you carry it out in time.
+- **Events**: harvests, fever, fire and silver strikes fall on towns whether anyone wills them or not.
 - **Four rival powers** (Celtic tribes, Carthage, the Greek cities, the frontier tribes) build, muster,
   march, make war and peace with each other and with you. Taken towns are sullen and may go back to
   their old masters if left ungarrisoned.
@@ -104,7 +119,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 
 | Path | Contents |
 | --- | --- |
-| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, movement, battles, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers and the turn runner; `ui.js` is the map screen. |
+| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, movement, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers and the turn runner; `ui.js` is the map screen. |
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate. No rendering, so it runs in Node. |
@@ -153,6 +168,13 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   archers, slingers or elephants.
 - Archers fight hand to hand with bare fists if it comes to that (no knife is modelled), and arrows
   that strike a man or a shield vanish; only misses stay standing in the turf.
+- Armies still live in towns or in siege lines before one: there are no free-roaming stacks, no
+  ambushes in open country, and a general cannot change the unit he rides with.
+- A storm is fought before the walls like any assault (the garrison forms up at the breach); nobody
+  climbs a ladder or mans a rampart. A siege by sea is treated like one by land.
+- The rival powers storm as soon as the odds allow, so they rarely starve a town out, and they do
+  not hold games. Only Rome is playable, and only Rome hears from the Senate.
+- Money still piles up in a large empire; games and the governors' cut slow it, no more.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Bodies are a neutral rig dressed in generated kit. There are eight faces (the scan and seven
   variants painted onto it), but one head shape: the faces differ in skin, brows, stubble, scars and

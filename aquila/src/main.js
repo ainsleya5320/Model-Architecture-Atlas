@@ -1,7 +1,7 @@
 // App shell: main menu, the campaign, and the hand-off to the 3D battlefield and back.
 import { FACTIONS, UNITS, LOOKS, TOWNS, BUILDINGS, PLAYER, the } from './campaign/data.js';
 import * as R from './campaign/rules.js';
-import { attack } from './campaign/ai.js';
+import { attack, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
 import mapUrl from './assets/campaign_map.jpg?url';
 
@@ -11,7 +11,7 @@ const SAVE = 'aquila.campaign.v1';
 const NUMERAL = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
 const store = {
-  load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === 1 ? s : null; } catch { return null; } },
+  load() { try { return R.migrate(JSON.parse(localStorage.getItem(SAVE))); } catch { return null; } },
   save(state) { try { localStorage.setItem(SAVE, JSON.stringify(state)); } catch { /* private mode: play on without saving */ } },
   clear() { try { localStorage.removeItem(SAVE); } catch { /* nothing to clear */ } },
 };
@@ -34,25 +34,34 @@ async function fight(ctx) {
     return { name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], n = (seen[u.kind] = (seen[u.kind] || 0) + 1); return { ref: u, type: k.type, men: u.men, xp: u.xp, name: `${k.short} ${NUMERAL[n - 1] || n}`, look: LOOKS[f], fury: !!k.fury }; }) };
   };
   const mine = side(attacking ? ctx.att : ctx.def, PLAYER), theirs = side(attacking ? ctx.def : ctx.att, attacking ? ctx.defender : ctx.attacker);
-  const walls = 3 + 5 * ctx.walls, tired = ctx.sea ? -4 : 0;
+  // what each side's position and commander are worth to its men's nerve
+  const camp = ctx.kind === 'sally' || ctx.kind === 'relief';
+  const ground = camp ? 3 : (3 + 5 * ctx.walls) * (1 - (ctx.breach || 0)), tired = ctx.sea ? -4 : 0;
+  const general = R.generalIn(attacking ? ctx.att : ctx.def)?.gen, theirGeneral = R.generalIn(attacking ? ctx.def : ctx.att)?.gen;
+  const nerve = [(attacking ? tired : ground) + 1.5 * (general?.cmd || 0), (attacking ? ground : tired) + 1.5 * (theirGeneral?.cmd || 0)];
   campaign.show(false);
   let battle;
   try {
     const s = await getStage();
     const { battleFromArmies, battleOutcome } = await import('./battle/scenario.js');
-    const town = TOWNS[ctx.to], name = town.name, terrain = terrainOf(town);
+    const town = TOWNS[ctx.to], name = town.name, terrain = terrainOf(town), built = campaign.state.towns[ctx.to].b.walls, wall = built ? BUILDINGS.walls.levels[built - 1].toLowerCase() : '';
+    const foe = the(attacking ? ctx.defender : ctx.attacker, true);
+    const intro = {
+      assault: attacking ? [`The assault on ${name}`, `The enemy ${wall ? `has come out from the ${wall} to meet you` : 'is drawn up before the town'}, and will hold that ground until you close.`] : [`The defence of ${name}`, `${foe} ${ctx.sea ? 'came ashore this morning' : 'came up the road this morning'}. Your men are drawn up before the town.`],
+      storm: attacking ? [`The storming of ${name}`, `Your rams have opened the ${wall || 'defences'} in places. The garrison has formed up before the breach, and will hold that ground until you close.`] : [`The storming of ${name}`, `The besiegers have opened the ${wall || 'defences'} in places and are coming for the breach. Your garrison is drawn up before it.`],
+      sally: attacking ? [`The sally from ${name}`, 'The gates are open behind you. The besiegers stand to arms along their ditch, and will hold it until you close.'] : [`The siege lines before ${name}`, `The gates of ${name} have opened and the garrison is coming out. Your men stand to arms along their ditch.`],
+      relief: attacking ? [`The relief of ${name}`, `Your army from ${TOWNS[ctx.from].name} has joined the garrison before the town. The besiegers stand to arms along their ditch, and will hold it until you close.`] : [`The siege lines before ${name}`, `A relieving army from ${TOWNS[ctx.from].name} has joined the garrison and is coming on. Your men stand to arms along their ditch.`],
+    }[ctx.kind || 'assault'];
     battle = await s.run({
-      field: { terrain, seed: ctx.to + 1, defender: attacking ? 1 : -1, town: { culture: FACTIONS[town.owner].culture, walls: ctx.walls } },
-      build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: attacking ? [tired, walls] : [walls, tired] }),
-      intro: {
-        sub: attacking ? `The assault on ${name}` : `The defence of ${name}`,
-        fine: attacking ? `The enemy ${ctx.walls ? `has come out from the ${BUILDINGS.walls.levels[ctx.walls - 1].toLowerCase()} to meet you` : 'is drawn up before the town'}, and will hold that ground until you close.` : `${the(ctx.attacker, true)} ${ctx.sea ? 'came ashore this morning' : 'came up the road this morning'}. Your men are drawn up before the town.`,
-      },
+      // the town stands behind whoever holds it: the defenders of an assault or a storm, the attackers in a sally or a relief
+      field: { terrain, seed: ctx.to + 1, defender: attacking !== camp ? 1 : -1, town: { culture: FACTIONS[town.owner].culture, walls: built } },
+      build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
+      intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ride as ${general.name}.` : 'No general is with this army; you ride as its senior centurion.'}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);
     const out = battleOutcome(battle), left = (list) => list.map((x) => x.men);
-    return attacking ? { attackerWon: out.won, att: left(out.mine), def: left(out.theirs) } : { attackerWon: !out.won, att: left(out.theirs), def: left(out.mine) };
+    return attacking ? { attackerWon: out.won, playerFell: out.playerFell, att: left(out.mine), def: left(out.theirs) } : { attackerWon: !out.won, playerFell: out.playerFell, att: left(out.theirs), def: left(out.mine) };
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true;
@@ -99,7 +108,7 @@ async function quickBattle() {
 }
 
 // test and deep-link entry points
-window.__app = { campaign, store, R, attack };
+window.__app = { campaign, store, R, attack, engage };
 if (params.has('auto') && !params.has('campaign')) quickBattle();
 else if (params.get('campaign') === 'new') startCampaign(R.newCampaign(+(params.get('seed') || 1)));
 else if (params.get('campaign') === 'continue' && store.load()) startCampaign(store.load());

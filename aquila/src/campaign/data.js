@@ -80,6 +80,16 @@ export const TAXES = [
   { name: 'Heavy', income: 1.3, order: -18 },
 ];
 
+/** Names for each power's generals: a first part and a second, put together at random. */
+export const NAMES = [
+  { first: ['Gaius', 'Lucius', 'Marcus', 'Publius', 'Quintus', 'Titus', 'Gnaeus', 'Aulus', 'Decimus', 'Manius', 'Servius', 'Appius'], second: ['Fabius', 'Cornelius', 'Valerius', 'Aemilius', 'Claudius', 'Sempronius', 'Atilius', 'Manlius', 'Papirius', 'Sulpicius', 'Furius', 'Postumius', 'Decius', 'Curius'] },
+  { first: ['Brennos', 'Vercas', 'Dumnorix', 'Ambiorix', 'Luernos', 'Catumaros', 'Orgetos', 'Bolgios', 'Segovax', 'Tasgetos', 'Viridomar', 'Caratacos'], second: ['the Red', 'the Tall', 'of the Aedui', 'of the Arverni', 'of the Senones', 'the Boar', 'Oak-shield', 'the Grey', 'of the Insubres', 'Long-arm'] },
+  { first: ['Hanno', 'Hamilcar', 'Mago', 'Hasdrubal', 'Bomilcar', 'Gisco', 'Adherbal', 'Maharbal', 'Himilco', 'Carthalo'], second: ['son of Gisco', 'the Elder', 'son of Hanno', 'of Utica', 'the Fair', 'son of Mago', 'the Sufete', 'of Hadrumetum'] },
+  { first: ['Nikandros', 'Kleitos', 'Demetrios', 'Philon', 'Aristodemos', 'Lysandros', 'Kallias', 'Xenon', 'Timoleon', 'Pausanias', 'Leonidas', 'Antigonos'], second: ['of Corinth', 'of Argos', 'of Thebes', 'of Rhodes', 'of Pella', 'of Ephesos', 'the Lame', 'of Chalkis', 'of Megara'] },
+  { first: ['Berebistas', 'Dromichaites', 'Ariovist', 'Maroboduos', 'Skorilo', 'Cotiso', 'Rholes', 'Zalmodegikos', 'Ermanaric', 'Sigimer'], second: ['the Wolf', 'of the Getae', 'of the Marcomanni', 'Iron-hand', 'the Old', 'of the Bastarnae', 'the Silent', 'of the Suebi'] },
+  { first: ['Spartakos', 'Viriathos', 'Salvius', 'Drimakos', 'Eunus', 'Athenion', 'Kleon'], second: ['the Outlaw', 'the Shepherd', 'the Runaway', 'of the Hills', 'the Deserter'] },
+];
+
 export const STACK_LIMIT = 8;
 export const WIN_TOWNS = 14;
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];

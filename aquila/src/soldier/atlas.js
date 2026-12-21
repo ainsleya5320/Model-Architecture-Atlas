@@ -16,6 +16,8 @@ export function tileUV(tile, u, v, out = [0, 0]) {
   out[1] = 1 - (r + fv) / 4;
   return out;
 }
+/** How many faces src/assets/faces_col.jpg holds (4 across, 1024² each): the scan's own, then the variants. See tools/build-faces.mjs */
+export const FACES = 8;
 /** Head scan UVs (authored for a flipY texture) → the top-left 2x2 tiles of the atlas. */
 export function headUV(u, v, out = [0, 0]) {
   out[0] = u * 0.5;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createWorld, heightAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
 import { loadSoldierMaps } from '../soldier/material.js';
+import { FACES } from '../soldier/atlas.js';
 import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN } from '../soldier/anim.js';
 import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '../soldier/horse.js';
 import { arrowParts } from '../soldier/archery.js';
@@ -21,10 +22,11 @@ const AUTO = params.has('auto'); // test mode: no pointer lock, starts at once
 const STEP = 1 / 60;
 const LOW = params.get('q') === 'low';
 const DEFAULT_LOOK = [
-  { cloth: [0x8a2a22, 0x92302a, 0x7e2620, 0x8d2c1e], accent: [0x7d2a22], bearer: 'aquilifer' },
-  { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x9a8a70, 0x5a6a5a, 0x7a4038], accent: [0x9a4a3a, 0x4a6a8a, 0xb09050, 0x5a7a4a, 0xa8a090, 0x70402c], bearer: 'standard_gaul', models: { cavalry: ['horseman', 'horseman_b'], lighthorse: ['horseman_b'], archer: ['archer_gaul', 'archer_gaul_b'] } },
+  { cloth: [0x8a2a22, 0x92302a, 0x7e2620, 0x8d2c1e], accent: [0x7d2a22], bearer: 'aquilifer', faces: [0, 1, 2, 2, 3, 3, 5, 6, 7, 7] },
+  { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x9a8a70, 0x5a6a5a, 0x7a4038], accent: [0x9a4a3a, 0x4a6a8a, 0xb09050, 0x5a7a4a, 0xa8a090, 0x70402c], bearer: 'standard_gaul', models: { cavalry: ['horseman', 'horseman_b'], lighthorse: ['horseman_b'], archer: ['archer_gaul', 'archer_gaul_b'] }, faces: [0, 1, 3, 4, 4, 4, 5, 6, 6] },
 ];
 const SKIN = [0xffffff, 0xf2dccb, 0xe6cbb5, 0xfff0e6];
+const ANY_FACE = Array.from({ length: FACES }, (_, i) => i); // a look may name its own mix of faces (see tools/build-faces.mjs for who is who)
 const GROUP_LABEL = { all: 'All troops', foot: 'Infantry', bows: 'Archers', horse: 'Cavalry' };
 const lin = (hex, v = 1) => { const c = new THREE.Color(hex); return [c.r * v, c.g * v, c.b * v]; };
 const MY_HORSE = { skin: lin(0xcfcac0), accent: lin(0x6a6660), cloth: lin(0x8f2a20) }; // the commander rides a grey
@@ -61,7 +63,7 @@ export async function createStage() {
   status('Issuing arms…', 0.75); await nextFrame();
   const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' ? 8 : TYPES[t].standard ? 24 : 420])) });
   world.scene.add(crowd.group);
-  const figure = await makeFigure(rig, 'centurion', { tints: { cloth: 0x8f2a20, accent: 0xffffff, skin: 0xffffff } });
+  const figure = await makeFigure(rig, 'centurion', { tints: { cloth: 0x8f2a20, accent: 0xffffff, skin: 0xffffff }, face: 3 });
   world.scene.add(figure);
   const view = new PlayerView(figure, clips);
 
@@ -325,6 +327,10 @@ export async function createStage() {
       crowd.add('horse', ph.x, heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE);
       if (p.mounted) saddle(ph, ph.yaw, k, 1);
     }
+    if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
+      const [type, lx, lz] = params.get('lineup').split(','), row = clipRow(type.startsWith('archer') ? C.b_stand : C.stand, 0.5);
+      for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * 0.62; crowd.add(type, x, heightAt(x, +lz), +lz, Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
+    }
     crowd.end();
     drawJavelins();
     view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw);
@@ -359,7 +365,7 @@ export async function createStage() {
     for (const [i, name] of ['--rome', '--gaul'].entries()) { if (battle.colours?.[i]) hud.el.style.setProperty(name, battle.colours[i]); else hud.el.style.removeProperty(name); }
     tints = battle.agents.map((a) => {
       const h = (n) => Math.floor(((a.seed * 9973 * n) % 1) * 1000), lk = a.unit?.look || DEFAULT_LOOK[a.team];
-      return { cloth: lin(lk.cloth[h(1) % lk.cloth.length], 0.82 + (h(2) % 32) / 100), accent: lin(lk.accent[h(4) % lk.accent.length]), skin: lin(SKIN[h(3) % SKIN.length]) };
+      return { cloth: lin(lk.cloth[h(1) % lk.cloth.length], 0.82 + (h(2) % 32) / 100), accent: lin(lk.accent[h(4) % lk.accent.length]), skin: lin(SKIN[h(3) % SKIN.length]), face: (lk.faces || ANY_FACE)[h(5) % (lk.faces || ANY_FACE).length] };
     });
     // which model each man wears: the unit's standard bearer, or one of the variants of his troop type
     models = battle.agents.map((a) => {

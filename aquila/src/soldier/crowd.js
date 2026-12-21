@@ -86,7 +86,7 @@ export class Crowd {
         for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'tintMask', 'color']) g.setAttribute(k, base.attributes[k]);
         g.setIndex(simplified(base, ratio));
         const attr = (name, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
-        const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 3) };
+        const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 4) }; // skin colour, and which face
         g.instanceCount = 0;
         const far = li === 2;
         const mesh = new THREE.Mesh(g, far ? matFar : matNear);
@@ -107,7 +107,7 @@ export class Crowd {
     this.n = 0;
   }
 
-  /** Queues one soldier for this frame. tint: { cloth, accent, skin } as [r,g,b] linear. */
+  /** Queues one soldier for this frame. tint: { cloth, accent, skin } as [r,g,b] linear, and face: which of the faces (0 if left out). */
   add(type, x, y, z, yaw, rowA, rowB, blend, scale, tint) {
     const dx = x - this.camPos.x, dz = z - this.camPos.z, d2 = dx * dx + dz * dz;
     if (d2 < 0.8 && Math.abs(y + 1 - this.camPos.y) < 1.6 && scale > 0.6) return; // a man the camera is standing inside would only block the view
@@ -135,7 +135,8 @@ export class Crowd {
       o = i * 3;
       a.cloth.array[o] = t.cloth[0]; a.cloth.array[o + 1] = t.cloth[1]; a.cloth.array[o + 2] = t.cloth[2];
       a.accent.array[o] = t.accent[0]; a.accent.array[o + 1] = t.accent[1]; a.accent.array[o + 2] = t.accent[2];
-      a.skin.array[o] = t.skin[0]; a.skin.array[o + 1] = t.skin[1]; a.skin.array[o + 2] = t.skin[2];
+      o = i * 4;
+      a.skin.array[o] = t.skin[0]; a.skin.array[o + 1] = t.skin[1]; a.skin.array[o + 2] = t.skin[2]; a.skin.array[o + 3] = t.face || 0;
       tris += set.tris[li];
     }
     for (const s of Object.values(this.sets)) for (const l of s.lods) {

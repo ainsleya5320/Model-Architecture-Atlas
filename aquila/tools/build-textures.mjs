@@ -3,6 +3,7 @@
 //   src/assets/sky.jpg, src/assets/terrain_*.jpg
 import sharp from 'sharp';
 import fs from 'node:fs';
+import { eyesSvg } from './eyes.mjs';
 const PH = 'assets-src/polyhaven/';
 const A = 2048, T = 512;
 // Tile slots (column,row). Keep in sync with src/soldier/atlas.js
@@ -52,15 +53,8 @@ const put = (list, buf, slot, size = T) => list.push({ input: buf, left: slot[0]
 
 // ---------- head scan (1024² top-left) ----------
 {
-  // The scan's eyes are shut. The closed upper lid covers texture rows ~262-302, with the lash line
-  // at ~304, so an open eye is painted over the lid (it sits on the eyeball's bulge, so it reads in 3D).
-  const eye = (cx) => `
-    <ellipse cx="${cx}" cy="291" rx="21" ry="10.5" fill="#d8cfc6"/>
-    <circle cx="${cx}" cy="290" r="9.5" fill="#4b3725"/>
-    <circle cx="${cx}" cy="290" r="4.2" fill="#0a0604"/>
-    <path d="M${cx - 23} 293 Q${cx} 270 ${cx + 23} 293" stroke="#2a1b13" stroke-width="3.4" fill="none"/>
-    <path d="M${cx - 22} 296 Q${cx} 307 ${cx + 22} 296" stroke="#5b3d32" stroke-width="1.8" fill="none"/>`;
-  const eyes = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><defs><filter id="b"><feGaussianBlur stdDeviation="0.8"/></filter></defs><g filter="url(#b)">${eye(446)}${eye(586)}</g></svg>`);
+  // open eyes are painted over the scan's closed lids: see eyes.mjs
+  const eyes = eyesSvg();
   const head = await sharp('assets-src/head/Map-COL.jpg').composite([{ input: eyes }]).modulate({ saturation: 0.92 }).png().toBuffer();
   col.push({ input: head, left: 0, top: 0 });
   nor.push({ input: await sharp('assets-src/head/Infinite-Level_02_Tangent_SmoothUV.jpg').png().toBuffer(), left: 0, top: 0 });

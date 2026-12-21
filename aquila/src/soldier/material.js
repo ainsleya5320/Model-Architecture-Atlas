@@ -5,24 +5,29 @@ let maps;
 export async function loadSoldierMaps(urls = ASSETS) {
   if (maps) return maps;
   const L = new THREE.TextureLoader();
-  const [col, nor, orm] = await Promise.all([urls.atlasCol, urls.atlasNor, urls.atlasOrm].map((f) => L.loadAsync(f)));
-  col.colorSpace = THREE.SRGBColorSpace;
-  for (const t of [col, nor, orm]) { t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
-  maps = { col, nor, orm };
+  const [col, nor, orm, faces] = await Promise.all([urls.atlasCol, urls.atlasNor, urls.atlasOrm, urls.facesCol].map((f) => L.loadAsync(f)));
+  col.colorSpace = faces.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [col, nor, orm, faces]) { t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+  maps = { col, nor, orm, faces };
   return maps;
 }
 
 /**
  * One PBR material for every soldier. Per-vertex `tintMask` (cloth, accent, skin) is multiplied by
  * three colours that come from uniforms (single figure) or instance attributes (crowd).
+ * The head takes its colour from the sheet of faces instead of the atlas: which face is a uniform
+ * (single figure) or rides in the fourth component of the instance's skin tint (crowd). Head
+ * vertices are the ones whose UVs lie in the atlas's top-left quarter (see headUV in atlas.js).
  */
-export function makeSoldierMaterial(maps, { instanced = false, tints } = {}) {
+export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0 } = {}) {
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, map: maps.col, normalMap: maps.nor, roughnessMap: maps.orm, metalnessMap: maps.orm, metalness: 1, roughness: 1, envMapIntensity: 1 });
   mat.normalScale.set(1, 1);
   const u = {
     tintCloth: { value: new THREE.Color(tints?.cloth ?? 0x8a2a22) },
     tintAccent: { value: new THREE.Color(tints?.accent ?? 0xffffff) },
     tintSkin: { value: new THREE.Color(tints?.skin ?? 0xffffff) },
+    faceMap: { value: maps.faces },
+    faceIndex: { value: face },
   };
   mat.userData.uniforms = u;
   mat.onBeforeCompile = (sh) => {
@@ -30,13 +35,15 @@ export function makeSoldierMaterial(maps, { instanced = false, tints } = {}) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 tintMask;
-        ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec3 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin;'}
-        varying vec3 vTint;`)
+        ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex;'}
+        varying vec3 vTint; varying vec3 vFace;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, tintMask.y) * mix(vec3(1.0), ${instanced ? 'iTintSkin' : 'tintSkin'}, tintMask.z);`);
+        vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, tintMask.y) * mix(vec3(1.0), ${instanced ? 'iTintSkin.rgb' : 'tintSkin'}, tintMask.z);
+        float faceN = ${instanced ? 'iTintSkin.w' : 'faceIndex'}, faceRow = floor(faceN / 4.0 + 0.01);
+        vFace = uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0) : vec3(0.5, 0.5, 0.0);`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vTint;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; uniform sampler2D faceMap;')
+      .replace('#include <map_fragment>', 'vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));\ndiffuseColor *= atlasColor;\ndiffuseColor.rgb *= vTint;');
     mat.userData.shader = sh;
   };
   mat.customProgramCacheKey = () => 'soldier' + (instanced ? 'I' : 'S');

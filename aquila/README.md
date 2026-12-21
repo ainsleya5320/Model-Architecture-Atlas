@@ -108,7 +108,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate. No rendering, so it runs in Node. |
-| `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels. |
+| `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
@@ -133,6 +133,15 @@ folders plus `death_pain_grunts.wav`, `crowd_shouting.ogg` and `gallop/gallop_01
 The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in `assets-src/horse/`;
 `npm run horse` trims it to the clips the game uses.
 
+The sheet of faces (`src/assets/faces_col.jpg`) is built by `npm run faces` from the head scan's
+texture and seven edits of it in `assets-src/faces/` (the files named in that script, 2048² each). The
+edits were made with an image model, asked to repaint the scan's flattened texture as a different
+man while keeping its layout. They keep it only roughly, so `tools/build-faces.mjs` holds, for each
+one, where its eyes and mouth came out, and moves them onto the mesh's. To add a face, measure
+those in the new edit, add a line to `FACES` there, and raise `FACES` in `src/soldier/atlas.js` if
+the sheet grows. Which faces a people draws on is the `faces` list of its entry in `LOOKS`
+(`src/campaign/data.js`).
+
 ## Known limits
 
 - Getting up and down is a quick vault, not a proper animation of a man climbing into the saddle.
@@ -145,9 +154,12 @@ The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in
 - Archers fight hand to hand with bare fists if it comes to that (no knife is modelled), and arrows
   that strike a man or a shield vanish; only misses stay standing in the turf.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
-- Bodies are a neutral rig dressed in generated kit, with one scanned face shared by everyone; hair,
-  beards and moustaches are the only variety above the neck. A set of proper body meshes on the same
-  rig (Quaternius "Universal Base Characters") would be a drop-in upgrade.
+- Bodies are a neutral rig dressed in generated kit. There are eight faces (the scan and seven
+  variants painted onto it), but one head shape: the faces differ in skin, brows, stubble, scars and
+  eye colour, not in the bones underneath, and the wrinkles in the relief are the scan's own. A set
+  of proper body meshes on the same rig (Quaternius "Universal Base Characters") would be a drop-in
+  upgrade.
+- There is no music, and horses have no voice: only hooves.
 - Men throw with the sword still in hand; there is no javelin in the fist before the release.
 - A town's wall and gate are solid, but its houses are scenery: nothing stops a man walking through one.
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.

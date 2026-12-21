@@ -6,7 +6,8 @@ The code in this folder was written for this project. It uses the following thir
 | --- | --- | --- | --- |
 | Universal Animation Library and Universal Animation Library 2 | Quaternius | CC0 1.0 | Body rig and all animation clips (`src/assets/soldier.glb`) |
 | "Ultimate Animated Animals" (the horse) | Quaternius | CC0 1.0 | Horse model and its gaits (`src/assets/horse.glb`). Changes: recoloured, widened, saddle cloth added. |
-| "Infinite, 3D Head Scan" | Lee Perry-Smith (www.triplegangers.com, www.ir-ltd.net) | Creative Commons Attribution 3.0 Unported | Head mesh and face texture (`src/assets/head.glb`, part of `atlas_*.jpg`). Changes: mesh decimated, eyes painted open, texture colour-matched and packed into an atlas. |
+| "Infinite, 3D Head Scan" | Lee Perry-Smith (www.triplegangers.com, www.ir-ltd.net) | Creative Commons Attribution 3.0 Unported | Head mesh and face texture (`src/assets/head.glb`, part of `atlas_*.jpg`, and every face in `faces_col.jpg`). Changes: mesh decimated, eyes painted open, texture colour-matched and packed into an atlas; see the next row for the other faces. |
+| Seven face variants (`src/assets/faces_col.jpg`, all but the first face) | Made for this project by editing the head scan's texture with an image model (Seedream 5.5, through Higgsfield), then warped, colour-evened and blended back onto the scan by `tools/build-faces.mjs` | Derived from the head scan above, so its Creative Commons Attribution 3.0 terms and credit carry over | The different faces of the soldiers. They are generated: none is a likeness of a real person. |
 | Kloofendal 48d Partly Cloudy (Pure Sky) HDRI | Poly Haven | CC0 1.0 | Sky and lighting |
 | Forrest Ground 01, Brown Mud Dry, Grass Path 2 | Poly Haven | CC0 1.0 | Ground textures |
 | Brown Leather, Hessian 230, Dark Wood, Rusty Metal 02 and other material scans | Poly Haven | CC0 1.0 | Source material for the soldier texture atlas |
@@ -21,5 +22,5 @@ The code in this folder was written for this project. It uses the following thir
 | three.js | three.js authors | MIT | Rendering |
 | meshoptimizer | Arseny Kapoulkine | MIT | Mesh simplification |
 
-The head scan and the gallop recording are licensed CC BY, which requires attribution wherever the
+The head scan (and with it the faces derived from it) and the gallop recording are licensed CC BY, which requires attribution wherever the
 game is distributed; keep this file (or an equivalent credit) with any build you publish.

@@ -11,7 +11,7 @@ export async function makeFigure(rig, type = 'legionary', opts = {}) {
   let skeleton;
   const old = [];
   root.traverse((o) => { if (o.isSkinnedMesh) { skeleton = o.skeleton; old.push(o); } });
-  const mesh = new THREE.SkinnedMesh(geometry, makeSoldierMaterial(maps, { tints: opts.tints }));
+  const mesh = new THREE.SkinnedMesh(geometry, makeSoldierMaterial(maps, { tints: opts.tints, face: opts.face }));
   mesh.bind(skeleton, new THREE.Matrix4());
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;

@@ -25,6 +25,8 @@ export class PlayerView {
     this.legT = 0; this.twist = 0; this.lean = 0;
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => figure.getObjectByName(n)).filter(Boolean);
     this.neck = figure.getObjectByName('neck_01');
+    // the bones this view turns by hand, each with the pose the clips last gave it (see update)
+    this.turned = [...this.spine, this.neck].filter(Boolean).map((bone) => ({ bone, pose: new THREE.Quaternion(), on: false }));
     this.seated = null; this.vault = 1; this.from = new THREE.Vector3(); this.fromYaw = 0;
     this.set('lower', 'stand', 0, 1); this.set('upper', 'stand', 0, 1);
   }
@@ -81,6 +83,10 @@ export class PlayerView {
     if (seat && !p.dead) { lower = 'm_stand'; lowerT = 0; if (upper === 'walk' || upper === 'jog' || upper === 'sprint') { upper = enemyNear ? 'guard' : 'stand'; } }
     this.set('lower', lower, lowerT, dt);
     this.set('upper', upper, upperT, dt);
+    // Take last frame's turns of the spine and neck off again before the clips are applied. The mixer writes a bone only
+    // when its blended value has changed, so under a held pose (a guard, a block) it would leave last frame's turn in
+    // place, the next one would go on top of it, and the rider's body would wind round and round.
+    for (const t of this.turned) if (t.on) { t.bone.quaternion.copy(t.pose); t.on = false; }
     this.mixer.update(0);
     let want = 0;
     if (seat && !p.dead && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = Math.max(-1.5, Math.min(1.5, d)); }
@@ -94,13 +100,15 @@ export class PlayerView {
       if (this.neck) this.turn(this.neck, SIDE, -this.lean * 0.65);
     }
     if (Math.abs(this.twist) > 0.01 && this.spine.length) {
-      // a turn about the vertical, shared between the spine bones (the mixer has just reset them, so this does not accumulate)
+      // a turn about the vertical, shared between the spine bones
       for (const b of this.spine) this.turn(b, UP, this.twist / this.spine.length);
     }
   }
 
-  /** Turns a bone about an axis given in the world, on top of whatever the clips have just set. */
+  /** Turns a bone about an axis given in the world, on top of whatever the clips have just set. Only for the bones in this.turned. */
   turn(b, axis, angle) {
+    const t = this.turned.find((e) => e.bone === b);
+    if (!t.on) { t.pose.copy(b.quaternion); t.on = true; }
     b.parent.updateWorldMatrix(true, false);
     const pq = b.parent.getWorldQuaternion(Q1), local = Q2.copy(pq).invert().multiply(Q3.setFromAxisAngle(axis, angle)).multiply(pq);
     b.quaternion.premultiply(local);

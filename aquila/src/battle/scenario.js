@@ -8,8 +8,13 @@ const RANKS = 4;
  * side = { name, colour, units: [{ type, men, xp, name, look, fury, ref }] }
  * Returns the Battle with .scale (men represented per soldier) and .sides for the HUD.
  */
-export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, enemyAttacks = true, moraleBonus = [0, 0] }) {
+export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, enemyAttacks = true, moraleBonus = [0, 0], town = null }) {
   const b = new Battle({ seed, heightAt, timing });
+  b.setTown(town);
+  const R = b.rampart, home = b.home;
+  // Nobody rides at a wall: in a storm the horse of both sides fight on foot.
+  const afoot = (u) => { const g = u.look?.bearer; return g === 'standard_gaul' ? (u.type === 'cavalry' ? 'noble' : 'tribesman') : g === 'standard_civ' ? (u.type === 'cavalry' ? 'heavy' : 'levy') : 'auxiliary'; };
+  if (R) for (const side of [mine, theirs]) side.units = side.units.map((u) => (STATS[u.type].mounted ? { ...u, type: afoot(u), ref: u.ref ?? u } : u));
   const total = [...mine.units, ...theirs.units].reduce((n, u) => n + u.men, 0);
   const scale = Math.max(1, total / MAX_SOLDIERS);
   b.scale = scale;
@@ -49,9 +54,51 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
       edge[wing] += w + 4;
     });
   };
-  place(mine, TEAM.ROME, -26, 0);
-  place(theirs, TEAM.GAUL, 54, Math.PI);
-  b.addPlayer(0, -22.5, 0);
+  /**
+   * A garrison mans its wall: the best foot on the stretches either side of the gate, where the ladders
+   * will come; bowmen (or more foot) beyond them; whoever is left drawn up inside, behind the gate.
+   */
+  const man = (side, team) => {
+    const t = town, facing = t.side > 0 ? Math.PI : 0, Z = (d) => t.front + d * t.side;
+    const size = (u) => Math.max(4, Math.round(u.men / scale));
+    const add = (u, cols, x, d, extra) => {
+      const unit = b.addUnit({ team, name: u.name, type: u.type, count: size(u), cols, x, z: Z(d), facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
+      unit.garrison = true; unit.awake = true; unit.auto = true; // (auto: turns on men who get in without being told; an order from the player ends that)
+      return unit;
+    };
+    const isBow = (u) => !!STATS[u.type].bow, worth = (u) => (STATS[u.type].morale + STATS[u.type].armour * 40) * Math.sqrt(u.men);
+    const foot = side.units.filter((u) => !isBow(u)).sort((p, q) => worth(q) - worth(p)), bows = side.units.filter(isBow);
+    const onWall = [];
+    for (let i = 0; i < R.berths.length; i++) {
+      const pick = i < 2 ? foot.shift() || bows.shift() : bows.shift() || (foot.length > 1 ? foot.shift() : null); // keep one unit of foot back if there is one to spare
+      if (pick) onWall.push([pick, R.berths[i]]);
+    }
+    const lip = R.d0 + (R.stone ? 0.75 : 0.4);
+    for (const [u, berth] of onWall) {
+      const sp = isBow(u) ? 1.05 : u.fury ? 1.05 : 0.95, n = size(u), cols = Math.max(4, Math.min(Math.floor(berth.len / sp), Math.ceil(n / 2)));
+      add(u, cols, berth.x, lip + 0.2, { spacing: sp, rankSpacing: 1.15, loose: 0.15 });
+    }
+    // the reserve, facing the gate from the street
+    const rest = [...foot, ...bows];
+    let x = -rest.reduce((w, u) => w + Math.min(10, Math.ceil(size(u) / RANKS)) * 0.95 + 2.5, -2.5) / 2;
+    for (const u of rest) { const cols = Math.max(4, Math.min(10, Math.ceil(size(u) / RANKS))), w = cols * 0.95; add(u, cols, x + w / 2, R.inside + 7, isBow(u) ? { loose: 0.4 } : {}); x += w + 2.5; }
+  };
+  if (R && home === TEAM.ROME) {
+    // the player holds the wall, on foot, beside the gate; his horse waits in the street
+    man(mine, TEAM.ROME);
+    place(theirs, TEAM.GAUL, town.front + 84, Math.PI);
+    const x = R.berths[0].x - R.berths[0].len / 2 + 2.5;
+    b.addPlayer(x, town.front - (R.d0 + (R.stone ? 2.6 : 2.2)), 0, 'centurion', { x: 9, z: town.front - (R.inside + 5) });
+  } else if (R) {
+    place(mine, TEAM.ROME, town.front - 86, 0);
+    man(theirs, TEAM.GAUL);
+    b.addPlayer(0, town.front - 82.5, 0);
+  } else {
+    place(mine, TEAM.ROME, -26, 0);
+    place(theirs, TEAM.GAUL, 54, Math.PI);
+    b.addPlayer(0, -22.5, 0);
+  }
+  b.setTown(town); // (again, now that there are men to put on the right side of the wall)
   return b;
 }
 

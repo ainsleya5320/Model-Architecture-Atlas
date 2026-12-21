@@ -1,0 +1,39 @@
+// Headless storm of a town wall, to check that men get up the ladders and that it ends.
+// usage: node tools/storm-test.mjs [walls 1|2] [breach 0.2|0.4|0.6] [attack|defend] [seeds] [order]
+import { TEAM, TUNE } from '../src/battle/sim.js';
+for (const kv of (process.env.TUNE || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); TUNE[k] = +v; }
+import { battleFromArmies } from '../src/battle/scenario.js';
+import { makeRampart } from '../src/battle/rampart.js';
+
+const walls = +(process.argv[2] || 2), breach = +(process.argv[3] || 0.2), mode = process.argv[4] || 'attack', seeds = +(process.argv[5] || 3), order = process.argv[6] || 'charge';
+const army = (name, list, look) => ({ name, colour: '#888', units: list.map(([type, men, fury], i) => ({ type, men, xp: 0, name: `${type} ${i + 1}`, fury: !!fury, look })) });
+const N = +(process.env.ATT || 4), M = +(process.env.DEF || 2), LEG = +(process.env.LEG || 80), TRI = +(process.env.TRI || 100);
+const romans = (n) => army('Rome', [...Array(n).fill(['legionary', LEG]), ['archer', 24], ['cavalry', 16]], { bearer: 'aquilifer' });
+const gauls = (n) => army('Gauls', [...Array(n).fill(['tribesman', TRI, true]), ['archer', 24], ['cavalry', 16]], { bearer: 'standard_gaul' });
+for (let s = 1; s <= seeds; s++) {
+  const side = mode === 'attack' ? 1 : -1, front = side > 0 ? 60 : -30;
+  const town = { side, front, gate: 3.6, walled: true, rampart: makeRampart({ walls, gate: 3.6, half: 108, breach, seed: s }) };
+  const b = battleFromArmies({ seed: s, heightAt: () => 0, mine: mode === 'attack' ? romans(N) : romans(M), theirs: mode === 'attack' ? gauls(M) : gauls(N), enemyAttacks: mode !== 'attack', moraleBonus: mode === 'attack' ? [0, 8] : [8, 0], town });
+  if (mode === 'attack') b.order(order);
+  b.player.hp = b.player.maxHp = 1e9;
+  let t = 0; const log = [], causes = [{}, {}];
+  const t0 = Date.now();
+  while (!b.result && t < 900) {
+    b.step(1 / 30); t += 1 / 30;
+    for (const e of b.events) {
+      if (e.type === 'death') { const c = causes[e.b.team]; c[e.cause] = (c[e.cause] || 0) + 1; }
+      if (['rout', 'rallied', 'clash', 'ladder', 'overwall', 'gate'].includes(e.type)) log.push(`${t.toFixed(0)}s ${e.type}${e.unit ? ' ' + e.unit.name : ''}`);
+    }
+    b.events.length = 0;
+    if (process.env.PEEK && Math.abs(t - +process.env.PEEK) < 1 / 60) {
+      console.log(b.units.map((u) => `${u.name}: ${u.alive} ${u.order}${u.routed ? ' routed' : ''} at ${u.cx.toFixed(0)},${u.cz.toFixed(0)} m${u.morale.toFixed(0)}`).join('\n'));
+      const R = town.rampart; console.log('load', R.load.join(' '), 'inside', b.inside.n, 'lanes', R.lanes.map((l) => (l.up ? 'U' : '-')).join(''));
+      const climbers = b.agents.filter((a) => a.climb > 0 && !a.dead); console.log('climbing', climbers.length, climbers.slice(0, 5).map((a) => `${a.x.toFixed(1)},${b.depth(a.z).toFixed(2)},y${a.y.toFixed(1)}`).join(' '));
+    }
+    if (b.agents.some((a) => Number.isNaN(a.x) || Number.isNaN(a.y))) { console.log('NaN at', t); break; }
+  }
+  const dead = (team) => b.agents.filter((a) => a.team === team && a.dead).length, all = (team) => b.agents.filter((a) => a.team === team).length;
+  const tally = (team) => b.units.filter((u) => u.team === team).map((u) => `${u.type.slice(0, 3)} ${u.start - u.agents.filter((a) => !a.dead).length}/${u.start}${u.routed ? 'r' : ''}`).join(' ');
+  console.log(`seed ${s} walls ${walls} breach ${breach} ${mode}: ${b.result || 'unfinished'} at ${t.toFixed(0)}s  Rome dead ${dead(0)}/${all(0)}  Gaul dead ${dead(1)}/${all(1)}  (${Date.now() - t0} ms)\n   Rome: ${tally(0)}  lost to ${JSON.stringify(causes[0])}\n   Gaul: ${tally(1)}  lost to ${JSON.stringify(causes[1])}`);
+  if (process.env.LOG) console.log('   ' + log.join(' | '));
+}

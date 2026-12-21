@@ -2,6 +2,7 @@
 // Everything is built from boxes, prisms and cylinders with painted textures, and merged into one mesh per material.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rampartHeight, wallTop } from '../battle/rampart.js';
 
 function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -63,8 +64,18 @@ const PAINTERS = {
     g.globalCompositeOperation = 'source-over';
     streaks(g, S, rnd, 40, 120, [[96, 92, 80]], 4);
   },
+  // trodden earth of a rampart: soil with a thin skin of grass
+  earth(g, S, rnd) {
+    mottle(g, S, rnd, [108, 94, 66], 240, 0.5, 22);
+    mottle2(g, S, rnd, [92, 102, 58], 90, 0.34);
+    streaks(g, S, rnd, 60, 14, [[84, 74, 52], [120, 108, 78]], 2);
+  },
 };
-const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4 }; // world size of one texture repeat
+function mottle2(g, S, rnd, tone, n, alpha) {
+  for (let i = 0; i < n; i++) { const x = rnd() * S, y = rnd() * S, r = 5 + rnd() * 20; g.fillStyle = rgb(...tone, 0.85 + rnd() * 0.3); g.globalAlpha = alpha * (0.4 + rnd() * 0.6); for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.ellipse(x + ox, y + oy, r, r * (0.5 + rnd() * 0.7), rnd() * 3, 0, 6.3); g.fill(); } }
+  g.globalAlpha = 1;
+}
+const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4, earth: 3 }; // world size of one texture repeat
 let mats = null;
 function materials() {
   if (mats) return mats;
@@ -164,10 +175,12 @@ function temple(B, m) {
 
 /**
  * Builds the town. t = { side, front, half, depth, gate, culture, walls, seed, heightAt }: `front` is the z of the wall line,
- * `side` the direction (±1) the town lies in from there. Returns a Group with .dispose().
+ * `side` the direction (±1) the town lies in from there. With t.rampart (see battle/rampart.js) the wall is one
+ * being stormed: it gets its walkway and bank, ladders that go up as the rules raise them, gates that
+ * stand shut until they are opened, and whatever breaches the siege has made. Returns a Group with .dispose() and .tick().
  */
 export function makeTown(t) {
-  const { side, front, half, depth, gate, culture, walls, heightAt } = t;
+  const { side, front, half, depth, gate, culture, walls, heightAt } = t, R = t.rampart || null;
   const rnd = mulberry(1000 + t.seed * 31), B = new Builder(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
   const place = (x, d, yaw = 0, sink = 0.25) => { const z = front + side * d; return new THREE.Matrix4().compose(P.set(x, heightAt(x, z) - sink, z), Q.setFromAxisAngle(UP, yaw), S); };
   const facing = side > 0 ? Math.PI / 2 : -Math.PI / 2; // turns local +x to face the field
@@ -178,7 +191,8 @@ export function makeTown(t) {
   if (masonry) { spots.push([34 * (rnd() < 0.5 ? -1 : 1), 34, 11]); temple(B, place(spots[0][0], spots[0][1], facing, 0.1)); }
   const want = masonry ? 60 : 72, gapMin = masonry ? 10.5 : 8.5;
   for (let tries = 0; tries < 4000 && spots.length < want; tries++) {
-    const x = (rnd() * 2 - 1) * (half - 9), d = (walls ? 9 : 3) + rnd() * (depth - 14);
+    const d0 = R ? R.inside + 12 : walls ? 9 : 3; // (a stormed town keeps the ground behind its wall clear for the garrison)
+    const x = (rnd() * 2 - 1) * (half - 9), d = d0 + rnd() * (depth - 5 - d0);
     if (Math.abs(x) < 6.5 && d < depth * 0.7) continue;
     if (spots.some((s) => Math.hypot(s[0] - x, s[1] - d) < (s[2] || gapMin))) continue;
     spots.push([x, d]);
@@ -206,13 +220,31 @@ export function makeTown(t) {
       B.add('stone', box(w, h + 1.2, w), { matrix: m, tint: [0.97, 0.97, 0.97], grime: 1.4 });
       for (let k = 0; k < 3; k++) for (const [ox, oz, bw, bd] of [[(k - 1) * (w / 2 - 0.5) * 1, w / 2 - 0.25, 1.0, 0.5], [(k - 1) * (w / 2 - 0.5), -(w / 2 - 0.25), 1.0, 0.5], [w / 2 - 0.25, (k - 1) * (w / 2 - 0.5), 0.5, 1.0], [-(w / 2 - 0.25), (k - 1) * (w / 2 - 0.5), 0.5, 1.0]]) B.add('stone', box(bw, 0.9, bd, ox, h + 1.2, oz), { matrix: m, grime: 0 });
     };
+    // the wall that is being stormed: built in short lengths, so that it can stand broken down at a breach
+    // and leave an embrasure where each ladder will come up
+    const stormed = (ax, bx) => {
+      const n = Math.round((bx - ax) / 1.9), w = (bx - ax) / n;
+      for (let i = 0; i < n; i++) {
+        const x = ax + (i + 0.5) * w, k = wallTop(R, x);
+        if (k <= 0.03) continue;
+        const m = place(x, 0, 0, 1.2), h = k < 1 ? H * Math.max(0.1, k - rnd() * 0.14) : H;
+        B.add('stone', box(w + 0.03, h + 1.2, T), { matrix: m, grime: 1.4 });
+        if (k >= 1 && !R.lanes.some((l) => Math.abs(l.x - x) < 1.0)) B.add('stone', box(1.0, 0.85, 0.5, 0, H + 1.2, -side * (T / 2 - 0.25)), { matrix: m, grime: 0 });
+      }
+    };
     const G = gate + 2.7;
-    run(-half, 0, -G, 0); run(G, 0, half, 0); run(-half, 0, -half, depth); run(half, 0, half, depth);
+    if (R) { stormed(-half, -G); stormed(G, half); } else { run(-half, 0, -G, 0); run(G, 0, half, 0); }
+    run(-half, 0, -half, depth); run(half, 0, half, depth);
+    // fallen stone where the wall has been brought down
+    if (R) for (const g of R.gaps) if (!g.gate) for (let i = 0; i < 26; i++) {
+      const w = 0.4 + rnd() * 0.9;
+      B.add('stone', box(w, 0.2 + rnd() * 0.45, 0.4 + rnd() * 0.8), { matrix: place(g.x + (rnd() * 2 - 1) * (g.half + 2.5), (rnd() * 2 - 1) * 3.6, rnd() * 3.1, 0.12), tint: [0.92, 0.92, 0.9], grime: 0.5 });
+    }
     for (const x of [-half, -half * 0.66, -half * 0.33, half * 0.33, half * 0.66, half]) tower(x, 0);
     for (const x of [-half, half]) for (const d of [depth * 0.5, depth]) tower(x, d);
     tower(-G, 0.4, 10.2, 5.8); tower(G, 0.4, 10.2, 5.8);
     B.add('stone', box(gate * 2 + 0.2, 3.4, T + 1.2, 0, 4.4, 0), { matrix: place(0, 0.4, 0, 0), grime: 0 });
-    for (const k of [-1, 1]) B.add('timber', box(0.22, 4.3, gate - 0.2, 0, 0, 0), { matrix: place(k * (gate - 0.15), 2.6 + gate / 2, 0, 0.1), tint: [0.7, 0.66, 0.6] });
+    if (!R) for (const k of [-1, 1]) B.add('timber', box(0.22, 4.3, gate - 0.2, 0, 0, 0), { matrix: place(k * (gate - 0.15), 2.6 + gate / 2, 0, 0.1), tint: [0.7, 0.66, 0.6] });
   } else if (walls === 1) {
     // gate towers of a timber palisade: four posts, a fighting platform, a thatched cap
     for (const k of [-1, 1]) {
@@ -221,7 +253,7 @@ export function makeTown(t) {
       B.add('timber', box(3.6, 0.22, 3.6, 0, 4.3, 0), { matrix: m, grime: 0 });
       for (const [x, z, w, d] of [[0, -1.75, 3.6, 0.1], [0, 1.75, 3.6, 0.1], [-1.75, 0, 0.1, 3.6], [1.75, 0, 0.1, 3.6]]) B.add('timber', box(w, 1.1, d, x, 4.5, z), { matrix: m, tint: [0.9, 0.88, 0.84], grime: 0 });
       B.add('thatch', new THREE.ConeGeometry(3.3, 2.1, 4, 1, true).rotateY(Math.PI / 4).translate(0, 7.4 + 1.0, 0), { matrix: m, mapping: 'round', su: 14, sv: 3.4, grime: 0 });
-      B.add('timber', box(0.2, 3.3, gate - 0.3, 0, 0, 0), { matrix: place(k * (gate - 0.2), 2.4 + gate / 2, 0, 0.1), tint: [0.8, 0.76, 0.7] });
+      if (!R) B.add('timber', box(0.2, 3.3, gate - 0.3, 0, 0, 0), { matrix: place(k * (gate - 0.2), 2.4 + gate / 2, 0, 0.1), tint: [0.8, 0.76, 0.7] });
     }
     B.add('timber', box(gate * 2 + 1.2, 0.4, 0.4, 0, 4.0, 0), { matrix: place(0, 0, 0, 0), grime: 0 });
   }
@@ -236,9 +268,13 @@ export function makeTown(t) {
     const G = gate + 0.2;
     run(-half, depth, -half, 0); run(-half, 0, -G, 0); run(G, 0, half, 0); run(half, 0, half, depth);
     const mat = materials().timber.clone(); mat.vertexColors = false;
-    const mesh = new THREE.InstancedMesh(log, mat, line.length), col = new THREE.Color();
-    line.forEach(([x, d], i) => {
-      const z = front + side * d, k = 0.85 + rnd() * 0.3;
+    // under storm: no logs where the palisade has been pulled down, stumps beside that, and a notch where each ladder comes over
+    const stand = R ? line.filter(([x, d]) => d !== 0 || wallTop(R, x) > 0.03) : line;
+    const mesh = new THREE.InstancedMesh(log, mat, stand.length), col = new THREE.Color();
+    stand.forEach(([x, d], i) => {
+      const z = front + side * d;
+      let k = 0.85 + rnd() * 0.3;
+      if (R && d === 0) { const w = wallTop(R, x); if (w < 1) k *= 0.2 + 0.8 * w * (0.6 + rnd() * 0.4); else if (R.lanes.some((l) => Math.abs(l.x - x) < 0.5)) k = 0.68; }
       Q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.06, rnd() * 6.28, (rnd() - 0.5) * 0.06));
       mesh.setMatrixAt(i, M.compose(P.set(x + (rnd() - 0.5) * 0.05, heightAt(x, z) - 0.3, z + (rnd() - 0.5) * 0.05), Q, S.set(1, k, 1)));
       const v = 0.75 + rnd() * 0.4; mesh.setColorAt(i, col.setRGB(v, v * 0.97, v * 0.92));
@@ -247,6 +283,65 @@ export function makeTown(t) {
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
     mesh.userData.own = [log, mat];
     group.add(mesh);
+  }
+
+  group.tick = () => {};
+  if (R) {
+    const mats = materials();
+    // --- the bank behind the wall, with the walkway along its top ---
+    const xs = [];
+    for (let x = -half + 1.5; x <= half - 1.49; x += 1.5) xs.push(x);
+    for (const g of R.gaps) for (const k of [-1, 1]) xs.push(g.x + k * g.half, g.x + k * (g.half + R.Rx));
+    xs.sort((a, b) => a - b);
+    const dA = R.stone ? 1.05 : R.d0 + 0.03, ds = [dA, dA, R.d1, R.d1 + R.B * 0.34, R.d1 + R.B * 0.67, R.inside + 0.35], nd = ds.length;
+    const pos = [], uv = [], col = [], idx = [];
+    xs.forEach((x, i) => ds.forEach((d, j) => {
+      const z = front + side * d, top = j === 0 || j === nd - 1 ? -0.2 : rampartHeight(R, x, Math.min(d, R.inside - 0.01));
+      pos.push(x, heightAt(x, z) + top, z); uv.push(x / 3, (d + (j === 0 ? -top : 0)) / 3);
+      const v = j === 0 ? 0.62 : j <= 2 ? 0.95 : 0.85; col.push(v, v, v);
+      if (i && j) { const a = (i - 1) * nd + j - 1, b = a + 1, c = a + nd, e = c + 1; if (side > 0) idx.push(a, b, c, b, e, c); else idx.push(a, c, b, b, c, e); }
+    }));
+    const bank = new THREE.BufferGeometry();
+    bank.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bank.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); bank.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    bank.setIndex(idx); bank.computeVertexNormals();
+    const bankMesh = new THREE.Mesh(bank, mats.earth);
+    bankMesh.castShadow = true; bankMesh.receiveShadow = true;
+    group.add(bankMesh);
+
+    // --- ladders: lying ready until the rules raise them ---
+    const wood = mats.timber.clone(); wood.vertexColors = false; wood.color.setRGB(1.25, 1.12, 0.9);
+    const L = Math.hypot(R.run, R.H) + 0.8, lean = Math.atan2(R.run, R.H), flat = -(Math.PI / 2 - 0.04);
+    const rungs = [box(0.07, L, 0.07, -0.26, 0, 0), box(0.07, L, 0.07, 0.26, 0, 0)];
+    for (let y = 0.35; y < L - 0.1; y += 0.32) rungs.push(box(0.56, 0.045, 0.045, 0, y, 0));
+    const ladderGeo = mergeGeometries(rungs);
+    const U = ladderGeo.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * 0.2, U.getY(i) * 2);
+    const ladders = R.lanes.map((l, i) => {
+      const mesh = new THREE.Mesh(ladderGeo, wood), pivot = new THREE.Group(), z = front + side * (R.d0 - R.run);
+      mesh.castShadow = true; if (!i) mesh.userData.own = [ladderGeo, wood];
+      pivot.position.set(l.x, heightAt(l.x, z) + 0.03, z); pivot.rotation.y = side > 0 ? 0 : Math.PI; pivot.add(mesh); group.add(pivot);
+      return { l, mesh, pivot };
+    });
+
+    // --- the gate: two leaves that stand shut until it is broken or thrown open ---
+    const gap = R.gaps[0], gh = R.stone ? 4.3 : 3.3, gd = R.stone ? 0.4 : 0.05;
+    const leafGeo = mergeGeometries([box(gate, gh, 0.16, gate / 2, 0, 0), box(gate - 0.1, 0.22, 0.24, gate / 2, gh * 0.28, 0), box(gate - 0.1, 0.22, 0.24, gate / 2, gh * 0.74, 0)]);
+    const LU = leafGeo.attributes.uv; for (let i = 0; i < LU.count; i++) LU.setXY(i, LU.getX(i) * 2.2, LU.getY(i) * 0.9);
+    const door = mats.timber.clone(); door.vertexColors = false; door.color.setRGB(0.72, 0.66, 0.58);
+    const leaves = [-1, 1].map((k) => {
+      const mesh = new THREE.Mesh(leafGeo, door), z = front + side * gd;
+      mesh.castShadow = true; mesh.receiveShadow = true; if (k < 0) mesh.userData.own = [leafGeo, door];
+      mesh.position.set(k * gate, heightAt(0, z) - 0.1, z); group.add(mesh);
+      return { k, mesh };
+    });
+    let swing = gap.open ? 1 : 0, last = performance.now();
+    group.tick = () => {
+      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+      for (const { l, mesh, pivot } of ladders) { const e = l.k * l.k * (3 - 2 * l.k); pivot.visible = l.up || l.t > 0.15; mesh.rotation.x = l.up ? flat + (lean - flat) * e : flat; }
+      swing += Math.max(-dt / 1.3, Math.min(dt / 1.3, (gap.open ? 1 : 0) - swing));
+      const e = swing * swing * (3 - 2 * swing) * 0.93;
+      for (const { k, mesh } of leaves) mesh.rotation.y = k < 0 ? -side * (Math.PI / 2) * e : Math.PI + side * (Math.PI / 2) * e;
+    };
+    group.tick();
   }
 
   group.dispose = () => group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.own) o.userData.own[1].dispose(); } });

@@ -13,6 +13,7 @@
     "faces": "node tools/build-faces.mjs",
     "horse": "node tools/build-horse.mjs",
     "sim": "node tools/sim-test.mjs",
+    "storm": "node tools/storm-test.mjs",
     "campaign": "node tools/campaign-test.mjs"
   },
   "dependencies": {

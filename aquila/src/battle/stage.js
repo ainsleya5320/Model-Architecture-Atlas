@@ -118,6 +118,7 @@ export async function createStage() {
   const hud = new Hud();
   const audio = new BattleAudio();
   const input = new Input(canvas);
+  let ladderSaid = false;
   let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, horseWarned = false, camLift = 0, fovNow = 58, leans = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
@@ -212,6 +213,9 @@ export async function createStage() {
         case 'parry': if (e.b === p) hud.say('Turned aside — strike now.', 'good'); break;
         case 'guardbreak': if (e.b === p) hud.say('Your guard is beaten down.', 'bad'); break;
         case 'death': if (e.b === p) hud.say('You have fallen. The line fights on without you.', 'bad'); break;
+        case 'ladder': if (!ladderSaid) { ladderSaid = true; hud.say(e.team === TEAM.ROME ? 'The ladders are going up.' : 'They have ladders against the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
+        case 'overwall': hud.say(e.team === TEAM.GAUL ? 'Our men are on the wall!' : 'The enemy is over the wall!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
+        case 'gate': hud.say(e.team === TEAM.GAUL ? 'The gate is open!' : 'They have opened the gate!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'result': resultTimer = 4; break;
       }
     }
@@ -283,7 +287,7 @@ export async function createStage() {
     if (testCam && params.get('follow')) { const u = battle.units.find((v) => v.name.toLowerCase().includes(params.get('follow'))), m = u?.agents.filter((x) => !x.gone); if (m?.length) { fx = m.reduce((t, x) => t + x.x, 0) / m.length; fz = m.reduce((t, x) => t + x.z, 0) / m.length; fy = heightAt(fx, fz); } } // test: look at a unit
     if (!testCam || testCam.length < 6) fy += camLift * 0.9;
     camera.position.set(fx - sy * cp * dist - cy * side + jx, fy + 1.95 + sp * dist + jy, fz - cy * cp * dist + sy * side);
-    camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.35);
+    camera.position.y = Math.max(camera.position.y, (battle ? battle.surface(camera.position.x, camera.position.z) : heightAt(camera.position.x, camera.position.z)) + 0.35);
     look.set(fx - cy * side + sy * 12, fy + 1.75 - sp * 12 * 0.9, fz + sy * side + cy * 12);
     camera.lookAt(look);
     // the field of view opens a little at the gallop
@@ -324,7 +328,7 @@ export async function createStage() {
     const ph = p.horse;
     if (ph) {
       const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.hAnim], ph.hT);
-      crowd.add('horse', ph.x, heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE);
+      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE);
       if (p.mounted) saddle(ph, ph.yaw, k, 1);
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
@@ -360,7 +364,7 @@ export async function createStage() {
     if (AUTO && params.get('town')) { const [culture, walls, side] = params.get('town').split(','); field.town = { culture, walls: +walls }; field.defender = +side || 1; } // test: put a town on the field
     const town = world.setField(field);
     battle = options.build({ seed: seed++, heightAt, timing, town });
-    battle.town = town;
+    battle.setTown(town);
     battle.sides ??= ['Rome', 'Gauls'];
     for (const [i, name] of ['--rome', '--gaul'].entries()) { if (battle.colours?.[i]) hud.el.style.setProperty(name, battle.colours[i]); else hud.el.style.removeProperty(name); }
     tints = battle.agents.map((a) => {
@@ -385,7 +389,7 @@ export async function createStage() {
     input.yaw = 0; input.pitch = 0.2;
     hud.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length);
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = false; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge

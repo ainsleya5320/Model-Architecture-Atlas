@@ -38,6 +38,15 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   then the garrison may sally, and a friendly army may march to break the lines together with the
   garrison. Marching the besiegers away raises the siege. A besieged town earns little, builds
   nothing and musters no one.
+- **Storming a wall.** A storm of a palisade or stone wall is fought at the wall itself. The
+  garrison mans the walkway either side of the gate, with bowmen further along and a reserve in
+  the street behind. Foot who reach the wall raise ladders and go up them a few at a time, and the
+  men at the top fight for a footing. One season of siege gives ladders only; two have broken the
+  gate; three have also opened a breach in the wall. Attackers who hold the gateway from inside
+  throw the gate open. Nobody rides at a wall, so the horse of both sides fight on foot. You can
+  climb too: get down (E), walk onto the foot of a ladder and keep going; when you hold the wall
+  you start on the walkway with your horse in the street. By the headless test, ladders alone
+  want about a third more men than an even fight in the open, and a great deal of nerve.
 - **Generals** ride with one unit and steady every unit beside them, on the field and when a battle
   is settled off it; in a town they govern it (better order, more tax). They gain command by
   winning hard fights, die in lost ones, of old age, and sometimes when you fall leading them
@@ -67,6 +76,7 @@ Then open the printed address. Other commands:
 | `npm run build` | Static site in `dist/` |
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
+| `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds) |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
 | `npm run audio` | Rebuilds the sound sprite (`src/assets/sounds.mp3` and its index) from the downloaded recordings |
@@ -128,10 +138,10 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers and the turn runner; `ui.js` is the map screen. |
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
-| `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate. No rendering, so it runs in Node. |
+| `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
 | `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
-| `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate. |
+| `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
 | `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up; `tools/cavalry.html` shows horses and riders. |
 | `dev/` | Preview pages for a single figure, the crowd renderer, and the world. |
@@ -179,8 +189,13 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   they do not always sit on the roads painted on the map. A power has one army in a place at most,
   of eight units; a general cannot change the unit he rides with. Armies in the field are not
   reinforced: only a garrison's units are brought back up to strength.
-- A storm is fought before the walls like any assault (the garrison forms up at the breach); nobody
-  climbs a ladder or mans a rampart. A siege by sea is treated like one by land.
+- On a wall: men go up a ladder at a slowed walk, standing upright (there is no climbing
+  animation), and the ladders raise themselves once two men reach the foot: nobody is seen carrying
+  one. Ladders cannot be pushed off, and there are no rams or towers on the field: what the siege
+  works achieved is already done when the battle opens. Towers are solid, but nobody fights from
+  the top of one. Arrows can pass through the wall's stonework. Only walled towns are stormed this
+  way; an open town, an assault without a siege, a sally and a relief are still fought in front of
+  the town. A siege by sea is treated like one by land.
 - The rival powers storm as soon as the odds allow, so they rarely starve a town out, and they do
   not hold games. Only Rome is playable, and only Rome hears from the Senate.
 - Money still piles up in a large empire; games and the governors' cut slow it, no more.

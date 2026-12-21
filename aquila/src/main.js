@@ -51,18 +51,24 @@ async function fight(ctx) {
     // in a fight before a town, behind the side it belongs to, and if it belongs to neither it is not on the field
     const mineBehind = open ? (held.owner === PLAYER ? true : held.owner === (attacking ? ctx.defender : ctx.attacker) ? false : null) : attacking === camp;
     const where = here ? `before ${name}` : `on ${name}`;
+    // a storm of a walled town is fought at the wall itself: ladders, and whatever the siege has opened
+    const walled = ctx.kind === 'storm' && built > 0, breach = ctx.breach || 0;
+    const works = breach >= 0.59 ? `the gate is broken and the ${wall} is breached` : breach >= 0.39 ? 'the gate is broken in' : `the ${wall} still stands whole`;
+    const onWall = attacking
+      ? [`The storming of ${name}`, `After the siege, ${works}. ${breach >= 0.39 ? 'Send the men through, and up the ladders beside.' : 'It must be taken with ladders: bring the foot up to the wall and they will raise them.'} A horse cannot climb, so get down (E) to go up yourself; your horsemen fight on foot today.`]
+      : [`The storming of ${name}`, `The besiegers are coming on with ladders, and ${works}. Your garrison mans the wall; you stand on the walkway beside the gate, with your horse in the street behind.`];
     const foe = the(attacking ? ctx.defender : ctx.attacker, true);
     const intro = {
       assault: attacking ? [`The assault on ${name}`, `The enemy ${wall ? `has come out from the ${wall} to meet you` : 'is drawn up before the town'}, and will hold that ground until you close.`] : [`The defence of ${name}`, `${foe} ${ctx.sea ? 'came ashore this morning' : 'came up the road this morning'}. Your men are drawn up before the town.`],
-      storm: attacking ? [`The storming of ${name}`, `Your rams have opened the ${wall || 'defences'} in places. The garrison has formed up before the breach, and will hold that ground until you close.`] : [`The storming of ${name}`, `The besiegers have opened the ${wall || 'defences'} in places and are coming for the breach. Your garrison is drawn up before it.`],
+      storm: walled ? onWall : attacking ? [`The storming of ${name}`, `Your rams have opened the ${wall || 'defences'} in places. The garrison has formed up before the breach, and will hold that ground until you close.`] : [`The storming of ${name}`, `The besiegers have opened the ${wall || 'defences'} in places and are coming for the breach. Your garrison is drawn up before it.`],
       sally: attacking ? [`The sally from ${name}`, 'The gates are open behind you. The besiegers stand to arms along their ditch, and will hold it until you close.'] : [`The siege lines before ${name}`, `The gates of ${name} have opened and the garrison is coming out. Your men stand to arms along their ditch.`],
       relief: attacking ? [`The relief of ${name}`, 'Your army has joined the garrison before the town. The besiegers stand to arms along their ditch, and will hold it until you close.'] : [`The siege lines before ${name}`, 'A relieving army has joined the garrison and is coming on. Your men stand to arms along their ditch.'],
       field: attacking ? [`The battle ${where}`, `${foe} ${here ? 'is drawn up in the open' : 'bars the road'}, and will hold that ground until you close.`] : [`The battle ${where}`, `${foe} ${here ? 'has come up' : 'came up the road this morning'}, and is coming on. Your men are drawn up to receive them.`],
     }[ctx.kind || 'assault'];
     battle = await s.run({
-      field: { terrain, seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null },
+      field: { terrain, seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null, storm: walled ? { breach } : null },
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
-      intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ride as ${general.name}.` : 'No general is with this army; you ride as its senior centurion.'}` },
+      intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ${walled && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${walled && !attacking ? 'command' : 'ride'} as its senior centurion.`}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);
@@ -104,6 +110,15 @@ async function quickBattle() {
     const s = await getStage();
     const { standardBattle } = await import('./battle/sim.js');
     const kinds = Object.keys(s.terrains), terrain = params.get('terrain') || kinds[params.has('seed') ? +params.get('seed') % kinds.length : Math.floor(Math.random() * kinds.length)];
+    if (params.get('storm')) {
+      // test: storm=walls,breach,attack|defend[,cohorts,warbands] puts a walled town on the field and storms it
+      const [walls, breach, who, nr = 3, ng = 4] = params.get('storm').split(','), attack = who !== 'defend';
+      const { battleFromArmies } = await import('./battle/scenario.js');
+      const army = (f, list) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: list.map(([type, men, fury], i) => ({ type, men, xp: 0, name: `${type[0].toUpperCase()}${type.slice(1)} ${NUMERAL[i] || i + 1}`, fury: !!fury, look: LOOKS[f] })) });
+      const rome = army(0, [...Array(+nr).fill(['legionary', 40]), ['archer', 24], ['cavalry', 16]]), gaul = army(1, [...Array(+ng).fill(['tribesman', 42, true]), ['archer', 24], ['cavalry', 16]]);
+      await s.run({ build: (o) => battleFromArmies({ ...o, mine: rome, theirs: gaul, enemyAttacks: !attack, moraleBonus: attack ? [0, 8] : [8, 0] }), field: { terrain, defender: attack ? 1 : -1, town: { culture: attack ? 'barbarian' : 'roman', walls: +walls }, storm: { breach: +breach } }, intro: { sub: 'A storm', fine: 'Test.' }, exit: 'Back to the menu', withdraw: 'Quit the field' });
+      return showMenu();
+    }
     await s.run({ build: (o) => standardBattle(o), field: { terrain }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
   } catch (err) {
     console.error(err);

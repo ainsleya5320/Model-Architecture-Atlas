@@ -5,6 +5,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS } from '../assets.js';
 import { makeTown } from './town.js';
+import { makeRampart } from '../battle/rampart.js';
 
 const TILE = 5; // metres per ground-texture repeat
 const SIZE = 900; // terrain edge length
@@ -353,19 +354,22 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
    * Lays out the ground for a battle. field = { terrain, seed, defender: +1 (the enemy holds the far side) | -1,
    * town: { culture, walls } | null }. Returns what the battle rules need to know about the town, or null.
    */
-  function setField({ terrain: kind = 'meadow', seed = 0, defender = 1, town: settlement = null } = {}) {
+  function setField({ terrain: kind = 'meadow', seed = 0, defender = 1, town: settlement = null, storm = null } = {}) {
     const rnd = mulberry(seed * 7919 + 17);
+    let rampart = null;
     Object.assign(F, TERRAINS[kind] || TERRAINS.meadow, { kind, ox: seed ? Math.floor(rnd() * 4000) : 0, oz: seed ? Math.floor(rnd() * 4000) : 0, uphill: defender, town: null });
     if (settlement) {
-      const front = defender > 0 ? 96 : -68;
+      // (a town being stormed stands close: the fight is at its wall, not in front of it)
+      const assault = storm && settlement.walls > 0, front = assault ? (defender > 0 ? 60 : -30) : defender > 0 ? 96 : -68;
+      rampart = assault ? makeRampart({ walls: settlement.walls, gate: TOWN.gate, half: TOWN.half, breach: storm.breach || 0, seed: seed || 1 }) : null;
       let level = 0; for (let i = -4; i <= 4; i++) level += rawHeight(i * 20, front) / 9;
       F.town = { ...TOWN, side: defender, front, level, walled: settlement.walls > 0 };
     }
     scene.fog.density = F.fog;
     terrain.rebuild(); grassMesh.rebuild(); trees.rebuild();
     if (town) { scene.remove(town); town.dispose(); town = null; }
-    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt }); scene.add(town); }
-    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled };
+    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt, rampart }); scene.add(town); }
+    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart };
   }
   setField();
 
@@ -385,6 +389,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   const tmp = new THREE.Vector3();
   /** Keeps the shadowed area centred ahead of the camera, snapped to shadow texels so edges do not shimmer. */
   function update(camera, focus) {
+    if (town) town.tick();
     sky.position.copy(camera.position);
     tmp.copy(focus);
     const a = Math.round(tmp.dot(right) / texel) * texel, b = Math.round(tmp.dot(upv) / texel) * texel, c = tmp.dot(sunDir);

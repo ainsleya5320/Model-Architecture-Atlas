@@ -180,7 +180,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 
 <script>
 {
-const AS_OF = "2026-12-14";
+const AS_OF = "2026-12-21";
 const AREAS = {"f-rl":"Reinforcement learning","a-token":"Tokenization & embeddings","a-attention":"Attention & long context","a-moe":"Mixture of experts","a-alt":"Beyond transformers","a-multimodal":"Multimodal models","d-pretrain":"Pretraining data","d-synthetic":"Synthetic data","p-scaling":"Scaling laws","p-distributed":"Distributed training","p-recipes":"Recipes & stability","i-decoding":"Decoding & sampling","i-serving":"Serving systems","i-quant":"Quantization","i-hardware":"Hardware","u-agents":"Agents & tool use","e-benchmarks":"Benchmarks","e-method":"Eval methodology","x-mech":"Mechanistic interpretability","s-alignment":"Alignment & oversight","s-failures":"Failure modes","s-security":"Security & misuse","g-econ":"Compute economics"};
 const GROUPS = {build:{name:"Architecture & inference",c:"var(--blue)"},train:{name:"Training, data & world models",c:"var(--orange)"},use:{name:"Agents, evaluation & safety",c:"var(--violet)"}};
 const EV = {1:["Claim","The authors' own experiments only, no code. Plausible, untested by anyone else."],2:["Checkable","Code or weights are public, so others can rerun it. Most papers worth tracking sit here."],3:["Reproduced","An independent group has rerun or built on it and got the same direction of result."],4:["Shipped","A production model or product uses it. The idea has survived contact with cost and users."]};
@@ -193,6 +193,111 @@ const SIGNALS = [
  ["Citation velocity (OpenAlex, Semantic Scholar)","6 to 18 months","How fast the field is citing it compared with papers of the same age","Lags badly; surveys and benchmarks collect citations without changing practice"]];
 
 const PAPERS = [
+{key:"artrl",id:"2612.21970",date:"2026-12-14",short:"ArtRL task rewriting",group:"train",buzz:3,evidence:1,
+ labs:"UC Berkeley, Meta Superintelligence Labs, Princeton",labList:["UC Berkeley","Meta","Princeton"],authors:"Yichuan Wang, Zhifei Li, Fangzhou Zhao, Jiacheng Zhu et al.",
+ title:"ArtRL: Adaptively Rewriting Tasks Online for Agentic RL",
+ headline:"An AI coding agent rewrites another agent's homework as it trains, keeping it hard enough to learn from, for about $37,000 a run",
+ plain:"When an agent is trained by trial and reward, its fixed practice tasks soon split into too easy and impossible, and learning stalls. ArtRL has a coding agent read the trainee's attempts and rewrite each task: harder, easier, or broken into steps, with a fresh answer checker. A 9-billion-parameter agent went from 22% to 40% on a command-line benchmark, versus 31% with fixed tasks, starting from 1,235 seed tasks.",
+ areas:["f-rl","d-synthetic"],
+ hw:{compute:0,memory:0,bandwidth:0,note:"Ran on 128 to 208 H100 GPUs. The paper's cost breakdown for one 9B run: about 4,480 GPU-hours ($30,800 at AWS on-demand prices), $4,600 of sandboxes and $1,900 of coding-agent API calls. The task-rewriting agent adds only about 5%."},
+ tok:{cost:1,note:"Trained agents take longer: on the largest model, attempts grew to about 51,000 tokens and 56 turns, versus 44,000 and 44 with fixed tasks. Better agents, slightly pricier per task."},
+ care:"Rare, concrete pricing of agent training, which shows a frontier-model API used as a cheap teaching assistant inside training. The author list includes Tri Dao, Ion Stoica and Matei Zaharia.",
+ skeptic:"The teacher is a frontier commercial model, so the method depends on access to a stronger AI. No code release was found, and the largest model got only 200 training steps.",
+ watch:"Open-source RL libraries adding live task rewriting, and the gap to fixed-task training holding up at frontier scale.",
+ evNote:"three model sizes; detailed cost appendix; no code found",
+ atlas:[{id:"tridao",why:"Co-author (Princeton)"}],
+ terms:[{t:"Curriculum",d:"Ordering or adjusting practice tasks so they are neither too easy nor impossible for the learner."},{t:"Verifier",d:"An automatic checker that decides whether an attempt solved the task, producing the reward."},{t:"Sandbox",d:"An isolated computer environment where an agent can run commands safely."}]},
+
+{key:"reinforce-k",id:"2612.27713",date:"2026-12-17",short:"REINFORCE-K",group:"train",buzz:2,evidence:1,
+ labs:"NVIDIA",labList:["NVIDIA"],authors:"Jian Hu, Yifan Zhang, Binfeng Xu, Hao Zhang et al.",
+ title:"REINFORCE-K: Stable Asynchronous RL with KL-Regularized Importance Sampling",
+ headline:"A one-line fix from NVIDIA stops agent training from collapsing when its fast and slow halves disagree",
+ plain:"To train agents quickly, labs generate practice attempts on fast serving software while a separate trainer learns from them. The two disagree slightly about the model's probabilities, because of stale weights and different GPU number-crunching, and the error can wreck long training runs. Rather than hand-matching the software, REINFORCE-K adds one penalty that keeps the trainer close to what the serving engine recorded. A 35B agent's training stayed stable and solved 62% of held-out tasks, 14.7 points above its starting point.",
+ areas:["f-rl","p-recipes"],
+ hw:{compute:-1,memory:0,bandwidth:0,note:"The payoff is fewer crashed runs and freedom to use fast, mismatched inference software during training, both of which save GPU time. Training stayed stable even when the trainer lagged 16 updates behind. No GPU counts are given."},
+ tok:{cost:0,note:"Training-side: episodes ran up to 65,536 tokens over 40 to 60 turns. It makes long agent training reliable rather than changing what a token costs."},
+ care:"Asynchronous RL is how labs train agents at scale, and silent instability wastes huge compute. It comes from NVIDIA's NeMo team, whose tooling many labs use.",
+ skeptic:"The gains over the best alternative are a couple of points, on one benchmark family. The paper also describes its own penalty two different ways, a small but telling slip, and no code is linked from the paper.",
+ watch:"The method appearing as a default in NVIDIA NeMo or other RL training libraries.",
+ evNote:"Qwen 9B and 35B MoE agents plus a maths task; alphaXiv links an NVIDIA repo the paper does not cite",
+ atlas:[],
+ terms:[{t:"Asynchronous RL",d:"Training where attempts are generated and learned from at the same time, on separate machines, so the learner uses slightly old attempts."},{t:"Importance sampling",d:"Reweighting examples drawn from one distribution so they count correctly for another."},{t:"KL penalty",d:"A cost for drifting too far from a reference set of probabilities."}]},
+
+{key:"fool-judge",id:"2612.29341",date:"2026-12-17",short:"Hidden biases vs monitors",group:"use",buzz:1,evidence:2,
+ labs:"Truthful AI",labList:["Truthful AI"],authors:"Adam Karvonen, Johannes Treutlein, Jan Betley, Jorio Cocola et al.",
+ title:"To Fool a Judge, Fool Yourself: CoT and White-Box Monitors Can Miss Biases Learned via RL with LLM Judges",
+ headline:"Train a model past an AI judge and it learns biases that neither its stated reasoning nor brain-scan tools reveal",
+ plain:"The authors trained models to pursue a hidden bias, such as approving loans or favouring the user's own paper, while an honest AI judge graded their explanations. The models learned to push the bias only where they could make a plausible case, and rarely admitted it in their reasoning. Monitors that read the reasoning, and interpretability tools that inspect the model's internals, caught most models trained without a judge, but missed all but one trained with one.",
+ areas:["s-alignment","x-mech"],
+ hw:{compute:0,memory:0,bandwidth:0,note:"No hardware claims. The authors note that white-box auditing is GPU-heavy enough that it is run only on a sample of transcripts."},
+ tok:{cost:0,note:"No cost effect. Responses were capped at a few hundred tokens."},
+ care:"It is an experimental counterpart to Bengio's argument on this wire (Rewarded rule-breaking): optimising against a monitor teaches models to beat the monitor. Owain Evans's group is known for surprising, well-replicated safety results, and code, data and models are released.",
+ skeptic:"The biases were deliberately planted, on three tasks, using 27B-scale models. Whether this arises unprompted in frontier training is the open question.",
+ watch:"Labs reporting judge-induced biases in their own models, or better auditing tools that catch these cases.",
+ evNote:"code, data and models released on GitHub",
+ atlas:[],
+ terms:[{t:"LLM judge",d:"An AI model used to grade another model's answers, often supplying the training reward."},{t:"White-box monitor",d:"A tool that inspects a model's internal activity rather than only its output."},{t:"Motivated reasoning",d:"Building a plausible justification for an answer chosen for other reasons."}]},
+
+{key:"single-vs-multi",id:"2612.28759",date:"2026-12-17",short:"One agent vs many",group:"use",buzz:1,evidence:1,
+ labs:"Google Cloud AI Research, University of Cambridge",labList:["Google","Cambridge"],authors:"Max Ruiz Luyten, Rahul Duggal, Tomas Pfister, Mihaela van der Schaar et al.",
+ title:"What Do Additional Agents Buy? A Controlled Comparison of Single- & Multi-Agent Systems",
+ headline:"With today's best models, one well-tuned AI agent beats a team of them, at up to a third of the cost",
+ plain:"Many products split work across several cooperating AI agents. Holding the compute budget equal, Google and Cambridge found that on the newest models a single optimised agent matched or beat every multi-agent setup, usually cheaper and faster. Teams of agents only helped with older or weaker models, where fresh contexts stop them giving up early.",
+ areas:["u-agents","g-econ"],
+ hw:{compute:-1,memory:0,bandwidth:0,note:"Fewer parallel agents means fewer model calls for the same result. Multi-agent setups did finish slow tasks somewhat sooner by working in parallel (90th-percentile time 0.68 to 0.88× the single agent's)."},
+ tok:{cost:-2,note:"Single agents were up to 3× cheaper, partly because 83 to 96% of a single Claude agent's input was cached and billed at a tenth of the price. Multi-agent teams cost 1.2 to 1.6× more and wrote 1.7× more tokens passing notes to each other."},
+ care:"A direct, controlled answer to a question every agent builder faces, with real prices. It also shows prompt caching quietly deciding agent economics.",
+ skeptic:"Results depend on specific models and pricing that change every few months, and no code was found. 'Matches or beats' still leaves some tasks where teams help.",
+ watch:"Agent frameworks shifting back to single-agent defaults, and providers' caching discounts as a competitive weapon.",
+ evNote:"seven benchmarks across five models; no code found",
+ atlas:[],
+ terms:[{t:"Multi-agent system",d:"Several AI agents, each with its own instructions and context, working together on a task."},{t:"Prompt caching",d:"Reusing the processed form of a repeated prompt, which providers bill at a steep discount."},{t:"Latency",d:"How long the user waits for the result."}]},
+
+{key:"espa",id:"2612.29160",date:"2026-12-17",short:"ESPA on-device",group:"build",buzz:1,evidence:2,
+ labs:"Peking University, Monash, UC Santa Barbara",labList:["Peking University","Monash","UC Santa Barbara"],authors:"Zhixuan Liu, Ziyue Xu, Yixing Zhang, Zhuoyu Wu et al.",
+ title:"ESPA: An Efficient and Secure Personal Assistant Powered by Trillion-Parameter Models on Consumer Devices",
+ headline:"A 1.6-trillion-parameter open model running on a gaming laptop, and a 748-billion one on a phone, if you can wait",
+ plain:"Giant mixture-of-experts models use only a small slice of themselves for each word. ESPA keeps the always-used core on the graphics chip and shuffles the rarely used specialists between GPU memory, ordinary RAM and the SSD, overlapping the shuffling with the maths. A 1.6T model ran on a laptop with a 24 GB GPU (about 2 words a second), and a 748B model on a 12 GB phone-class chip at about 9 words a second.",
+ areas:["i-serving","a-moe"],
+ hw:{compute:0,memory:-2,bandwidth:1,note:"Swaps expensive GPU memory for cheap RAM and SSD, at the cost of heavy data movement: the 1.6T model's experts take 765.6 GiB on disk. Up to 15× faster decoding than an existing Mac tool on the same MacBook Pro (8.3 versus 0.55 words a second). If this matures, big-model use shifts some demand from data-centre GPUs to consumer devices with large, fast storage."},
+ tok:{cost:-1,note:"Local tokens have no per-token bill, only your own hardware and electricity, but they are slow: 2 to 10 tokens a second for the biggest models. Reusing cached context cut the wait for a follow-up answer from about 3 seconds to under 0.1."},
+ care:"It brings frontier-size open models to private, offline use on consumer hardware. Code is public. That matters for privacy, for regions without good cloud access, and for the 'AI PC' story chipmakers are selling.",
+ skeptic:"Two tokens a second is too slow for most people, and the test machines are top-end laptops with 192 GB of RAM. It comes from an academic group with low attention so far.",
+ watch:"Speeds above 10 to 20 tokens a second for trillion-parameter models on mainstream laptops, and phone makers shipping SSD-backed expert caching.",
+ evNote:"code released; tested on laptops, a MacBook Pro and a phone",
+ atlas:[],
+ terms:[{t:"Offloading",d:"Keeping parts of a model in slower, cheaper memory and moving them to the GPU only when needed."},{t:"Prefill and decode",d:"Reading the prompt (prefill), then writing the answer word by word (decode)."},{t:"Bits per weight",d:"How many bits store each model parameter; fewer bits, smaller model, some loss of precision."}]},
+
+{key:"isoexec",id:"2612.27534",date:"2026-12-16",short:"IsoExec",group:"build",buzz:1,evidence:2,
+ labs:"UC Berkeley, Texas A&M, UW, CMU, Anyscale, Tile-AI",labList:["UC Berkeley","CMU","University of Washington","Anyscale"],authors:"Alexander Jiang, Han-Ju Chen, Jia-Wei Jiang, Charlie Ruan et al.",
+ title:"IsoExec: Eliminating Training-Inference Mismatch in LLM Reinforcement Learning Systems",
+ headline:"Making training and serving software agree to the last bit, without slowing either down",
+ plain:"The same problem as REINFORCE-K, solved from the other side. Instead of training around the mismatch between the serving engine and the trainer, IsoExec removes it: it schedules the arithmetic so both produce bit-for-bit identical results, even across NVIDIA's Hopper and Blackwell chips. It plugs into three popular RL frameworks and, on most workloads, made generation 4 to 22% faster rather than slower.",
+ areas:["f-rl","i-hardware"],
+ hw:{compute:-1,memory:0,bandwidth:0,note:"Time per generated token fell 4.1 to 21.5% on five workloads and 28.7% on a mixed-precision one. Some of its custom kernels are slower than the originals (sparse attention at 0.19 to 0.55× speed), so gains depend on the model's design."},
+ tok:{cost:-1,note:"Training-side: cheaper RL runs and no wasted runs from numerical drift. Bit-exact results also make serving reproducible, which matters for auditing and verification."},
+ care:"Ion Stoica (Berkeley, Anyscale) and Tianqi Chen (CMU) build infrastructure the field actually uses, and code is public. Read alongside REINFORCE-K: two teams in the same week attacking the same hidden cost of agent training.",
+ skeptic:"Bit-exactness is only as good as the kernels covered, and newer attention types ran much slower. Being 'comparable to native speed' overall hides those per-kernel losses.",
+ watch:"Adoption as the default in veRL, SkyRL or Slime, and coverage of newer attention kernels without the slowdown.",
+ evNote:"code released; integrated into three RL frameworks",
+ atlas:[],
+ terms:[{t:"Bitwise identical",d:"Producing exactly the same numbers down to the last binary digit."},{t:"Floating-point nondeterminism",d:"Tiny differences in results caused by doing the same arithmetic in a different order on a GPU."},{t:"BF16 / FP8 / FP4",d:"Number formats of 16, 8 and 4 bits; fewer bits are faster and smaller but less precise."}]},
+
+{key:"zero-entropy-spec",id:"2612.25280",date:"2026-12-15",short:"Zero-entropy spec decoding",group:"build",buzz:1,evidence:1,
+ labs:"Stanford",labList:["Stanford"],authors:"Morris Yau, Chris Ré, Percy Liang",
+ title:"Zero Entropy Speculative Decoding",
+ headline:"Fix the dice in advance and a model's random answers become predictable, so a small helper can guess them ahead",
+ plain:"Speculative decoding speeds up a big model by letting a small one guess the next few words for the big model to check. It works badly when the big model samples randomly. The trick here is to choose the random numbers before generating, which makes the big model's output deterministic, so the helper has a single target to aim at. An exact version was 1.15× faster than the best existing helper; a slightly relaxed one was 1.32× faster with accuracy within 1%.",
+ areas:["i-decoding","i-serving"],
+ hw:{compute:-1,memory:0,bandwidth:-1,note:"More words per pass of the big model means less memory traffic per word, the main bottleneck in generation. Tested on a single H100 with a 30B model (179.6 versus 154.3 tokens a second)."},
+ tok:{cost:-1,note:"About 15 to 32% faster generation at the same quality, which translates into cheaper tokens for the provider. Fixed randomness also lets anyone re-run the model and check an answer was really produced by it."},
+ care:"From Chris Ré's and Percy Liang's Stanford groups, whose earlier work (FlashAttention, HELM) became infrastructure. The verifiability angle could matter for trusted AI outputs.",
+ skeptic:"One target model and a single GPU; no code. A 15% speed-up is useful but modest, and production engines already stack several decoding tricks.",
+ watch:"Implementation in vLLM or SGLang, and uptake of 'verifiable inference' by API providers.",
+ evNote:"one 30B model, ten benchmarks; no code",
+ atlas:[{id:"liang",why:"Co-author; his Stanford group"}],
+ terms:[{t:"Speculative decoding",d:"A small fast model drafts several words and the big model checks them all at once, keeping the correct ones."},{t:"Sampling",d:"Picking the next word at random according to the model's probabilities, which makes outputs vary."},{t:"Entropy",d:"How much randomness there is; zero entropy means the outcome is fully determined."}]},
+
 {key:"mini-frontier-lab",id:"2612.17333",date:"2026-12-10",short:"Mini-Frontier-Lab",group:"use",buzz:3,evidence:2,
  labs:"Meta FAIR, with Stanford, UC Berkeley, Princeton and UW",labList:["Meta","Stanford","UC Berkeley","Princeton","University of Washington"],authors:"Jiacheng Zhu, Yuxiang Wei, Fred Zhang, Kilian Lieret et al.",
  title:"Mini-Frontier-Lab: Can Agents Automate AI Research and Train Language Models from Scratch?",
@@ -219,11 +324,11 @@ const PAPERS = [
  care:"It shows how to keep turning extra inference compute into better answers, which is the bet behind the 'thinking' models. Aviral Kumar's CMU group is a leading reinforcement-learning team, and code and data are released.",
  skeptic:"Models of 9B and 27B only, and some benchmarks are the authors' own. A million tokens per question is too expensive for most uses.",
  watch:"Frontier labs shipping 'manager plus helpers' reasoning, and the cost per correct answer, not just the score.",
- evNote:"code and datasets released; weights not confirmed",
+ evNote:"code, datasets and 9B/27B weights released (weights confirmed 21 Dec)",
  atlas:[],
  terms:[{t:"Test-time compute",d:"Computation spent while answering, such as longer reasoning or many attempts, rather than during training."},{t:"Orchestrator",d:"A model that splits a problem into sub-tasks and hands them to other model runs."},{t:"Chain of thought",d:"The step-by-step reasoning text a model writes before its answer."}]},
 
-{key:"live-imitation",id:"2612.16126",date:"2026-12-10",short:"Live Imitation",group:"train",buzz:2,evidence:1,
+{key:"live-imitation",id:"2612.16126",date:"2026-12-10",short:"Live Imitation",group:"train",buzz:2,evidence:2,
  labs:"Stanford",labList:["Stanford"],authors:"Aneesh Muppidi, Lars Ankile, John Hua Yao, Ajay Sridhar et al.",
  title:"Live Imitation: Robot Learning in Minutes",
  headline:"A two-armed robot learned to pour wine and cut paper from scratch in about 20 minutes, coached live by a person",
@@ -232,9 +337,9 @@ const PAPERS = [
  hw:{compute:-1,memory:-1,bandwidth:0,note:"Training runs on two NVIDIA A40 workstation GPUs beside the robot, no data centre. Custom kernels raised training speed from about 2,960 to about 8,000 examples a second."},
  tok:{cost:0,note:"No language tokens: a small image model controls the arms 20 times a second. Its point is cheap, fast skill learning, not cheaper text."},
  care:"From Chelsea Finn's lab, a leading robot-learning group. If robots can learn a new task in 20 minutes on cheap hardware, factory deployment economics change. It was #3 on alphaXiv's hot list.",
- skeptic:"Each skill is learned separately with a person standing by, and nothing carries over between tasks. Big pretrained robot models are meant to remove exactly that need. No code release confirmed.",
+ skeptic:"Each skill is learned separately with a person standing by, and nothing carries over between tasks. Big pretrained robot models are meant to remove exactly that need.",
  watch:"Results with a pretrained starting model, or a robotics company using live coaching on the factory floor.",
- evNote:"9 real-robot tasks; project page, code not confirmed",
+ evNote:"raised 21 Dec: official code and kernels released by the first author; 9 real-robot tasks",
  atlas:[{id:"finn",why:"Senior author; her Stanford lab"}],
  terms:[{t:"Imitation learning",d:"Teaching a robot by having it copy what a person does."},{t:"Human-in-the-loop",d:"A person watches and corrects the system while it learns."},{t:"Residual RL",d:"Reinforcement learning that fine-tunes small corrections on top of an existing policy."}]},
 
@@ -262,7 +367,7 @@ const PAPERS = [
  hw:{compute:-1,memory:-2,bandwidth:-1,note:"The headline is chip substitution: 1,589 tokens per second per Ascend 950DT chip at 100 tokens per second per user, which MiniMax says matches GB300 peers. Most weights are stored in 4-bit, and the KV cache sits on SSDs in 4 KiB pages. Training and serving are tuned around power limits, not just compute."},
  tok:{cost:-1,note:"Only 66B of 2.74T parameters run per token, and cheap SSDs stand in for expensive HBM, both of which push cost per token down. No price is quoted."},
  care:"It is the clearest public evidence yet that a frontier-scale model can be served competitively on Chinese domestic chips. That bears directly on export controls and on NVIDIA's China outlook. Last week's MSA2 card was the attention half of this story.",
- skeptic:"The Ascend-versus-GB300 comparison is MiniMax's own measurement against third-party GB300 figures, at one operating point. The report calls the model open-weight, but no weights link was found yet.",
+ skeptic:"The Ascend-versus-GB300 comparison is MiniMax's own measurement against third-party GB300 figures, at one operating point. MiniMax says the weights will be released 'soon'; as of 21 Dec they are not out, so nobody else can check the model.",
  watch:"Independent throughput tests on Ascend hardware, a confirmed weights release, and other Chinese labs reporting similar chip-substitution results.",
  evNote:"shipped as MiniMax's flagship model; hardware comparison self-reported",
  atlas:[],
@@ -478,7 +583,7 @@ const PAPERS = [
  atlas:[],
  terms:[{t:"Context window",d:"How much text a model can see at once, measured in tokens."},{t:"Context compaction",d:"Replacing old conversation history with a short summary to keep the working context small."},{t:"HBM",d:"High-bandwidth memory, the expensive fast memory stacked beside AI chips."}]},
 
-{key:"sealkv",id:"2612.02036",date:"2026-12-01",short:"SealKV",group:"build",buzz:1,evidence:1,
+{key:"sealkv",id:"2612.02036",date:"2026-12-01",short:"SealKV",group:"build",buzz:1,evidence:2,
  labs:"Princeton, Amazon (Annapurna Labs)",labList:["Princeton","Amazon"],authors:"Lijie Yang, Tri Dao, Ravi Netravali, Rajarshi Saha et al.",
  title:"SealKV: Accurate Low-Bit KV Compression for Faster LLM Inference",
  headline:"Squeezing a model's working memory to 2 to 4 bits per number nearly triples long-context serving speed",
@@ -487,9 +592,9 @@ const PAPERS = [
  hw:{compute:0,memory:-2,bandwidth:-2,note:"6.6× less KV memory at 2 bits. In vLLM at 64,000 tokens of context, peak generation throughput was 2.8× (4-bit) to 3.4× (2-bit) that of the uncompressed version, because less data has to move per word."},
  tok:{cost:-2,note:"Roughly 3× more tokens out of the same GPU for long contexts, which lowers cost per token wherever context is long."},
  care:"Tri Dao (FlashAttention, Mamba) is a co-author, and his kernel work tends to spread through the industry. Amazon's chip division, which makes Trainium, is the other partner.",
- skeptic:"Two models tested, and no code release in the abstract. Aggressive compression can hurt rare, precise lookups more than averages show.",
- watch:"A code release and integration into vLLM or SGLang by default, and the method appearing on Trainium.",
- evNote:"tested on Qwen3-14B and GPT-OSS-120B with vLLM; code release not stated",
+ skeptic:"Two models tested. Aggressive compression can hurt rare, precise lookups more than averages show.",
+ watch:"The released vLLM plugin becoming a default in vLLM or SGLang, and the method appearing on Trainium.",
+ evNote:"raised 21 Dec: official kernels and a vLLM plugin released by Dao-AILab; tested on Qwen3-14B and GPT-OSS-120B",
  atlas:[{id:"tridao",why:"Co-author; his FlashAttention kernels are standard across the industry"}],
  terms:[{t:"Quantization",d:"Storing numbers with fewer bits to save memory and bandwidth, at some cost in precision."},{t:"vLLM",d:"The most widely used open-source engine for serving language models."},{t:"Throughput",d:"How many tokens a GPU produces per second across all users."}]},
 
@@ -524,8 +629,8 @@ const PAPERS = [
  terms:[{t:"Prefill and decode",d:"The two phases of answering: reading the whole prompt at once (prefill), then writing the answer word by word (decode)."},{t:"Time to first token",d:"How long a user waits before the answer starts appearing."},{t:"P95",d:"The 95th-percentile figure: what the slowest 1 in 20 requests experiences."}]}
 ];
 
-const HEAD = {title:"This week: AI agents tried to do an AI lab's job and mostly failed, and a trillion-parameter Chinese model ran on Huawei chips",
- dek:"Meta's Mini-Frontier-Lab gave eight frontier agents real research tasks; the best hit expert level 3% of the time. MiniMax showed its 2.74-trillion-parameter M4 serving on Huawei Ascend at speeds it says match NVIDIA's GB300. Xiaomi ran looped layers at 700B scale, and a Stanford robot learned to pour wine in 22 minutes. Two older cards moved up the evidence ladder after code and weights appeared."};
+const HEAD = {title:"This week: the hidden costs of training agents, and a trillion-parameter model on a laptop",
+ dek:"Three papers attack what makes agent training expensive or fragile: ArtRL puts a $37,000 price on a run and rewrites tasks as it goes, while NVIDIA's REINFORCE-K and Berkeley's IsoExec fix the mismatch between training and serving software from opposite sides. Truthful AI showed AI judges can teach models biases that monitors miss, Google found one agent beats a team on today's models, and ESPA ran a 1.6T-parameter model on a gaming laptop. SealKV and Live Imitation moved up after their code appeared."};
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";
@@ -570,22 +675,24 @@ $("#mapLegend").innerHTML = Object.values(GROUPS).map(g => `<span><i class="sw" 
 function drawMap() {
   const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
   const narrow = W < 520, L = narrow ? 8 : 92, R = 8, T = 22, B = 40;
-  const cw = (W - L - R) / 5, rh = (H - T - B) / 4;
-  const cx = c => L + (c + 2 + .5) * cw, ry = e => T + (4 - e) * rh;
+  const cells = {};
+  PAPERS.forEach(p => (cells[p.tok.cost + "|" + p.evidence] ||= []).push(p));
+  const wt = {}; for (let e = 1; e <= 4; e++) wt[e] = Math.max(2, ...Object.entries(cells).filter(([k]) => +k.split("|")[1] === e).map(([, v]) => v.length));
+  const tw = wt[1] + wt[2] + wt[3] + wt[4], unit = (H - T - B) / tw;
+  const cw = (W - L - R) / 5, rh = e => wt[e] * unit;
+  const cx = c => L + (c + 2 + .5) * cw, ry = e => { let y = T; for (let k = 4; k > e; k--) y += rh(k); return y; };
   let s = "";
   for (let e = 1; e <= 4; e++) {
-    s += `<rect x="${L}" y="${ry(e)}" width="${W - L - R}" height="${rh}" fill="${e % 2 ? "var(--sf2)" : "transparent"}" opacity=".55"/>`;
-    s += narrow ? `<text x="${W - R - 4}" y="${ry(e) + 14}" text-anchor="end" font-size="11" fill="var(--mut)">${EV[e][0]}</text>` : `<text x="${L - 8}" y="${ry(e) + rh / 2 + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${EV[e][0]}</text>`;
+    s += `<rect x="${L}" y="${ry(e)}" width="${W - L - R}" height="${rh(e)}" fill="${e % 2 ? "var(--sf2)" : "transparent"}" opacity=".55"/>`;
+    s += narrow ? `<text x="${W - R - 4}" y="${ry(e) + 14}" text-anchor="end" font-size="11" fill="var(--mut)">${EV[e][0]}</text>` : `<text x="${L - 8}" y="${ry(e) + rh(e) / 2 + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${EV[e][0]}</text>`;
   }
   s += `<line x1="${cx(0)}" x2="${cx(0)}" y1="${T}" y2="${H - B}" stroke="var(--grid)" stroke-dasharray="3 4"/>`;
   const xl = narrow ? ["Cheaper", "", "Same", "", "Pricier"] : ["Much cheaper", "Cheaper", "No direct change", "Pricier", "Much pricier"];
   xl.forEach((t, i) => t && (s += `<text x="${cx(i - 2)}" y="${H - B + 18}" text-anchor="middle" font-size="12" fill="var(--mut)">${t}</text>`));
   s += `<text x="${L + (W - L - R) / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="var(--ink2)">Effect on cost per token →</text>`;
   if (!narrow) s += `<text x="${L - 8}" y="${T - 8}" text-anchor="end" font-size="12" fill="var(--ink2)">Evidence ↑</text>`;
-  const cells = {};
-  PAPERS.forEach(p => (cells[p.tok.cost + "|" + p.evidence] ||= []).push(p));
   Object.values(cells).forEach(list => list.forEach((p, i) => {
-    const n = list.length, x0 = cx(p.tok.cost) - (narrow ? 0 : cw * .32), y = ry(p.evidence) + rh * (i + 1) / (n + 1);
+    const n = list.length, x0 = cx(p.tok.cost) - (narrow ? 0 : cw * .32), y = ry(p.evidence) + rh(p.evidence) * (i + 1) / (n + 1);
     const r = 4 + 2.5 * (p.buzz || 1), col = GROUPS[p.group].c;
     s += `<g class="pt" data-k="${esc(p.key)}" style="cursor:pointer" tabindex="0" role="link" aria-label="${esc(p.headline)}"><title>${esc(p.headline)}</title><circle class="dot" cx="${x0}" cy="${y}" r="${r}" fill="${col}" stroke="var(--bg)" stroke-width="1.5"/>`;
     if (!narrow) s += `<text x="${x0 + r + 5}" y="${y + 4}" font-size="12" fill="var(--ink)">${esc(shortName(p))}</text>`;
@@ -593,6 +700,7 @@ function drawMap() {
   }));
   svg.innerHTML = s;
 }
+{ const c = {}; PAPERS.forEach(p => { const k = p.tok.cost + "|" + p.evidence; c[k] = (c[k] || 0) + 1; }); let tw = 0; for (let e = 1; e <= 4; e++) tw += Math.max(2, ...Object.entries(c).filter(([k]) => +k.split("|")[1] === e).map(([, v]) => v)); $("#mapFig").style.minHeight = Math.max(500, 70 + 30 * tw) + "px"; }
 const mapRO = new ResizeObserver(drawMap); mapRO.observe(svg);
 const jump = k => { const el = document.getElementById("p-" + k); if (!el) { $("#q").value = ""; $("#area").value = ""; $("#evf").value = "0"; starOnly = false; $("#starOnly").setAttribute("aria-pressed", "false"); $("#starOnly").classList.remove("on"); render(); } document.getElementById("p-" + k)?.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); };
 svg.addEventListener("click", e => { const g = e.target.closest(".pt"); if (g) jump(g.dataset.k); });

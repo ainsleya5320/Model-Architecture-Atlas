@@ -42,6 +42,39 @@ export const ROUTES = R.map(([a, b, sea]) => ({ a, b, sea: !!sea }));
 export const NEIGHBOURS = TOWNS.map((t) => ROUTES.filter((r) => r.a === t.id || r.b === t.id).map((r) => ({ to: r.a === t.id ? r.b : r.a, sea: r.sea })));
 export const routeBetween = (a, b) => NEIGHBOURS[a].find((n) => n.to === b);
 
+// ---------- places an army can stand ----------
+// Nodes 0..23 are the towns. After them come the waypoints: one or two halts on every road. A sea lane has none: it is crossed in one go.
+export const WAYPOINTS = [];
+// halts that a straight line would put in the sea, moved to the nearest shore: 'route:halt' -> [dx, dy]
+const NUDGE = { '11:2': [26, -17] };
+ROUTES.forEach((r, ri) => {
+  if (r.sea) return;
+  const A = TOWNS[r.a], B = TOWNS[r.b], n = Math.hypot(B.x - A.x, B.y - A.y) > 165 ? 2 : 1;
+  for (let k = 1; k <= n; k++) { const t = k / (n + 1); WAYPOINTS.push({ id: TOWNS.length + WAYPOINTS.length, route: ri, a: r.a, b: r.b, k, n, x: A.x + (B.x - A.x) * t + (NUDGE[ri + ':' + k]?.[0] || 0), y: A.y + (B.y - A.y) * t + (NUDGE[ri + ':' + k]?.[1] || 0) }); }
+});
+export const NODE_COUNT = TOWNS.length + WAYPOINTS.length;
+export const isTown = (n) => n < TOWNS.length;
+export const waypoint = (n) => WAYPOINTS[n - TOWNS.length];
+export const nodeXY = (n) => (isTown(n) ? TOWNS[n] : waypoint(n));
+/** LINKS[node] = [{ to, cost, sea }]: a stage of road costs one march, a sea crossing two. */
+export const LINKS = Array.from({ length: NODE_COUNT }, () => []);
+ROUTES.forEach((r, ri) => {
+  const link = (a, b, cost, sea) => { LINKS[a].push({ to: b, cost, sea }); LINKS[b].push({ to: a, cost, sea }); };
+  if (r.sea) return link(r.a, r.b, 2, true);
+  const chain = [r.a, ...WAYPOINTS.filter((w) => w.route === ri).map((w) => w.id), r.b];
+  for (let i = 0; i + 1 < chain.length; i++) link(chain[i], chain[i + 1], 1, false);
+});
+export const linkBetween = (a, b) => LINKS[a].find((l) => l.to === b);
+/** The town nearest a place: itself for a town, the nearer end of the road for a waypoint. */
+export const nearestTown = (n) => { if (isTown(n)) return n; const w = waypoint(n); return w.k - 0.5 <= w.n / 2 ? w.a : w.b; };
+export const nodeName = (n) => {
+  if (isTown(n)) return TOWNS[n].name;
+  const w = waypoint(n);
+  return w.n === 1 ? `the road between ${TOWNS[w.a].name} and ${TOWNS[w.b].name}` : `the road from ${TOWNS[w.k === 1 ? w.a : w.b].name} to ${TOWNS[w.k === 1 ? w.b : w.a].name}`;
+};
+/** How many marches a unit has in a season: horse outpaces foot. */
+export const speedOf = (kind) => (UNITS[kind].role === 'horse' ? 3 : 2);
+
 /**
  * Troops. `type` is the soldier model used on the field; `power` is one man's worth when a battle is settled off the field.
  * `barracks` is the level of drill ground needed to raise them. `role` is 'bows' or 'horse' for troops that are not line infantry.

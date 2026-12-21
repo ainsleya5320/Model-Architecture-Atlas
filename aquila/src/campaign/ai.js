@@ -1,5 +1,5 @@
 // The other powers' turns, and the round that runs after the player ends theirs.
-import { TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost } from './data.js';
+import { NEIGHBOURS, LINKS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost, isTown } from './data.js';
 import * as R from './rules.js';
 
 const NONE = { move: async () => {}, battle: null, capture: null, proposal: null };
@@ -7,17 +7,56 @@ const NONE = { move: async () => {}, battle: null, capture: null, proposal: null
 /** Fight one prepared battle from start to finish. hooks.battle lets the player fight or settle it; returns null if called off. */
 export async function engage(state, ctx, hooks = NONE) {
   const players = ctx.attacker === PLAYER || ctx.defender === PLAYER;
-  if (hooks.move && (ctx.kind === 'assault' || ctx.kind === 'relief')) await hooks.move({ faction: ctx.attacker, from: ctx.from, to: ctx.to, attack: true, count: ctx.att.length });
-  const outcome = players && hooks.battle ? await hooks.battle(ctx) : R.autoResolve(state, ctx);
+  // a town with nobody in it is simply walked into
+  const walkover = !ctx.def.length;
+  const outcome = walkover ? { attackerWon: true, att: ctx.att.map((u) => u.men), def: [] } : players && hooks.battle ? await hooks.battle(ctx) : R.autoResolve(state, ctx);
   if (!outcome) return null;
   let sack = false;
   if (outcome.attackerWon && (ctx.kind === 'assault' || ctx.kind === 'storm')) sack = ctx.attacker === PLAYER && hooks.capture ? (await hooks.capture(ctx, outcome)) === 'sack' : ctx.attacker !== PLAYER && R.rand(state) < 0.2;
   const res = R.applyBattle(state, ctx, outcome, { sack });
+  res.walkover = walkover;
   if (players && hooks.report) await hooks.report(ctx, res);
   return res;
 }
-/** March on a town: an assault, or the relief of one's own besieged town. */
-export const attack = (state, from, to, ids, hooks = NONE) => engage(state, R.prepareAttack(state, from, to, ids), hooks);
+
+/**
+ * March units to a place they can reach this season, and do what arriving there means: stand, enter a town, fight the army
+ * that holds it, relieve or take or assault a town, or sit down to besiege it.
+ * src = { town } (its garrison) or { army: id }; ids = which units (all of an army's if left out).
+ * how.open = 'invest' to besiege an open town instead of assaulting it at once.
+ * Returns { res, army } (the battle's result if there was one; the army, if it is still in the field), or null if it cannot be done.
+ */
+export async function march(state, src, ids, dest, hooks = NONE, how = {}) {
+  const host = src.town !== undefined ? state.towns[src.town] : R.armyById(state, src.army);
+  if (!host) return null;
+  const start = src.town !== undefined ? src.town : host.at, f = src.town !== undefined ? host.owner : host.f;
+  const body = host.units.filter((u) => !ids || ids.includes(u.id));
+  if (!body.length) return null;
+  const way = R.reach(state, f, start, R.marchesLeft(body), body.length).get(dest);
+  if (!way || way.kind === 'peace') return null;
+  let army = R.detach(state, src, body.map((u) => u.id));
+  if (!army) return null;
+  const id = army.id, count = army.units.length, stands = way.kind === 'move' || way.kind === 'home' || way.kind === 'join';
+  const sits = way.kind === 'invest' || (way.kind === 'assault' && how.open === 'invest');
+  const walk = stands || sits ? way.path : way.path.slice(0, -1);
+  if (walk.length && hooks.move) await hooks.move({ faction: f, path: [start, ...walk], attack: sits, count });
+  walk.forEach((n, k) => { if (army) army = R.moveArmy(state, army, n, k === walk.length - 1 && (stands || sits)); });
+  if (stands || sits) return { res: null, army: R.armyById(state, id) || null };
+  // the last stage is a fight
+  const kind = R.entering(state, f, dest);
+  const ctx = kind === 'field' ? R.prepareField(state, army, R.hostileAt(state, f, dest)) : kind === 'relief' ? R.prepareRelief(state, army, dest) : kind === 'take' || kind === 'assault' ? R.prepareAssault(state, army, dest) : null;
+  let res = null;
+  if (ctx) {
+    if (hooks.move) await hooks.move({ faction: f, path: [army.at, dest], attack: true, count });
+    res = await engage(state, ctx, hooks);
+  }
+  // an army that did not get in goes back where it came from: inside its own walls, or beside the men it left
+  const still = R.armyById(state, id);
+  if (still && still.at !== dest) R.putBack(state, still);
+  return { res, army: R.armyById(state, id) || null };
+}
+/** Fall on an enemy army standing in the same place (two armies can share a road until war is declared). */
+export const attackHere = (state, army, hooks = NONE) => { const foe = R.hostileAt(state, army.f, army.at); return foe ? engage(state, R.prepareField(state, army, foe), hooks) : null; };
 
 const hostileTo = (state, f, i) => R.atWar(state, f, state.towns[i].owner);
 const isFront = (state, f, i) => NEIGHBOURS[i].some((n) => hostileTo(state, f, n.to) && state.towns[n.to].owner !== REBELS) || NEIGHBOURS[i].some((n) => state.towns[n.to].owner === REBELS);
@@ -59,11 +98,17 @@ function economy(state, f) {
   }
 }
 
+/** Every place within two stages of a town: where an enemy army is close enough to worry its garrison. */
+const NEAR = new Map();
+function nearTown(i) {
+  if (!NEAR.has(i)) { const set = new Set([i]); for (const l of LINKS[i]) { set.add(l.to); for (const m of LINKS[l.to]) set.add(m.to); } NEAR.set(i, set); }
+  return NEAR.get(i);
+}
 function threat(state, f, i) {
   let worst = 0;
   for (const n of NEIGHBOURS[i]) if (hostileTo(state, f, n.to)) worst = Math.max(worst, R.stackStrength(state.towns[n.to].units));
-  const s = state.towns[i].siege;
-  if (s) worst = Math.max(worst, R.stackStrength(s.units));
+  const near = nearTown(i);
+  for (const a of state.armies) if (near.has(a.at) && R.atWar(state, f, a.f)) worst = Math.max(worst, R.stackStrength(a.units));
   return worst;
 }
 
@@ -103,40 +148,123 @@ function diplomacy(state, f, hooks) {
   return Promise.all(jobs);
 }
 
-/** Sieges this power is pressing, and sieges it is suffering. */
-async function sieges(state, f, hooks) {
-  for (let i = 0; i < state.towns.length && !state.over; i++) {
-    const s = state.towns[i].siege;
-    if (!s || s.by !== f) continue;
-    const ctx = R.prepareStorm(state, i), o = R.odds(ctx), raw = R.stackStrength(ctx.att) / (R.stackStrength(ctx.def) + 1);
-    // go over the walls once the works have evened the odds; give it up if the garrison has become the stronger
-    if (R.canStorm(state, i) && o.sa / (o.sd + 1) > 1.25) await engage(state, ctx, hooks);
-    else if (raw < 0.8) R.liftSiege(state, i);
+// ---------- armies ----------
+/** Marches from every place to a goal, by road and sea. */
+function marchesTo(goal) {
+  const dist = new Map([[goal, 0]]), queue = [goal];
+  while (queue.length) {
+    queue.sort((a, b) => dist.get(a) - dist.get(b));
+    const n = queue.shift();
+    for (const l of LINKS[n]) { const d = dist.get(n) + l.cost; if (d < (dist.get(l.to) ?? 99)) { dist.set(l.to, d); queue.push(l.to); } }
   }
-  for (const i of R.townsOf(state, f)) {
-    const t = state.towns[i];
-    if (!t.siege || t.owner !== f || state.over) continue;
-    // a neighbour marches to the relief if it and the garrison together can break the lines
-    let best = null;
-    for (const n of NEIGHBOURS[i]) {
-      const a = state.towns[n.to];
-      if (a.owner !== f || a.siege) continue;
-      const free = a.units.filter((u) => !u.moved).sort((p, q) => R.unitStrength(q) - R.unitStrength(p));
-      const force = free.slice(0, free.length - (a.units.length > 2 && threat(state, f, n.to) > 0 ? 1 : 0));
-      if (!force.length) continue;
-      const ctx = R.prepareAttack(state, n.to, i, force.map((u) => u.id)), o = R.odds(ctx), edge = o.sa / (o.sd + 1);
-      if (edge > 1.3 && (!best || edge > best.edge)) best = { ctx, edge };
-    }
-    if (best) { await engage(state, best.ctx, hooks); continue; }
-    if (!R.canSally(state, i)) continue;
-    // otherwise the garrison comes out if it is the stronger, or if the stores are all but gone
-    const ctx = R.prepareSally(state, i), o = R.odds(ctx), last = t.siege.turns >= R.siegeHold(state, i) - 1;
-    if (o.sa / (o.sd + 1) > (last ? 0.75 : 1.3)) await engage(state, ctx, hooks);
+  return dist;
+}
+/** The strongest help a town's owner has close by: a neighbouring garrison, or an army in the field. */
+function helpFor(state, n) {
+  const o = state.towns[n].owner, near = nearTown(n);
+  return Math.max(0, ...NEIGHBOURS[n].filter((m) => state.towns[m.to].owner === o && !state.towns[m.to].siege).map((m) => R.stackStrength(state.towns[m.to].units)), ...state.armies.filter((a) => a.f === o && a.at !== n && near.has(a.at)).map((a) => R.stackStrength(a.units)));
+}
+const edgeOf = (ctx) => { const o = R.odds(ctx); return o.sa / (o.sd + 1); };
+/**
+ * What a force standing at `at` would gain by marching on a place, given what entering it means: { weight, how } or null.
+ * A war declared on the player this season gives them one season's warning before the first blow.
+ */
+function prospect(state, f, at, force, n, kind) {
+  const body = { id: -1, f, at, units: force }, mine = R.stackStrength(force);
+  const warned = (o) => !(o === PLAYER && state.warTurns[f][PLAYER] < 1);
+  if (kind === 'field') {
+    const foe = R.hostileAt(state, f, n);
+    if (!foe || !warned(foe.f)) return null;
+    const edge = edgeOf(R.prepareField(state, body, foe));
+    if (edge <= 1.25) return null;
+    // beating an army camped before its own town leaves the victors in front of the garrison, with the beaten men inside
+    const t = isTown(n) ? state.towns[n] : null;
+    if (t && t.owner !== f && t.units.length && mine * R.CAMP_BONUS < 1.15 * (R.stackStrength(t.units) + 0.5 * R.stackStrength(foe.units) + 0.45 * helpFor(state, n))) return null;
+    return { weight: 2 + Math.min(3, edge) };
   }
+  if (!isTown(n)) return null;
+  const b = state.towns[n];
+  if (kind === 'relief') return edgeOf(R.prepareRelief(state, body, n)) > 1.2 ? { weight: 7 } : null;
+  if (kind === 'join') { const lines = R.besiegers(state, n); return lines && lines.units.length + force.length <= STACK_LIMIT && R.stackStrength(lines.units) < 1.6 * R.stackStrength(b.units) ? { weight: 2.5 } : null; }
+  if (!warned(b.owner)) return null;
+  if (kind === 'take') return { weight: 8 };
+  if (kind !== 'assault' && kind !== 'invest') return null;
+  const edge = edgeOf(R.prepareAssault(state, body, n)), raw = mine / (R.stackStrength(b.units) + 1), sea = !!LINKS[at].find((l) => l.to === n)?.sea;
+  if (kind === 'assault' && edge > (sea ? 1.6 : 1.4)) return { weight: 3 + Math.min(3, edge) };
+  // too strong to rush but weak enough to starve: sit down before it, unless the garrison's friends could come and break the lines
+  // strong enough to go over the walls after a season's work on rams and ladders
+  if (kind === 'invest') { const ctx = R.prepareAssault(state, body, n); ctx.breach = 0.2; if (edgeOf(ctx) > 1.35) return { weight: 3 + Math.min(2, edge) }; }
+  if (raw > 1.25 && mine * R.CAMP_BONUS > 1.15 * (R.stackStrength(b.units) + 0.45 * helpFor(state, n))) return { weight: 1.5 + Math.min(2, raw), how: { open: 'invest' } };
+  return null;
+}
+/** The best thing within a season's march of a force, if anything is worth the doing. */
+function bestWithin(state, f, at, force) {
+  let best = null;
+  for (const [n, way] of R.reach(state, f, at, R.marchesLeft(force), force.length)) {
+    const p = prospect(state, f, at, force, n, way.kind);
+    if (p && (!best || p.weight - 0.1 * way.cost > best.weight)) best = { to: n, weight: p.weight - 0.1 * way.cost, how: p.how };
+  }
+  return best;
+}
+/** March a body towards a place too far to reach this season. Returns the army if it is still in the field. */
+async function towards(state, f, src, ids, at, force, goal, hooks) {
+  const dist = marchesTo(goal);
+  let best = null;
+  for (const [n, way] of R.reach(state, f, at, R.marchesLeft(force), force.length)) {
+    if (way.kind !== 'move' && way.kind !== 'home') continue;
+    const d = dist.get(n) ?? 99;
+    if (d < (dist.get(at) ?? 99) && (!best || d < best.d || (d === best.d && way.cost < best.cost))) best = { n, d, cost: way.cost };
+  }
+  if (!best) return null;
+  const out = await march(state, src, ids, best.n, hooks);
+  if (out?.army) out.army.goal = goal;
+  return out?.army || null;
+}
+/** Send an army back to the nearest town of its own. */
+async function goHome(state, f, army, hooks) {
+  delete army.goal;
+  if (isTown(army.at) && state.towns[army.at].owner === f) { R.enterTown(state, army); return; }
+  const homes = R.townsOf(state, f).filter((i) => !state.towns[i].siege);
+  if (!homes.length) return;
+  const here = marchesTo(army.at), home = homes.sort((a, b) => here.get(a) - here.get(b))[0];
+  const way = R.reach(state, f, army.at, R.marchesLeft(army.units), army.units.length).get(home);
+  if (way && way.kind === 'home') await march(state, { army: army.id }, null, home, hooks);
+  else await towards(state, f, { army: army.id }, null, army.at, army.units, home, hooks);
+}
+/** Orders for an army already in the field. */
+async function lead(state, f, army, hooks) {
+  const at = army.at, town = isTown(at) ? state.towns[at] : null;
+  if (R.marchesLeft(army.units) < 1) return;
+  if (town && town.siege && town.siege.by === f) {
+    // in siege lines: go over the walls once the works have evened the odds; give it up if the garrison has become the stronger
+    const ctx = R.prepareStorm(state, at), raw = R.stackStrength(ctx.att) / (R.stackStrength(ctx.def) + 1);
+    if (R.canStorm(state, at) && edgeOf(ctx) > 1.25) await engage(state, ctx, hooks);
+    else if (raw < 0.8) await goHome(state, f, army, hooks);
+    return;
+  }
+  const foe = R.hostileAt(state, f, at);
+  if (foe) {
+    if (prospect(state, f, at, army.units, at, 'field')) await attackHere(state, army, hooks);
+    else await goHome(state, f, army, hooks);
+    return;
+  }
+  const best = bestWithin(state, f, at, army.units);
+  if (best) { await march(state, { army: army.id }, null, best.to, hooks, best.how); return; }
+  // nothing to hand: carry on to where it was sent, if that still makes sense
+  const goal = army.goal;
+  if (goal !== undefined && goal !== at) {
+    const kind = R.entering(state, f, goal), way = R.reach(state, f, at, R.marchesLeft(army.units), army.units.length).get(goal);
+    if (way && kind === 'home') { delete army.goal; await march(state, { army: army.id }, null, goal, hooks); return; }
+    if (!way && (kind === 'home' || prospect(state, f, at, army.units, goal, kind)) && await towards(state, f, { army: army.id }, null, at, army.units, goal, hooks)) return;
+  }
+  await goHome(state, f, R.armyById(state, army.id) || army, hooks);
 }
 
 async function military(state, f, hooks) {
-  await sieges(state, f, hooks);
+  for (const army of state.armies.filter((a) => a.f === f)) {
+    if (state.over) return;
+    if (state.armies.includes(army)) await lead(state, f, army, hooks);
+  }
   // distance of each own town from the fighting, walking only through own towns
   const mine = R.townsOf(state, f), dist = new Map();
   let frontier = mine.filter((i) => isFront(state, f, i));
@@ -151,53 +279,50 @@ async function military(state, f, hooks) {
     if (state.over) return;
     const t = state.towns[i];
     if (t.owner !== f || t.siege) continue;
-    const free = t.units.filter((u) => !u.moved).sort((a, b) => R.unitStrength(b) - R.unitStrength(a));
-    if (!free.length) continue;
-    // attack the softest hostile neighbour if the odds are good
-    // a war declared on the player this season gives them one season's warning before the first blow
-    const targets = NEIGHBOURS[i].filter((n) => hostileTo(state, f, n.to) && !(state.towns[n.to].owner === PLAYER && state.warTurns[f][PLAYER] < 1));
-    let best = null, invest = null;
-    for (const n of targets) {
-      const b = state.towns[n.to], keep = t.units.length > 2 && threat(state, f, i) > 0 ? 1 : 0;
-      const force = free.slice(0, Math.min(STACK_LIMIT, free.length - keep));
-      if (!force.length) continue;
-      if (b.siege) {
-        // someone else's siege is left alone; this power's own is fed until it is strong enough to storm
-        if (b.siege.by === f && R.stackStrength(b.siege.units) < 1.6 * R.stackStrength(b.units)) {
-          const going = force.slice(0, Math.min(2, STACK_LIMIT - b.siege.units.length)).map((u) => u.id);
-          if (going.length && R.moveUnits(state, i, n.to, going) && hooks.move) await hooks.move({ faction: f, from: i, to: n.to, attack: false, count: going.length });
-        }
-        continue;
-      }
-      const o = R.odds({ kind: 'assault', att: force, def: b.units, walls: b.b.walls, sea: n.sea });
-      const edge = o.sa / (o.sd + 1), raw = R.stackStrength(force) / (R.stackStrength(b.units) + 1);
-      if (edge > (n.sea ? 1.6 : 1.4)) { if (!best || edge > best.edge) best = { to: n.to, force, edge }; }
-      else if (b.b.walls && b.units.length && raw > 1.25 && (!invest || raw > invest.raw)) {
-        // not if the garrison's friends next door could come and break the lines
-        const help = Math.max(0, ...NEIGHBOURS[n.to].filter((m) => m.to !== i && state.towns[m.to].owner === b.owner && !state.towns[m.to].siege).map((m) => R.stackStrength(state.towns[m.to].units)));
-        if (R.stackStrength(force) * R.CAMP_BONUS > 1.15 * (R.stackStrength(b.units) + 0.45 * help)) invest = { to: n.to, force, raw };
-      }
+    const free = t.units.filter((u) => u.mp > 0).sort((a, b) => R.unitStrength(b) - R.unitStrength(a));
+    // someone always stays to shut the gates, and more if an enemy is near
+    const menace = threat(state, f, i), keep = Math.max(t.units.length - free.length, menace > 0 && t.units.length >= 6 ? 2 : 1);
+    const force = free.slice(0, Math.min(STACK_LIMIT, t.units.length - keep));
+    if (!force.length) continue;
+    const ids = force.map((u) => u.id);
+    // strike at whatever is within a season's march and worth it
+    const best = bestWithin(state, f, i, force);
+    if (best) { await march(state, { town: i }, ids, best.to, hooks, best.how); continue; }
+    // or set out for a neighbouring town that is: a friend to relieve, or an enemy to take
+    let far = null;
+    for (const n of NEIGHBOURS[i]) {
+      const kind = R.entering(state, f, n.to);
+      if (kind === 'home' || kind === 'peace' || kind === 'barred') continue;
+      const p = prospect(state, f, i, force, n.to, kind);
+      if (p && (!far || p.weight > far.weight)) far = { to: n.to, weight: p.weight };
     }
-    const ready = (force) => force.every((u) => !u.moved && t.units.includes(u));
-    if (best && ready(best.force)) { await attack(state, i, best.to, best.force.map((u) => u.id), hooks); continue; }
-    // too strong to storm but weak enough to starve: sit down before the walls
-    if (!best && invest && ready(invest.force) && R.laySiege(state, i, invest.to, invest.force.map((u) => u.id))) {
-      if (hooks.move) await hooks.move({ faction: f, from: i, to: invest.to, attack: true, count: invest.force.length });
-      continue;
-    }
+    if (far && await towards(state, f, { town: i }, ids, i, force, far.to, hooks)) continue;
     // otherwise feed the front
     const d = dist.get(i) ?? 0;
     if (d > 0) {
-      const step = NEIGHBOURS[i].map((n) => n.to).filter((j) => state.towns[j].owner === f && (dist.get(j) ?? 99) < d).sort((a, b) => state.towns[a].units.length - state.towns[b].units.length)[0];
+      const step = NEIGHBOURS[i].map((n) => n.to).filter((j) => state.towns[j].owner === f && !state.towns[j].siege && (dist.get(j) ?? 99) < d).sort((a, b) => state.towns[a].units.length - state.towns[b].units.length)[0];
       if (step === undefined) continue;
-      const room = STACK_LIMIT - state.towns[step].units.length, going = free.slice(0, Math.max(0, Math.min(room, t.units.length - 1)));
-      if (going.length && R.moveUnits(state, i, step, going.map((u) => u.id)) && hooks.move) await hooks.move({ faction: f, from: i, to: step, attack: false, count: going.length });
-    } else if (targets.length === 0 && free.length > 3) {
+      const going = force.slice(0, Math.max(0, STACK_LIMIT - state.towns[step].units.length));
+      if (going.length) await send(state, f, i, going, step, hooks);
+    } else if (!menace && free.length > 3) {
       // a quiet border town shares its men with a threatened neighbour
-      const needy = NEIGHBOURS[i].map((n) => n.to).filter((j) => state.towns[j].owner === f && dist.get(j) === 0 && threat(state, f, j) > R.stackStrength(state.towns[j].units) && state.towns[j].units.length < STACK_LIMIT)[0];
-      if (needy !== undefined) { const going = free.slice(0, Math.min(2, STACK_LIMIT - state.towns[needy].units.length)); if (R.moveUnits(state, i, needy, going.map((u) => u.id)) && hooks.move) await hooks.move({ faction: f, from: i, to: needy, attack: false, count: going.length }); }
+      const needy = NEIGHBOURS[i].map((n) => n.to).filter((j) => state.towns[j].owner === f && !state.towns[j].siege && dist.get(j) === 0 && threat(state, f, j) > R.stackStrength(state.towns[j].units) && state.towns[j].units.length < STACK_LIMIT)[0];
+      if (needy !== undefined) await send(state, f, i, force.slice(0, Math.min(2, STACK_LIMIT - state.towns[needy].units.length)), needy, hooks);
     }
   }
+  // a garrison that nobody has relieved comes out if it is the stronger, or if the stores are all but gone
+  for (const i of R.townsOf(state, f)) {
+    const t = state.towns[i];
+    if (state.over || !t.siege || t.owner !== f || !R.canSally(state, i)) continue;
+    const ctx = R.prepareSally(state, i), last = t.siege.turns >= R.siegeHold(state, i) - 1;
+    if (edgeOf(ctx) > (last ? 0.75 : 1.3)) await engage(state, ctx, hooks);
+  }
+}
+/** Move part of a garrison to another town of its own, this season if the road is short enough. */
+async function send(state, f, from, units, to, hooks) {
+  const ids = units.map((u) => u.id), way = R.reach(state, f, from, R.marchesLeft(units), units.length).get(to);
+  if (way && way.kind === 'home') return march(state, { town: from }, ids, to, hooks);
+  return towards(state, f, { town: from }, ids, from, units, to, hooks);
 }
 
 export async function aiTurn(state, f, hooks = NONE) {

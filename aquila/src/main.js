@@ -1,7 +1,7 @@
 // App shell: main menu, the campaign, and the hand-off to the 3D battlefield and back.
-import { FACTIONS, UNITS, LOOKS, TOWNS, BUILDINGS, PLAYER, the } from './campaign/data.js';
+import { FACTIONS, UNITS, LOOKS, TOWNS, BUILDINGS, PLAYER, the, isTown, nearestTown, nodeName } from './campaign/data.js';
 import * as R from './campaign/rules.js';
-import { attack, engage } from './campaign/ai.js';
+import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
 import mapUrl from './assets/campaign_map.jpg?url';
 
@@ -35,8 +35,8 @@ async function fight(ctx) {
   };
   const mine = side(attacking ? ctx.att : ctx.def, PLAYER), theirs = side(attacking ? ctx.def : ctx.att, attacking ? ctx.defender : ctx.attacker);
   // what each side's position and commander are worth to its men's nerve
-  const camp = ctx.kind === 'sally' || ctx.kind === 'relief';
-  const ground = camp ? 3 : (3 + 5 * ctx.walls) * (1 - (ctx.breach || 0)), tired = ctx.sea ? -4 : 0;
+  const camp = ctx.kind === 'sally' || ctx.kind === 'relief', open = ctx.kind === 'field';
+  const ground = open ? 0 : camp ? 3 : (3 + 5 * ctx.walls) * (1 - (ctx.breach || 0)), tired = ctx.sea ? -4 : 0;
   const general = R.generalIn(attacking ? ctx.att : ctx.def)?.gen, theirGeneral = R.generalIn(attacking ? ctx.def : ctx.att)?.gen;
   const nerve = [(attacking ? tired : ground) + 1.5 * (general?.cmd || 0), (attacking ? ground : tired) + 1.5 * (theirGeneral?.cmd || 0)];
   campaign.show(false);
@@ -44,17 +44,23 @@ async function fight(ctx) {
   try {
     const s = await getStage();
     const { battleFromArmies, battleOutcome } = await import('./battle/scenario.js');
-    const town = TOWNS[ctx.to], name = town.name, terrain = terrainOf(town), built = campaign.state.towns[ctx.to].b.walls, wall = built ? BUILDINGS.walls.levels[built - 1].toLowerCase() : '';
+    // a fight on the road has no town in sight, and is fought over the country of the nearest one
+    const here = isTown(ctx.to), near = nearestTown(ctx.to), town = TOWNS[near], held = campaign.state.towns[near], name = here ? town.name : nodeName(ctx.to), terrain = terrainOf(town);
+    const built = here ? held.b.walls : 0, wall = built ? BUILDINGS.walls.levels[built - 1].toLowerCase() : '';
+    // the town stands behind whoever holds it: the defenders of an assault or a storm, the attackers in a sally or a relief;
+    // in a fight before a town, behind the side it belongs to, and if it belongs to neither it is not on the field
+    const mineBehind = open ? (held.owner === PLAYER ? true : held.owner === (attacking ? ctx.defender : ctx.attacker) ? false : null) : attacking === camp;
+    const where = here ? `before ${name}` : `on ${name}`;
     const foe = the(attacking ? ctx.defender : ctx.attacker, true);
     const intro = {
       assault: attacking ? [`The assault on ${name}`, `The enemy ${wall ? `has come out from the ${wall} to meet you` : 'is drawn up before the town'}, and will hold that ground until you close.`] : [`The defence of ${name}`, `${foe} ${ctx.sea ? 'came ashore this morning' : 'came up the road this morning'}. Your men are drawn up before the town.`],
       storm: attacking ? [`The storming of ${name}`, `Your rams have opened the ${wall || 'defences'} in places. The garrison has formed up before the breach, and will hold that ground until you close.`] : [`The storming of ${name}`, `The besiegers have opened the ${wall || 'defences'} in places and are coming for the breach. Your garrison is drawn up before it.`],
       sally: attacking ? [`The sally from ${name}`, 'The gates are open behind you. The besiegers stand to arms along their ditch, and will hold it until you close.'] : [`The siege lines before ${name}`, `The gates of ${name} have opened and the garrison is coming out. Your men stand to arms along their ditch.`],
-      relief: attacking ? [`The relief of ${name}`, `Your army from ${TOWNS[ctx.from].name} has joined the garrison before the town. The besiegers stand to arms along their ditch, and will hold it until you close.`] : [`The siege lines before ${name}`, `A relieving army from ${TOWNS[ctx.from].name} has joined the garrison and is coming on. Your men stand to arms along their ditch.`],
+      relief: attacking ? [`The relief of ${name}`, 'Your army has joined the garrison before the town. The besiegers stand to arms along their ditch, and will hold it until you close.'] : [`The siege lines before ${name}`, 'A relieving army has joined the garrison and is coming on. Your men stand to arms along their ditch.'],
+      field: attacking ? [`The battle ${where}`, `${foe} ${here ? 'is drawn up in the open' : 'bars the road'}, and will hold that ground until you close.`] : [`The battle ${where}`, `${foe} ${here ? 'has come up' : 'came up the road this morning'}, and is coming on. Your men are drawn up to receive them.`],
     }[ctx.kind || 'assault'];
     battle = await s.run({
-      // the town stands behind whoever holds it: the defenders of an assault or a storm, the attackers in a sally or a relief
-      field: { terrain, seed: ctx.to + 1, defender: attacking !== camp ? 1 : -1, town: { culture: FACTIONS[town.owner].culture, walls: built } },
+      field: { terrain, seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null },
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
       intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ride as ${general.name}.` : 'No general is with this army; you ride as its senior centurion.'}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
@@ -108,7 +114,7 @@ async function quickBattle() {
 }
 
 // test and deep-link entry points
-window.__app = { campaign, store, R, attack, engage };
+window.__app = { campaign, store, R, march, attackHere, engage };
 if (params.has('auto') && !params.has('campaign')) quickBattle();
 else if (params.get('campaign') === 'new') startCampaign(R.newCampaign(+(params.get('seed') || 1)));
 else if (params.get('campaign') === 'continue' && store.load()) startCampaign(store.load());

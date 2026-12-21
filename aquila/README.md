@@ -16,8 +16,13 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   ground, walls, temple), a tax level, and a muster queue. Games and a grain dole buy a restless
   town's good humour for a season or two. Past five towns, a growing share of the income sticks to
   the fingers of governors and tax farmers.
-- **Armies** are the units quartered in a town, up to eight. Each unit marches once a season along a
-  road or a sea lane. Marching on a hostile town is an attack. Every people raises line infantry,
+- **Armies.** Units quartered in a town are its garrison, up to eight. Ordered out, they march as an
+  army: a standard on the map that moves along the roads from halt to halt (every road has one or
+  two), can stop in open country, hold a road against all comers, and be attacked there. Foot cover
+  two stages a season and horse three; a sea crossing takes two and cannot be broken. An army moves
+  at the pace of its slowest unit, can be split, and can go back inside any of its own towns that
+  has room. Two armies that meet fight a field battle with no walls on either side; the loser falls
+  back towards home, or is destroyed if there is nowhere to go. Every people raises line infantry,
   bowmen and horse of its own kind; on the field the bowmen form behind the foot and the horse on
   the wings.
 - **Battles** can be led in person on the 3D field or settled by your officers. Leading in person
@@ -26,12 +31,13 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   clearing or heath) and the town stands behind its defenders: an open village, a palisade or a stone
   wall, according to what has been built. The fight is before the gate: walls make the defenders
   steadier, and beaten defenders run for it.
-- **Sieges.** A walled town can be assaulted at once or besieged. The besieging army camps outside
-  it; each season the garrison thins and the walls count for less, and when the stores run out
-  (three to six seasons, by walls and farms) the town yields without a fight. Until then the
-  besiegers may storm the walls, the garrison may sally, and a friendly army from a neighbouring
-  town may march to break the lines together with the garrison. A besieged town earns little,
-  builds nothing and musters no one.
+- **Sieges.** An army that arrives before an open town can assault it at once or camp before it. A
+  walled town must be besieged: the army sits down outside, and after a season's work on rams and
+  ladders it may storm. Each season the garrison thins and the walls count for less, and when the
+  stores run out (two to six seasons, by walls and farms) the town yields without a fight. Until
+  then the garrison may sally, and a friendly army may march to break the lines together with the
+  garrison. Marching the besiegers away raises the siege. A besieged town earns little, builds
+  nothing and musters no one.
 - **Generals** ride with one unit and steady every unit beside them, on the field and when a battle
   is settled off it; in a town they govern it (better order, more tax). They gain command by
   winning hard fights, die in lost ones, of old age, and sometimes when you fall leading them
@@ -119,7 +125,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 
 | Path | Contents |
 | --- | --- |
-| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, movement, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers and the turn runner; `ui.js` is the map screen. |
+| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers and the turn runner; `ui.js` is the map screen. |
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate. No rendering, so it runs in Node. |
@@ -168,8 +174,11 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   archers, slingers or elephants.
 - Archers fight hand to hand with bare fists if it comes to that (no knife is modelled), and arrows
   that strike a man or a shield vanish; only misses stay standing in the turf.
-- Armies still live in towns or in siege lines before one: there are no free-roaming stacks, no
-  ambushes in open country, and a general cannot change the unit he rides with.
+- Armies keep to the roads: they move from halt to halt, not freely across country, and there are
+  no ambushes, forts or bridges. The halts are evenly spaced on straight lines between towns, so
+  they do not always sit on the roads painted on the map. A power has one army in a place at most,
+  of eight units; a general cannot change the unit he rides with. Armies in the field are not
+  reinforced: only a garrison's units are brought back up to strength.
 - A storm is fought before the walls like any assault (the garrison forms up at the breach); nobody
   climbs a ladder or mans a rampart. A siege by sea is treated like one by land.
 - The rival powers storm as soon as the odds allow, so they rarely starve a town out, and they do

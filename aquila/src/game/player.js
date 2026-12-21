@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { splitClip } from '../soldier/anim.js';
 
 const FADE = 0.14;
+const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 const FULL_BODY = new Set(['hit', 'hitHead', 'stagger', 'death', 'deathBack']);
 
 export class PlayerView {
@@ -21,7 +22,8 @@ export class PlayerView {
         this.layers[layer][name] = { action, weight: 0 };
       }
     }
-    this.legT = 0;
+    this.legT = 0; this.twist = 0;
+    this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => figure.getObjectByName(n)).filter(Boolean);
     this.set('lower', 'stand', 0, 1); this.set('upper', 'stand', 0, 1);
   }
 
@@ -42,8 +44,9 @@ export class PlayerView {
     }
   }
 
-  update(p, dt, enemyNear) {
-    this.root.position.set(p.x, p.y, p.z);
+  /** seat: where the saddle is relative to the horse's feet, when the player is mounted. aim: where he is looking. */
+  update(p, dt, enemyNear, seat = null, aim = 0) {
+    this.root.position.set(p.x + (seat ? seat.x : 0), p.y + (seat ? seat.y : 0), p.z + (seat ? seat.z : 0));
     this.root.rotation.y = p.yaw;
 
     let lower, upper, upperT;
@@ -62,8 +65,22 @@ export class PlayerView {
     } else {
       upper = lower; upperT = lowerT;
     }
+    // in the saddle the legs stay put, and the body turns from the waist towards whatever the rider is dealing with
+    if (seat && !p.dead) { lower = 'm_stand'; lowerT = 0; if (upper === 'walk' || upper === 'jog' || upper === 'sprint') { upper = enemyNear ? 'guard' : 'stand'; } }
     this.set('lower', lower, lowerT, dt);
     this.set('upper', upper, upperT, dt);
     this.mixer.update(0);
+    let want = 0;
+    if (seat && !p.dead && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = Math.max(-1.5, Math.min(1.5, d)); }
+    this.twist += (want - this.twist) * Math.min(1, dt * 9);
+    if (Math.abs(this.twist) > 0.01 && this.spine.length) {
+      // a turn about the vertical, shared between the spine bones (the mixer has just reset them, so this does not accumulate)
+      const step = this.twist / this.spine.length;
+      for (const b of this.spine) {
+        b.parent.updateWorldMatrix(true, false);
+        const pq = b.parent.getWorldQuaternion(Q1), local = Q2.copy(pq).invert().multiply(Q3.setFromAxisAngle(UP, step)).multiply(pq);
+        b.quaternion.premultiply(local);
+      }
+    }
   }
 }

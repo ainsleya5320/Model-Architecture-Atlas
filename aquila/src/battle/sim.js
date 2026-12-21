@@ -41,6 +41,8 @@ export const STATS = {
 export const GROUPS = ['all', 'foot', 'bows', 'horse'];
 /** How each arm is drawn up: files across, and room per man (or horse). */
 export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 } };
+const MOUNT_REACH = 3;
+const HORSE = { hp: 130, walk: 2.2, canter: 6.2, gallop: 9.4, reach: 0.5, share: 0.38 }; // the player's own mount; share = how many blows aimed at him land on it
 const CONTACT = new Set(['wound', 'death', 'block', 'parry', 'impact']);
 const groupOf = (type) => (STATS[type].mounted ? 'horse' : STATS[type].bow ? 'bows' : 'foot');
 // javelins each man carries (the legionary's are the heavy pilum)
@@ -72,7 +74,7 @@ export class Battle {
     this.town = null; // { side, front, gate, walled } when the battle is fought before a town
     this.result = null; // 'victory' | 'defeat'
     this.melee = false; // set once the lines first meet
-    this.input = { mx: 0, mz: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false };
+    this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false };
     this.rallyCooldown = 0;
     this.missiles = []; // javelins in the air
     this.stuck = []; // and those that found only the ground
@@ -117,7 +119,31 @@ export class Battle {
     const p = this.spawn(type, TEAM.ROME, x, z, yaw);
     p.isPlayer = true; p.hp = p.maxHp = 160; p.scale = 1.0;
     this.player = p;
+    // the commander's horse: ridden at the start, and left standing wherever he gets down
+    p.horse = { x, z, yaw, hp: HORSE.hp, maxHp: HORSE.hp, dead: false, anim: 'hIdle', t: 0 };
+    p.mounted = true; p.r = 0.8; p.mountWait = 0;
+    this.hasMounted = true;
     return p;
+  }
+
+  /** The player gets down (how = 'down'), is thrown as his horse is killed ('thrown'), or falls from it dead ('fell'). */
+  unhorse(p, how) {
+    const h = p.horse, side = how === 'down' ? 1.15 : 1.3;
+    h.x = p.x; h.z = p.z; h.yaw = p.yaw; h.t = how === 'thrown' ? 0 : p.hT; h.anim = how === 'thrown' ? 'hDeath' : 'hIdle';
+    if (how === 'thrown') h.dead = true;
+    p.mounted = false; p.r = 0.36; p.speed = 0; p.vx = p.vz = 0; p.mountWait = 0.7;
+    p.x += Math.cos(p.yaw) * side; p.z -= Math.sin(p.yaw) * side; // to the near (left) side
+    if (how === 'thrown') {
+      p.hp = Math.max(1, p.hp - 14); p.state = 'stagger'; p.stateT = 0; this.setAnim(p, 'stagger', 0);
+      this.events.push({ type: 'unhorsed', b: p });
+    }
+  }
+  /** A blow or a missile meant for the mounted player that finds his horse instead. */
+  hurtHorse(p, dmg, by) {
+    const h = p.horse;
+    h.hp -= dmg;
+    this.events.push({ type: 'horsehit', a: by, b: p, dmg });
+    if (h.hp <= 0) { h.hp = 0; this.unhorse(p, 'thrown'); }
   }
 
   slotPos(unit, i, out = {}) {
@@ -198,6 +224,8 @@ export class Battle {
     this.time += dt;
     this.rebuildGrid();
     for (const u of this.units) this.updateUnit(u, dt);
+    const ph = this.player && this.player.horse;
+    if (ph) { const p = this.player; if (p.mounted) { ph.x = p.x; ph.z = p.z; ph.yaw = p.yaw; ph.anim = p.hAnim; ph.t = p.hT; } else ph.t += dt; }
     for (const a of this.agents) {
       if (a.gone) continue;
       if (a.dead) { a.stateT += dt; a.animT = a.stateT; if (a.mounted) a.hT = a.stateT; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.15); continue; }
@@ -512,14 +540,18 @@ export class Battle {
     }
   }
 
+  /** Which way a man's shield and sword are turned: his heading, except for the mounted player, who turns in the saddle to look. */
+  look(b) { return b.isPlayer && b.mounted ? b.yaw + clamp(wrap(this.input.aim - b.yaw), -2.3, 2.3) : b.yaw; }
+
   /** The blade lands: who is in the way and do they stop it? */
   resolveStrike(a) {
-    const reach = a.st.reach + (a.kind === 'thrust' ? 0.25 : 0.1);
+    const reach = a.st.reach + (a.kind === 'thrust' ? 0.25 : 0.1) + (a.isPlayer && a.mounted ? HORSE.reach : 0);
     const arc = a.kind === 'slash' || a.kind === 'backhand' ? 0.95 : 0.5;
     const max = a.isPlayer && (a.kind === 'slash' || a.kind === 'backhand') ? 2 : 1;
     const hits = [];
     // a rider leans out and cuts to either side: his blow goes where his man is, not where the horse points
-    const v = a.victim, aim = a.mounted && v && !v.dead ? Math.atan2(v.x - a.x, v.z - a.z) : a.yaw;
+    // (the player, mounted, cuts wherever he is looking, short of straight behind him)
+    const v = a.victim, aim = a.isPlayer ? this.look(a) : a.mounted && v && !v.dead ? Math.atan2(v.x - a.x, v.z - a.z) : a.yaw;
     this.near(a.x, a.z, reach + 0.4 + (this.hasMounted ? 0.5 : 0), (b, d2) => {
       if (b.team === a.team || b === a) return;
       const d = Math.sqrt(d2) - (b.mounted ? 0.45 : 0);
@@ -535,7 +567,7 @@ export class Battle {
 
   strike(a, b, scale) {
     // angle of the attack relative to where the defender is looking: 0 = from the front
-    const from = Math.abs(wrap(Math.atan2(a.x - b.x, a.z - b.z) - b.yaw));
+    const from = Math.abs(wrap(Math.atan2(a.x - b.x, a.z - b.z) - this.look(b)));
     let side = from < 1.25 ? 'front' : from < 2.3 ? 'flank' : 'rear';
     // Men standing in formation cover each other's sides; only a blow from behind gets past that.
     if (side === 'flank' && b.unit && !b.unit.routed && b.unit.order !== 'charge' && !b.isPlayer) side = 'front';
@@ -585,6 +617,8 @@ export class Battle {
     if (side === 'rear') dmg *= 1.5; else if (side === 'flank') dmg *= 1.2;
     if (b.routing) dmg *= 1.4;
     if (a.isPlayer) dmg *= 2.6; // the player's blows are worth two or three of anyone else's
+    if (a.isPlayer && a.mounted) dmg *= 1 + 0.7 * clamp(a.speed / HORSE.gallop, 0, 1); // and the horse's speed is behind them
+    if (b.isPlayer && b.mounted && this.rand() < HORSE.share) return this.hurtHorse(b, dmg, a);
     b.hp -= dmg; b.lastHitBy = a;
     if (side !== 'front' && b.unit) { b.flanked = 4; b.unit.shock += 0.25; }
     this.events.push({ type: 'wound', a, b, dmg, side, kind: a.kind });
@@ -598,7 +632,8 @@ export class Battle {
   kill(b, by, side, cause = by && by.mounted ? 'horseman' : 'blade') {
     b.dead = true; b.state = 'dead'; b.stateT = 0; b.hp = 0; b.target = null;
     b.deathClip = b.mounted || (side === 'front' && this.rand() < 0.4) ? 'deathBack' : 'death';
-    if (b.mounted) { b.hAnim = 'hDeath'; b.hT = 0; b.speed = 0; }
+    if (b.isPlayer) { if (b.mounted) this.unhorse(b, 'fell'); } // his horse lives on
+    else if (b.mounted) { b.hAnim = 'hDeath'; b.hT = 0; b.speed = 0; }
     this.setAnim(b, b.deathClip, 0);
     if (by) by.kills++;
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; b.unit.alive--; }
@@ -696,7 +731,7 @@ export class Battle {
   }
 
   missileHit(m, b) {
-    const by = m.by, from = Math.abs(wrap(Math.atan2(-m.vx, -m.vz) - b.yaw)), front = from < 1.3;
+    const by = m.by, from = Math.abs(wrap(Math.atan2(-m.vx, -m.vz) - this.look(b))), front = from < 1.3;
     let blocked;
     if (b.isPlayer) blocked = b.state === 'guard' && front;
     else {
@@ -714,6 +749,7 @@ export class Battle {
     }
     let dmg = m.arrow ? (27 + this.rand() * 14) * (1 - b.st.armour * 0.9) * TUNE.arrow : (26 + this.rand() * 14) * (m.heavy ? 1.25 : 1) * (1 - b.st.armour * 0.75) * TUNE.missile;
     if (by.isPlayer) dmg *= 2.4;
+    if (b.isPlayer && b.mounted && this.rand() < HORSE.share) return this.hurtHorse(b, dmg, by);
     b.hp -= dmg; b.lastHitBy = by;
     if (b.unit) b.unit.shock += m.arrow ? 0.22 : 0.3;
     this.events.push({ type: 'wound', a: by, b, dmg, side: front ? 'front' : 'rear', kind: 'throw', missile: true, arrow: m.arrow });
@@ -872,6 +908,7 @@ export class Battle {
       else if (brace > 0.5 || b.isPlayer) { b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0); }
       else { b.stamina = Math.max(5, b.stamina - 22); b.state = 'block'; b.stateT = 0; if (!b.isPlayer) this.setAnim(b, 'block', 0); }
       if (brace < 0.8 && !b.isPlayer && this.rand() < 0.3) {
+        if (a.isPlayer) { this.hurtHorse(a, (22 + this.rand() * 16) * TUNE.lethality * 2, b); return; }
         a.hp -= (22 + this.rand() * 16) * TUNE.lethality * 2 * (1 - a.st.armour * 0.5); a.lastHitBy = b;
         if (a.unit) a.unit.shock += 0.4;
         if (a.hp <= 0) this.kill(a, b, 'front'); else { a.state = 'hit'; a.stateT = 0; this.setAnim(a, 'hit', 0); }
@@ -919,6 +956,18 @@ export class Battle {
       I.throw = false;
     }
 
+    // getting up and down
+    p.mountWait -= dt;
+    const h = p.horse, wants = I.mount; I.mount = false;
+    if (wants && h && p.mountWait <= 0 && (p.state === 'idle' || p.state === 'guard')) {
+      if (p.mounted) { if (p.speed < 3) this.unhorse(p, 'down'); else this.events.push({ type: 'mount', refused: 'fast' }); }
+      else if (!h.dead && (h.x - p.x) ** 2 + (h.z - p.z) ** 2 < MOUNT_REACH * MOUNT_REACH) {
+        p.mounted = true; p.r = 0.8; p.x = h.x; p.z = h.z; p.yaw = h.yaw; p.speed = 0; p.vx = p.vz = 0; p.hAnim = 'hIdle'; p.hT = h.t; p.mountWait = 0.7;
+        this.events.push({ type: 'mount' });
+      } else this.events.push({ type: 'mount', refused: h.dead ? 'dead' : 'far' });
+    }
+    if (p.mounted) return this.ridePlayer(p, dt);
+
     const moving = Math.hypot(I.mx, I.mz) > 0.05;
     let max = I.sprint && p.stamina > 5 && p.state === 'idle' ? 5.0 : 3.1;
     if (p.state === 'guard' || p.state === 'chamber') max = 1.8; else if (p.state === 'attack') max = 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5;
@@ -930,6 +979,30 @@ export class Battle {
     this.move(p, moving ? gx : p.x, moving ? gz : p.z, max, moving || fighting ? face : p.yaw, dt, 0.01);
     if (fighting) p.yaw = wrap(p.yaw + clamp(wrap(I.aim - p.yaw), -10 * dt, 10 * dt));
     p.x = clamp(p.x, -140, 140); p.z = clamp(p.z, -140, 140);
+  }
+
+  /**
+   * The player on horseback. W asks for a canter (a gallop with Shift), S reins in and then backs;
+   * A and D turn the horse, which like any horse turns wider the faster it goes. The sword arm is
+   * free of all that: blows go where the player is looking.
+   */
+  ridePlayer(p, dt) {
+    const I = this.input, stunned = p.state === 'hit' || p.state === 'stagger';
+    let want = I.fwd > 0 ? (I.sprint ? HORSE.gallop : HORSE.canter) : I.fwd < 0 ? (p.speed > 0.4 ? 0 : -1.3) : 0;
+    if (stunned) want = Math.min(want, 3);
+    const turn = (Math.abs(p.speed) > 7 ? 1.35 : Math.abs(p.speed) > 3 ? 2.1 : 2.8) * dt;
+    p.yaw = wrap(p.yaw - I.turn * turn * (p.speed < -0.1 ? -1 : 1));
+    const acc = (want > p.speed ? (p.speed < 0 ? 6 : 4.6) : I.fwd < 0 ? 11 : 5) * dt;
+    p.speed += clamp(want - p.speed, -acc, acc);
+    const push = this.crowding(p);
+    p.vx = Math.sin(p.yaw) * p.speed + push.x * 2.6; p.vz = Math.cos(p.yaw) * p.speed + push.z * 2.6;
+    p.x = clamp(p.x + p.vx * dt, -140, 140); p.z = clamp(p.z + p.vz * dt, -140, 140);
+    if (p.speed > 4.2) this.rideDown(p);
+    if (!p.mounted) return; // the horse was killed in the collision
+    // gait() reads speed as a magnitude
+    const v = p.speed; p.speed = Math.abs(v); this.gait(p, dt); p.speed = v;
+    p.forward = 1;
+    p.stamina = Math.min(100, p.stamina + (p.state === 'idle' ? 9 : 0) * dt);
   }
 
   // ---------- outcome ----------

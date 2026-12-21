@@ -2,7 +2,8 @@
 
 An ancient-warfare strategy game in two layers, in the spirit of the classics of the genre: a
 turn-based **campaign** over a map of Europe and the Mediterranean, and third-person **battles** in
-which you fight in the line as a centurion while giving orders to your cohorts.
+which you fight in person as a centurion, on horseback or on foot in the line, while giving orders
+to your cohorts.
 
 It is a rebuild of an earlier single-file prototype. The painted campaign map, the town list and the
 road network come from that prototype; everything else was rewritten.
@@ -61,6 +62,8 @@ Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map
 | Right mouse | Raise the shield |
 | Mouse flick while pressing | Chooses the direction: right or left for a cut, up for an overhead blow, down for a thrust. The same flick aims a block. |
 | F | Throw a pilum at whoever you are looking at (you carry two) |
+| E | Get down from your horse, or back up when you are standing beside it |
+| Mounted: W, Shift, S, A D | Canter, gallop, rein in (then back up), turn the horse |
 | 1 – 5 | Orders: hold, follow me, advance, charge, shield wall |
 | Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
 | R | Rally nearby men (30 s cooldown) |
@@ -83,7 +86,14 @@ pull clear and come round again. A horse at speed knocks men down; men standing 
 it take much less harm, and a shield wall least of all. Being ridden into from behind shakes a unit
 badly. "Charge" given to all troops is read sensibly: the archers close to bowshot and the horse
 keep pace with the foot until it is at grips. Give the order to the cavalry alone to send them at
-once. You fight on foot.
+once.
+
+**You begin mounted.** The horse goes where you steer it and turns wider the faster it is going;
+the mouse is free to look, and you cut, thrust, throw and guard towards wherever you are looking,
+short of straight behind. A blow from a moving horse lands harder, and at speed the horse knocks
+men down like any other. The price is the horse: about two blows in five meant for you land on it
+instead, men braced to receive you can get a blade into it, and if it is killed you are thrown and
+fight on where you land. Rein in and press E to get down; the horse waits where you leave it.
 
 ## How it is put together
 
@@ -120,9 +130,11 @@ The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in
 
 ## Known limits
 
-- The player cannot ride. Horses have no trot or canter, no turning animation, and their riders sit
-  rather stiffly; a rider who is killed slides off beside his horse. No horse archers, slingers or
-  elephants.
+- Mounting and dismounting are instant, with no animation. Your horse will not follow you or come
+  when called, cannot jump, and is not attacked while it stands riderless.
+- Horses have no trot or canter (a slow gallop stands in), no turning or backing animation, and
+  their riders sit rather stiffly; a rider who is killed slides off beside his horse. No horse
+  archers, slingers or elephants.
 - Archers fight hand to hand with bare fists if it comes to that (no knife is modelled), and arrows
   that strike a man or a shield vanish; only misses stay standing in the turf.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.

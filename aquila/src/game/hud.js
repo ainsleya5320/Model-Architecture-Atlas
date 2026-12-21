@@ -23,6 +23,9 @@ export class Hud {
     this.pila = document.createElement('div');
     this.pila.className = 'order'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
     $('orders').appendChild(this.pila);
+    this.mount = document.createElement('div');
+    this.mount.className = 'order'; this.mount.innerHTML = '<kbd>E</kbd>Dismount';
+    $('orders').appendChild(this.mount);
     this.group = 'all';
     this.groupEl = document.createElement('div');
     this.groupEl.className = 'order group'; this.groupEl.innerHTML = '<kbd>Tab</kbd><span></span>';
@@ -82,6 +85,16 @@ export class Hud {
 
     const p = battle.player;
     this.pila.lastChild.textContent = `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', p.ammo === 0);
+    // the horse: how it is, and what E would do just now
+    const h = p.horse;
+    $('horseMeter').style.display = h && !h.dead ? '' : 'none';
+    this.mount.style.display = h && !p.dead ? '' : 'none';
+    if (h) {
+      $('horseHp').style.width = Math.max(0, (h.hp / h.maxHp) * 100) + '%';
+      const d = Math.hypot(h.x - p.x, h.z - p.z), text = p.mounted ? 'Dismount' : h.dead ? 'Horse killed' : d < 3 ? 'Mount' : `Horse ${Math.round(d)} m off`;
+      if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
+      this.mount.classList.toggle('cool', !p.mounted && (h.dead || d >= 3));
+    }
     $('hp').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
     $('stamina').style.width = Math.max(0, p.stamina) + '%';
 

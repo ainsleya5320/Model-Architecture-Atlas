@@ -38,6 +38,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 .meter { height: 8px; margin-top: 4px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(0, 0, 0, 0.65); }
 .meter i { display: block; height: 100%; width: 100%; }
 .meter.health i { background: #9c3a2e; } .meter.stamina i { background: #b9a468; }
+.meter.horse { height: 4px; opacity: 0.85; } .meter.horse i { background: #8a8f96; }
 #stance { margin-top: 5px; text-align: center; font-size: 13px; font-style: italic; color: var(--dim); min-height: 16px; }
 
 #orders { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 5px; }

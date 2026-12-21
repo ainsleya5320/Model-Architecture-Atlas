@@ -27,6 +27,7 @@ const DEFAULT_LOOK = [
 const SKIN = [0xffffff, 0xf2dccb, 0xe6cbb5, 0xfff0e6];
 const GROUP_LABEL = { all: 'All troops', foot: 'Infantry', bows: 'Archers', horse: 'Cavalry' };
 const lin = (hex, v = 1) => { const c = new THREE.Color(hex); return [c.r * v, c.g * v, c.b * v]; };
+const MY_HORSE = { skin: lin(0xcfcac0), accent: lin(0x6a6660), cloth: lin(0x8f2a20) }; // the commander rides a grey
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
 export async function createStage() {
@@ -115,7 +116,7 @@ export async function createStage() {
   const hud = new Hud();
   const audio = new BattleAudio();
   const input = new Input(canvas);
-  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
+  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, horseWarned = false, camLift = 0, mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
   /** Test helper: drives the player at the nearest enemy and swings. */
@@ -127,6 +128,7 @@ export async function createStage() {
     const d = Math.sqrt(bd), yaw = Math.atan2(best.x - p.x, best.z - p.z);
     input.yaw = I.aim = yaw;
     I.mx = d > 1.4 ? Math.sin(yaw) : 0; I.mz = d > 1.4 ? Math.cos(yaw) : 0; I.sprint = d > 8;
+    if (p.mounted) { const off = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)); I.turn = Math.max(-1, Math.min(1, -off * 2)); I.fwd = d > 2.2 ? 1 : 0; I.sprint = d > 14; }
     const phase = (battle.time % 2.4) / 2.4;
     I.attack = d < 2.2 && phase < 0.3; I.attackDir = ['slash', 'thrust', 'overhead', 'backhand'][Math.floor(battle.time / 2.4) % 4];
     I.block = d < 3 && phase > 0.6; I.blockDir = 'left';
@@ -168,6 +170,7 @@ export async function createStage() {
     mode = 'play'; overlay.hidden = true; hud.show(true);
     input.lock();
     audio.unlock().then(() => { if (first) audio.begin(battle); });
+    if (first && battle.player.mounted) hud.say('You are mounted. E to get down and fight on foot.');
   });
   $('leave').addEventListener('click', () => {
     if (mode !== 'pause') return;
@@ -192,7 +195,10 @@ export async function createStage() {
           if (e.team === TEAM.GAUL) hud.say(e.target.mounted ? 'Their horse rides at ours.' : `Enemy horse is riding down on ${e.target.name}!`, 'bad');
           else hud.say(`${e.unit.name} goes in at the gallop.`, 'good');
           break;
-        case 'impact': if (e.b === p) shake = Math.min(1, shake + 0.6); break;
+        case 'impact': if (e.b === p) shake = Math.min(1, shake + 0.6); else if (e.a === p) shake = Math.min(1, shake + 0.2); break;
+        case 'horsehit': shake = Math.min(1, shake + 0.2); if (p.horse.hp > 0 && p.horse.hp < p.horse.maxHp * 0.35 && !horseWarned) { horseWarned = true; hud.say('Your horse is badly hurt.', 'bad'); } break;
+        case 'unhorsed': shake = 1; hud.say('Your horse is killed under you.', 'bad'); break;
+        case 'mount': if (e.refused === 'fast') hud.say('Rein in before you get down.'); else if (e.refused === 'far') hud.say('Your horse is too far off.'); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rout': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
@@ -228,6 +234,7 @@ export async function createStage() {
         if (code === 'Tab' && groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); }
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'KeyF') battle.input.throw = true;
+        if (code === 'KeyE') battle.input.mount = true;
         if (code === 'KeyM') hud.say(audio.toggleMute() ? 'Sound off.' : 'Sound on.');
       }
       if (params.has('bot')) bot();
@@ -247,7 +254,8 @@ export async function createStage() {
 
     if (AUTO && params.get('pstate')) { const [st, kind, t] = params.get('pstate').split(','); p.state = st; p.kind = kind; p.stateT = p.animT = +t; } // test: hold a pose
     // camera: over the right shoulder, or circling the body once the player is down
-    let yaw = input.yaw, pitch = input.pitch, dist = 3.5, side = 0.5;
+    camLift += ((p.mounted ? 1 : 0) - camLift) * Math.min(1, (dt || 0.016) * 5); // higher and further back in the saddle
+    let yaw = input.yaw, pitch = input.pitch, dist = 3.5 + camLift * 1.6, side = 0.5 + camLift * 0.25;
     if (p.dead) { orbit += dt * 0.12; yaw += orbit; pitch = 0.42; dist = 9; side = 0; }
     const testCam = params.get('cam') ? params.get('cam').split(',').map(Number) : null;
     if (testCam) { yaw = testCam[0]; pitch = testCam[1]; dist = testCam[2]; side = testCam[3] ?? side; }
@@ -257,6 +265,7 @@ export async function createStage() {
     let fx = p.x, fy = p.y, fz = p.z;
     if (testCam && testCam.length > 5) { fx = testCam[4]; fz = testCam[5]; fy = heightAt(fx, fz); } // test: look from somewhere other than the player
     if (testCam && params.get('follow')) { const u = battle.units.find((v) => v.name.toLowerCase().includes(params.get('follow'))), m = u?.agents.filter((x) => !x.gone); if (m?.length) { fx = m.reduce((t, x) => t + x.x, 0) / m.length; fz = m.reduce((t, x) => t + x.z, 0) / m.length; fy = heightAt(fx, fz); } } // test: look at a unit
+    if (!testCam || testCam.length < 6) fy += camLift * 0.9;
     camera.position.set(fx - sy * cp * dist - cy * side + jx, fy + 1.95 + sp * dist + jy, fz - cy * cp * dist + sy * side);
     camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.35);
     look.set(fx - cy * side + sy * 12, fy + 1.75 - sp * 12 * 0.9, fz + sy * side + cy * 12);
@@ -283,9 +292,16 @@ export async function createStage() {
       const rowA = clipRow(now, a.animT);
       crowd.add(models[a.id], x, y, z, a.yaw, rowA, a.blend > 0 ? clipRow(was, a.prevT) : rowA, a.blend, a.scale, tints[a.id]);
     }
+    // the player's own horse, under him or standing where he left it
+    const ph = p.horse;
+    if (ph) {
+      const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.anim], ph.t);
+      crowd.add('horse', ph.x, heightAt(ph.x, ph.z), ph.z, ph.yaw, row, row, 0, k, MY_HORSE);
+      if (p.mounted) seatOffset(C, ph.anim, clipFrame(C[ph.anim], ph.t), ph.yaw, k, 1, seat);
+    }
     crowd.end();
     drawJavelins();
-    view.update(p, mode === 'play' ? dt : 0, enemyNear);
+    view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw);
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
 
     focus.set(p.x + sy * 16, 0, p.z + cy * 16);
@@ -337,7 +353,8 @@ export async function createStage() {
     input.yaw = 0; input.pitch = 0.2;
     hud.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; frames = 0;
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0;
+    if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge
     const skip = +(params.get('skip') || 0);
     skipping = true;

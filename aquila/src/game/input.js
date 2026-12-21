@@ -19,7 +19,7 @@ export class Input {
     document.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code); this.pressed.push(e.code);
-      if (this.locked && ['Tab', 'Space', 'KeyR'].includes(e.code)) e.preventDefault();
+      if (this.locked && ['Tab', 'Space', 'KeyR', 'KeyE'].includes(e.code)) e.preventDefault();
     });
     document.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => { this.keys.clear(); this.attack = this.block = false; });
@@ -66,6 +66,7 @@ export class Input {
     const f = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0), r = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), n = Math.hypot(f, r) || 1;
     out.mx = (s * f - c * r) / n; out.mz = (c * f + s * r) / n;
+    out.fwd = f; out.turn = r; // on horseback: rein and leg, not a direction to walk in
     out.sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     return out;
   }

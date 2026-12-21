@@ -128,6 +128,8 @@ export class BattleAudio {
         if (e.b.st.armour > 0.25) this.play('armour', e.b.x, e.b.z, 0.7, { gapMs: 70 });
         if (mine(e.b) || Math.random() < 0.5) this.play('hurt', e.b.x, e.b.z, 0.8, { delay: 0.08, gapMs: 150, must: mine(e.b) });
         break;
+      case 'unhorsed': this.play('block', undefined, undefined, 1, { rate: 0.5, must: true }); this.play('hurt', undefined, undefined, 0.9, { delay: 0.1, must: true }); this.play('cloth', undefined, undefined, 0.8, { delay: 0.35, rate: 0.8, must: true }); break;
+      case 'horsehit': this.play('block', undefined, undefined, 0.6, { rate: 0.62, gapMs: 80 }); break;
       case 'cavcharge': for (let i = 0; i < 3; i++) this.play('cry', e.unit.cx + (Math.random() - 0.5) * 10, e.unit.cz, 0.9, { delay: i * 0.2 + Math.random() * 0.1, must: true }); break;
       case 'volley': if (!e.arrows) for (let i = 0; i < 3; i++) this.play('effort', e.unit.cx + (Math.random() - 0.5) * 9, e.unit.cz, 0.9, { delay: 0.3 + i * 0.25, must: true }); break;
       case 'block':
@@ -198,7 +200,7 @@ export class BattleAudio {
     }
     // the player's own feet, kit and sword arm
     if (!p.dead) {
-      this.stepDist += p.speed * dt;
+      this.stepDist += p.mounted ? 0 : p.speed * dt;
       const stride = p.speed > 3.5 ? 1.25 : 0.78;
       if (this.stepDist > stride) { this.stepDist = 0; this.play('step', undefined, undefined, 0.32, { must: true }); if (Math.random() < 0.5) this.play('armour', undefined, undefined, 0.14, { must: true }); }
       if (p.state === 'attack' && this.prevState !== 'attack') { this.play('swing', undefined, undefined, 0.75, { must: true }); if (Math.random() < 0.6) this.play('effort', undefined, undefined, 0.45, { must: true }); }

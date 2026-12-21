@@ -1,5 +1,5 @@
 // The other powers' turns, and the round that runs after the player ends theirs.
-import { NEIGHBOURS, LINKS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost, isTown } from './data.js';
+import { NEIGHBOURS, LINKS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost, isTown, nodeName } from './data.js';
 import * as R from './rules.js';
 
 const NONE = { move: async () => {}, battle: null, capture: null, proposal: null };
@@ -54,6 +54,46 @@ export async function march(state, src, ids, dest, hooks = NONE, how = {}) {
   const still = R.armyById(state, id);
   if (still && still.at !== dest) R.putBack(state, still);
   return { res, army: R.armyById(state, id) || null };
+}
+/**
+ * Give an army a destination however far off. It marches as much of the way as it can this season and keeps the rest as
+ * its standing order (army.goal). src, ids as for march(). Returns { army, seasons, arrived } or null if there is no way.
+ */
+export async function marchToward(state, src, ids, goal, hooks = NONE) {
+  const host = src.town !== undefined ? state.towns[src.town] : R.armyById(state, src.army);
+  if (!host) return null;
+  const f = src.town !== undefined ? host.owner : host.f, at = src.town !== undefined ? src.town : host.at;
+  const body = host.units.filter((u) => !ids || ids.includes(u.id));
+  const plan = R.marchPlan(state, f, body, at, goal);
+  if (!plan) return null;
+  const seasons = plan.seasons;
+  const army = R.detach(state, src, body.map((u) => u.id));
+  if (!army) return null;
+  army.goal = goal;
+  const now = await continueMarch(state, army, hooks);
+  return { army: now, seasons, arrived: !now || now.goal === undefined };
+}
+/** March an army on towards its goal as far as this season's marches take it. Returns the army it now is (null if it went inside a town). */
+export async function continueMarch(state, army, hooks = NONE) {
+  const step = R.nextHalt(state, army), goal = army.goal;
+  if (!step) return army;
+  if (step.blocked || step.arrived) { delete army.goal; if (step.blocked && army.f === PLAYER) R.note(state, `The way to ${nodeName(goal)} is closed. Your army halts ${isTown(army.at) ? 'before ' + nodeName(army.at) : 'on ' + nodeName(army.at)}.`, 'bad', isTown(army.at) ? army.at : -1); return R.putBack(state, army); }
+  if (step.to !== goal) army.through = true;
+  const out = await march(state, { army: army.id }, null, step.to, hooks);
+  delete army.through;
+  const now = out?.army || null;
+  if (now) { delete now.through; if (step.arrives) delete now.goal; else now.goal = goal; }
+  if (step.arrives && army.f === PLAYER && step.to !== goal) R.note(state, `Your army has come up to ${nodeName(goal)}, and waits for the order to go in.`, '', isTown(goal) ? goal : -1);
+  return now;
+}
+/** At the start of the player's season: every army of theirs with a standing order marches on. */
+export async function continueMarches(state, f, hooks = NONE) {
+  for (const a of state.armies.filter((x) => x.f === f && x.goal !== undefined)) {
+    if (!R.armyById(state, a.id)) continue;
+    const town = isTown(a.at) ? state.towns[a.at] : null;
+    if (town && town.siege && town.siege.by === f) { delete a.goal; continue; } // (an army in siege lines stays in them)
+    await continueMarch(state, a, hooks);
+  }
 }
 /** Fall on an enemy army standing in the same place (two armies can share a road until war is declared). */
 export const attackHere = (state, army, hooks = NONE) => { const foe = R.hostileAt(state, army.f, army.at); return foe ? engage(state, R.prepareField(state, army, foe), hooks) : null; };
@@ -342,5 +382,6 @@ export async function endTurn(state, hooks = NONE, { autoPlayer = false } = {}) 
   if (!state.over) {
     R.beginTurn(state, PLAYER);
     if (autoPlayer) await aiTurn(state, PLAYER, NONE);
+    else await continueMarches(state, PLAYER, hooks);
   }
 }

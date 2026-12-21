@@ -22,7 +22,14 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   two stages a season and horse three; a sea crossing takes two and cannot be broken. An army moves
   at the pace of its slowest unit, can be split, and can go back inside any of its own towns that
   has room. Two armies that meet fight a field battle with no walls on either side; the loser falls
-  back towards home, or is destroyed if there is nowhere to go. Every people raises line infantry,
+  back towards home, or is destroyed if there is nowhere to go. An army can be given a destination
+  more than a season off: it keeps marching each season, camps outside any town of yours it passes,
+  and stops a march short of anything it would have to fight. Within a march of one of your towns
+  its understrength units draw a few replacements a season (more with a better barracks);
+  depleted units of a kind can be merged, and a general can be moved to another unit. Your towns
+  that an enemy could reach within a season are marked on the map, and you are asked before the
+  last garrison marches out of one. "Next army" (or Tab) steps through armies still waiting for
+  orders. Every people raises line infantry,
   bowmen and horse of its own kind; on the field the bowmen form behind the foot and the horse on
   the wings.
 - **Battles** can be led in person on the 3D field or settled by your officers. Leading in person
@@ -81,6 +88,8 @@ Then open the printed address. Other commands:
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds) |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
+| `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
+| `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
 | `npm run audio` | Rebuilds the sound sprite (`src/assets/sounds.mp3` and its index) from the downloaded recordings |
 | `npm run horse` | Rebuilds `src/assets/horse.glb` from the downloaded horse model |
@@ -188,10 +197,13 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - Archers fight hand to hand with bare fists if it comes to that (no knife is modelled), and arrows
   that strike a man or a shield vanish; only misses stay standing in the turf.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
-  no ambushes, forts or bridges. The halts are evenly spaced on straight lines between towns, so
-  they do not always sit on the roads painted on the map. A power has one army in a place at most,
-  of eight units; a general cannot change the unit he rides with. Armies in the field are not
-  reinforced: only a garrison's units are brought back up to strength.
+  no ambushes, forts or bridges. The roads and halts are traced from the painted map, but the sea
+  lanes are shortest courses over water and do not follow the dashed lanes painted on it; where
+  the painting has no road between two towns (Massilia to Burdigala, and the ends of the two
+  Channel crossings) the route cuts across country. A long march cannot pass a town that is not
+  yours, so it only reaches as far as your own territory and its edges. A power has one army in a
+  place at most, of eight units. The rival powers do not merge their units or plan marches of
+  more than a season.
 - On a wall: the climbing motion is made in code (the animation library has none), so a climber
   keeps his sword in the hand he grips the rail with and holds his shield out to one side. A
   carried ladder floats at the bearers' hips, not in their hands, and it raises itself once it is

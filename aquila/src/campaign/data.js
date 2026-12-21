@@ -1,5 +1,7 @@
 // Static campaign data: the map, the powers on it, what they can raise and build.
 
+import { ROADS } from './roads.js';
+
 export const MAP = { w: 1100, h: 800 };
 const px = (lon, lat) => [(lon + 13) * 22.5, (58 - lat) * 30];
 
@@ -45,12 +47,36 @@ export const routeBetween = (a, b) => NEIGHBOURS[a].find((n) => n.to === b);
 // ---------- places an army can stand ----------
 // Nodes 0..23 are the towns. After them come the waypoints: one or two halts on every road. A sea lane has none: it is crossed in one go.
 export const WAYPOINTS = [];
-// halts that a straight line would put in the sea, moved to the nearest shore: 'route:halt' -> [dx, dy]
-const NUDGE = { '11:2': [26, -17] };
+// Each route follows the road (or sea lane) painted on the map: ROADS has its line, traced from the painting. A route with no
+// line of its own there runs straight. PATHS[route] = { pts: [{ x, y }], at: [distance along it to each point], len }.
+export const PATHS = ROUTES.map((r, ri) => {
+  const flat = ROADS[ri], A = TOWNS[r.a], B = TOWNS[r.b], pts = [];
+  if (flat && flat.length >= 4) for (let i = 0; i < flat.length; i += 2) pts.push({ x: flat[i], y: flat[i + 1] }); else pts.push({ x: A.x, y: A.y }, { x: B.x, y: B.y });
+  const at = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  return { pts, at, len: at[at.length - 1] };
+});
+/** The point a given distance along a route's line. */
+function along(path, d) {
+  const { pts, at } = path;
+  let i = 1;
+  while (i < pts.length - 1 && at[i] < d) i++;
+  const t = Math.max(0, Math.min(1, (d - at[i - 1]) / (at[i] - at[i - 1] || 1)));
+  return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t };
+}
+/** The stretch of a route's line between two distances along it (either way round), as points. */
+function stretch(path, d0, d1) {
+  const lo = Math.min(d0, d1), hi = Math.max(d0, d1), out = [along(path, lo)];
+  path.pts.forEach((p, i) => { if (path.at[i] > lo + 0.01 && path.at[i] < hi - 0.01) out.push(p); });
+  out.push(along(path, hi));
+  return d0 <= d1 ? out : out.reverse();
+}
 ROUTES.forEach((r, ri) => {
   if (r.sea) return;
-  const A = TOWNS[r.a], B = TOWNS[r.b], n = Math.hypot(B.x - A.x, B.y - A.y) > 165 ? 2 : 1;
-  for (let k = 1; k <= n; k++) { const t = k / (n + 1); WAYPOINTS.push({ id: TOWNS.length + WAYPOINTS.length, route: ri, a: r.a, b: r.b, k, n, x: A.x + (B.x - A.x) * t + (NUDGE[ri + ':' + k]?.[0] || 0), y: A.y + (B.y - A.y) * t + (NUDGE[ri + ':' + k]?.[1] || 0) }); }
+  // (how many halts a road has goes by the straight distance between its towns, as it did before the roads were traced:
+  // the places an army can stand, and so a saved campaign, do not change with the tracing)
+  const A = TOWNS[r.a], B = TOWNS[r.b], n = Math.hypot(B.x - A.x, B.y - A.y) > 165 ? 2 : 1, path = PATHS[ri];
+  for (let k = 1; k <= n; k++) { const d = (path.len * k) / (n + 1), p = along(path, d); WAYPOINTS.push({ id: TOWNS.length + WAYPOINTS.length, route: ri, a: r.a, b: r.b, k, n, d, x: p.x, y: p.y }); }
 });
 export const NODE_COUNT = TOWNS.length + WAYPOINTS.length;
 export const isTown = (n) => n < TOWNS.length;
@@ -65,6 +91,14 @@ ROUTES.forEach((r, ri) => {
   for (let i = 0; i + 1 < chain.length; i++) link(chain[i], chain[i + 1], 1, false);
 });
 export const linkBetween = (a, b) => LINKS[a].find((l) => l.to === b);
+/** The line on the map from one place to the next along a route (the two must be neighbours), as points from a to b. */
+export function linkPath(a, b) {
+  const wa = isTown(a) ? null : waypoint(a), wb = isTown(b) ? null : waypoint(b);
+  const ri = wa ? wa.route : wb ? wb.route : ROUTES.findIndex((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a));
+  if (ri < 0) return [nodeXY(a), nodeXY(b)];
+  const path = PATHS[ri], r = ROUTES[ri], dist = (n, w) => (w ? w.d : n === r.a ? 0 : path.len);
+  return stretch(path, dist(a, wa), dist(b, wb));
+}
 /** The town nearest a place: itself for a town, the nearer end of the road for a waypoint. */
 export const nearestTown = (n) => { if (isTown(n)) return n; const w = waypoint(n); return w.k - 0.5 <= w.n / 2 ? w.a : w.b; };
 export const nodeName = (n) => {

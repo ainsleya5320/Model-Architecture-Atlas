@@ -1,6 +1,6 @@
 // Campaign rules: everything that changes the campaign state. No DOM here, so the whole
 // campaign can be played headless (see tools/campaign-test.mjs).
-import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf } from './data.js';
+import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
 
 const NF = FACTIONS.length;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -245,6 +245,12 @@ export function beginTurn(state, f) {
     if (a.f !== f) continue;
     const lines = isTown(a.at) && state.towns[a.at].siege && state.towns[a.at].siege.by === f;
     for (const u of a.units) { u.mp = speedOf(u.kind); if (lines) u.men = Math.max(1, Math.round(u.men * 0.96)); }
+    // an army camped within a march of a town of its own, and not sitting in siege lines, is sent replacements from it
+    const home = lines ? -1 : supplyTown(state, a);
+    if (home >= 0) {
+      const t = state.towns[home], draft = fieldDraft(state, home);
+      for (const u of a.units) { const add = Math.min(UNITS[u.kind].men - u.men, draft, Math.max(0, t.pop - 600)); if (add > 0) { u.men += add; t.pop -= add; } }
+    }
   }
   for (const i of mine) {
     const t = state.towns[i], name = TOWNS[i].name;
@@ -404,6 +410,150 @@ export function reach(state, f, at, mp, size = 1) {
 }
 
 /**
+ * The way for a body of power f from one place to another however far, by the roads and lanes it may use: it can pass only
+ * through open road and towns of its own, and the last place may be anything it could enter but a town it is at peace with.
+ * Returns { path, cost } (path = the places after the start), or null.
+ */
+export function routeTo(state, f, from, to) {
+  if (from === to) return { path: [], cost: 0 };
+  const best = new Map([[from, 0]]), prev = new Map(), queue = [from];
+  while (queue.length) {
+    queue.sort((a, b) => best.get(a) - best.get(b));
+    const n = queue.shift();
+    if (n === to) break;
+    for (const l of LINKS[n]) {
+      const cost = best.get(n) + l.cost;
+      if (cost >= (best.get(l.to) ?? 999)) continue;
+      const kind = entering(state, f, l.to);
+      if (kind === 'barred' || (l.to === to ? kind === 'peace' : !PASS[kind])) continue;
+      best.set(l.to, cost); prev.set(l.to, n); queue.push(l.to);
+    }
+  }
+  if (!prev.has(to)) return null;
+  const path = [];
+  for (let n = to; n !== from; n = prev.get(n)) path.unshift(n);
+  return { path, cost: best.get(to) };
+}
+/** How many seasons a body takes over a path, this one included, with the marches it has left now. */
+export function seasonsFor(units, from, path) {
+  const speed = units.reduce((m, u) => Math.min(m, speedOf(u.kind)), 9);
+  let mp = marchesLeft(units), seasons = 1, at = from;
+  for (const n of path) {
+    const cost = linkBetween(at, n)?.cost ?? 1;
+    if (cost > mp) { seasons++; mp = speed; }
+    mp -= cost; at = n;
+  }
+  return seasons;
+}
+/** A march to a place however far: { route, seasons, hostile } or null. For a place that must be fought for, the seasons are those to its gates. */
+export function marchPlan(state, f, units, from, goal) {
+  const route = units.length ? routeTo(state, f, from, goal) : null;
+  if (!route || !route.path.length) return null;
+  const hostile = !STAND[entering(state, f, goal)];
+  return { route, hostile, seasons: seasonsFor(units, from, hostile ? route.path.slice(0, -1) : route.path) };
+}
+/**
+ * Where an army bound for `army.goal` should halt this season: the furthest place along its way that its marches reach and
+ * where it can stand. It keeps to the road if it can, since an army that halts inside a town of its own becomes its garrison.
+ * Returns { to, arrives, path } or null (nowhere nearer to go); `blocked` is set when there is no longer any way through.
+ */
+export function nextHalt(state, army) {
+  const goal = army.goal;
+  if (goal === undefined || goal === army.at) return null;
+  const route = routeTo(state, army.f, army.at, goal);
+  if (!route) return { blocked: true };
+  const ways = reach(state, army.f, army.at, marchesLeft(army.units), army.units.length);
+  let pick = -1, fallback = -1;
+  for (const n of route.path) {
+    const w = ways.get(n);
+    if (!w || !STAND[w.kind]) continue;
+    if (n === goal) { pick = n; break; }
+    if (armyOf(state, army.f, n)) continue; // (it would be merged into the army standing there)
+    if (isTown(n)) fallback = n; else pick = n;
+  }
+  if (pick < 0) pick = fallback;
+  // at the last halt before a place that must be fought for, the order is spent: the attack is the commander's to give
+  const last = route.path.length > 1 ? route.path[route.path.length - 2] : army.at, hostile = !STAND[entering(state, army.f, goal)];
+  if (pick < 0) return hostile && army.at === last ? { arrived: true } : null;
+  return { to: pick, arrives: pick === goal || (hostile && pick === last), path: route.path };
+}
+
+/** The town an army in the field can draw replacements from: its own, unbesieged, and no more than a march away. */
+export function supplyTown(state, army) {
+  const ok = (i) => state.towns[i].owner === army.f && !state.towns[i].siege;
+  if (isTown(army.at)) return ok(army.at) ? army.at : -1;
+  const w = waypoint(army.at), near = nearestTown(army.at), far = near === w.a ? w.b : w.a;
+  // (a road with two halts: only the halt next to the town is within a march of it)
+  return ok(near) ? near : w.n === 1 && ok(far) ? far : -1;
+}
+/** Replacements a town sends each understrength unit of an army camped near it, a season. */
+export const fieldDraft = (state, i) => 2 + 3 * state.towns[i].b.barracks;
+
+const stackOf = (state, src) => (src.town !== undefined ? state.towns[src.town] : armyById(state, src.army));
+/**
+ * Units of one kind that could be merged: at least two under strength. Returns how many units a merger would disband.
+ * (-1 = nothing to merge.)
+ */
+export function mergeGain(state, src) {
+  const host = stackOf(state, src);
+  if (!host) return -1;
+  let any = false, gone = 0;
+  for (const kind of new Set(host.units.map((u) => u.kind))) {
+    const low = host.units.filter((u) => u.kind === kind && u.men < UNITS[kind].men);
+    if (low.length < 2) continue;
+    any = true;
+    const all = host.units.filter((u) => u.kind === kind), men = all.reduce((s, u) => s + u.men, 0);
+    gone += all.length - Math.max(Math.ceil(men / UNITS[kind].men), all.filter((u) => u.gen).length);
+  }
+  return any ? gone : -1;
+}
+/**
+ * Merge the understrength units of each kind in a garrison or an army: the men are pooled and the best units filled first
+ * (a general's own, then the most seasoned); units left with no one are struck off the rolls. Returns how many were.
+ */
+export function mergeUnits(state, src) {
+  const host = stackOf(state, src);
+  if (!host || mergeGain(state, src) < 0) return 0;
+  let gone = 0;
+  for (const kind of new Set(host.units.map((u) => u.kind))) {
+    const full = UNITS[kind].men, low = host.units.filter((u) => u.kind === kind && u.men < full);
+    if (low.length < 2) continue;
+    low.sort((a, b) => (b.gen ? 1 : 0) - (a.gen ? 1 : 0) || b.xp - a.xp || b.men - a.men);
+    let pool = low.reduce((s, u) => s + u.men, 0);
+    const xp = low.reduce((s, u) => s + u.xp * u.men, 0) / pool;
+    low.forEach((u, k) => {
+      // (every general keeps at least a man about him, so one is held back for each still to come)
+      const was = u.men, held = low.slice(k + 1).filter((v) => v.gen).length;
+      u.men = Math.max(0, Math.min(full, pool - held)); pool -= u.men;
+      if (u.men > was) u.xp = (u.xp * was + xp * (u.men - was)) / u.men; // the newcomers bring their own experience
+    });
+    for (const u of low) if (u.men <= 0) { host.units.splice(host.units.indexOf(u), 1); gone++; }
+  }
+  tidy(state);
+  return gone;
+}
+/** Have a general leave the unit he rides with for another in the same garrison or army (one with no general of its own). */
+export function giveCommand(state, src, toId) {
+  const host = stackOf(state, src);
+  if (!host) return false;
+  const to = host.units.find((u) => u.id === toId), from = generalIn(host.units);
+  if (!to || !from || to.gen || from === to) return false;
+  to.gen = from.gen; delete from.gen;
+  return true;
+}
+/**
+ * Who could be at the gates of a power's town within a season: every army in the field, and every garrison, of a power at
+ * war with it that has a way there. Returns [{ f, at, units, army }].
+ */
+export function threatsTo(state, i) {
+  const t = state.towns[i], out = [];
+  const can = (f, at, units) => units.length && atWar(state, f, t.owner) && reach(state, f, at, units.reduce((m, u) => Math.min(m, speedOf(u.kind)), 9), units.length).has(i);
+  for (const a of state.armies) if (a.at !== i && can(a.f, a.at, a.units)) out.push({ f: a.f, at: a.at, units: a.units, army: a.id });
+  state.towns.forEach((o, n) => { if (n !== i && !o.siege && o.owner !== REBELS && can(o.owner, n, o.units)) out.push({ f: o.owner, at: n, units: o.units, army: -1 }); });
+  return out;
+}
+
+/**
  * Take units out of a town's garrison, or out of an army, to march as an army of their own.
  * src = { town: i } or { army: id }; ids = which units (all of an army's if left out). Returns the army, or null.
  * An army that then goes nowhere should be handed to putBack().
@@ -438,7 +588,8 @@ export function putBack(state, army) { const a = setDown(state, army, army.at); 
 function setDown(state, army, n) {
   army.at = n;
   const t = isTown(n) ? state.towns[n] : null;
-  if (t && t.owner === army.f && !t.siege && t.units.length + army.units.length <= STACK_LIMIT) { t.units.push(...army.units); dropArmy(state, army); return null; }
+  // (an army passing through on a longer march camps outside the walls, or it would be taken into the garrison)
+  if (t && t.owner === army.f && !t.siege && !army.through && t.units.length + army.units.length <= STACK_LIMIT) { t.units.push(...army.units); dropArmy(state, army); return null; }
   const mate = state.armies.find((a) => a !== army && a.at === n && a.f === army.f);
   if (mate) {
     // men for whom there is no room in the camp are sent to the nearest town that can take them

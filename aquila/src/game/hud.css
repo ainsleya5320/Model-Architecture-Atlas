@@ -76,7 +76,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #begin:disabled { opacity: 0.4; cursor: default; }
 #begin:not(:disabled):hover { background: rgba(150, 56, 42, 0.95); }
 .fine { margin: 16px 0 0; font-size: 13px; font-style: italic; color: var(--dim); }
-.tally { margin: 0 auto 18px; font-size: 15px; line-height: 1.6; }
+.tally { margin: 0 auto 18px; font-size: 15px; line-height: 1.6; } .tally p { margin: 14px 0 0; }
+.card.report { width: min(860px, 94vw); max-height: 94vh; overflow: auto; }
+.tally .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+.tally table { width: 100%; border-collapse: collapse; font-size: 14px; } .tally caption { padding-bottom: 6px; text-align: left; font-size: 16px; color: var(--gold); } .tally caption b { float: right; font-weight: normal; color: var(--ink); }
+.tally th { font-weight: normal; font-size: 12px; color: var(--dim); text-align: right; white-space: nowrap; } .tally td { padding: 2px 0 2px 10px; border-top: 1px solid rgba(255, 255, 255, 0.07); text-align: right; font-variant-numeric: tabular-nums; }
+.tally td:first-child { padding-left: 0; text-align: left; } .tally td i { font-size: 13px; color: #f0a08c; } .tally tr.best td { color: var(--gold); }
+@media (max-width: 700px) { .tally .sides { grid-template-columns: 1fr; } }
 #cast { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border: 2px solid var(--ink); border-radius: 50%; opacity: 0; box-shadow: 0 0 2px #000, inset 0 0 2px #000; box-sizing: border-box; transition: opacity 0.12s, border-color 0.12s; }
 #cast.on { opacity: 0.75; } #cast.foe { opacity: 1; border-color: #e8775e; } #cast.far { opacity: 0.4; border-style: dashed; }
 

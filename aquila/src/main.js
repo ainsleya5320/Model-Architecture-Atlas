@@ -34,7 +34,7 @@ async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
   const side = (units, f) => {
     const seen = {};
-    return { name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], n = (seen[u.kind] = (seen[u.kind] || 0) + 1); return { ref: u, type: k.type, men: u.men, xp: u.xp, name: `${k.short} ${NUMERAL[n - 1] || n}`, look: LOOKS[f], fury: !!k.fury }; }) };
+    return { name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], n = (seen[u.kind] = (seen[u.kind] || 0) + 1); return { ref: u, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, name: `${k.short} ${NUMERAL[n - 1] || n}`, look: LOOKS[f], fury: !!k.fury }; }) };
   };
   const mine = side(attacking ? ctx.att : ctx.def, PLAYER), theirs = side(attacking ? ctx.def : ctx.att, attacking ? ctx.defender : ctx.attacker);
   // what each side's position and commander are worth to its men's nerve
@@ -78,7 +78,7 @@ async function fight(ctx) {
     });
     campaign.show(true);
     const out = battleOutcome(battle), left = (list) => list.map((x) => x.men);
-    return attacking ? { attackerWon: out.won, playerFell: out.playerFell, att: left(out.mine), def: left(out.theirs) } : { attackerWon: !out.won, playerFell: out.playerFell, att: left(out.theirs), def: left(out.mine) };
+    return attacking ? { attackerWon: out.won, best: out.best, playerFell: out.playerFell, att: left(out.mine), def: left(out.theirs) } : { attackerWon: !out.won, best: out.best, playerFell: out.playerFell, att: left(out.theirs), def: left(out.mine) };
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true;

@@ -1,4 +1,5 @@
 // The 3D battlefield as a reusable stage: loaded once, then handed one battle at a time.
+import { bestUnit } from './scenario.js';
 import { settings, openSettings } from '../settings.js';
 import * as THREE from 'three';
 import { Fire, Dust } from '../world/fire.js';
@@ -206,8 +207,8 @@ export async function createStage() {
     overlay.hidden = false;
     $('progress').style.display = 'none'; $('status').style.display = 'none';
     const sub = $('overlaySub'), btn = $('begin'), fine = $('fine'), help = $('help'), leave = $('leave');
-    $('tally')?.remove();
-    btn.style.display = ''; leave.style.display = 'none';
+    $('tally')?.remove(); overlay.firstElementChild.classList.remove('report');
+    btn.style.display = ''; leave.style.display = 'none'; $('options').style.display = kind === 'start' || kind === 'pause' ? '' : 'none';
     if (kind === 'start') { sub.textContent = opts.intro?.sub || 'A field battle'; fine.textContent = opts.intro?.fine || ''; btn.textContent = 'Take the field'; help.style.display = ''; }
     else if (kind === 'pause') {
       sub.textContent = 'Paused'; btn.textContent = 'Return to the field'; help.style.display = ''; fine.textContent = '';
@@ -216,9 +217,10 @@ export async function createStage() {
       const p = battle.player, scale = battle.scale || 1, dead = (t) => Math.round(battle.agents.filter((a) => a.team === t && a.dead && a !== p).length * scale);
       sub.textContent = kind === 'victory' ? 'Victory — the enemy is broken' : battle.withdrawn ? 'You quit the field' : 'Defeat — your line has broken';
       help.style.display = 'none';
-      const tally = document.createElement('p'); tally.id = 'tally'; tally.className = 'tally';
-      tally.innerHTML = `${battle.sides[0]} dead: ${dead(TEAM.ROME)}<br>${battle.sides[1]} dead: ${dead(TEAM.GAUL)}<br>Felled by your own hand: ${p.kills}${p.dead ? '<br><i>You were carried from the field.</i>' : ''}`;
-      btn.before(tally);
+      const tally = document.createElement('div'); tally.id = 'tally'; tally.className = 'tally';
+      const best = bestUnit(battle), of = (n) => Math.round(n * scale), side = (t) => `<table><caption>${battle.sides[t]}<b>${dead(t)} dead</b></caption><tr><th></th><th>Went in</th><th>Fell</th><th>Killed</th></tr>${battle.units.filter((u) => u.team === t).map((u) => `<tr${u === best ? ' class="best"' : ''}><td>${u.name}${u.routed ? ' <i>broke</i>' : ''}</td><td>${of(u.start)}</td><td>${of(u.agents.filter((a) => a.dead).length)}</td><td>${of(u.kills || 0)}</td></tr>`).join('')}</table>`;
+      tally.innerHTML = `<div class="sides">${side(TEAM.ROME)}${side(TEAM.GAUL)}</div><p>${p.kills ? `You killed ${p.kills} with your own hand.` : 'You drew no blood yourself.'}${p.dead ? ' You were carried from the field.' : ''}${best ? ` The day belongs to ${best.name}.` : ''}</p>`;
+      overlay.firstElementChild.classList.add('report'); btn.before(tally);
       btn.textContent = opts.exit || 'Leave the field'; fine.textContent = '';
     }
     btn.disabled = false;

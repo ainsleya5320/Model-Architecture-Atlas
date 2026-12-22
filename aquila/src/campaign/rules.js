@@ -532,7 +532,7 @@ export function mergeUnits(state, src) {
   for (const kind of new Set(host.units.map((u) => u.kind))) {
     const full = UNITS[kind].men, low = host.units.filter((u) => u.kind === kind && u.men < full);
     if (low.length < 2) continue;
-    low.sort((a, b) => (b.gen ? 1 : 0) - (a.gen ? 1 : 0) || b.xp - a.xp || b.men - a.men);
+    low.sort((a, b) => (b.gen ? 1 : 0) - (a.gen ? 1 : 0) || (b.honours?.length || 0) - (a.honours?.length || 0) || b.xp - a.xp || b.men - a.men);
     let pool = low.reduce((s, u) => s + u.men, 0);
     const xp = low.reduce((s, u) => s + u.xp * u.men, 0) / pool;
     low.forEach((u, k) => {
@@ -920,6 +920,23 @@ function occupy(state, i, f, units, unrest, lootRate, sack = false) {
   return loot;
 }
 
+/** What can be had for prisoners. Rebels have nobody to pay for them or be grateful. */
+export function prisonerTerms(state, { from, n }) {
+  const ransom = Math.round(n * 2.2);
+  return { sell: Math.round(n * 1.2), ransom, payer: from !== REBELS && state.alive[from] && state.treasury[from] >= ransom, thanks: from !== REBELS && state.alive[from] };
+}
+/** how: 'sell' into slavery, 'ransom' to their own side, or 'free' for nothing. Men who go home fill the gaps in the ranks there. */
+export function settlePrisoners(state, { from, n }, how) {
+  const terms = prisonerTerms(state, { from, n });
+  if (how === 'ransom' && !terms.payer) how = 'sell';
+  if (how === 'sell') { state.treasury[PLAYER] += terms.sell; if (terms.thanks) shift(state, from, PLAYER, -4, 'You sold our men into slavery'); return terms.sell; }
+  if (how === 'ransom') { state.treasury[PLAYER] += terms.ransom; state.treasury[from] -= terms.ransom; shift(state, from, PLAYER, 3, 'You gave back our men for a fair price'); }
+  else if (terms.thanks) shift(state, from, PLAYER, 14, 'You let our men go home');
+  let home = n;
+  for (const i of terms.thanks ? townsOf(state, from) : []) for (const u of state.towns[i].units) { const add = state.towns[i].siege ? 0 : Math.min(home, UNITS[u.kind].men - u.men); u.men += Math.max(0, add); home -= Math.max(0, add); }
+  return how === 'ransom' ? terms.ransom : 0;
+}
+
 /** Write a battle's outcome into the campaign. `sack` only matters when the attacker takes a town. */
 export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   const to = ctx.to, town = isTown(to) ? state.towns[to] : null, name = nodeName(to), won = outcome.attackerWon;
@@ -931,12 +948,18 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
     return u.men >= UNITS[u.kind].men * 0.15;
   });
   const att = survivors(ctx.att, outcome.att, won, true), def = survivors(ctx.def, outcome.def, !won, false);
+  // the unit that did most in a battle the player led carries the name of the place from then on, and is the steadier for it
+  const best = outcome.best ? [...att, ...def].find((u) => u.id === outcome.best) : null;
+  if (best) { (best.honours ||= []).push(isTown(to) ? TOWNS[to].name : `${TOWNS[nearestTown(to)].name} road`); note(state, `The ${UNITS[best.kind].name.toLowerCase()} won the day ${isTown(to) ? `at ${name}` : name}, and will carry its name.`, 'good', nearestTown(to)); }
   // (in the relief of an ally's town each power's generals are its own affair)
   const friend = ctx.kind === 'relief' && town.owner !== ctx.attacker, came = (us) => (friend ? us.filter((u) => ctx.relief.includes(u.id)) : us);
   generalsAfter(state, ctx.attacker, ctx.defender, came(ctx.att), came(att), won, sd >= 0.4 * sa, !!outcome.playerFell, to);
   if (friend) generalsAfter(state, town.owner, ctx.defender, ctx.att.filter((u) => !ctx.relief.includes(u.id)), att.filter((u) => !ctx.relief.includes(u.id)), won, sd >= 0.4 * sa, false, to);
   generalsAfter(state, ctx.defender, ctx.attacker, ctx.def, def, !won, sa >= 0.4 * sd, !!outcome.playerFell, to);
   const res = { kind: ctx.kind, attackerWon: won, attLost: attBefore - before(att), defLost: defBefore - before(def), captured: false, lifted: false, fell: false, loot: 0, sack, retreat: -1, routed: false, town: to, attacker: ctx.attacker, defender: ctx.defender };
+  // men who threw down their arms, when it is the player who has to feed them
+  const beaten = won ? ctx.defender : ctx.attacker, victor = won ? ctx.attacker : ctx.defender, taken = Math.round((won ? res.defLost : res.attLost) * 0.3);
+  if (victor === PLAYER && taken >= 15) res.prisoners = { from: beaten, n: taken };
   const tone = (good, bad) => (good === PLAYER ? 'good' : bad === PLAYER ? 'bad' : '');
   const A = ctx.attArmy === undefined ? null : armyById(state, ctx.attArmy), D = ctx.defArmy === undefined ? null : armyById(state, ctx.defArmy);
   /** A besieged town whose last defenders have died in the fight has no one to shut the gates. */

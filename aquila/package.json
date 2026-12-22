@@ -17,6 +17,7 @@
     "orders": "node tools/orders-test.mjs",
     "general": "node tools/general-test.mjs",
     "levels": "node tools/levels-test.mjs",
+    "spoils": "node tools/spoils-test.mjs",
     "duel": "node tools/duel-test.mjs",
     "storm": "node tools/storm-test.mjs",
     "treaty": "node tools/treaty-test.mjs",

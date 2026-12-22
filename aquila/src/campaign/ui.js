@@ -223,7 +223,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
   const unitRow = (u, pickable, tag = true, lead = null) => {
     const k = UNITS[u.kind], spent = u.mp < 1;
     return `<label class="urow${spent && tag ? ' moved' : ''}">${pickable ? `<input type="checkbox" data-unit="${u.id}" ${picked.has(u.id) && !spent ? 'checked' : ''} ${spent ? 'disabled' : ''}>` : ''}
-      <span class="un">${k.name}${u.xp >= 1 ? ` <em title="Seasoned in battle">${'›'.repeat(Math.floor(u.xp))}</em>` : ''}${lead && !u.gen ? ` <button class="lead" data-act="command" data-i="${u.id}" title="Have ${lead.gen.name} ride with this unit">★</button>` : ''}${u.gen ? `<small class="gen">${stars(u.gen)} ${u.gen.name}</small>` : ''}</span>
+      <span class="un">${k.name}${u.xp >= 1 ? ` <em title="Seasoned in battle">${'›'.repeat(Math.floor(u.xp))}</em>` : ''}${u.honours?.length ? ` <em class="honour" title="Honours: ${u.honours.join(', ')}. Its men are steadier for them.">✦${u.honours.length > 1 ? u.honours.length : ''}</em>` : ''}${lead && !u.gen ? ` <button class="lead" data-act="command" data-i="${u.id}" title="Have ${lead.gen.name} ride with this unit">★</button>` : ''}${u.gen ? `<small class="gen">${stars(u.gen)} ${u.gen.name}</small>` : ''}</span>
       <span class="bar"><i style="width:${(u.men / k.men) * 100}%"></i></span><span class="um">${u.men}</span>${spent && tag ? '<span class="tag">marched</span>' : ''}</label>`;
   };
   /** A place as a marching order names it, seen from where the marchers stand. */
@@ -437,6 +437,19 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
   const force = (title, f, units, extra = '') => `<div class="force"><h3>${title}</h3><p>${chip(f)}</p>${units.map((u) => unitRow(u, false, false)).join('') || '<p class="hint">No one.</p>'}<p class="total">${plural(men(units), 'man')}${extra}</p></div>`;
 
   // ---------- battles ----------
+  /** After a won battle: what becomes of the prisoners. */
+  async function captives(res) {
+    if (!res.prisoners) return;
+    const { from, n } = res.prisoners, t = R.prisonerTerms(state, res.prisoners), them = the(from);
+    render();
+    const r = await ask(`<h2>${n} prisoners</h2><p class="sub">They threw down their arms, and now they have to be fed. What is to be done with them?</p>
+      <div class="btns"><button data-r="sell" class="primary">Sell them<small>The slave dealers will give ${t.sell}.${t.thanks ? ` ${the(from, true)} will not thank you for it.` : ''}</small></button>
+      ${t.thanks ? `<button data-r="ransom"${t.payer ? '' : ' disabled'}>Ransom them<small>${t.payer ? `${the(from, true)} will pay ${t.ransom}, and have the men back in the ranks.` : `${the(from, true)} cannot raise the ${t.ransom}.`}</small></button>
+      <button data-r="free">Let them go<small>For nothing. They will fight again, but ${them} will remember it when you want peace.</small></button>` : ''}</div>`);
+    const got = R.settlePrisoners(state, res.prisoners, r);
+    R.note(state, r === 'free' ? `You let ${n} prisoners go home.` : r === 'ransom' ? `${the(from, true)} ${verb(from, 'pay')} ${got} for ${n} prisoners.` : `${n} prisoners are sold for ${got}.`, 'good');
+    save(state); render();
+  }
   let reported = false;
   const hooks = {
     move: animateMove,
@@ -477,7 +490,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       return r;
     },
     async report(ctx, res) {
-      if (reported) { reported = false; return; }
+      if (reported) { reported = false; await captives(res); return; }
       const attacking = ctx.attacker === PLAYER, won = attacking === res.attackerWon, name = placeName(ctx.to), where = atPlace(ctx.to);
       const mineLost = attacking ? res.attLost : res.defLost, theirLost = attacking ? res.defLost : res.attLost;
       let line = '';
@@ -501,6 +514,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       else line = `${name} is lost to ${the(ctx.attacker)}${res.sack ? ', and put to the sack' : ''}.${back ? ` What is left of the garrison falls back ${back}.` : ' No one got away.'}`;
       render();
       await ask(`<h2>${(res.fell ? state.towns[ctx.to].owner === PLAYER : won) ? 'Victory' : 'Defeat'} ${isTown(ctx.to) ? `at ${name}` : 'on the road'}</h2><p class="sub">${line}</p><p>Your losses: <b>${mineLost}</b> · theirs: <b>${theirLost}</b></p><div class="btns"><button data-r="ok" class="primary">Continue</button></div>`);
+      await captives(res);;
     },
     /** Envoys with an offer. Resolves to whether it is accepted, or 'dealt' if other terms were agreed at the table. */
     async proposal({ offer, why }) {

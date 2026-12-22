@@ -129,6 +129,7 @@ Then open the printed address. Other commands:
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run general` | Runs battles against the enemy general, by plan and by difficulty (`LEVEL=0`, `1` or `2`) |
 | `npm run levels` | Plays AI-only campaigns at each campaign difficulty and compares how Rome does |
+| `npm run spoils` | Checks battle honours and prisoners in the campaign rules |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
@@ -182,6 +183,12 @@ blood and graphics, kept in this browser. Easy battles have no enemy general, we
 tougher you; Hard ones steadier enemies and a frailer you. Campaign difficulty is chosen when a campaign
 starts and kept in its save: Easy gives Rome 600 more to start with, rivals 12% less income and a longer peace;
 Hard gives rivals 18% more income and has them turn on Rome sooner. The rules and dice are the same at every level.
+
+**After a battle** you get a table of both sides, unit by unit: who went in, fell, killed and broke. Win a
+campaign battle you led yourself, and the unit that killed most for its size takes the place's name as an
+honour (a ✦ in the garrison list). Its men are steadier for it, up to two honours' worth. If enough of the
+enemy surrendered you decide what becomes of them: sell them, ransom them back (more silver, but the men
+return to his ranks), or let them go, which he will remember when you want peace.
 
 **The commander's view** (V) lifts you above the field and slows time to about a fifth; Space stops it.
 Click a unit, its flag or its row in the list, or drag a box round several; Tab picks your troops by kind.

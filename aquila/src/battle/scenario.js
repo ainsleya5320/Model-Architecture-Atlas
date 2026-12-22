@@ -28,7 +28,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     const group = (g) => side.units.filter((u) => (STATS[u.type].mounted ? 'horse' : STATS[u.type].bow ? 'bows' : 'foot') === g);
     const add = (u, n, cols, x, z, extra, wake) => {
       const unit = b.addUnit({ team, name: u.name, type: u.type, count: n, cols, x: x * right, z, facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
-      unit.wake = wake;
+      unit.wake = wake; unit.baseMorale += 3 * Math.min(2, u.honours || 0);
     };
     /** Draws a row of units up side by side, centred on x = 0. Returns its width. */
     const row = (units, z, size, wake) => {
@@ -63,6 +63,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     const size = (u) => Math.max(4, Math.round(u.men / scale));
     const add = (u, cols, x, d, extra) => {
       const unit = b.addUnit({ team, name: u.name, type: u.type, count: size(u), cols, x, z: Z(d), facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
+      unit.baseMorale += 3 * Math.min(2, u.honours || 0);
       unit.garrison = true; unit.awake = true; unit.auto = true; // (auto: turns on men who get in without being told; an order from the player ends that)
       return unit;
     };
@@ -102,6 +103,13 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
   return b;
 }
 
+/** The unit of the player's that did most for its size, if it stood its ground and has something to show for it. */
+export function bestUnit(b) {
+  if (b.result !== 'victory') return null;
+  const rate = (u) => (u.kills || 0) / Math.max(12, u.start), list = b.units.filter((u) => u.team === TEAM.ROME && !u.routed && u.alive > 0 && (u.kills || 0) >= 8);
+  return list.sort((p, q) => rate(q) - rate(p))[0] || null;
+}
+
 /**
  * What is left of each unit once the fighting stops. Returns { won, mine: [{ ref, men }], theirs: [...] }.
  * The side that keeps the field recovers some of its wounded; the beaten side loses stragglers in the pursuit.
@@ -113,5 +121,5 @@ export function battleOutcome(b) {
     const kept = winner ? standing + fallen * 0.3 : standing * (b.withdrawn ? 0.85 : 0.65);
     return { ref: u.ref, men: Math.max(0, Math.round(kept * b.scale)), start: Math.round(u.start * b.scale) };
   });
-  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, kills: b.player?.kills || 0, mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
+  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
 }

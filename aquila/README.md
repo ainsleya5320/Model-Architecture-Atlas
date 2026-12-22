@@ -172,6 +172,10 @@ Both sides throw javelins as the lines close: legionaries two pila each, most ot
 shield stops most of them. Every unit of a dozen men or more carries a standard; losing its bearer
 shakes the unit.
 
+**Drawing up the army**: a field battle, and the attack in a siege, opens in the commander's view with time
+standing still. Whatever you do there to place units happens at once, on your own side of the dotted line; 1 to 5
+give the orders they will start on. Enter begins the battle. Men defending a wall have their places already.
+
 **The enemy has a general** (on Normal and Hard, in the open field). He picks a plan from what he has and what
 is against him, and you are not told which: come straight on; send warbands round your flank while the line
 waits for them; keep men back and send them where the line is failing; or, if he has more bows, stand off

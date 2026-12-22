@@ -239,8 +239,9 @@ export async function createStage() {
     const first = mode === 'ready';
     mode = 'play'; overlay.hidden = true; hud.show(true);
     input.lock();
-    audio.unlock().then(() => { if (first) audio.begin(battle); });
-    if (first && battle.player.mounted) hud.say('You are mounted. Hold W to let the horse out, S to rein in. E to get down.');
+    const begun = () => { audio.begin(battle); if (battle.player.mounted) hud.say('You are mounted. Hold W to let the horse out, S to rein in. E to get down.'); };
+    const drawnUp = first && !command.deploy(begun); // (men on a wall have their places already)
+    audio.unlock().then(() => { if (drawnUp) begun(); });
   });
   $('options').addEventListener('click', openSettings);
   $('leave').addEventListener('click', () => {
@@ -365,10 +366,12 @@ export async function createStage() {
   }
 
   const focus = new THREE.Vector3(), look = new THREE.Vector3(), tmpV = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 };
+  const JOLT = 0.045;
   /** Where a horse's saddle is just now (into `seat`), carried smoothly through a change of gait. */
   function saddle(h, yaw, k, riderScale) {
     const C = bake.clips;
     seatOffset(C, h.hAnim, clipFrame(C[h.hAnim], h.hT), yaw, k, riderScale, seat);
+    if (h.hAnim === 'hTrot') seat.y += JOLT * (0.5 - 0.5 * Math.cos(4 * Math.PI * (h.hT / C.hTrot.duration) + 0.9)) * (1 - h.hBlend); // no stirrups: each stride of a trot throws him up twice
     if (h.hBlend > 0) {
       seatOffset(C, h.hPrev, clipFrame(C[h.hPrev], h.hPrevT), yaw, k, riderScale, seatWas);
       seat.x += (seatWas.x - seat.x) * h.hBlend; seat.y += (seatWas.y - seat.y) * h.hBlend; seat.z += (seatWas.z - seat.z) * h.hBlend;
@@ -389,7 +392,8 @@ export async function createStage() {
       for (const code of pressed) {
         const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(code);
         if (code === 'KeyV' && !battle.result) command.toggle();
-        if (command.on && ['Space', 'KeyF', 'KeyE', 'KeyQ'].includes(code)) { if (code === 'Space') command.paused = !command.paused; continue; } // (E and Q turn the view up there)
+        if (command.deploying && (code === 'Enter' || code === 'NumpadEnter')) command.start();
+        if (command.on && ['Space', 'KeyF', 'KeyE', 'KeyQ'].includes(code)) { if (code === 'Space' && !command.deploying) command.paused = !command.paused; continue; } // (E and Q turn the view up there)
         if (n >= 0) { if (command.on) command.order(ORDERS[n]); else battle.order(ORDERS[n], null, group); }
         if (code === 'Tab') nextGroup();
         if (code === 'KeyR') battle.input.rally = true;
@@ -537,7 +541,7 @@ export async function createStage() {
     drawDust(mode === 'play' ? Math.min(dt, 0.1) : 0);
     view.glad = joyT[p.id] > battle.time;
     view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw);
-    const up = poised(p); if (up || pins.has(p.id)) pins.figure(p.id, figure, p.y, figure.userData.mesh.material.userData.uniforms.stow.value, up ? p.yaw : null);
+    const up = poised(p) && !(view.sheathT > 0); if (up || pins.has(p.id)) pins.figure(p.id, figure, p.y, figure.userData.mesh.material.userData.uniforms.stow.value, up ? p.yaw : null);
     drawJavelins();
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
 

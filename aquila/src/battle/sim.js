@@ -259,6 +259,31 @@ export class Battle {
     if (n && !quiet) this.events.push({ type: 'order', name: 'go', group: 'all' });
     return n;
   }
+  /** How far forward the player's men may be drawn up before a battle (null: they hold a wall, and their places are fixed). */
+  get deployLine() {
+    if (this.rampart) return this.home === TEAM.ROME ? null : this.town.front - 78;
+    return -16;
+  }
+  /** A plan moved, where it has to be, so that nobody stands over that line or off the back or sides of the field. */
+  fit(plan) {
+    const lim = this.deployLine, s = {};
+    return plan.filter(({ u }) => lim !== null && !u.garrison && u.team === TEAM.ROME).map(({ u, x, z, facing, cols }) => {
+      const g = { cols: Math.max(1, cols || u.cols), alive: u.alive, spacing: u.spacing, rankSpacing: u.rankSpacing, order: 'hold', facing, anchor: { x, z } };
+      let x0 = 1e9, x1 = -1e9, lo = 1e9, hi = -1e9; // (his men always face up the field, towards +z)
+      for (let i = 0; i < u.alive; i++) { this.slotPos(g, i, s); x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); lo = Math.min(lo, s.z); hi = Math.max(hi, s.z); }
+      return { u, x: x + (x0 < -76 ? -76 - x0 : x1 > 76 ? 76 - x1 : 0), z: z + (hi > lim ? lim - hi : lo < lim - 62 ? lim - 62 - lo : 0), facing, cols: g.cols };
+    });
+  }
+  /** Before the first blow: units stand where the plan puts them, at once. */
+  place(plan) {
+    const s = {}, fitted = this.fit(plan);
+    for (const { u, x, z, facing, cols } of fitted) {
+      u.cols = cols; u.facing = facing; u.order = 'hold'; u.prey = u.dest = u.cav = null; u.anchor.x = x; u.anchor.z = z; u.cx = u.cz = 0;
+      u.agents.forEach((a, i) => { this.slotPos(u, i, s); a.x = s.x + a.jx; a.z = s.z + a.jz; a.y = this.surface(a.x, a.z); a.yaw = facing; a.vx = a.vz = a.speed = 0; u.cx += a.x / u.agents.length; u.cz += a.z / u.agents.length; });
+    }
+    this.rebuildGrid();
+    return fitted.length;
+  }
   /** Set units on one body of the enemy and no other. When it is broken they halt, unless there is more fighting at hand. */
   setOn(units, prey, quiet = false) {
     let n = 0;

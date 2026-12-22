@@ -45,7 +45,15 @@ export class Command {
     }
   }
   /** Up above the field, or back into the commander's own boots. */
-  toggle() { if (this.on) this.close(); else this.open(); }
+  toggle() { if (this.deploying) this.start(); else if (this.on) this.close(); else this.open(); }
+  /** Before the battle: time stands still, and units go straight to where they are sent. `then` is called when it begins. */
+  deploy(then) {
+    if (this.battle.deployLine === null) return false;
+    this.open(); this.deploying = true; this.then = then; this.far = 74; this.el.classList.add('deploy');
+    const f = this.battle.units.filter((u) => u.team === TEAM.ROME); this.x = 0; this.z = f.reduce((s, u) => s + u.cz, 0) / f.length + Math.cos(this.yaw) * 16;
+    return true;
+  }
+  start() { if (!this.deploying) return; this.close(); this.then?.(); }
   open() {
     const p = this.battle.player;
     this.on = true; this.paused = false; this.press = this.plan = null; this.input.grab = this;
@@ -56,12 +64,12 @@ export class Command {
     this.el.hidden = false; this.hud.el.classList.add('above');
   }
   close(now = false) {
-    this.on = false; this.press = this.plan = null; this.input.grab = null; if (now) this.k = 0;
+    this.on = this.deploying = false; this.el.classList.remove('deploy'); this.press = this.plan = null; this.input.grab = null; if (now) this.k = 0;
     this.el.hidden = true; this.hud.el.classList.remove('above'); this.discs.count = 0;
   }
   /** Looking the way his own men face. */
   homeYaw() { const t = this.battle.town; return this.battle.rampart && this.battle.home === TEAM.ROME ? (t.side > 0 ? Math.PI : 0) : 0; }
-  get pace() { return !this.on || this.battle.result ? 1 : this.paused ? 0 : SLOW; }
+  get pace() { return this.deploying ? 0 : !this.on || this.battle.result ? 1 : this.paused ? 0 : SLOW; }
 
   /** While he is looking down on the field he sees to himself only so far as to keep his shield up. */
   mind(I, p) {
@@ -98,7 +106,8 @@ export class Command {
       if (foe && foe.team !== TEAM.ROME && !foe.routed) { if (this.battle.setOn(units, foe)) this.hud.say(`${this.calls(units)} at the enemy ${foe.name.toLowerCase()}.`); }
       else if (P.g) {
         const plan = this.plan || gather(units, P.g.x, P.g.z, this.foes());
-        if (units.every((u) => u.garrison)) this.hud.say('They have a wall to hold. 1 to 5 still give them orders.');
+        if (this.deploying) this.battle.place(plan);
+        else if (units.every((u) => u.garrison)) this.hud.say('They have a wall to hold. 1 to 5 still give them orders.');
         else if (this.battle.send(plan, quick || (P.drag && add))) this.hud.say(`${this.calls(units)} ${P.drag ? 'to form line' : quick ? 'to go at the run' : 'to move up'}.`.replace('to move up', 'to move'));
       }
       this.plan = null;
@@ -166,7 +175,7 @@ export class Command {
   draw() {
     if (!this.on) { this.discs.count = 0; return; }
     const D0 = this.press;
-    if (D0?.drag && D0.button === 2 && D0.g) { const g = this.ground(this.px, this.py), u = this.picked().filter((x) => !x.garrison); this.plan = g && u.length && Math.hypot(g.x - D0.g.x, g.z - D0.g.z) > 3 ? line(u, D0.g, g) : null; }
+    if (D0?.drag && D0.button === 2 && D0.g) { const g = this.ground(this.px, this.py), u = this.picked().filter((x) => !x.garrison); this.plan = g && u.length && Math.hypot(g.x - D0.g.x, g.z - D0.g.z) > 3 ? line(u, D0.g, g) : null; if (this.plan && this.deploying) this.plan = this.battle.fit(this.plan); }
     const sel = new Set(this.picked()), under = this.press ? null : this.unitAt(this.px, this.py);
     this.over = under;
     for (const [u, f] of this.flags) {
@@ -185,6 +194,7 @@ export class Command {
     const spot = {}, places = (u, x, z, facing, cols, c) => { const ghost = { cols, alive: u.alive, spacing: u.spacing, rankSpacing: u.rankSpacing, order: 'hold', facing, anchor: { x, z } }; for (let i = 0; i < u.alive; i++) { this.battle.slotPos(ghost, i, spot); put(spot.x, spot.z, u.mounted ? 0.8 : 0.34, c); } };
     if (this.plan) for (const p of this.plan) places(p.u, p.x, p.z, p.facing, p.cols, PALE);
     else for (const u of sel) if (u.dest) places(u, u.dest.x, u.dest.z, u.dest.facing, u.cols, GREEN);
+    if (this.deploying) { const z = this.battle.deployLine; for (let x = -76; x <= 76; x += 2.5) put(x, z, 0.35, PALE); }
     D.count = n; D.instanceMatrix.needsUpdate = true; if (D.instanceColor) D.instanceColor.needsUpdate = true;
     const foe = under && under.team !== TEAM.ROME;
     this.dot.style.transform = `translate(${this.px}px, ${this.py}px)`; this.dot.className = `pointer${foe && sel.size ? ' foe' : ''}`;
@@ -192,10 +202,11 @@ export class Command {
     if (box) Object.assign(this.box.style, { left: `${Math.min(P.x, this.px)}px`, top: `${Math.min(P.y, this.py)}px`, width: `${Math.abs(P.x - this.px)}px`, height: `${Math.abs(P.y - this.py)}px` });
     this.name.style.display = under ? '' : 'none';
     if (under) { this.name.style.transform = `translate(${this.px + 16}px, ${this.py + 18}px)`; this.name.textContent = `${under.name} · ${under.routed ? 'routing' : under.wavering ? 'wavering' : under.engaged ? 'fighting' : this.doing(under)}`; }
-    this.tip.innerHTML = sel.size
+    this.tip.innerHTML = this.deploying ? `<b>${sel.size ? this.calls([...sel]) : 'Draw up your army'}</b> ${sel.size ? 'Right-click where they should stand, or hold right and drag to draw their line, left to right.' : 'Click a unit, or drag a box round several.'} Nobody may stand beyond the dotted line. Press Enter when you are ready.`
+      : sel.size
       ? `<b>${this.calls([...sel])}</b> Right-click a place to march there (twice to run), an enemy to attack him. Hold right and drag to draw the line they form.`
       : 'Click a unit, or drag a box round several. Tab goes through your troops by kind.';
-    this.el.querySelector('.time').textContent = this.paused ? 'Time stopped' : 'Time slowed';
+    this.el.querySelector('.time').textContent = this.deploying ? 'Before the battle' : this.paused ? 'Time stopped' : 'Time slowed';
   }
-  doing(u) { return u.team !== TEAM.ROME ? 'enemy' : u.prey ? `at the ${u.prey.name.toLowerCase()}` : { go: 'on the march', hold: 'holding', wall: 'shields locked', follow: 'following you', advance: 'advancing', charge: 'charging' }[u.order]; }
+  doing(u) { return u.team !== TEAM.ROME ? 'enemy' : this.deploying && !u.prey && u.order === 'hold' ? 'will hold' : u.prey ? `at the ${u.prey.name.toLowerCase()}` : { go: 'on the march', hold: 'holding', wall: 'shields locked', follow: 'following you', advance: 'advancing', charge: 'charging' }[u.order]; }
 }

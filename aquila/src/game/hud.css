@@ -97,7 +97,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #command .flag.on { outline: 2px solid var(--gold); } #command .flag.over { outline: 2px solid var(--ink); } #command .flag.rout { opacity: 0.45; }
 #command .time { position: absolute; top: 14px; right: 18px; padding: 6px 14px; background: var(--panel); border: 1px solid var(--line); font-variant: small-caps; letter-spacing: 0.08em; }
 #command .time::after { content: 'Space stops it · V back to the line · wheel to zoom · Q E to turn'; display: block; font-size: 12px; font-variant: normal; letter-spacing: 0; color: var(--dim); }
-#command .tip { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); width: min(560px, 44vw); text-align: center; font-style: italic; }
+#command.deploy .time { max-width: 250px; } #command.deploy .time::after { line-height: 1.4; content: 'Enter begins the battle · 1 to 5 give the order they start on · wheel to zoom · Q E to turn'; }
+#command .tip { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); width: min(560px, 44vw); box-sizing: border-box; padding: 7px 14px; background: var(--panel); border: 1px solid var(--line); text-align: center; font-size: 14.5px; font-style: italic; }
 #command .tip b { display: block; font-style: normal; font-weight: normal; font-variant: small-caps; letter-spacing: 0.06em; color: var(--gold); }
 #command .box { position: absolute; border: 1px solid var(--gold); background: rgba(201, 164, 92, 0.14); }
 #command .name { position: absolute; left: 0; top: 0; padding: 3px 9px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }

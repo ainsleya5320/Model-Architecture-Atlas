@@ -99,6 +99,12 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
 - **Winter.** When spring comes, an army in the open with no town of its own within a march (and no ally's walls to camp
   by) has lost about one man in eight; siege lines count as the open if nobody feeds them. Nearly half of all winter
   crossings meet storms, which drown some of the men. The panel warns you from autumn on.
+- **Commanders have characters.** Some are born bold, careful, honest or fond of their wine; the rest is what their
+  careers make of them. Storming a wall can make a *breaker of walls* (two stars more against towns), holding against the
+  odds an *immovable* man, a winter in the open a *winter soldier* (half the losses to cold and siege lines), sacking towns a
+  *butcher*, heavy taxes a *grasping* governor, a bad defeat a *shaken* man until he wins again. Three traits at most, and none
+  beside its opposite. They count the same for every power, on the field and off it. **G** opens the page of commanders:
+  records, traits, the enemy's generals, and the dead. When the campaign ends there is an account of the war.
 - **Hoards leak.** Each season 8% of whatever a treasury holds beyond 2,500 silver goes missing.
 - **Your realm** (R) runs every town from one page: tax, games and building. **The chronicle** (C) keeps the last 400
   dispatches. Tab goes to the next army without orders, `,` and `.` step through your towns.
@@ -149,6 +155,7 @@ Then open the printed address. Other commands:
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run realm` | Checks the running of the realm headless: the builders' list, companies for hire, leaking hoards, winter, and old saves |
+| `npm run generals` | Checks the commanders headless: what each trait is worth, how they are earned, service records, and old saves |
 | `npm run treaty` | Checks the treaty rules headless: tribute, ceded towns, calls to arms, prices, and that deals cannot be milked for money |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
@@ -231,7 +238,7 @@ falls, and in the campaign a general killed in battle stays dead.
 **Tips** come up beside the action the first time each would be of use, once per browser. Settings turns them off or
 brings them back (`?tips` shows them in test runs).
 
-**Weather** varies with the season: fair, evening, overcast, mist or rain. Mist cuts a bow's range by a fifth, which favours the attacker; in
+**Weather** varies with the season: fair, evening, overcast, mist, rain or snow. In winter snow lies in the north and in high country, deeper in some years than others. Mist cuts a bow's range by a fifth, which favours the attacker; in
 rain arrows stray and fire is slow to take. `src/world/weather.js` holds the numbers; `?weather=rain` picks one.
 
 **Affairs of state** come up every few seasons: veterans who want their land, men for hire, a clerk with an
@@ -351,11 +358,13 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   be manned. Fire takes only on engines, never on the gate or a palisade. Only walled towns are
   stormed this way; an open town, an assault without a siege, a sally and a relief are still fought
   in front of the town. A siege by sea is treated like one by land.
-- The rival powers do not hold games. Allies lean towards fighting where a friend is fighting,
+- Allies lean towards fighting where a friend is fighting,
   but do not share armies or time their marches to the season. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.
-- Late in a long campaign the powers still sit on a few thousand silver each. They rarely hire more than a company or two.
-- Winter is felt in the rules and in the colour of the map; there is no snow on the battlefield.
+- Late in a long campaign the powers still sit on a few thousand silver each. They hire freely when they are rich, and still end with more than they can use.
+- Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead; feet leave no prints in it, and it does not slow anyone down.
+  Trees keep their leaves in winter. The campaign map loses its colour in winter but shows no snow.
+- A power's plans take a general's stars into account, not his traits.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Bodies are a neutral rig dressed in generated kit. There are eight faces (the scan and seven
   variants painted onto it), but one head shape: the faces differ in skin, brows, stubble, scars and

@@ -27,3 +27,30 @@ export function makeRain(time, n = 5200) {
   mesh.follow = (camera) => mat.uniforms.eye.value.copy(camera.position);
   return mesh;
 }
+/** Falling snow: the same travelling box, filled with flakes that come down slowly and wander on the way. */
+export function makeSnow(time, n = 9000) {
+  const at = new Float32Array(n * 3); for (let i = 0; i < at.length; i++) at[i] = Math.random();
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: time, eye: { value: new THREE.Vector3() }, box: { value: new THREE.Vector3(30, 14, 30) }, px: { value: 720 } },
+    vertexShader: `uniform float uTime, px; uniform vec3 eye, box; varying float vA;
+      void main(){
+        float own = fract(position.x * 91.7 + position.z * 37.3);
+        vec3 p = position * box + vec3(0.9, -1.25 - own * 0.7, 0.5) * uTime;
+        p.xz += vec2(sin(uTime * (0.7 + own) + own * 40.0), cos(uTime * (0.9 - own * 0.4) + own * 70.0)) * 0.35;
+        p = mod(p - eye + box * 0.5, box) - box * 0.5 + eye;
+        float d = distance(p, eye);
+        vA = smoothstep(0.8, 2.4, d) * (1.0 - smoothstep(10.0, 15.0, d));
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        gl_PointSize = max(1.2, (0.02 + own * 0.026) * px * projectionMatrix[1][1] / gl_Position.w);
+      }`,
+    fragmentShader: 'varying float vA; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(0.9, 0.93, 0.97, vA * 0.95 * smoothstep(1.0, 0.35, r)); }',
+    transparent: true, depthWrite: false, toneMapped: false,
+  });
+  const mesh = new THREE.Points(geo, mat);
+  mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 20;
+  const size = new THREE.Vector2();
+  mesh.onBeforeRender = (renderer) => { mat.uniforms.px.value = renderer.getDrawingBufferSize(size).y * 0.5; };
+  mesh.follow = (camera) => mat.uniforms.eye.value.copy(camera.position);
+  return mesh;
+}

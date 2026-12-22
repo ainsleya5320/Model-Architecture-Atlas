@@ -1,8 +1,8 @@
 // The battlefield: rolling terrain with blended ground textures, photographic sky, sun with shadows,
 // haze, grass and a distant tree line.
 import { WEATHER } from './weather.js';
-import { BOUNCE } from './bounce.js';
-import { makeRain } from './rain.js';
+import { BOUNCE, SNOW } from './bounce.js';
+import { makeRain, makeSnow } from './rain.js';
 import { loadTreeMaps, makeTrees } from './trees.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
@@ -142,14 +142,14 @@ function makeTerrain(tex) {
     U.setXY(i, x / TILE, z / TILE);
   }
   const noise = new THREE.DataTexture(noiseData, NOISE_N, NOISE_N, THREE.RGBAFormat);
-  noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true;
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true; NOISE.value = noise;
   const mat = new THREE.MeshStandardMaterial({ map: tex.terrain_grass_col, normalMap: tex.terrain_grass_nor, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
   mat.normalScale.set(0.9, 0.9);
   const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms);
+    Object.assign(sh.uniforms, uniforms); sh.uniforms.uSnow = SNOW;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise; uniform vec2 uBias; uniform vec3 uTint; uniform vec4 uTown; uniform sampler2D tMarks;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise; uniform vec2 uBias; uniform vec3 uTint; uniform vec4 uTown; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT)
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
@@ -171,9 +171,15 @@ function makeTerrain(tex) {
         vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
         vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * vec3(0.6, 0.56, 0.5), wDirt);
         ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r) * uTint;
+        // snow lies in drifts, thin at their edges, is trodden to slush where men and horses have been and swept off the roads
+        float fine = texture2D(tNoise, tuv * 0.7 + 0.4).g;
+        float lying = drifted(uSnow, n1, n2, fine);
+        lying *= 1.0 - smoothstep(0.05, 0.5, mk.r * (0.6 + n2 * 0.9)) * 0.88;
+        if (uTown.y != 0.0) lying *= 1.0 - wDirt * 0.55;
+        ground = mix(ground, vec3(0.37, 0.4, 0.45) * (0.62 + 0.4 * fine + 0.34 * n2), lying * 0.95);
         ground = mix(ground, ground * vec3(0.42, 0.16, 0.13) + vec3(0.006, 0.0, 0.0), wet * 0.85);
         diffuseColor.rgb *= ground;`)
-      .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', '(mix(mix(texture2D(normalMap, tuv).xyz, texture2D(tDryN, tuv * 0.8).xyz, wDry), texture2D(tDirtN, tuv * 0.7).xyz, wDirt) * 2.0 - 1.0)');
+      .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', '(mix(mix(texture2D(normalMap, tuv).xyz, texture2D(tDryN, tuv * 0.8).xyz, wDry), texture2D(tDirtN, tuv * 0.7).xyz, wDirt) * 2.0 - 1.0) * vec3(vec2(1.0 - lying * 0.65), 1.0)');
   };
   const mesh = new THREE.Mesh(g, mat);
   mesh.receiveShadow = true;
@@ -225,7 +231,9 @@ function sunDirection(hdr) {
 }
 
 /** Seconds, for whatever moves in the wind. */
-const WIND = { value: 0 };
+const WIND = { value: 0 }, NOISE = { value: null };
+/** Where drifts of snow lie, from the three noises a place has (0.5 on the whole). */
+const DRIFT = 'float drifted(float snow, float n1, float n2, float fine) { float d = n1 * 0.42 + n2 * 0.36 + fine * 0.22, at = mix(0.68, 0.27, snow); return snow <= 0.0 ? 0.0 : smoothstep(at - 0.05, at + 0.07, d); }';
 
 function grassTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
@@ -265,12 +273,18 @@ function makeGrass(count, radius) {
   const N = geo.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); // lit like the ground it stands on
   const mat = new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.5 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = WIND; sh.uniforms.tMarks = { value: MARKS.texture };
+    sh.uniforms.uWind = WIND; sh.uniforms.tMarks = { value: MARKS.texture }; sh.uniforms.uSnow = SNOW; sh.uniforms.tNoise = NOISE;
     // fade tufts into the ground texture with distance instead of popping
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind; uniform sampler2D tMarks; varying float vSteep;').replace('#include <project_vertex>', `
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind, uSnow; uniform sampler2D tMarks, tNoise; varying float vSteep, vTop, vCold;\n' + DRIFT).replace('#include <project_vertex>', `
       vec4 wp = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       float gd = distance(wp.xyz, cameraPosition);
       transformed.y *= 1.0 - smoothstep(55.0, 95.0, gd);
+      vTop = uv.y; vCold = 0.0;
+      if (uSnow > 0.0) { // under a drift the grass is gone
+        vec2 su = wp.xz / ${TILE.toFixed(1)};
+        vCold = drifted(uSnow, texture2D(tNoise, su * 0.021).r, texture2D(tNoise, su * 0.13 + 0.37).g, texture2D(tNoise, su * 0.7 + 0.4).g);
+        transformed *= 1.0 - smoothstep(0.1, 0.6, vCold);
+      }
       vec2 mk = texture2D(tMarks, wp.xz / ${MARKS.span.toFixed(1)} + 0.5).rg;
       float trod = max(smoothstep(0.06, 0.6, mk.r), smoothstep(0.1, 0.6, mk.g) * 0.7); // trampled flat, and thinned out
       transformed.y *= 1.0 - 0.86 * trod; transformed.xz *= 1.0 - 0.4 * trod;
@@ -283,7 +297,7 @@ function makeGrass(count, radius) {
       transformed.x += dot(splay, normalize(instanceMatrix[0].xz)); transformed.z += dot(splay, normalize(instanceMatrix[2].xz));
       #include <project_vertex>`);
     // Blades are lit as if they were the ground (straight up), whichever way a card faces.
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep, vTop, vCold; uniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), max(vCold * 0.85, uSnow * 0.45));')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
   };
   const mesh = new THREE.InstancedMesh(geo, mat, count);
@@ -310,6 +324,19 @@ function makeGrass(count, radius) {
   return mesh;
 }
 
+/** Has a material whiten where it faces the sky, by as much snow as there is about. */
+function snowed(m) {
+  if (m.userData.snowed) return; m.userData.snowed = true;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSnow = SNOW;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float up = (vec4(normal, 0.0) * viewMatrix).y;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.56, 0.62), smoothstep(0.25, 0.6, up) * smoothstep(0.1, 0.6, uSnow) * 0.92);`);
+  };
+  m.needsUpdate = true;
+}
+
 const LOWTREES = (grass) => (grass < 50000 ? 320 : 460);
 
 export async function createWorld(renderer, { assets = ASSETS, grass = 70000, shadowSize = 2048 } = {}) {
@@ -331,7 +358,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
    * Lays out the ground for a battle. field = { terrain, seed, defender: +1 (the enemy holds the far side) | -1,
    * town: { culture, walls } | null }. Returns what the battle rules need to know about the town, or null.
    */
-  function setField({ terrain: kind = 'meadow', seed = 0, defender = 1, town: settlement = null, storm = null, weather = 'fair' } = {}) {
+  function setField({ terrain: kind = 'meadow', seed = 0, defender = 1, town: settlement = null, storm = null, weather = 'fair', snow = 0 } = {}) {
     const rnd = mulberry(seed * 7919 + 17);
     let rampart = null;
     Object.assign(F, TERRAINS[kind] || TERRAINS.meadow, { kind, ox: seed ? Math.floor(rnd() * 4000) : 0, oz: seed ? Math.floor(rnd() * 4000) : 0, uphill: defender, town: null });
@@ -342,12 +369,13 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
       let level = 0; for (let i = -4; i <= 4; i++) level += rawHeight(i * 20, front) / 9;
       F.town = { ...TOWN, side: defender, front, level, walled: settlement.walls > 0 };
     }
+    SNOW.value = WEATHER[weather]?.snow ? Math.max(0.6, snow) : snow; F.snow = SNOW.value;
     setWeather(weather);
     terrain.rebuild(); grassMesh.rebuild(); trees.rebuild();
     if (town) { scene.remove(town); town.dispose(); town = null; }
     if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt, rampart }); scene.add(town);
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
-      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; } });
+      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; snowed(m); } });
     }
     return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses };
   }
@@ -365,7 +393,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
 
   const texel = (R * 2) / shadowSize;
   const right = new THREE.Vector3(), upv = new THREE.Vector3();
-  const rain = makeRain(WIND); scene.add(rain);
+  const rain = makeRain(WIND), flakes = makeSnow(WIND); scene.add(rain, flakes);
   /** The kind of day: where the sun stands and how strong it is, the sky, the haze and the rain (see weather.js). */
   function setWeather(kind) {
     const w = WEATHER[kind] || WEATHER.fair, u = sky.material.uniforms;
@@ -374,10 +402,10 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     if (w.low !== undefined) { const h = Math.hypot(noon.x, noon.z) || 1, k = Math.sqrt(1 - w.low * w.low) / h; sunDir.set(noon.x * k, w.low, noon.z * k); }
     right.set(0, 1, 0).cross(sunDir).normalize(); upv.copy(sunDir).cross(right).normalize();
     sun.intensity = w.sun; sun.color.set(w.sunCol);
-    scene.environmentIntensity = w.sky; BOUNCE.value = w.bounce;
+    scene.environmentIntensity = w.sky; BOUNCE.value = w.bounce * (1 + 0.35 * SNOW.value);
     scene.fog.color.set(w.haze); scene.fog.density = F.fog * w.fog;
     u.haze.value.set(w.haze); u.gain.value.set(...w.tint); u.grey.value = w.grey; u.veil.value = w.veil;
-    rain.visible = w.rain > 0;
+    rain.visible = w.rain > 0; flakes.visible = !!w.snow;
     // wet earth and grass are darker
     for (const m of [terrain.material, grassMesh.material]) m.color.setScalar(1 - 0.3 * w.rain);
   }
@@ -386,7 +414,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   function update(camera, focus) {
     WIND.value = (performance.now() / 1000) % 3600;
     if (town) town.tick();
-    sky.position.copy(camera.position); if (rain.visible) rain.follow(camera);
+    sky.position.copy(camera.position); if (rain.visible) rain.follow(camera); if (flakes.visible) flakes.follow(camera);
     tmp.copy(focus);
     const a = Math.round(tmp.dot(right) / texel) * texel, b = Math.round(tmp.dot(upv) / texel) * texel, c = tmp.dot(sunDir);
     tmp.set(0, 0, 0).addScaledVector(right, a).addScaledVector(upv, b).addScaledVector(sunDir, c);

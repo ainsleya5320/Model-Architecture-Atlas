@@ -4,7 +4,7 @@ import { march } from '../src/campaign/ai.js';
 import { UNITS, BUILDINGS, buildCost, TOWNS, LINKS, isTown } from '../src/campaign/data.js';
 let bad = 0;
 const check = (name, ok, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok ' : 'BAD'} ${name}${note === '' ? '' : '  ' + note}`); };
-const fresh = (silver = 5000) => { const s = R.newCampaign(7); s.treasury[0] = silver; for (const t of s.towns) t.unrest = -12; return s; };
+const fresh = (silver = 5000) => { const s = R.newCampaign(8); /* (a start in which no fever or fire falls on the towns looked at) */ s.treasury[0] = silver; for (const t of s.towns) t.unrest = -12; return s; };
 {
   const s = fresh(), t = s.towns[0], b0 = { ...t.b }, before = s.treasury[0];
   check('the first order starts at once', R.orderBuild(s, 0, 'farms') && t.build?.key === 'farms' && s.treasury[0] === before - buildCost('farms', b0.farms));

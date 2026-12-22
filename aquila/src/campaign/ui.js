@@ -4,6 +4,7 @@ import mapUrl from '../assets/campaign_map.jpg?url';
 import { the, verb, MAP, TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, LINKS, WAYPOINTS, NODE_COUNT, buildCost, buildTurns, routeBetween, isTown, waypoint, nodeXY, nodeName, ROUTES, PATHS, linkPath } from './data.js';
 import * as R from './rules.js';
 import * as T from './treaty.js';
+import { TRAITS, starsIn } from './traits.js';
 import { march as marchArmy, marchToward, attackHere, engage, endTurn } from './ai.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -15,6 +16,8 @@ const REL = { war: 'At war', peace: 'At peace', ally: 'Allied' };
 const chip = (f) => `<span class="chip" style="--c:${FACTIONS[f].colour}">${FACTIONS[f].name}</span>`;
 const men = (units) => units.reduce((s, u) => s + u.men, 0);
 const stars = (g) => `<span class="stars" title="Command: ${g.cmd} of 5">${'★'.repeat(g.cmd)}</span>`;
+/** A general's traits, as small labels that say what they do. */
+const traits = (g) => (g.traits || []).map((k) => `<span class="trait ${TRAITS[k].tone}" title="${TRAITS[k].text}">${TRAITS[k].name}</span>`).join('');
 const seasons = (n) => (n === 1 ? 'one more season' : `${n} more seasons`);
 const inSeasons = (n) => (n <= 1 ? 'this season' : n === 2 ? 'next season' : `in ${n - 1} seasons' time`);
 const placeName = (n) => (isTown(n) ? TOWNS[n].name : nodeName(n));
@@ -49,7 +52,8 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
   function clampView() {
     const W = mapEl.clientWidth, H = mapEl.clientHeight, min = Math.max(W / MAP.w, H / MAP.h);
     view.k = Math.max(min, Math.min(Math.max(min * 3.2, 3), view.k));
-    view.x = Math.min(0, Math.max(W - MAP.w * view.k, view.x)); view.y = Math.min(0, Math.max(H - MAP.h * view.k, view.y));
+    // (the map may be pulled a little past its edges, so that nothing on it need lie under a panel)
+    view.x = Math.min(0, Math.max(W - MAP.w * view.k - 370, view.x)); view.y = Math.min(56, Math.max(H - MAP.h * view.k - 230, view.y));
     inner.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
   }
   function centreOn(i, k = view.k) {
@@ -297,7 +301,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     const mine = a.f === PLAYER, lead = R.generalIn(a.units), town = isTown(a.at) ? state.towns[a.at] : null, lines = !!town && !!town.siege && town.siege.by === a.f;
     let h = `<button class="close" data-act="close" title="Close">×</button><h2>${lead ? `The army of ${lead.gen.name}` : mine ? 'Your army in the field' : `An army of ${the(a.f)}`}</h2>
       <p class="blurb">${lines ? `In siege lines before ${TOWNS[a.at].name}` : town ? `Camped outside the walls of ${TOWNS[a.at].name}` : `On ${nodeName(a.at)}`}.</p>
-      <p>${chip(a.f)}${mine ? '' : ` <span class="rel ${state.rel[PLAYER][a.f]}">${REL[state.rel[PLAYER][a.f]]}</span>`}</p>`;
+      <p>${chip(a.f)}${mine ? '' : ` <span class="rel ${state.rel[PLAYER][a.f]}">${REL[state.rel[PLAYER][a.f]]}</span>`}</p>${lead?.gen.traits?.length ? `<p>${stars(lead.gen)} ${traits(lead.gen)}</p>` : ''}`;
     if (!mine) h += marchIn(a.at);
     if (lines) h += siegeBox(a.at, false);
     if (mine && a.goal !== undefined) {
@@ -363,8 +367,8 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
         <p>Hold <b>${WIN_TOWNS}</b> of the ${TOWNS.length} towns and the world is Rome's. Lose your last and it is not.</p>
         <h3>The Senate's instruction</h3>
         ${m ? `<p class="mission"><b>${R.missionText(state)}</b> by ${R.dateOf(m.due)}. It is worth ${m.reward} to your war chest.</p>${m.town !== undefined ? `<button class="row" data-act="goto" data-i="${m.town}"><span>Show ${TOWNS[m.town].name}</span><span>${plural(Math.max(0, m.due - state.turn), 'season')} left</span></button>` : ''}` : '<p class="hint">The Senate has nothing to ask of you this season.</p>'}
-        <h3>Your commanders</h3>
-        ${leaders.map((l) => `<button class="row" data-act="${l.act}" data-i="${l.i}"><span>${stars(l.g)} ${l.g.name}</span><span>${l.where} · aged ${R.ageOf(state, l.g)}</span></button>`).join('') || '<p class="hint">No general is with your armies. A captain who wins a hard fight may be raised to one.</p>'}
+        <h3>Your commanders <small><button class="more" data-act="officers" title="Everything about them (G)">All about them</button></small></h3>
+        ${leaders.map((l) => `<button class="row" data-act="${l.act}" data-i="${l.i}"><span>${stars(l.g)} ${l.g.name}${l.g.traits?.length ? `<small class="habits">${l.g.traits.map((k) => TRAITS[k].name.toLowerCase()).join(', ')}</small>` : ''}</span><span>${l.where} · aged ${R.ageOf(state, l.g)}</span></button>`).join('') || '<p class="hint">No general is with your armies. A captain who wins a hard fight may be raised to one.</p>'}
         ${field.length ? `<h3>Your armies in the field</h3>${field.map((a) => `<button class="row" data-act="army" data-i="${a.id}"><span>${camp(a)}${a.goal !== undefined ? ` <small>bound for ${placeName(a.goal)}</small>` : ''}</span><span>${plural(a.units.length, 'unit')} · ${plural(men(a.units), 'man')}</span></button>`).join('')}` : ''}
         <h3>Your towns</h3>
         ${mine.map((i) => `<button class="row" data-act="goto" data-i="${i}"><span>${TOWNS[i].name}${state.towns[i].siege ? ' <small>under siege</small>' : ''}</span><span>${plural(state.towns[i].units.length, 'unit')} · +${R.townIncome(state, i)}</span></button>`).join('')}
@@ -377,7 +381,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
           <li><b>Marching onto an enemy army is a battle in the open.</b> An open town can be assaulted at once. A walled one must be besieged: the garrison starves, the walls count for less each season, you may storm after the first, and it yields when its stores are gone — if no one breaks your lines first.</li>
           <li><b>Winter</b> kills. An army that spends it in the open, with no town of yours within a march, loses about one man in eight, and ships that sail in it may not arrive.</li>
           <li><b>Companies for hire</b> turn up in your towns. They are ready at once and dear to keep. Silver beyond a few thousand leaks away, so spend it.</li>
-          <li><b>A general</b> rides with one unit and steadies every unit beside him, on the field and off it. In a town he governs it. He can be killed.</li>
+          <li><b>A general</b> rides with one unit and steadies every unit beside him, on the field and off it. In a town he governs it. What he does makes him what he is: storm a wall, winter in the snow or sit over a rich town and he picks up habits, good and bad. <b>G</b> shows them all. He can be killed.</li>
           <li>You can lead any battle yourself on the field, or let your officers settle it.</li>
           <li>Taken towns are sullen. Leave a garrison, or they riot and go back to their old masters.</li>
           <li><b>Diplomacy</b> is a bargain: put terms on the table (silver, yearly tribute, towns, open markets, a war fought together) and see what they make of it before you sign.</li>
@@ -394,7 +398,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     for (const a of R.armiesAt(state, sel)) if (!(s && a.f === s.by)) h += `<button class="row camp" data-act="army" data-i="${a.id}"><span><i class="dotc" style="background:${FACTIONS[a.f].colour}"></i>${a.f === PLAYER ? 'Your army' : `An army of ${the(a.f)}`}, camped outside the walls</span><span>${plural(a.units.length, 'unit')}</span></button>`;
     if (own) {
       const gov = R.generalIn(t.units), noGames = R.canHoldGames(state, sel);
-      h += `<div class="stats"><span>Income <b>+${R.townIncome(state, sel)}</b></span><span>People <b>${t.pop.toLocaleString('en')}</b></span><span class="${order < 30 ? 'bad' : ''}" title="Garrison, temples, a governor, games and light taxes calm a town; conquest and heavy taxes anger it.">Order <b>${order}</b> · ${orderWord(order)}</span>${gov ? `<span title="A general in a town keeps order and sees the taxes are paid">Governor <b>${gov.gen.name}</b> ${stars(gov.gen)}</span>` : ''}</div>
+      h += `<div class="stats"><span>Income <b>+${R.townIncome(state, sel)}</b></span><span>People <b>${t.pop.toLocaleString('en')}</b></span><span class="${order < 30 ? 'bad' : ''}" title="Garrison, temples, a governor, games and light taxes calm a town; conquest and heavy taxes anger it.">Order <b>${order}</b> · ${orderWord(order)}</span>${gov ? `<span title="A general in a town keeps order and sees the taxes are paid">Governor <b>${gov.gen.name}</b> ${stars(gov.gen)}</span>${gov.gen.traits?.length ? `<span>${traits(gov.gen)}</span>` : ''}` : ''}</div>
         <div class="tax">Tax ${TAXES.map((x, i) => `<button data-act="tax" data-i="${i}" class="${t.tax === i ? 'on' : ''}">${x.name}</button>`).join('')}<button data-act="games" class="games" ${noGames ? `disabled title="${noGames}"` : 'title="Hold games and hand out grain: the town is easier to hold for a season or two"'}>Games · ${R.gamesCost(state, sel)}</button></div>
         `;
       const market = R.companiesAt(state, sel), busyWork = (t.build ? 1 : 0) + (t.plan?.length || 0);
@@ -412,7 +416,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       } else if (tab === 'works') h += worksTab(sel); else h += musterTab(sel);
     } else {
       const lead = R.generalIn(t.units);
-      h += `<div class="stats"><span>Walls <b>${t.b.walls ? BUILDINGS.walls.levels[t.b.walls - 1].toLowerCase() : 'none'}</b></span><span>Worth <b>+${TOWNS[sel].income}</b></span>${lead ? `<span>Commander <b>${lead.gen.name}</b> ${stars(lead.gen)}</span>` : ''}</div>
+      h += `<div class="stats"><span>Walls <b>${t.b.walls ? BUILDINGS.walls.levels[t.b.walls - 1].toLowerCase() : 'none'}</b></span><span>Worth <b>+${TOWNS[sel].income}</b></span>${lead ? `<span>Commander <b>${lead.gen.name}</b> ${stars(lead.gen)}</span>${traits(lead.gen)}` : ''}</div>
         <h3>Garrison <small>${plural(men(t.units), 'man')}</small></h3>${t.units.length ? t.units.map((u) => unitRow(u, false, false)).join('') : '<p class="hint">Undefended.</p>'}`;
       const near = NEIGHBOURS[sel].filter((n) => state.towns[n.to].owner === PLAYER);
       h += near.length ? '<h3>Your towns nearby</h3>' + near.map((n) => `<button class="row" data-act="goto" data-i="${n.to}"><span>${TOWNS[n.to].name} <small>${n.sea ? 'by sea' : plural(stages(sel, n.to), 'march')}</small></span><span>${plural(state.towns[n.to].units.length, 'unit')}</span></button>`).join('') : '<p class="hint">None of your towns has a road or sea lane to this place.</p>';
@@ -470,7 +474,12 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       modalEl.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b && !b.disabled) { modalEl.hidden = true; modalEl.onclick = null; resolve(b.dataset.r); } };
     });
   }
-  const force = (title, f, units, extra = '') => `<div class="force"><h3>${title}</h3><p>${chip(f)}</p>${units.map((u) => unitRow(u, false, false)).join('') || '<p class="hint">No one.</p>'}<p class="total">${plural(men(units), 'man')}${extra}</p></div>`;
+  const leads = (units, kind, attacking) => {
+    const g = R.generalIn(units)?.gen; if (!g) return '<p class="hint leads">No general</p>';
+    const n = starsIn(g, kind, attacking) - g.cmd;
+    return `<p class="leads">${stars(g)} ${g.name}${n ? ` <b class="${n > 0 ? 'good' : 'bad'}" title="What he is like tells in this sort of fight">${n > 0 ? '+' : '−'}${Math.abs(n)}</b>` : ''}<br>${traits(g)}</p>`;
+  };
+  const force = (title, f, units, extra = '', kind = 'field', attacking = true) => `<div class="force"><h3>${title}</h3><p>${chip(f)}</p>${leads(units, kind, attacking)}${units.map((u) => unitRow(u, false, false)).join('') || '<p class="hint">No one.</p>'}<p class="total">${plural(men(units), 'man')}${extra}</p></div>`;
 
   // ---------- battles ----------
   /** After a won battle: what becomes of the prisoners. */
@@ -507,7 +516,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       const mine = attacking ? o.sa : o.sd, word = mine / (o.sa + o.sd) > 0.62 ? 'The odds favour you.' : mine / (o.sa + o.sd) > 0.45 ? 'It will be close.' : 'The odds are against you.';
       const r = await ask(`<h2>${text[0]}</h2>
         <p class="sub">${text[1]}${ctx.sea ? ' The attackers come off ships, tired and disordered.' : ''}</p>
-        <div class="forces">${force('Attacking', ctx.attacker, ctx.att)}${force('Defending', ctx.defender, ctx.def, camp ? ' · behind a ditch' : ctx.walls ? ' · walled' : '')}</div>
+        <div class="forces">${force('Attacking', ctx.attacker, ctx.att, '', ctx.kind, true)}${force('Defending', ctx.defender, ctx.def, camp ? ' · behind a ditch' : ctx.walls ? ' · walled' : '', ctx.kind, false)}</div>
         <div class="odds"><i style="width:${o.ratio * 100}%;background:${FACTIONS[ctx.attacker].colour}"></i><b style="background:${FACTIONS[ctx.defender].colour}"></b></div>
         <p class="sub">${word}</p>
         <div class="btns"><button data-r="fight" class="primary">Lead them yourself</button><button data-r="auto">Let your officers settle it</button>${attacking ? '<button data-r="off">Call it off</button>' : ''}</div>`, true);
@@ -709,11 +718,11 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     if (!state.over || overShown) return;
     overShown = true;
     if (state.over === 'won') {
-      const r = await ask(`<h2>Rome is mistress of the world</h2><p class="sub">${WIN_TOWNS} towns answer to the Senate, by ${R.dateOf(state.turn)}. The rest will follow, or they will not; either way the thing is decided.</p>
+      const r = await ask(`<h2>Rome is mistress of the world</h2><p class="sub">${WIN_TOWNS} towns answer to the Senate, by ${R.dateOf(state.turn)}. The rest will follow, or they will not; either way the thing is decided.</p>${account()}
         <div class="btns"><button data-r="on" class="primary">Keep campaigning</button><button data-r="menu">Back to the menu</button></div>`);
       if (r === 'menu') onMenu();
     } else {
-      await ask(`<h2>Rome has fallen</h2><p class="sub">Your last town is gone, in ${R.dateOf(state.turn)}. Someone else will write the histories.</p><div class="btns"><button data-r="menu" class="primary">Back to the menu</button></div>`);
+      await ask(`<h2>Rome has fallen</h2><p class="sub">Your last town is gone, in ${R.dateOf(state.turn)}. Someone else will write the histories.</p>${account()}<div class="btns"><button data-r="menu" class="primary">Back to the menu</button></div>`);
       onMenu(true);
     }
   }
@@ -758,6 +767,33 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       if (r.startsWith('go:')) { select(+r.slice(3)); centreOn(+r.slice(3)); }
       return;
     }
+  }
+  /** The player's commanders and what is known of the enemy's: who they are, what they have done, and what they are worth. */
+  async function officers() {
+    const record = (g) => { const r = g.rec || { won: 0, lost: 0, towns: 0 }; return r.won + r.lost + r.towns ? [r.won + r.lost && `${r.won} won, ${r.lost} lost`, r.towns && `${plural(r.towns, 'town')} taken`].filter(Boolean).join(' · ') : 'He has yet to fight'; };
+    const placed = (f) => [
+      ...R.townsOf(state, f).flatMap((i) => state.towns[i].units.filter((u) => u.gen).map((u) => ({ g: u.gen, u, act: `go:${i}`, best: R.generalIn(state.towns[i].units) === u, where: `at ${TOWNS[i].name}`, governs: true, n: state.towns[i].units.length }))),
+      ...state.armies.filter((a) => a.f === f).flatMap((a) => a.units.filter((u) => u.gen).map((u) => ({ g: u.gen, u, act: `army:${a.id}`, best: R.generalIn(a.units) === u, where: atPlace(a.at), n: a.units.length }))),
+    ].sort((a, b) => b.g.cmd - a.g.cmd);
+    const mine = placed(PLAYER).map(({ g, u, act, best, where, governs, n }) => `<div class="officer"><div class="who"><h3>${g.name} ${stars(g)}</h3>
+        <p class="sub">Aged ${R.ageOf(state, g)}. ${governs ? (best ? `Governs ${where.slice(3)}` : `Serves ${where}`) : `In the field ${where}`}, riding with the ${(u.merc || UNITS[u.kind].name).toLowerCase()}${best && !governs ? `, ${plural(n, 'unit')} under him` : ''}.</p>
+        <p class="hint">${record(g)}${g.cmd < 5 ? ` · ${plural(g.cmd + 1 - (g.wins || 0), 'more hard-won victory').replace('victorys', 'victories')} to his next star` : ''}</p></div>
+        <div class="marks">${(g.traits || []).map((k) => `<p><span class="trait ${TRAITS[k].tone}">${TRAITS[k].name}</span> ${TRAITS[k].text}</p>`).join('') || '<p class="hint">Nobody has anything to say about him yet, good or bad.</p>'}
+        ${g.deeds?.length ? `<ul class="deeds">${g.deeds.slice(-4).reverse().map(([t, x]) => `<li>${x}, ${R.dateOf(t)}</li>`).join('')}</ul>` : ''}</div><button data-r="${act}">Show</button></div>`).join('');
+    const foes = FACTIONS.map((_, f) => f).filter((f) => f !== REBELS && f !== PLAYER && state.alive[f] && R.atWar(state, PLAYER, f)).flatMap((f) => placed(f).map((x) => ({ ...x, f })));
+    const r = await ask(`<h2>Your commanders</h2>${mine || '<p class="hint">You have none. A captain who wins a hard fight may be raised to a command, and the Senate sends a young man now and then.</p>'}
+      ${foes.length ? `<h3>Those you are fighting</h3><table class="diplo foes">${foes.map(({ g, f, act, where }) => `<tr><td>${chip(f)}</td><td><button class="link" data-r="${act}">${g.name}</button> ${stars(g)}</td><td>${where}</td><td>${traits(g)}</td></tr>`).join('')}</table>` : ''}
+      ${state.fallen?.length ? `<h3>The dead</h3><p class="dead">${state.fallen.slice().reverse().map((d) => `<b>${d.name}</b>, aged ${d.age}, ${d.how}, ${R.dateOf(d.turn)}`).join('<br>')}</p>` : ''}
+      <div class="btns"><button data-r="close" class="primary">Close</button></div>`, 'officers');
+    const [act, id] = r.split(':');
+    if (act === 'go') { select(+id); centreOn(+id); } else if (act === 'army') { const a = R.armyById(state, +id); if (a) { if (a.f === PLAYER) selectArmy(a.id); centreOn(a.at); } }
+  }
+  /** The account of the war, for the end of it: { rows of figures, the best of the commanders }. */
+  function account() {
+    const y = R.tally(state), years = Math.max(1, Math.round(state.turn / 4)), best = [...R.generalsOf(state, PLAYER).map((u) => u.gen), ...(state.fallen || [])].filter((g) => g.rec?.won).sort((a, b) => b.rec.won - a.rec.won || b.cmd - a.cmd)[0];
+    const row = (k, v) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`;
+    return `<table class="account">${row('Years of war', years)}${row('Battles won and lost', `${y.won} and ${y.lost}`)}${row('Towns taken', `${y.taken}${y.sacked ? `, ${y.sacked} of them sacked` : ''}`)}${y.gone ? row('Towns lost', y.gone) : ''}${row('Romans who did not come home', y.dead.toLocaleString('en'))}${row('Others who did not', y.killed.toLocaleString('en'))}
+      ${y.most ? row('The day that will be remembered', `${y.most.where}, ${R.dateOf(y.most.turn)}: ${y.most.n} of ${the(y.most.foe)}`) : ''}${best ? row('The name on the arch', `${best.name}, ${best.rec.won} won`) : ''}</table>`;
   }
   /** Step through the player's towns: the next in order, or the next with idle builders. */
   function stepTown(by, list = R.townsOf(state, PLAYER)) {
@@ -888,6 +924,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     else if (act === 'fold') { folded = !folded; renderLog(); }
     else if (act === 'realm') realm();
     else if (act === 'chronicle') chronicle();
+    else if (act === 'officers') officers();
     else if (act === 'cancelBuild') { R.cancelBuild(state, sel); render(); }
     else if (act === 'recruit') { R.recruit(state, sel, k); render(); }
     else if (act === 'cancelRecruit') { R.cancelRecruit(state, sel, i); render(); }
@@ -905,7 +942,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
   window.addEventListener('keydown', (e) => {
     if (root.hidden || busy || !state || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#settings')) return;
     if (!modalEl.hidden) { if (e.key === 'Escape') modalEl.querySelector('[data-r="close"]')?.click(); return; }
-    const key = e.key.toLowerCase(), act = { tab: nextIdle, r: realm, c: chronicle, d: diplomacy, ',': () => stepTown(-1), '.': () => stepTown(1), escape: () => select(-1) }[key];
+    const key = e.key.toLowerCase(), act = { tab: nextIdle, r: realm, c: chronicle, g: officers, d: diplomacy, ',': () => stepTown(-1), '.': () => stepTown(1), escape: () => select(-1) }[key];
     if (act) { e.preventDefault(); act(); }
   });
 

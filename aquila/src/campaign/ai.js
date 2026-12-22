@@ -111,6 +111,7 @@ function economy(state, f) {
   for (const i of mine) {
     const t = state.towns[i], order = R.townOrder(state, i);
     t.tax = order < 38 ? 0 : 1;
+    if (order < 42 && !R.canHoldGames(state, i) && state.treasury[f] > 300 + R.gamesCost(state, i)) R.holdGames(state, i);
     if (t.build || t.siege) continue;
     const front = isFront(state, f, i);
     const wants = [];
@@ -129,14 +130,16 @@ function economy(state, f) {
   // raise troops where the fighting is, and where an army is gathering
   const kinds = unitsOf(FACTIONS[f].culture).sort((a, b) => UNITS[b].power * UNITS[b].men - UNITS[a].power * UNITS[a].men);
   let { net } = R.ledger(state, f);
+  // (what lies idle in a full treasury is better spent on men than lost to the clerks)
+  const spare = Math.max(0, state.treasury[f] - R.HOARD.over), floor = -5 - spare / 25;
   const musters = new Set(plansOf(state, f).map((p) => p.muster)), lack = new Map(mine.map((i) => [i, danger(state, f, i) - R.stackStrength(state.towns[i].units) + (musters.has(i) ? 120 : 0)]));
   for (const i of mine.slice().sort((a, b) => lack.get(b) - lack.get(a))) {
-    const t = state.towns[i], want = isFront(state, f, i) || musters.has(i) ? 8 : isBorder(state, f, i) ? 4 : 2;
+    const t = state.towns[i], want = isFront(state, f, i) || musters.has(i) ? 8 : isBorder(state, f, i) ? (spare > 800 ? 6 : 4) : 2;
     if (t.siege) continue;
     // mostly foot, with about one unit in five of bowmen and one in five of horse
     const have = (role) => t.units.filter((u) => roleOf(u.kind) === role).length + t.queue.filter((q) => roleOf(q.kind) === role).length, all = t.units.length + t.queue.length;
     const role = all >= 2 && have('horse') < all / 5 ? 'horse' : all >= 2 && have('bows') < all / 5 ? 'bows' : 'foot';
-    const ok = (k) => !R.canRecruit(state, i, k) && net - UNITS[k].upkeep > -5;
+    const ok = (k) => !R.canRecruit(state, i, k) && net - UNITS[k].upkeep > floor;
     if (all >= want) {
       // a full garrison and a full treasury: the poorest foot are sent back to the plough to make room for better
       const poor = t.units.filter((u) => !u.gen && u.xp < 2 && roleOf(u.kind) === 'foot' && UNITS[u.kind].barracks === 0).sort((a, b) => R.unitStrength(a) - R.unitStrength(b))[0];
@@ -151,7 +154,7 @@ function economy(state, f) {
   }
   // soldiers for hire, where a town is in danger or an army is gathering, for a power that can pay them for some years
   for (const c of (state.companies || []).slice()) {
-    if (state.towns[c.at].owner !== f || !(lack.get(c.at) > 0 || isFront(state, f, c.at)) || R.canHire(state, c.at, c)) continue;
+    if (state.towns[c.at].owner !== f || !(lack.get(c.at) > 0 || isFront(state, f, c.at) || spare > 500) || R.canHire(state, c.at, c)) continue;
     const wages = Math.ceil(UNITS[c.kind].upkeep * R.HIRE.upkeep), left = state.treasury[f] - R.hireCost(c);
     if (left > 250 && (net - wages > 0 || left > 1200)) { R.hire(state, c.at, c.id); net -= wages; }
   }

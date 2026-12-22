@@ -25,6 +25,7 @@
     "duel": "node tools/duel-test.mjs",
     "storm": "node tools/storm-test.mjs",
     "realm": "node tools/realm-test.mjs",
+    "generals": "node tools/generals-test.mjs",
     "treaty": "node tools/treaty-test.mjs",
     "campaign": "node tools/campaign-test.mjs",
     "armies": "node tools/armies-test.mjs",

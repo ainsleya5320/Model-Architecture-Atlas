@@ -247,3 +247,12 @@ button { font: inherit; color: var(--ink); }
 #topbar > span, #topbar button { white-space: nowrap; flex-shrink: 0; } #topbar .senate { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1420px) { #topbar { gap: 14px; font-size: 14px; } #topbar button { padding: 5px 9px; font-size: 13.5px; letter-spacing: 0.05em; } }
 @media (max-width: 1180px) { #topbar .senate { display: none; } }
+/* ---------- commanders, and the account of the war ---------- */
+.trait { display: inline-block; padding: 0 7px 1px; margin: 1px 4px 1px 0; font-size: 12.5px; font-style: normal; border: 1px solid rgba(169, 194, 138, 0.5); color: #c3d8a6; } .trait.bad { border-color: rgba(210, 87, 63, 0.6); color: #eea48f; }
+#side .habits { display: block; font-style: italic; font-size: 12px; color: var(--dim); } #side h3 .more { padding: 0 7px; font-size: 12px; font-variant: normal; letter-spacing: 0; background: none; color: #e2c98f; }
+#modal .card.officers { width: min(860px, 96vw); }
+.officer { display: grid; grid-template-columns: 1fr 1.15fr auto; gap: 4px 20px; align-items: start; padding: 10px 0; border-top: 1px solid rgba(196, 164, 104, 0.2); } #modal .officer h3 { margin: 0; padding: 0; border: 0; font-size: 18px; text-transform: none; font-variant: normal; letter-spacing: 0.02em; color: #f6e2ae; } .officer p { margin: 2px 0; font-size: 14px; }
+.officer .marks p { font-size: 13px; color: #cfc5ae; } .officer .deeds { margin: 5px 0 0; padding: 0; list-style: none; font-size: 12.5px; font-style: italic; color: var(--dim); } #modal .officer > button { padding: 4px 12px; background: rgba(44, 35, 24, 0.92); border: 1px solid var(--line); cursor: pointer; }
+.foes td { padding: 4px 14px 4px 0; font-size: 14px; } #modal .dead { font-size: 13.5px; color: var(--dim); line-height: 1.6; } #modal .dead b { color: #cfc5ae; font-weight: normal; }
+#modal .leads { margin: 2px 0 6px; font-size: 14px; } #modal .leads b.good { color: #c3d8a6; } #modal .leads b.bad { color: #eea48f; }
+#modal .account { width: 100%; margin: 12px 0 4px; border-collapse: collapse; font-size: 14.5px; } #modal .account td { padding: 5px 0; border-top: 1px solid rgba(196, 164, 104, 0.18); } #modal .account td:first-child { color: var(--dim); font-style: italic; padding-right: 18px; } #modal .account b { font-weight: normal; color: #f6e2ae; }

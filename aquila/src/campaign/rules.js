@@ -1,6 +1,7 @@
 // Campaign rules: everything that changes the campaign state. No DOM here, so the whole
 // campaign can be played headless (see tools/campaign-test.mjs).
 import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
+import { TRAITS, INBORN, has, gain, lose as shed, starsIn, orderOf, taxOf } from './traits.js';
 
 const NF = FACTIONS.length;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -107,8 +108,32 @@ export function makeGeneral(state, f, cmd = 1) {
   const N = NAMES[f] || NAMES[REBELS], taken = new Set(generalsOf(state, f).map((u) => u.gen.name));
   let name = '';
   for (let n = 0; n < 6 && (!name || taken.has(name)); n++) name = `${pick(state, N.first)} ${pick(state, N.second)}`;
-  return { name, cmd, wins: 0, born: state.turn - 4 * (24 + Math.floor(rand(state) * 16)) };
+  const g = { name, cmd, wins: 0, born: state.turn - 4 * (24 + Math.floor(rand(state) * 16)), traits: [], rec: { won: 0, lost: 0, towns: 0 }, deeds: [], fought: state.turn };
+  if (rand(state) < 0.35) gain(g, pick(state, INBORN));
+  return g;
 }
+/** Write a line in a general's record of service. */
+function deed(state, g, text) { (g.deeds ??= []).push([state.turn, text]); if (g.deeds.length > 8) g.deeds.shift(); }
+/** A general comes by a trait, with this chance. The player hears of it when he is one of theirs. */
+function mark(state, f, g, k, chance, where = -1) {
+  if (rand(state) >= chance || !gain(g, k)) return;
+  if (f === PLAYER) note(state, `${g.name} is getting a name: ${TRAITS[k].name.toLowerCase()}. ${TRAITS[k].text}`, TRAITS[k].tone, where);
+}
+/** Rome's dead commanders are remembered, the last dozen of them. */
+function bury(state, g, how) { (state.fallen ??= []).push({ name: g.name, cmd: g.cmd, rec: g.rec, traits: g.traits, age: ageOf(state, g), turn: state.turn, how }); if (state.fallen.length > 12) state.fallen.shift(); }
+/** What a season does to a general: habits picked up in a governor's house, or in a winter camp. `i` is the town he governs, or -1. */
+function habits(state, f, units, i, cold) {
+  const g = generalIn(units)?.gen; if (!g) return;
+  if (cold) return mark(state, f, g, 'hardy', 0.4);
+  if (i < 0) return;
+  const t = state.towns[i];
+  if (t.tax === 2) mark(state, f, g, 'grasping', 0.06, i);
+  else if (townOrder(state, i) >= 75) mark(state, f, g, 'steward', 0.02, i);
+  if (t.b.barracks >= 2) mark(state, f, g, 'drill', 0.03, i);
+  if (state.turn - (g.fought ?? state.turn) > 8) mark(state, f, g, 'drinker', 0.01, i);
+}
+/** Green units learn from a drillmaster who stands beside them. */
+function drilled(units) { if (has(generalIn(units)?.gen, 'drill')) for (const u of units) if (u.xp < 1) u.xp = Math.min(1, u.xp + 0.08); }
 /** The unit that carries the best general among these units, or null. */
 export const generalIn = (units) => units.reduce((best, u) => (u.gen && (!best || u.gen.cmd > best.gen.cmd) ? u : best), null);
 export const command = (units) => generalIn(units)?.gen.cmd || 0;
@@ -128,7 +153,7 @@ function generalsYear(state, f) {
   for (const u of unitsOfFaction(state, f)) {
     const g = u.gen; if (!g) continue;
     const age = ageOf(state, g);
-    if (age >= 58 && rand(state) < 0.08 + 0.03 * (age - 58)) { delete u.gen; if (f === PLAYER) note(state, `${g.name} has died, aged ${age}. His men carry him to the pyre.`, 'bad'); }
+    if (age >= 58 && rand(state) < 0.08 + 0.03 * (age - 58)) { delete u.gen; if (f === PLAYER) { bury(state, g, 'in his bed'); note(state, `${g.name} has died, aged ${age}. His men carry him to the pyre.`, 'bad'); } }
   }
   if (generalsOf(state, f).length >= generalCap(state, f) || rand(state) > 0.3) return;
   const capital = FACTIONS[f].capital, held = townsOf(state, f).filter((i) => strongest(state.towns[i].units)).sort((a, b) => (b === capital) - (a === capital) || state.towns[b].units.length - state.towns[a].units.length);
@@ -146,7 +171,7 @@ export const wallBonus = (walls) => 1.12 + 0.22 * walls;
 // ---------- economy ----------
 export function townOrder(state, i) {
   const t = state.towns[i], cap = FACTIONS[t.owner].capital === i;
-  return clamp(Math.round(62 + 10 * t.b.temple + 4 * t.b.walls + Math.min(24, 5 * t.units.length) + TAXES[t.tax].order - t.unrest + (cap ? 8 : 0) - (t.owner !== t.origin ? 6 : 0) + 2 * command(t.units) - (t.siege ? 8 : 0)), 0, 100);
+  return clamp(Math.round(62 + 10 * t.b.temple + 4 * t.b.walls + Math.min(24, 5 * t.units.length) + TAXES[t.tax].order - t.unrest + (cap ? 8 : 0) - (t.owner !== t.origin ? 6 : 0) + 2 * command(t.units) + orderOf(generalIn(t.units)?.gen) - (t.siege ? 8 : 0)), 0, 100);
 }
 /** Trade between two powers' towns is worth this much more when a treaty or an alliance opens their markets to each other. */
 export const TRADE_BONUS = 1.75;
@@ -164,7 +189,7 @@ export function townIncome(state, i) {
   const t = state.towns[i], base = TOWNS[i].income;
   const tax = 0.85 * base * Math.sqrt(t.pop / (base * 100)) * (1 + 0.2 * t.b.market + 0.05 * t.b.farms) * TAXES[t.tax].income;
   if (t.siege) return Math.round(tax * 0.4); // nothing passes the siege lines
-  return Math.round((tax * (1 + 0.03 * command(t.units)) + townTrade(state, i)) * (townOrder(state, i) < 30 ? 0.6 : 1));
+  return Math.round((tax * (1 + 0.03 * command(t.units)) * taxOf(generalIn(t.units)?.gen) + townTrade(state, i)) * (townOrder(state, i) < 30 ? 0.6 : 1));
 }
 /** The share of income that sticks to the fingers of governors and tax farmers: nothing up to five towns, then three parts in a hundred for each town more. */
 export const adminLoss = (towns) => Math.min(0.3, 0.03 * Math.max(0, towns - 5));
@@ -327,8 +352,9 @@ export function beginTurn(state, f) {
   for (const a of state.armies) {
     if (a.f !== f) continue;
     const lines = isTown(a.at) && state.towns[a.at].siege && state.towns[a.at].siege.by === f, cold = state.turn > 0 && state.turn % 4 === 0 && winterless(state, a);
-    let lost = 0;
-    for (const u of a.units) { u.mp = speedOf(u.kind); const was = u.men; if (lines || cold) u.men = Math.max(1, Math.round(u.men * (cold ? 1 - WINTER.loss : 0.96))); lost += was - u.men; }
+    let lost = 0; const mild = has(generalIn(a.units)?.gen, 'hardy') ? 0.5 : 1;
+    for (const u of a.units) { u.mp = speedOf(u.kind); const was = u.men; if (lines || cold) u.men = Math.max(1, Math.round(u.men * (1 - mild * (cold ? WINTER.loss : 0.04)))); lost += was - u.men; }
+    habits(state, f, a.units, -1, cold); drilled(a.units);
     if (cold && lost && f === PLAYER) note(state, `The winter has cost your army ${isTown(a.at) ? 'before' : 'on'} ${nodeName(a.at)} ${lost} men, to cold and empty bellies.`, 'bad', nearestTown(a.at));
     // an army camped within a march of a town of its own, and not sitting in siege lines, is sent replacements from it
     const home = lines ? -1 : supplyTown(state, a);
@@ -365,12 +391,13 @@ export function beginTurn(state, f) {
     }
     const room = TOWNS[i].income * 100 * (1.2 + 0.35 * t.b.farms);
     t.pop = Math.max(400, Math.round(t.pop + t.pop * (0.008 + 0.006 * t.b.farms - (t.tax === 2 ? 0.004 : 0)) * Math.max(0, 1 - t.pop / room)));
+    habits(state, f, t.units, i, false); drilled(t.units);
     t.unrest = t.unrest > 0 ? Math.max(0, t.unrest - 4) : Math.min(0, t.unrest + 6);
     unrestCheck(state, i);
   }
   if (f !== REBELS && state.treasury[f] < -150) {
     // unpaid men go home (though not through an enemy's siege lines)
-    const held = townsOf(state, f).filter((i) => state.towns[i].units.length && !state.towns[i].siege);
+    const held = townsOf(state, f).filter((i) => state.towns[i].units.length && !state.towns[i].siege && !has(generalIn(state.towns[i].units)?.gen, 'loved'));
     if (held.length) { const i = pick(state, held), t = state.towns[i], hired = t.units.filter((x) => x.merc && !x.gen), plain = hired.length ? hired : t.units.filter((x) => !x.gen), u = plain.length ? pick(state, plain) : t.units[0]; t.units.splice(t.units.indexOf(u), 1); if (f === PLAYER) note(state, `Unpaid, the ${UNITS[u.kind].name.toLowerCase()} at ${TOWNS[i].name} ${/s$/.test(UNITS[u.kind].name) ? 'have' : 'has'} gone home.`, 'bad', i); }
   }
   for (let b = 0; b < NF; b++) {
@@ -916,7 +943,7 @@ function besieged(state, i) {
   }
   // the stores are gone: the garrison lays down its arms and the besiegers walk in
   const old = t.owner, lost = generalIn(t.units);
-  if (lost && old === PLAYER) note(state, `${lost.gen.name} is led out of ${name} in chains.`, 'bad', i);
+  if (lost && old === PLAYER) { bury(state, lost.gen, `in chains, after ${name} fell`); } if (lost && old === PLAYER) note(state, `${lost.gen.name} is led out of ${name} in chains.`, 'bad', i);
   dropArmy(state, army);
   occupy(state, i, s.by, army.units, 22, 1);
   note(state, `Starved out, ${name} opens its gates to ${the(s.by)}.`, s.by === PLAYER ? 'good' : old === PLAYER ? 'bad' : '', i);
@@ -952,7 +979,7 @@ export const CAMP_BONUS = 1.15;
 /** How much the defenders' position is worth: walls for a town, less whatever the besiegers have breached; a ditch for siege lines; nothing in the open. */
 export const wallFactor = (ctx) => (ctx.kind === 'field' ? 1 : ctx.kind === 'sally' || ctx.kind === 'relief' ? CAMP_BONUS : 1 + (wallBonus(ctx.walls) - 1) * (1 - (ctx.breach || 0)));
 export function odds(ctx) {
-  const sa = stackStrength(ctx.att) * (ctx.sea ? 0.88 : 1) * (1 + 0.06 * command(ctx.att)), sd = stackStrength(ctx.def) * wallFactor(ctx) * (1 + 0.06 * command(ctx.def));
+  const sa = stackStrength(ctx.att) * (ctx.sea ? 0.88 : 1) * (1 + 0.06 * starsIn(generalIn(ctx.att)?.gen, ctx.kind, true)), sd = stackStrength(ctx.def) * wallFactor(ctx) * (1 + 0.06 * starsIn(generalIn(ctx.def)?.gen, ctx.kind, false));
   return { sa, sd, ratio: sa / (sa + sd || 1) };
 }
 /** Settle a battle without fighting it. Returns { attackerWon, att: [men left], def: [men left] }. */
@@ -965,14 +992,30 @@ export function autoResolve(state, ctx) {
   return { attackerWon, att: left(ctx.att, attackerWon ? winLoss : loseLoss), def: left(ctx.def, attackerWon ? loseLoss : winLoss) };
 }
 
+/** What a battle teaches the man who led one side of it. fight: { attacking, kind, walls, edge (his strength against theirs), lost (the share of his men), sack }. */
+function lessons(state, f, g, won, worthy, fight, where) {
+  const town = fight.kind === 'assault' || fight.kind === 'storm';
+  if (!won) return worthy && !has(g, 'loved') ? mark(state, f, g, 'shaken', 0.35, where) : undefined;
+  if (shed(g, 'shaken') && f === PLAYER) note(state, `${g.name} has got his nerve back.`, 'good', where);
+  if (fight.sack) mark(state, f, g, 'butcher', 0.45, where);
+  if (!worthy) return;
+  if (fight.attacking && town && fight.walls) mark(state, f, g, 'stormer', 0.4, where);
+  else if (!fight.attacking) mark(state, f, g, 'stubborn', fight.edge < 1 ? 0.5 : 0.12, where);
+  else if (!town) mark(state, f, g, 'bold', fight.edge < 1.1 ? 0.45 : 0.1, where);
+  if (fight.lost < 0.1) mark(state, f, g, 'careful', 0.25, where);
+  if (g.rec.won >= 5) mark(state, f, g, 'loved', 0.35, where);
+}
 /** What a battle does to the generals on one side. `all` are the units that fought, `left` those that are still units. */
-function generalsAfter(state, f, foe, all, left, won, worthy, outcome, place) {
+function generalsAfter(state, f, foe, all, left, won, worthy, outcome, place, fight) {
   // (in a battle the player led, whether the commanders fell was settled on the field)
   const fell = !!outcome.playerFell, slain = f !== PLAYER && foe === PLAYER && !!outcome.chiefFell;
   const leader = generalIn(all), name = isTown(place) ? TOWNS[place].name : nodeName(place).replace(/^the road/, 'the fight on the road'), where = nearestTown(place), mine = f === PLAYER;
   for (const u of all) {
     const g = u.gen;
     if (!g) continue;
+    const rec = (g.rec ??= { won: 0, lost: 0, towns: 0 }), at = isTown(place) ? `at ${name}` : name.replace('the fight ', '');
+    g.fought = state.turn;
+    if (u === leader && foe !== REBELS) { if (won) rec.won++; else rec.lost++; if (worthy) deed(state, g, `${won ? 'Beat' : 'Was beaten by'} ${the(foe)} ${at}`); }
     let dead = false;
     if (slain && u === leader) dead = true;
     else if (!left.includes(u)) {
@@ -985,9 +1028,12 @@ function generalsAfter(state, f, foe, all, left, won, worthy, outcome, place) {
     if (dead) {
       for (const x of left) if (x.gen === g) delete x.gen;
       delete u.gen;
+      if (mine) bury(state, g, `${won ? 'of wounds, in victory' : 'in battle'} ${at}`);
       if (mine) note(state, `${g.name} ${won ? 'is dead of his wounds, in the hour of victory' : 'has fallen'} at ${name}.`, 'bad', where);
       else if (foe === PLAYER) note(state, `${g.name}, who led ${the(f)}, is dead at ${name}.`, 'good', where);
-    } else if (won && worthy) {
+    } else {
+      if (u === leader) lessons(state, f, g, won, worthy, fight, where);
+      if (!won || !worthy) continue;
       g.wins++;
       if (g.cmd < 5 && g.wins > g.cmd) { g.cmd++; g.wins = 0; if (mine) note(state, `${g.name} has the army's confidence: he is now a commander of ${g.cmd} stars.`, 'good', where); }
     }
@@ -1000,9 +1046,15 @@ function generalsAfter(state, f, foe, all, left, won, worthy, outcome, place) {
   }
 }
 
+/** What the player's war has come to so far, for the account at the end of it. */
+export const tally = (state) => (state.tally ??= { won: 0, lost: 0, killed: 0, dead: 0, taken: 0, gone: 0, sacked: 0, most: null });
 /** A town changes hands. Returns the plunder. */
 function occupy(state, i, f, units, unrest, lootRate, sack = false) {
-  const b = state.towns[i];
+  const b = state.towns[i], led = generalIn(units)?.gen;
+  if (sack && has(led, 'butcher')) lootRate *= 1.4;
+  if (led) { (led.rec ??= { won: 0, lost: 0, towns: 0 }).towns++; deed(state, led, `${sack ? 'Sacked' : 'Took'} ${TOWNS[i].name}`); }
+  if (f === PLAYER) tally(state).taken++; else if (b.owner === PLAYER) tally(state).gone++;
+  if (sack && f === PLAYER) tally(state).sacked++;
   b.owner = f; b.units = units; b.build = null; delete b.plan; b.queue = []; b.tax = 1; b.unrest = unrest; b.siege = null;
   const loot = Math.round(TOWNS[i].income * lootRate);
   if (sack) {
@@ -1035,6 +1087,8 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   const to = ctx.to, town = isTown(to) ? state.towns[to] : null, name = nodeName(to), won = outcome.attackerWon;
   const before = (us) => us.reduce((s, u) => s + u.men, 0), attBefore = before(ctx.att), defBefore = before(ctx.def);
   const sa = stackStrength(ctx.att), sd = stackStrength(ctx.def);
+  // a commander who is careful of his men gets some of the wounded back on their feet
+  for (const [units, left] of [[ctx.att, outcome.att], [ctx.def, outcome.def]]) if (has(generalIn(units)?.gen, 'careful')) units.forEach((u, i) => { if (left[i] > 0) left[i] = Math.min(u.men, Math.round(left[i] + (u.men - left[i]) * 0.2)); });
   const survivors = (units, left, wonSide, attacking) => units.filter((u, i) => {
     u.men = Math.min(u.men, left[i] ?? 0); if (attacking) u.mp = 0;
     u.xp = Math.min(3, u.xp + (wonSide ? 1 : 0.5));
@@ -1046,10 +1100,16 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   if (best) { (best.honours ||= []).push(isTown(to) ? TOWNS[to].name : `${TOWNS[nearestTown(to)].name} road`); note(state, `The ${UNITS[best.kind].name.toLowerCase()} won the day ${isTown(to) ? `at ${name}` : name}, and will carry its name.`, 'good', nearestTown(to)); }
   // (in the relief of an ally's town each power's generals are its own affair)
   const friend = ctx.kind === 'relief' && town.owner !== ctx.attacker, came = (us) => (friend ? us.filter((u) => ctx.relief.includes(u.id)) : us);
-  generalsAfter(state, ctx.attacker, ctx.defender, came(ctx.att), came(att), won, sd >= 0.4 * sa, outcome, to);
-  if (friend) generalsAfter(state, town.owner, ctx.defender, ctx.att.filter((u) => !ctx.relief.includes(u.id)), att.filter((u) => !ctx.relief.includes(u.id)), won, sd >= 0.4 * sa, {}, to);
-  generalsAfter(state, ctx.defender, ctx.attacker, ctx.def, def, !won, sa >= 0.4 * sd, outcome, to);
+  const fight = (attacking) => ({ attacking, kind: ctx.kind, walls: ctx.walls, edge: attacking ? sa / (sd || 1) : sd / (sa || 1), lost: attacking ? 1 - before(att) / (attBefore || 1) : 1 - before(def) / (defBefore || 1), sack: attacking && sack && won });
+  generalsAfter(state, ctx.attacker, ctx.defender, came(ctx.att), came(att), won, sd >= 0.4 * sa, outcome, to, fight(true));
+  if (friend) generalsAfter(state, town.owner, ctx.defender, ctx.att.filter((u) => !ctx.relief.includes(u.id)), att.filter((u) => !ctx.relief.includes(u.id)), won, sd >= 0.4 * sa, {}, to, fight(true));
+  generalsAfter(state, ctx.defender, ctx.attacker, ctx.def, def, !won, sa >= 0.4 * sd, outcome, to, fight(false));
   const res = { kind: ctx.kind, attackerWon: won, attLost: attBefore - before(att), defLost: defBefore - before(def), captured: false, lifted: false, fell: false, loot: 0, sack, retreat: -1, routed: false, town: to, attacker: ctx.attacker, defender: ctx.defender };
+  if ((ctx.attacker === PLAYER || ctx.defender === PLAYER) && ctx.def.length) {
+    const T = tally(state), att = ctx.attacker === PLAYER, mine = att === won, theirs = att ? res.defLost : res.attLost;
+    T[mine ? 'won' : 'lost']++; T.dead += att ? res.attLost : res.defLost; T.killed += theirs;
+    if (mine && theirs > (T.most?.n || 0)) T.most = { n: theirs, where: isTown(to) ? `at ${name}` : `on ${name}`, turn: state.turn, foe: att ? ctx.defender : ctx.attacker };
+  }
   // men who threw down their arms, when it is the player who has to feed them
   const beaten = won ? ctx.defender : ctx.attacker, victor = won ? ctx.attacker : ctx.defender, taken = Math.round((won ? res.defLost : res.attLost) * 0.3);
   if (victor === PLAYER && taken >= 15) res.prisoners = { from: beaten, n: taken };

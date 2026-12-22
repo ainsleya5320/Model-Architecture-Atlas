@@ -15,6 +15,10 @@ import { TYPES, MODELS } from '/src/soldier/types.js';
 import { Crowd } from '/src/soldier/crowd.js';
 import { PIECES } from '/src/world/town.js';
 import { UNITS, LOOKS, FACTIONS } from '/src/campaign/data.js';
+import { lookOf } from '/src/campaign/hero.js';
+import { MeshBuilder } from '/src/soldier/meshbuilder.js';
+import { makeSoldierMaterial } from '/src/soldier/material.js';
+import * as kit from '/src/soldier/kit.js';
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
@@ -29,7 +33,7 @@ const rim = new THREE.DirectionalLight(0xbcd4ff, 0.9); rim.position.set(6, 5, -7
 
 const [rig, maps, horse] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), Crowd.ready()]);
 const clips = buildActionClips(rig), bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]), C = bake.clips;
-const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 8, geometry: horse.geometry }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, 8])) });
+const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 8, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, 8])) });
 scene.add(crowd.group);
 const props = new THREE.Group(); scene.add(props);
 const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 900);
@@ -76,6 +80,24 @@ const SHOTS = {
     const c = FACTIONS[f].culture, type = c === 'roman' ? ['centurion', 'legionary_b', 'eques', 'centurion'][i % 4] : c === 'barbarian' ? ['chief_gaul', 'tribesman', 'tribesman_c', 'noble'][i % 4] : ['chief_civ', 'hoplite', 'levy_b', 'heavy_b'][i % 4];
     man({ type, f, i, x: 0, z: 0, yaw: [-0.5, -0.3, 0.35, -0.42][i % 4], pose: 'b_stand', t: i * 0.7, face: LOOKS[f].faces[(i * 2 + 1) % LOOKS[f].faces.length], stow: 1 });
     return { cam: [0, 1.68, 1.75], look: [0, 1.63, 0], fov: 19 };
+  },
+  /** One piece of the player's own gear by itself (see campaign/hero.js); the horse is the whole animal. */
+  gear({ slot, tier }) {
+    const L = lookOf(slot, tier);
+    if (slot === 'horse') { const row = clipRow(C.hIdle, 0.4); crowd.add('horse', 0, 0, 0, -0.95, row, row, 0, HORSE_SCALE, { cloth: lin(L.cloth), accent: lin(L.mane), skin: lin(L.coat) }); return { cam: [0, 1.7, 7.6], look: [0, 1.12, 0], fov: 22.5 }; }
+    const mb = new MeshBuilder(rig), at = new THREE.Matrix4(); let view;
+    if (slot === 'sword') { kit.sword(mb, at.makeRotationZ(-0.72), 'hand_r', 'spatha', L); view = { cam: [0.27, 0.31, 2.4], look: [0.27, 0.31, 0], fov: 17 }; }
+    if (slot === 'shield') { kit.ovalShield(mb, at.makeRotationZ(-0.2).premultiply(new THREE.Matrix4().makeRotationY(0.42)), 'hand_l', { style: L }); view = { cam: [0, 0.05, 3.4], look: [0, 0, 0], fov: 19.5 }; }
+    if (slot === 'helmet') { kit.helmet(mb, L); view = { cam: [-0.72, 1.8, 1.35], look: [0, 1.735, -0.01], fov: 17 }; }
+    if (slot === 'armour') {
+      kit.tunicSkirt(mb, L.armour === 'mail' ? { top: 0.88 } : {}); kit.sleeves(mb, L.armour === 'mail' ? { from: 0.25 } : {}); kit.scarf(mb);
+      if (L.armour === 'segmentata') kit.segmentata(mb);
+      else if (L.armour === 'cuirass') { kit.cuirass(mb, L.gilt); mb.wash = L.gilt || null; kit.yoke(mb, { tile: 'bronze', uv: [1.5, 0.6], under: 0.026 }); mb.wash = null; }
+      else { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2], under: 0.024 }); }
+      kit.belt(mb, { apron: true }); view = { cam: [-0.9, 1.5, 2.6], look: [0, 1.16, 0], fov: 19.5 };
+    }
+    put(mb.toGeometry(), makeSoldierMaterial(maps, { tints: { cloth: 0x8f2a20, accent: L.paint ?? 0x7d2a22, skin: 0xffffff } }));
+    return { ...view, sun: [-2.4, 4.2, 5.2] };
   },
   /** An army as it stands on the map: its standard bearer, or its general in the saddle, on a turned base. */
   army({ f, led }) {

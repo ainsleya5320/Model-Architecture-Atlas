@@ -105,6 +105,13 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   *butcher*, heavy taxes a *grasping* governor, a bad defeat a *shaken* man until he wins again. Three traits at most, and none
   beside its opposite. They count the same for every power, on the field and off it. **G** opens the page of commanders:
   records, traits, the enemy's generals, and the dead. When the campaign ends there is an account of the war.
+- **You are somebody too.** Whichever general you ride as, the man in the saddle is yours: he starts with a cavalry spatha, an
+  oval horseman's shield and a mail shirt, and gets better. Battles you lead in person teach him (kills, victories, enemy commanders
+  dead; half as much if he is carried off, and nothing for those your officers settle). Each of fifteen levels brings a rank in one of
+  six skills: swordsmanship, shield work, riding, the javelin, endurance and command. There are eighteen ranks and fourteen
+  choices, so nobody has them all. Silver buys better swords, shields, armour, helmets and horses, four grades of each, the finer
+  ones only once he has a name; kill an enemy commander, win and stay on your feet, and one piece comes free. All of it shows on the
+  field. **H** opens his page. Battles outside a campaign are fought with what he starts with.
 - **Hoards leak.** Each season 8% of whatever a treasury holds beyond 2,500 silver goes missing.
 - **Your realm** (R) runs every town from one page: tax, games and building. **The chronicle** (C) keeps the last 400
   dispatches. Tab goes to the next army without orders, `,` and `.` step through your towns.
@@ -174,10 +181,11 @@ Then open the printed address. Other commands:
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run realm` | Checks the running of the realm headless: the builders' list, companies for hire, leaking hoards, winter, and old saves |
 | `npm run generals` | Checks the commanders headless: what each trait is worth, how they are earned, service records, and old saves |
+| `npm run hero` | Checks the player's own character headless: experience, skills, gear, spoils and old saves; then lets a scripted fighter of three levels loose in the same battles |
 | `npm run treaty` | Checks the treaty rules headless: tribute, ceded towns, calls to arms, prices, and that deals cannot be milked for money |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run provinces` | Divides the map into provinces again (`src/assets/provinces.png`, `src/campaign/borders.js`) and checks them and the miniatures. Needed if the map picture or the list of towns changes |
-| `npm run thumbs` | Photographs the unit cards, portraits, armies, towns and buildings again from the game's own models. Needs `npm run dev` running; pass its address if it is not port 5173 |
+| `npm run thumbs` | Photographs the unit cards, portraits, armies, towns, buildings and the player's gear again from the game's own models. Needs `npm run dev` running; pass its address if it is not port 5173 |
 | `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
 | `npm run audio` | Rebuilds the sound sprite (`src/assets/sounds.mp3` and its index) from the downloaded recordings |
@@ -314,7 +322,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 
 | Path | Contents |
 | --- | --- |
-| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers' building, recruiting and diplomacy, marching orders and the turn runner; `strategy.js` is how they make war (what threatens each town, plans of campaign, field armies, sieges); `treaty.js` is how terms are weighed, priced and struck; `ui.js` is the map screen. |
+| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `hero.js` is the player's own character, what he can learn and carry, and how it looks; `fitting.js` draws him on his page; `ai.js` is the rival powers' building, recruiting and diplomacy, marching orders and the turn runner; `strategy.js` is how they make war (what threatens each town, plans of campaign, field armies, sieges); `treaty.js` is how terms are weighed, priced and struck; `ui.js` is the map screen. |
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
@@ -370,9 +378,11 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 
 ## Known limits
 
+- The player's character has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
+  change, and the finer swords differ mostly at the hilt.
 - Reins lie knotted on the horse's neck: a rider with a sword and a shield has no hand for them.
 - Getting up and down is a quick vault, not a proper animation of a man climbing into the saddle.
-  Your horse cannot jump, does not lean into its turns, and is not attacked while it stands
+  Your horse cannot jump, and is not attacked while it stands
   riderless.
 - The trot is made out of the walk and the canter out of the gallop (`regait` in `horse.js`); a horse backs up by playing the walk in
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides

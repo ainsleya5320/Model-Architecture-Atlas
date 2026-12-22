@@ -123,5 +123,5 @@ export function battleOutcome(b) {
     const kept = winner ? standing + fallen * 0.3 : standing * (b.withdrawn ? 0.85 : 0.65);
     return { ref: u.ref, men: Math.max(0, Math.round(kept * b.scale)), start: Math.round(u.start * b.scale) };
   });
-  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
+  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, ownChief: !!b.chief?.dead && b.chief.slayer === b.player, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
 }

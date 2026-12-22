@@ -3,9 +3,10 @@ import { describe, settle } from './affairs.js';
 import mapUrl from '../assets/campaign_map.jpg?url';
 import { the, verb, MAP, TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, LINKS, WAYPOINTS, NODE_COUNT, buildCost, buildTurns, routeBetween, isTown, waypoint, nodeXY, nodeName, ROUTES, PATHS, linkPath, PROVINCES, WILDS } from './data.js';
 import { pic, loadPics } from './pics.js';
-import { cardOf, faceOf, armyOf, townOf, workOf, sizeOf } from './thumbs.js';
+import { cardOf, faceOf, armyOf, townOf, workOf, gearOf, sizeOf } from './thumbs.js';
 import { loadTerritory, provinceAt, tint, light, lines, names } from './territory.js';
 import * as R from './rules.js';
+import * as H from './hero.js';
 import * as T from './treaty.js';
 import { TRAITS, starsIn } from './traits.js';
 import { march as marchArmy, marchToward, attackHere, engage, endTurn } from './ai.js';
@@ -280,7 +281,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       <span title="Hold ${WIN_TOWNS} towns to win">Towns <b>${n}</b> / ${WIN_TOWNS}</span>
       ${state.mission ? `<span class="senate" title="Worth ${state.mission.reward} to the war chest">Senate <b>${R.missionText(state)}</b> <i>by ${R.dateOf(state.mission.due)}</i></span>` : ''}
       <span class="gap"></span>
-      ${idleT ? `<button data-act="nextWork" class="nudge" title="${plural(idleT, 'town')} building nothing: go to the next">Idle town <small>${idleT}</small></button>` : ''}<button data-act="next" ${idleA ? 'class="nudge" ' : ''}title="Go to the next army without orders (Tab)">Next army${idleA ? ` <small>${idleA}</small>` : ''}</button><button data-act="realm" title="All your towns on one page (R)">Your realm</button><button data-act="diplomacy" title="Treat with the other powers (D)">Diplomacy</button><button data-act="save">Save</button><button data-act="menu">Menu</button>`;
+      ${idleT ? `<button data-act="nextWork" class="nudge" title="${plural(idleT, 'town')} building nothing: go to the next">Idle town <small>${idleT}</small></button>` : ''}<button data-act="next" ${idleA ? 'class="nudge" ' : ''}title="Go to the next army without orders (Tab)">Next army${idleA ? ` <small>${idleA}</small>` : ''}</button><button data-act="me" ${state.hero.points ? 'class="nudge" ' : ''}title="${state.hero.points ? 'You have something to learn' : 'What you have learned, and what you carry'} (H)">Yourself${state.hero.points ? ` <small>${state.hero.points}</small>` : ''}</button><button data-act="realm" title="All your towns on one page (R)">Your realm</button><button data-act="diplomacy" title="Treat with the other powers (D)">Diplomacy</button><button data-act="save">Save</button><button data-act="menu">Menu</button>`;
   }
   const pips = (n, max) => '<span class="pips">' + '●'.repeat(n) + '○'.repeat(max - n) + '</span>';
   /** One unit as a card: its picture, how many men are left of it, what it has been through. A ticked card is lit. */
@@ -442,7 +443,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
           <li><b>Winter</b> kills. An army that spends it in the open, with no town of yours within a march, loses about one man in eight, and ships that sail in it may not arrive.</li>
           <li><b>Companies for hire</b> turn up in your towns. They are ready at once and dear to keep. Silver beyond a few thousand leaks away, so spend it.</li>
           <li><b>A general</b> rides with one unit and steadies every unit beside him, on the field and off it. In a town he governs it. What he does makes him what he is: storm a wall, winter in the snow or sit over a rich town and he picks up habits, good and bad. <b>G</b> shows them all. He can be killed.</li>
-          <li>You can lead any battle yourself on the field, or let your officers settle it.</li>
+          <li>You can lead any battle yourself on the field, or let your officers settle it. Only the battles you lead teach you anything: <b>Yourself</b> (H) is where you spend what you learn, and buy better arms.</li>
           <li>Taken towns are sullen. Leave a garrison, or they riot and go back to their old masters.</li>
           <li><b>Diplomacy</b> is a bargain: put terms on the table (silver, yearly tribute, towns, open markets, a war fought together) and see what they make of it before you sign.</li>
           <li><b>End season</b> when you are done; the other powers then move.</li>
@@ -581,7 +582,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
         <p class="sub">${word}</p>
         <div class="btns"><button data-r="fight" class="primary">Lead them yourself</button><button data-r="auto">Let your officers settle it</button>${attacking ? '<button data-r="off">Call it off</button>' : ''}</div>`, true);
       if (r === 'off') return null;
-      if (r === 'fight') { const out = await fight(ctx); if (out) return out; toast('The field could not be shown on this machine. Your officers settled it.'); }
+      if (r === 'fight') { const out = await fight(ctx); if (out) { await learned(ctx, out.you); return out; } toast('The field could not be shown on this machine. Your officers settled it.'); }
       return R.autoResolve(state, ctx);
     },
     async capture(ctx, outcome) {
@@ -828,6 +829,47 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       return;
     }
   }
+  /** How far he is towards the next level, as a bar; `was` marks where he stood before. */
+  const rising = (h) => (h.level >= H.MOST ? '<p class="hint">There is nothing left that a battle can teach you.</p>' : `<div class="xp" title="${h.xp} of ${H.toNext(h.level)}"><i style="width:${(h.xp / H.toNext(h.level)) * 100}%"></i></div><p class="hint">${H.toNext(h.level) - h.xp} more to level ${h.level + 1}</p>`);
+  /** What a battle he led has done for the player. */
+  async function learned(ctx, you) {
+    if (!you) return;
+    const got = R.afterFight(state, ctx, you), h = state.hero;
+    render();
+    const r = await ask(`<h2>${got.up ? `You are now level ${h.level}` : 'What it taught you'}</h2><p class="sub">${got.up ? `${H.standing(h)}. ${got.up > 1 ? `There are ${got.up} things` : 'There is something'} to learn.` : 'Whatever else a battle is, it is instruction.'}</p>
+      <table class="account">${got.lines.map(([what, n]) => `<tr><td>${what}</td><td class="${n < 0 ? 'bad' : ''}">${n < 0 ? '−' : '+'}${Math.abs(n)}</td></tr>`).join('') || '<tr><td>You did nothing worth remembering</td><td>0</td></tr>'}</table>
+      ${rising(h)}
+      ${got.spoil ? `<div class="prize"><img src="${pic('gear', gearOf(got.spoil, h.gear[got.spoil]))}" alt=""><p>From the body of ${got.from || 'their commander'} you take a prize: <b>${H.wears(h, got.spoil).name}</b>.<br><small>${H.says(H.wears(h, got.spoil).gives)}</small></p></div>` : ''}
+      <div class="btns">${h.points ? '<button data-r="me" class="primary">Choose what to learn</button><button data-r="ok">Later</button>' : '<button data-r="ok" class="primary">Continue</button>'}</div>`);
+    if (r === 'me') await me();
+  }
+  let fitting = null, fitter = null;
+  /** The player himself: what he has learned, what he carries, and what he could have instead. */
+  async function me() {
+    const h = state.hero;
+    // his figure takes a moment to load the first time, and the page does not wait for it
+    fitter ??= import('./fitting.js').then((m) => m.createFitting()).then((f) => { fitting = f; hang(); }).catch((e) => { console.warn('no figure', e); modalEl.querySelector('.stand')?.remove(); fitting = false; });
+    const hang = () => { const at = modalEl.querySelector('.stand'); if (!at || modalEl.hidden) return; if (fitting) { at.replaceChildren(fitting.canvas); fitting.wear(h); } else if (fitting === false) at.remove(); };
+    for (let again = false; ; again = true) {
+      const silver = Math.floor(state.treasury[PLAYER]);
+      const skills = Object.entries(H.SKILLS).map(([k, s]) => `<div class="skill"><div><b>${s.name}</b> ${pips(h.skills[k], H.RANKS)}<p>${s.text}</p><p class="hint">Each rank: ${H.says(s.per)}</p></div>${h.points && h.skills[k] < H.RANKS ? `<button data-r="learn:${k}">Learn</button>` : ''}</div>`).join('');
+      const gear = H.SLOTS.map((s) => {
+        const on = H.wears(h, s), n = H.next(h, s), may = H.mayBuy(h, s, silver);
+        const cell = (t, tier, cls) => `<div class="piece ${cls}"><img src="${pic('gear', gearOf(s, tier))}" alt=""><div><b>${t.name}</b><p>${t.text}</p><p class="hint">${H.says(t.gives) || 'What you started with'}</p></div></div>`;
+        return `<div class="slot"><h4>${H.GEAR[s].name}</h4>${cell(on, h.gear[s], 'on')}${n ? `${cell(n, h.gear[s] + 1, may === 'yes' ? '' : 'far')}<button data-r="buy:${s}"${may === 'yes' ? '' : ' disabled'}>${may === 'level' ? `From level ${n.need}` : `${n.cost} silver`}</button>` : '<p class="hint best">There is no better to be had.</p>'}</div>`;
+      }).join('');
+      const p = ask(`<h2>Yourself <small>level ${h.level} · ${H.standing(h).toLowerCase()}</small></h2><p class="sub">${h.battles ? `${plural(h.battles, 'battle')} led in person, ${h.kills} killed by your own hand.` : 'You have yet to lead a battle in person. Those your officers settle teach you nothing.'}</p>
+        <div class="self"><div class="stand"><p class="hint">Finding your armour…</p></div><div class="learn">${rising(h)}<h3>What you know${h.points ? ` <em>${plural(h.points, 'thing')} to learn</em>` : ''}</h3><div class="skills">${skills}</div></div></div>
+        <h3>What you carry <small>Treasury: ${silver}</small></h3><div class="gear">${gear}</div>
+        <div class="btns"><button data-r="close" class="primary">Close</button></div>`, 'mine', again);
+      hang();
+      const [act, k] = (await p).split(':');
+      if (act === 'learn') H.learn(h, k); else if (act === 'buy') { if (R.outfitHero(state, k)) toast(`${H.wears(h, k).name}: yours.`); } else break;
+      renderTop();
+    }
+    if (!busy) save(state);
+    render();
+  }
   /** The player's commanders and what is known of the enemy's: who they are, what they have done, and what they are worth. */
   async function officers() {
     const record = (g) => { const r = g.rec || { won: 0, lost: 0, towns: 0 }; return r.won + r.lost + r.towns ? [r.won + r.lost && `${r.won} won, ${r.lost} lost`, r.towns && `${plural(r.towns, 'town')} taken`].filter(Boolean).join(' · ') : 'He has yet to fight'; };
@@ -986,6 +1028,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     else if (act === 'realm') realm();
     else if (act === 'chronicle') chronicle();
     else if (act === 'officers') officers();
+    else if (act === 'me') me();
     else if (act === 'cancelBuild') { R.cancelBuild(state, sel); render(); }
     else if (act === 'recruit') { R.recruit(state, sel, k); render(); }
     else if (act === 'cancelRecruit') { R.cancelRecruit(state, sel, i); render(); }
@@ -1003,7 +1046,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
   window.addEventListener('keydown', (e) => {
     if (root.hidden || busy || !state || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#settings')) return;
     if (!modalEl.hidden) { if (e.key === 'Escape') modalEl.querySelector('[data-r="close"]')?.click(); return; }
-    const key = e.key.toLowerCase(), act = { tab: nextIdle, r: realm, c: chronicle, g: officers, d: diplomacy, m: () => { const l = Object.keys(MODES); setMode(l[(l.indexOf(mode) + 1) % l.length]); }, ',': () => stepTown(-1), '.': () => stepTown(1), escape: () => select(-1) }[key];
+    const key = e.key.toLowerCase(), act = { tab: nextIdle, r: realm, c: chronicle, g: officers, h: me, d: diplomacy, m: () => { const l = Object.keys(MODES); setMode(l[(l.indexOf(mode) + 1) % l.length]); }, ',': () => stepTown(-1), '.': () => stepTown(1), escape: () => select(-1) }[key];
     if (act) { e.preventDefault(); act(); }
   });
 

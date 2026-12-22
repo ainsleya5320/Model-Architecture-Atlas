@@ -12,6 +12,7 @@ import { ASSETS } from '/src/assets.js';
 import { loadRig } from '/src/soldier/body.js';
 import { buildActionClips } from '/src/soldier/anim.js';
 import { makeFigure } from '/src/soldier/figure.js';
+import { newHero, outfit, SLOTS } from '/src/campaign/hero.js';
 import { TYPES } from '/src/soldier/types.js';
 import { PlayerView } from '/src/game/player.js';
 
@@ -29,10 +30,12 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI /
 
 const rig = await loadRig(), clips = buildActionClips(rig);
 const looks = [[0x8a2a22, 0x7d2a22], [0x6b7a4a, 0x4a6a8a], [0x7a5a3a, 0xb09050], [0x4a5a70, 0x9a4a3a], [0x8a7a55, 0x5a7a4a]];
+const hero = q.get('hero')?.split(',').map((g) => { const h = newHero(); SLOTS.forEach((k, i) => (h.gear[k] = +(g[i] ?? g[0]))); return outfit(h); }); // hero=0,1,20333: the commander in this gear (sword, shield, armour, helmet, horse)
+if (hero) types.splice(0, 99, ...hero.map(() => 'centurion'));
 const gap = +(q.get('gap') || (q.get('zoom') === 'head' ? 0.55 : 0.9)), pose = q.get('pose') || 'stand', t = +(q.get('t') || 0);
 for (const [i, type] of types.entries()) {
-  const [cloth, accent] = looks[i % looks.length];
-  const fig = await makeFigure(rig, type, { tints: { cloth, accent, skin: 0xffffff }, def: q.get('def') ? JSON.parse(q.get('def')) : undefined });
+  const [cloth, accent] = hero ? [hero[i].cloth, hero[i].accent] : looks[i % looks.length];
+  const fig = await makeFigure(rig, type, { tints: { cloth, accent, skin: 0xffffff }, face: hero ? 3 : 0, def: hero ? hero[i].def : q.get('def') ? JSON.parse(q.get('def')) : undefined });
   fig.position.x = (i - (types.length - 1) / 2) * gap;
   scene.add(fig);
   const view = new PlayerView(fig, clips);

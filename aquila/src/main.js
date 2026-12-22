@@ -77,13 +77,15 @@ async function fight(ctx) {
     }[ctx.kind || 'assault'];
     battle = await s.run({
       field: { terrain, snow: lying, weather: params.get('weather') || winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null, storm: walled ? { breach, works: kit, defences: ctx.guards || null } : null },
+      hero: campaign.state.hero,
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
       intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ${walled && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${walled && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);
-    const out = battleOutcome(battle), left = (list) => list.map((x) => x.men);
-    return attacking ? { attackerWon: out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.mine), def: left(out.theirs) } : { attackerWon: !out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.theirs), def: left(out.mine) };
+    const out = battleOutcome(battle), left = (list) => list.map((x) => x.men), { kills, playerFell, chiefFell, ownChief, withdrawn } = out;
+    const you = { won: out.won, kills, fell: playerFell, chiefFell, ownChief, withdrawn, foe: theirGeneral?.name }; // what the player did himself
+    return attacking ? { you, attackerWon: out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.mine), def: left(out.theirs) } : { you, attackerWon: !out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.theirs), def: left(out.mine) };
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true;

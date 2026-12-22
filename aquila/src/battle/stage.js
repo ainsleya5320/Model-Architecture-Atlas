@@ -18,7 +18,8 @@ import { CARRY, STOW, LEVEL } from '../soldier/labour.js';
 import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '../soldier/horse.js';
 import { arrowParts } from '../soldier/archery.js';
 import { Crowd } from '../soldier/crowd.js';
-import { TYPES, MODELS } from '../soldier/types.js';
+import { TYPES, MODELS, buildSoldierGeometry } from '../soldier/types.js';
+import { SKILLS, SLOTS, newHero, outfit, worth } from '../campaign/hero.js';
 import { makeFigure } from '../soldier/figure.js';
 import { TEAM, ORDERS, GROUPS } from './sim.js';
 import { Input } from '../game/input.js';
@@ -42,7 +43,7 @@ const ANY_FACE = Array.from({ length: FACES }, (_, i) => i); // a look may name 
 const LOOSE = 1; // the reins lie knotted on the horse's neck. Always, so far: every rider has a sword in one hand and a shield in the other (0 would run them to his left hand)
 const GROUP_LABEL = { all: 'All troops', foot: 'Infantry', bows: 'Archers', horse: 'Cavalry' };
 const lin = (hex, v = 1) => { const c = new THREE.Color(hex); return [c.r * v, c.g * v, c.b * v]; };
-const MY_HORSE = { skin: lin(0xb4aea4), accent: lin(0x5a5652), cloth: lin(0x8f2a20), face: 0 }; // the commander rides a grey
+const horseOf = (h) => ({ skin: lin(h.coat), accent: lin(h.mane), cloth: lin(h.cloth), face: h.marks ?? 0 });
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
 export async function createStage() {
@@ -76,7 +77,15 @@ export async function createStage() {
   status('Issuing arms…', 0.75); await nextFrame();
   const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' || t.startsWith('chief') ? 8 : TYPES[t].standard ? 24 : 420])) });
   world.scene.add(crowd.group);
-  const figure = await makeFigure(rig, 'centurion', { tints: { cloth: 0x8f2a20, accent: 0xffffff, skin: 0xffffff }, face: 3 });
+  let worn = outfit(newHero()), myHorse = horseOf(worn.horse);
+  const figure = await makeFigure(rig, 'centurion', { tints: { cloth: worn.cloth, accent: worn.accent, skin: 0xffffff }, face: 3, def: worn.def });
+  /** Puts the player into what he owns: his figure is made afresh when any of it has changed since the last battle. */
+  const dress = (o) => {
+    if (o.key === worn.key) return;
+    const mesh = figure.userData.mesh, u = mesh.material.userData.uniforms; mesh.geometry.dispose();
+    mesh.geometry = buildSoldierGeometry(rig, 'centurion', { def: o.def });
+    u.tintCloth.value.set(o.cloth); u.tintAccent.value.set(o.accent); myHorse = horseOf(o.horse); worn = o;
+  };
   world.scene.add(figure);
   const view = new PlayerView(figure, clips);
 
@@ -564,7 +573,7 @@ export async function createStage() {
     if (ph) {
       lie(ph, ph.tilt ||= { roll: 0, pitch: 0 }, mode === 'play' ? dt : 0, 0.3);
       const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.hAnim], ph.hT);
-      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE, LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4, tilt.roll, tilt.pitch);
+      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, myHorse, LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4, tilt.roll, tilt.pitch);
       if (p.mounted) { saddle(ph, ph.yaw, k, 1); sway(ph.yaw); }
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
@@ -608,6 +617,9 @@ export async function createStage() {
     const town = world.setField(field);
     battle = options.build({ seed: seed++, heightAt, timing, town });
     battle.setTown(town); battle.setWeather(WEATHER[world.field.weather]);
+    let hero = options.hero || newHero();
+    if (params.get('hero')) { const [g, k = 0] = params.get('hero').split(','); hero = newHero(); SLOTS.forEach((s, i) => (hero.gear[s] = +(g[i] ?? g[0]))); for (const s in SKILLS) hero.skills[s] = +k; } // test: hero=33333,2 sword, shield, armour, helmet and horse, and a rank in every skill
+    dress(outfit(hero)); battle.equip(worth(hero));
     battle.setLevel(params.has('level') ? +params.get('level') : settings.battle);
     battle.sides ??= ['Rome', 'Gauls'];
     for (const [i, name] of ['--rome', '--gaul'].entries()) { if (battle.colours?.[i]) hud.el.style.setProperty(name, battle.colours[i]); else hud.el.style.removeProperty(name); }

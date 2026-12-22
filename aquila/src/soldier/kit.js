@@ -265,8 +265,8 @@ export function mail(mb) {
 }
 
 /** Bronze cuirass over a tunic, with a skirt of leather strips. */
-export function cuirass(mb) {
-  tunicBody(mb, { bottom: 1.04, ease: 0.026, tint: TINT.none, tile: 'bronze' });
+export function cuirass(mb, gilt = null) {
+  mb.wash = gilt; tunicBody(mb, { bottom: 1.04, ease: 0.026, tint: TINT.none, tile: 'bronze' }); mb.wash = null;
   tunicSkirt(mb, { top: 1.06, hem: 0.86, flare: 0.02, ease: 0.03, tint: TINT.none, tile: 'leather' });
 }
 
@@ -293,9 +293,16 @@ export function shoes(mb, { height = 0.17 } = {}) {
   addShell(mb, (bone, x, y) => (/^(foot|ball)_/.test(bone) || /^calf_/.test(bone)) && y < height, 0.007, 'leather', { uvScale: 5 });
 }
 
-/** Greaves / shin wrappings. */
-export function legWraps(mb, { tint = TINT.none, tile = 'leather' } = {}) {
-  addShell(mb, (bone, x, y) => /^calf_/.test(bone) && y < 0.47 && y > 0.14, 0.006, tile, { tint, uvScale: 6 });
+/** Bronze greaves: a shaped plate round each shin, highest over the knee, with a rolled edge. */
+export function greaves(mb) {
+  for (const s of [1, -1]) {
+    const L = s > 0 ? 'l' : 'r', origin = new V3(0.089 * s, 0, -0.005), calf = 'calf_' + L;
+    const leg = bodyProfile(mb.rig, { origin, axis: UP, ref: FRONT, bones: [calf], segs: 20, slab: 0.04 });
+    const point = (th, t, out, extra = 0) => { const r = leg(clamp(t, 0.13, 0.44), th) + 0.013 + extra; return out.set(origin.x + Math.sin(th) * r, t, origin.z + Math.cos(th) * r); };
+    const top = (th) => 0.425 + 0.075 * smooth(Math.cos(th), 0.1, 1), low = (th) => 0.12 + 0.012 * (1 - Math.cos(th));
+    surface(mb, { rows: 9, segs: 22, weights: calf, tile: 'bronze', uv: [2, 1], point: (u, v, out) => { const th = u * TAU; return point(th, lerp(top(th), low(th), v), out, 0.004 * smooth(Math.cos(th), 0.75, 1)); } });
+    for (const [edge, d] of [[top, -0.012], [low, 0.012]]) surface(mb, { rows: 2, segs: 22, weights: calf, tile: 'bronze', uv: [2, 0.05], point: (u, v, out) => { const th = u * TAU; return point(th, edge(th) + d * (d < 0 ? v : 1 - v), out, 0.005 * Math.sin(v * Math.PI) + 0.003); } });
+  }
 }
 
 // ---------------------------------------------------------------- head gear
@@ -316,7 +323,8 @@ export function headMetrics(rig, { scale = 0.052, offset = new V3(0, 1.625, 0.01
  * Helmet. style: 'imperial' (Roman: bowl, brow band, neck guard, cheek guards) or 'montefortino' (conical bowl with knob).
  * crest: null | 'transverse' | 'fore-aft'.
  */
-export function helmet(mb, { style = 'imperial', tile = 'steel', crest = null, crestColor = [0.62, 0.12, 0.1], pad = 0.014 } = {}) {
+export function helmet(mb, { style = 'imperial', tile = 'steel', crest = null, crestColor = [0.62, 0.12, 0.1], pad = 0.014, color = null } = {}) {
+  mb.wash = color;
   const m = headMetrics(mb.rig);
   const c = new V3(0, m.cy, m.cz);
   const rx = m.rx + pad, rz = m.rz + pad, ry = m.top - m.cy + pad + (style === 'montefortino' ? 0.035 : 0.004);
@@ -355,6 +363,7 @@ export function helmet(mb, { style = 'imperial', tile = 'steel', crest = null, c
     });
   }
   if (style === 'montefortino') addProp(mb, new THREE.SphereGeometry(0.014, 8, 6), place([c.x, c.y + ry + 0.006, c.z]), 'Head', 'bronze', { uvScale: [0.1, 0.1] });
+  mb.wash = null;
   if (crest) {
     // Horsehair crest: a fan standing on the bowl.
     const across = crest === 'transverse';
@@ -536,24 +545,41 @@ export function scutum(mb, matrix, bone) {
 }
 
 /** Gallic shield: flat oval ~1.1 x 0.55 m with a wooden spine and an iron boss strap. */
-export function ovalShield(mb, matrix, bone, { h = 1.08, w = 0.54 } = {}) {
-  const P = (u, v, out, d = 0) => {
-    // polar disc → ellipse, slightly dished
-    const a = u * TAU, r = v;
-    return out.set(Math.cos(a) * r * w / 2, Math.sin(a) * r * h / 2, d + 0.02 * (1 - r * r)).applyMatrix4(matrix);
-  };
-  const uvDisc = (tile) => ({
-    rows: 4, segs: 24, weights: bone, tile,
-  });
+export function ovalShield(mb, matrix, bone, { h = 1.08, w = 0.54, style = null } = {}) {
   // front (uv mapped planar so the painted motif reads correctly)
-  const g = new THREE.CircleGeometry(1, 28).scale(w / 2, h / 2, 1);
-  addProp(mb, g, new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, 0.012])), bone, 'gshield', { tint: TINT.accent });
+  const M = (...a) => new THREE.Matrix4().multiplyMatrices(matrix, place(...a));
+  if (style) mb.wash = style.faceColor || null;
+  addProp(mb, new THREE.CircleGeometry(1, 28).scale(w / 2, h / 2, 1), M([0, 0, 0.012]), bone, style ? style.face || 'cloth' : 'gshield', { tint: style?.face ? TINT.none : TINT.accent, uvScale: style?.face ? [0.8, 0.8] : style ? [1.5, 2] : [1, 1] });
+  mb.wash = null;
   addProp(mb, new THREE.CircleGeometry(1, 28).scale(w / 2, h / 2, 1).rotateY(Math.PI), matrix, bone, 'wood', { uvScale: [1, 1.5] });
-  surface(mb, { rows: 1, segs: 28, weights: bone, tile: 'leather', uv: [3, 0.05], point: (u, v, out) => { const a = u * TAU; return out.set(Math.cos(a) * w / 2, Math.sin(a) * h / 2, v * 0.012).applyMatrix4(matrix); } });
+  const rim = style?.rim; mb.wash = (rim && style.color) || null;
+  surface(mb, { rows: 1, segs: 28, weights: bone, tile: rim || 'leather', uv: [3, 0.05], point: (u, v, out) => { const a = u * TAU; return out.set(Math.cos(a) * w / 2, Math.sin(a) * h / 2, v * 0.012).applyMatrix4(matrix); } });
+  // a bound edge laps over on to the face
+  if (rim) surface(mb, { rows: 1, segs: 40, weights: bone, tile: rim, uv: [4, 0.05], point: (u, v, out) => { const a = u * TAU, k = 1 - 0.045 * v; return out.set(Math.cos(a) * w / 2 * k, Math.sin(a) * h / 2 * (1 - 0.024 * v), 0.0165).applyMatrix4(matrix); } });
+  mb.wash = null;
   // spine and boss
-  addProp(mb, new THREE.BoxGeometry(0.04, h * 0.86, 0.028), new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, 0.022])), bone, 'wood', { uvScale: [0.1, 1] });
-  addProp(mb, new THREE.SphereGeometry(0.075, 12, 8, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1.2, 1, 0.8), new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, 0.03])), bone, 'steel', { uvScale: [0.3, 0.3] });
-  addProp(mb, new THREE.CylinderGeometry(0.014, 0.014, 0.18, 6), new THREE.Matrix4().multiplyMatrices(matrix, place([0, 0, -0.04])), bone, 'wood', { uvScale: [0.2, 0.2] });
+  if (!style) addProp(mb, new THREE.BoxGeometry(0.04, h * 0.86, 0.028), M([0, 0, 0.022]), bone, 'wood', { uvScale: [0.1, 1] });
+  else devices(mb, M, bone, h, w, style);
+  mb.wash = (style?.boss && style.color) || null;
+  addProp(mb, new THREE.SphereGeometry(0.075, 14, 8, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(style ? 1 : 1.2, 1, 0.8), M([0, 0, style ? 0.014 : 0.03]), bone, style?.boss || 'steel', { uvScale: [0.3, 0.3] });
+  if (style) addProp(mb, new THREE.CylinderGeometry(0.1, 0.1, 0.005, 20).rotateX(Math.PI / 2), M([0, 0, 0.0155]), bone, style.boss || 'steel', { uvScale: [0.3, 0.3] });
+  mb.wash = null;
+  addProp(mb, new THREE.CylinderGeometry(0.014, 0.014, 0.18, 6), M([0, 0, -0.04]), bone, 'wood', { uvScale: [0.2, 0.2] });
+}
+/** What is painted on a horseman's shield: a pale line inside the rim, and on the better ones a pair of thunderbolts between wings. */
+function devices(mb, M, bone, h, w, style) {
+  const paint = style.bolts || [0.86, 0.74, 0.5], flat = (g, x, y, r, z = 0.0145) => {
+    const N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 0, 1); // (a mirrored piece would face the other way)
+    addProp(mb, g, M([x, y, z], [0, 0, r]), bone, 'cloth', { uvScale: [3, 3], color: paint.map((c) => c * 1.25) });
+  };
+  const ring = new THREE.RingGeometry(0.955, 1, 40).scale(w / 2 * 0.86, h / 2 * 0.93, 1); flat(ring, 0, 0, 0);
+  if (!style.bolts) { for (const s of [1, -1]) flat(new THREE.RingGeometry(0.105, 0.128, 24, 1, 0.5, Math.PI - 1), 0, s * 0.13, s > 0 ? 0 : Math.PI); return; }
+  const bolt = new THREE.Shape([[-0.012, 0], [0.012, 0], [0.028, 0.11], [0.005, 0.1], [0.024, 0.22], [0.006, 0.21], [0, 0.33], [-0.016, 0.17], [0.002, 0.18], [-0.022, 0.07], [-0.002, 0.08]].map((p) => new THREE.Vector2(...p)));
+  const wing = new THREE.Shape([[0, 0], [0.05, 0.05], [0.13, 0.075], [0.105, 0.045], [0.125, 0.03], [0.095, 0.012], [0.105, -0.008], [0.06, -0.012]].map((p) => new THREE.Vector2(...p)));
+  for (const s of [1, -1]) {
+    for (const r of [0, 0.3, -0.3]) flat(new THREE.ShapeGeometry(bolt).scale(1, r ? 0.68 : 1, 1), Math.sin(-r) * s * 0.1, Math.cos(r) * s * 0.1, (s > 0 ? 0 : Math.PI) + r);
+    for (const y of [1, -1]) flat(new THREE.ShapeGeometry(wing).scale(s * 0.95, y, 1), s * 0.095, y * 0.05, 0);
+  }
 }
 
 // ---------------------------------------------------------------- weapons
@@ -578,18 +604,28 @@ function bladeGeometry(length, width, thick, tip) {
   return flat;
 }
 
-/** Sword built along local +Y with the grip centred on the origin. kind: 'gladius' | 'long'. */
-export function sword(mb, matrix, bone, kind = 'gladius') {
+/** Sword built along local +Y with the grip centred on the origin. kind: 'gladius', 'long' (the Gauls' slashing sword) or 'spatha' (a trooper's). style: { hilt: tile, color: laid over it, grip: 'wood'|'ivory', eagle } */
+export function sword(mb, matrix, bone, kind = 'gladius', style = {}) {
   const M = (pos, rot, scale) => new THREE.Matrix4().multiplyMatrices(matrix, place(pos, rot, scale));
-  const long = kind === 'long';
-  const grip = 0.09, blade = long ? 0.78 : 0.52, width = long ? 0.048 : 0.058;
-  addProp(mb, bladeGeometry(blade, width, 0.009, long ? 0.07 : 0.13), M([0, grip / 2 + 0.018, 0]), bone, 'steel', { uvScale: [1, 1] });
-  addProp(mb, new THREE.CylinderGeometry(0.0135, 0.015, grip, 8), M([0, 0, 0]), bone, long ? 'leather' : 'wood', { uvScale: [0.3, 0.3] });
-  // guard and pommel
-  addProp(mb, new THREE.SphereGeometry(0.5, 10, 6), M([0, grip / 2 + 0.008, 0], [0, 0, 0], long ? [0.1, 0.022, 0.03] : [0.085, 0.034, 0.042]), bone, long ? 'bronze' : 'wood', { uvScale: [0.3, 0.3] });
-  addProp(mb, new THREE.SphereGeometry(0.5, 10, 6), M([0, -grip / 2 - 0.016, 0], [0, 0, 0], long ? [0.05, 0.04, 0.03] : [0.052, 0.046, 0.046]), bone, long ? 'bronze' : 'wood', { uvScale: [0.3, 0.3] });
+  const long = kind !== 'gladius', horse = kind === 'spatha';
+  const grip = 0.09, blade = horse ? 0.74 : long ? 0.78 : 0.52, width = horse ? 0.045 : long ? 0.048 : 0.058;
+  addProp(mb, bladeGeometry(blade, width, 0.009, horse ? 0.1 : long ? 0.07 : 0.13), M([0, grip / 2 + 0.018, 0]), bone, 'steel', { uvScale: [1, 1] });
+  hilt(mb, M, bone, kind, style, grip);
 }
-
+/** Grip, guard and pommel, the middle of the grip at the origin. */
+function hilt(mb, M, bone, kind, style, grip = 0.09) {
+  const long = kind !== 'gladius', metal = style.hilt || (long ? (kind === 'spatha' ? 'wood' : 'bronze') : 'wood'), ivory = style.grip === 'ivory';
+  addProp(mb, new THREE.CylinderGeometry(0.0135, 0.015, grip, 8), M([0, 0, 0]), bone, ivory || style.grip ? 'wood' : long ? 'leather' : 'wood', { uvScale: [0.3, 0.3], color: ivory ? [1.9, 1.95, 2] : undefined });
+  if (ivory) for (const y of [-0.022, 0, 0.022]) addProp(mb, new THREE.TorusGeometry(0.0145, 0.0022, 5, 10).rotateX(Math.PI / 2), M([0, y, 0]), bone, 'wood', { uvScale: [0.2, 0.2], color: [1.2, 1.1, 0.95] });
+  mb.wash = style.color || null;
+  addProp(mb, new THREE.SphereGeometry(0.5, 10, 6), M([0, grip / 2 + 0.008, 0], [0, 0, 0], long ? [0.1, 0.022, 0.03] : [0.085, 0.034, 0.042]), bone, metal, { uvScale: [0.3, 0.3] });
+  if (style.eagle) {
+    // the pommel is an eagle's head: a round skull, and a beak that hooks forward over the hand
+    addProp(mb, new THREE.SphereGeometry(0.5, 10, 8), M([0.004, -grip / 2 - 0.02, 0], [0, 0, 0], [0.05, 0.05, 0.038]), bone, metal, { uvScale: [0.3, 0.3] });
+    addProp(mb, new THREE.ConeGeometry(0.014, 0.045, 7), M([0.034, -grip / 2 - 0.026, 0], [0, 0, -2.0]), bone, metal, { uvScale: [0.3, 0.3] });
+  } else addProp(mb, new THREE.SphereGeometry(0.5, 10, 6), M([0, -grip / 2 - 0.016, 0], [0, 0, 0], long ? [0.05, 0.04, 0.036] : [0.052, 0.046, 0.046]), bone, metal, { uvScale: [0.3, 0.3] });
+  mb.wash = null;
+}
 /** A thrusting spear, gripped a little behind its middle: a leaf of iron at one end and a spike at the other. */
 export const SPEAR = { fore: 1.42, aft: 0.78 };
 export function spear(mb, matrix, bone) {
@@ -601,18 +637,19 @@ export function spear(mb, matrix, bone) {
   part(new THREE.CylinderGeometry(0.0165, 0.0165, 0.13, 7), 0, 'leather');
 }
 
-/** Scabbard hanging at the hip, with the hilt of the sword that shows in it when it is put away. side: +1 left, -1 right. */
-export function scabbard(mb, { side = -1, length = 0.5, sword = 'gladius', kept = false } = {}) {
-  const long = sword === 'long', h = new THREE.Matrix4().multiplyMatrices(place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]), place([0, length / 2, 0]));
-  const part = (g, y, tile, scale) => addProp(mb, g, new THREE.Matrix4().multiplyMatrices(h, place([0, y, 0], [0, 0, 0], scale)), 'pelvis', tile, { uvScale: [0.3, 0.3] });
+/** The empty scabbard at his hip, and in it the hilt that shows only while the sword is put away. */
+export function scabbard(mb, { side = -1, length = 0.5, sword = 'gladius', kept = false, style = {} } = {}) {
+  const at = place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]);
+  const M = (pos, rot, scale) => new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().multiplyMatrices(at, place([0, length / 2 + 0.065, 0], [Math.PI, 0, 0])), place(pos, rot, scale));
   mb.hold = kept ? HELD.kept : HELD.hilt; // (a spearman's stays where it is until his spear is gone)
-  part(new THREE.CylinderGeometry(0.0135, 0.015, 0.09, 8), 0.065, long ? 'leather' : 'wood');
-  for (const [y, w] of [[0.012, long ? 0.1 : 0.085], [0.125, 0.052]]) part(new THREE.SphereGeometry(0.5, 8, 5), y, long ? 'bronze' : 'wood', [w, 0.034, 0.042]);
+  hilt(mb, M, 'pelvis', sword, style);
   mb.hold = 0;
-  const m = place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]);
-  addProp(mb, new THREE.BoxGeometry(0.058, length, 0.02), m, 'pelvis', 'leather', { uvScale: [0.2, 1] });
-  addProp(mb, new THREE.BoxGeometry(0.064, 0.03, 0.026), new THREE.Matrix4().multiplyMatrices(m, place([0, length / 2 - 0.015, 0])), 'pelvis', 'bronze', { uvScale: [0.2, 0.1] });
-  addProp(mb, new THREE.BoxGeometry(0.064, 0.05, 0.026), new THREE.Matrix4().multiplyMatrices(m, place([0, -length / 2 + 0.025, 0])), 'pelvis', 'bronze', { uvScale: [0.2, 0.1] });
+  const metal = style.hilt === 'steel' ? 'steel' : 'bronze', part = (g, y, tile, uvScale) => addProp(mb, g, new THREE.Matrix4().multiplyMatrices(at, place([0, y, 0])), 'pelvis', tile, { uvScale });
+  part(new THREE.BoxGeometry(0.058, length, 0.02), 0, 'leather', [0.2, 1]);
+  mb.wash = style.color || null;
+  part(new THREE.BoxGeometry(0.064, 0.03, 0.026), length / 2 - 0.015, metal, [0.2, 0.1]);
+  part(new THREE.BoxGeometry(0.064, 0.05, 0.026), -length / 2 + 0.025, metal, [0.2, 0.1]);
+  mb.wash = null;
 }
 
 export { onBone, place };

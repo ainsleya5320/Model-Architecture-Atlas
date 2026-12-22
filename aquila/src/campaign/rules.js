@@ -1,6 +1,7 @@
 // Campaign rules: everything that changes the campaign state. No DOM here, so the whole
 // campaign can be played headless (see tools/campaign-test.mjs).
 import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
+import * as H from './hero.js';
 import { TRAITS, INBORN, has, gain, lose as shed, starsIn, orderOf, taxOf } from './traits.js';
 
 const NF = FACTIONS.length;
@@ -25,6 +26,7 @@ export function newCampaign(seed = 1, level = 1) {
     state.rel.push(FACTIONS.map((_, b) => (a === b ? 'self' : a === REBELS || b === REBELS ? 'war' : 'peace')));
     state.standing.push(FACTIONS.map(() => 0)); state.warTurns.push(FACTIONS.map(() => 0)); state.truce.push(FACTIONS.map(() => 0));
   }
+  state.hero = H.newHero();
   if (level === 0) state.treasury[PLAYER] += 600;
   const war = (a, b) => { state.rel[a][b] = state.rel[b][a] = 'war'; state.standing[a][b] = state.standing[b][a] = -40; };
   war(0, 1); war(2, 3);
@@ -87,6 +89,7 @@ export function migrate(state) {
   }
   // (a save from before treaties had terms has none running)
   state.treaties ??= []; state.memory ??= {}; state.calls ??= []; state.companies ??= [];
+  state.hero = H.mend(state.hero);
   return state;
 }
 
@@ -981,6 +984,24 @@ export const wallFactor = (ctx) => (ctx.kind === 'field' ? 1 : ctx.kind === 'sal
 export function odds(ctx) {
   const sa = stackStrength(ctx.att) * (ctx.sea ? 0.88 : 1) * (1 + 0.06 * starsIn(generalIn(ctx.att)?.gen, ctx.kind, true)), sd = stackStrength(ctx.def) * wallFactor(ctx) * (1 + 0.06 * starsIn(generalIn(ctx.def)?.gen, ctx.kind, false));
   return { sa, sd, ratio: sa / (sa + sd || 1) };
+}
+/**
+ * What a battle the player fought in person does for him: experience by what he did (you: see main.js), and the arms of an enemy
+ * commander who was beaten and killed. Returns { lines, total, up: levels gained, spoil: what he took, from }.
+ */
+export function afterFight(state, ctx, you) {
+  const h = state.hero, attacking = ctx.attacker === PLAYER, o = odds(ctx), mine = attacking ? o.sa : o.sd, theirs = attacking ? o.sd : o.sa;
+  const { lines, total } = H.lessonsOf({ ...you, edge: theirs / (mine || 1) });
+  h.battles++; h.kills += you.kills;
+  const up = H.earn(h, total), slot = you.won && you.chiefFell && !you.fell ? H.spoil(h, rand(state)) : null;
+  if (up) note(state, `You are the better for it: level ${h.level}, ${H.standing(h).toLowerCase()}.`, 'good');
+  if (slot) note(state, `From ${you.foe || 'their commander'} you take a prize: ${H.wears(h, slot).name.toLowerCase()}.`, 'good');
+  return { lines, total, up, spoil: slot, from: you.foe };
+}
+/** Buys the next better piece of the player's own gear out of the treasury. */
+export function outfitHero(state, slot) {
+  const cost = H.buy(state.hero, slot, state.treasury[PLAYER]);
+  state.treasury[PLAYER] -= cost; return cost > 0;
 }
 /** Settle a battle without fighting it. Returns { attackerWon, att: [men left], def: [men left] }. */
 export function autoResolve(state, ctx) {

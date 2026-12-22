@@ -14,7 +14,8 @@ const LONG = { length: 0.13, hang: 1, color: BROWN, fringe: 0.03 }, LIMED = { le
 
 export const TYPES = {
   legionary: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial' }, shield: 'scutum', sword: 'gladius' },
-  centurion: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial', crest: 'transverse' }, shield: 'scutum', sword: 'gladius', greaves: true },
+  // the commander: a horseman's long sword and flat oval shield. What he wears besides changes as he rises (see campaign/hero.js)
+  centurion: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial', crest: 'transverse' }, shield: 'oval', shieldStyle: {}, sword: 'spatha', greaves: true },
   auxiliary: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'gladius', spear: true },
   levy: { faction: 'rome', armour: 'tunic', hair: {}, shield: 'oval', sword: 'gladius', spear: true, plain: true },
   heavy: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, shield: 'oval', sword: 'gladius', spear: true, plain: true },
@@ -67,7 +68,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   // That includes the shoulders under a garment's yoke and sleeve heads, which otherwise show through when the arms swing.
   // The arms have one smooth skin from sleeve to wrist (see elbows), and a bare trunk likewise, so what is beneath those goes too.
   const covered = (bone, x, y) => bone === 'Head' || (/^(spine_0[123]|pelvis)$/.test(bone) && y > (def.bare ? 1.02 : 0.9) && y < 1.44) || (/^(spine_03|clavicle)/.test(bone) && y > 1.3 && Math.abs(x) < 0.2)
-    || (/^(upperarm|lowerarm)/.test(bone) && ((!def.bare && Math.abs(x) < sleeve - 0.035) || (Math.abs(x) > arms.from + 0.04 && Math.abs(x) < 0.53))) || bone === 'neck_01' || (rome && /^(thigh|pelvis|calf)/.test(bone) && y > 0.475); // (the last: down to the hem of the breeches)
+    || (/^(upperarm|lowerarm)/.test(bone) && ((!def.bare && Math.abs(x) < sleeve - 0.035) || (Math.abs(x) > arms.from + 0.04 && Math.abs(x) < 0.53))) || bone === 'neck_01' || (def.greaves && /^calf/.test(bone) && y > 0.15) || (rome && /^(thigh|pelvis|calf)/.test(bone) && y > 0.475); // (the last: down to the hem of the breeches)
   addBody(mb, covered);
   addHead(mb, rig.head);
   kit.elbows(mb, arms);
@@ -80,14 +81,14 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     kit.sleeves(mb, mailed ? { from: 0.25 } : {});
     kit.scarf(mb);
     if (def.armour === 'segmentata') kit.segmentata(mb);
-    else if (def.armour === 'cuirass') { kit.cuirass(mb); kit.yoke(mb, { tile: 'bronze', uv: [1.5, 0.6], under: 0.026 }); }
+    else if (def.armour === 'cuirass') { kit.cuirass(mb, def.gilt); mb.wash = def.gilt || null; kit.yoke(mb, { tile: 'bronze', uv: [1.5, 0.6], under: 0.026 }); mb.wash = null; }
     else if (def.armour === 'tunic') { kit.tunicBody(mb); kit.yoke(mb, { tile: 'cloth', tint: TINT.cloth, under: 0.016 }); }
     else { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2], under: 0.024 }); }
     kit.belt(mb, { apron: !def.plain });
-    kit.breeches(mb);
+    kit.breeches(mb, def.greaves ? { to: 0.36 } : {});
     kit.shoes(mb);
-    if (def.greaves) kit.legWraps(mb, { tile: 'bronze' });
-    kit.scabbard(mb, { side: -1, sword: def.sword, kept: def.spear });
+    if (def.greaves) kit.greaves(mb);
+    kit.scabbard(mb, { side: -1, sword: def.sword, kept: def.spear, style: def.swordStyle, length: def.sword === 'spatha' ? 0.74 : 0.5 });
   } else {
     kit.trousers(mb);
     if (def.armour === 'mail') { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2], under: 0.024 }); kit.scarf(mb); }
@@ -106,13 +107,13 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   if (def.standard) kit.standard(mb, sm, 'hand_l', def.standard);
   else {
     // the shield twice over: on the arm, and slung across the back for when he needs both hands
-    const shield = (m, bone) => { if (def.shield === 'scutum') kit.scutum(mb, m, bone); else kit.ovalShield(mb, m, bone, def.shield === 'round' ? { h: 0.9, w: 0.9 } : undefined); };
+    const shield = (m, bone) => { if (def.shield === 'scutum') kit.scutum(mb, m, bone); else kit.ovalShield(mb, m, bone, def.shield === 'round' ? { h: 0.9, w: 0.9 } : { style: def.shieldStyle }); };
     mb.hold = HELD.shield; shield(sm, 'hand_l');
     mb.hold = HELD.slung; shield(kit.place([0, 1.13, -0.25], [0.06, Math.PI, def.shield === 'scutum' ? 0 : 0.35]), 'spine_02');
   }
   mb.hold = HELD.sword;
   if (def.spear) { kit.spear(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r'); mb.hold = HELD.second; } // (and the sword for when it breaks)
-  kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword);
+  kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword, def.swordStyle);
   mb.hold = 0;
   return mb.toGeometry();
 }

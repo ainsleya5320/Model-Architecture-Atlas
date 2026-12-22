@@ -12,12 +12,14 @@ export class MeshBuilder {
   constructor(rig) {
     this.rig = rig;
     this.pos = []; this.nor = []; this.uv = []; this.si = []; this.sw = []; this.tint = []; this.col = []; this.held = []; this.idx = [];
+    this.wash = null; // a colour laid over the metal of what is added next (gilding, silver)
     this.hold = 0; // what the vertices added next belong to: see HELD
   }
   get count() { return this.pos.length / 3; }
   /** bones: [[boneIndex, weight], ...] (max 4) */
   vertex(p, n, uv, bones, tint = TINT.none, color = WHITE) {
     const i = this.count;
+    if (this.wash) color = color.map((c, k) => c * this.wash[k]);
     this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.uv.push(uv[0], uv[1]);
     if (bones.length > 1) bones = [...bones].sort((a, b) => b[1] - a[1]); // heaviest first: far LODs use only the first two
     let sum = 0;

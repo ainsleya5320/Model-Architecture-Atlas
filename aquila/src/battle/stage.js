@@ -7,6 +7,7 @@ import { loadSoldierMaps } from '../soldier/material.js';
 import { FACES } from '../soldier/atlas.js';
 import { gapAt } from './rampart.js';
 import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN } from '../soldier/anim.js';
+import { CARRY, STOW } from '../soldier/labour.js';
 import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '../soldier/horse.js';
 import { arrowParts } from '../soldier/archery.js';
 import { Crowd } from '../soldier/crowd.js';
@@ -246,7 +247,8 @@ export async function createStage() {
         case 'alight': { const what = e.kind === 'ram' ? 'ram' : 'tower'; hud.say(e.team === TEAM.ROME ? `Our ${what} is on fire! The crew have left it.` : `Their ${what} is burning!`, e.team === TEAM.ROME ? 'bad' : 'good'); break; }
         case 'shoved': if (e.mine) { shake = Math.min(1, shake + 0.3); hud.say('Over it goes.', 'good'); } else if (!shovedSaid) { shovedSaid = true; hud.say(e.team === TEAM.ROME ? 'Our men have thrown a ladder down.' : 'They have thrown down a ladder!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
         case 'shove': if (e.refused) hud.say('They are too near the top. Fight them off first.'); break;
-        case 'bolt': if (e.team === TEAM.GAUL && !boltSaid) { boltSaid = true; hud.say('Bolt-throwers on the gate towers! Do not stand about in the open.', 'bad'); } break;
+        case 'gun': hud.say(e.up ? 'Look where you want the bolt to go, and loose with the left button. E takes you down again.' : 'Back on the wall.'); break;
+        case 'bolt': if (e.mine) shake = Math.min(1, shake + 0.25); else if (e.team === TEAM.GAUL && !boltSaid) { boltSaid = true; hud.say('Bolt-throwers on the gate towers! Do not stand about in the open.', 'bad'); } break;
         case 'bridge': hud.say(e.team === TEAM.ROME ? 'The tower is at the wall. The bridge is down!' : 'Their tower is at the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); break;
         case 'ram': { const near = Math.hypot(e.x - p.x, e.z - p.z); if (near < 16) shake = Math.min(1, shake + 0.3 * (1 - near / 16)); if (!ramSaid) { ramSaid = true; hud.say(e.team === TEAM.ROME ? 'The ram is at the gate.' : 'The ram is at our gate!', e.team === TEAM.ROME ? 'good' : 'bad'); } break; }
         case 'gate': hud.say(e.broken ? (e.team === TEAM.GAUL ? 'The gate is down!' : 'They have broken the gate!') : e.team === TEAM.GAUL ? 'The gate is open!' : 'They have opened the gate!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
@@ -257,6 +259,7 @@ export async function createStage() {
     if (battle.rampart && !p.dead && p.team === battle.home) {
       // and, holding a wall, the first time there is a ladder to heave away or an engine to burn
       if (!(wallHint & 8) && battle.ladderBy(p)) { wallHint |= 8; hud.say('E puts your shoulder to the ladder and heaves it off the wall.'); }
+      if (!(wallHint & 32) && battle.gunBy(p)) { wallHint |= 32; hud.say('There is a bolt-thrower on this tower. E takes you up to it.'); }
       if (!(wallHint & 16) && battle.potMark(p, battle.input.aim)) { wallHint |= 16; hud.say('F throws a pot of burning pitch at the engine you are looking at.'); }
     }
     if (battle.rampart && wallHint < 7 && !p.dead && p.team !== battle.home) {
@@ -266,6 +269,16 @@ export async function createStage() {
       if (!(wallHint & 2) && !p.mounted && d > R.face - R.run - 5 && d < R.face && R.lanes.some((l) => l.up && !l.tower && Math.abs(l.x - p.x) < 4)) { wallHint |= 2; hud.say('Walk onto the foot of a ladder to climb it. You can strike and guard from it.'); }
       if (!(wallHint & 4) && !p.mounted && d > R.face - 13 && d < R.face - 4 && R.lanes.some((l) => l.up && l.tower && Math.abs(l.tower.x - p.x) < 5)) { wallHint |= 4; hud.say('Go in at the back of the tower and walk onto a ladder; the bridge at the top leads onto the wall.'); }
     }
+  }
+
+  /** Where on the ground the middle of the view falls: what a bolt-thrower is laid on. */
+  const ray = new THREE.Vector3(), markAt = { x: 0, y: 0, z: 0 };
+  function groundMark() {
+    camera.getWorldDirection(ray);
+    let x = camera.position.x, y = camera.position.y, z = camera.position.z;
+    for (let d = 0; d < 110; d += 0.5) { x += ray.x * 0.5; y += ray.y * 0.5; z += ray.z * 0.5; if (d > 6 && y <= heightAt(x, z)) break; }
+    markAt.x = x; markAt.y = heightAt(x, z); markAt.z = z;
+    return markAt;
   }
 
   const focus = new THREE.Vector3(), look = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 };
@@ -305,6 +318,7 @@ export async function createStage() {
         input.move(battle.input);
         Object.assign(battle.input, { aim: input.yaw, attack: input.attack, attackDir: input.attackDir, block: input.block, blockDir: input.blockDir });
       }
+      battle.input.mark = p.aloft ? groundMark() : null;
       acc += dt;
       const rode = p.mounted, yaw0 = p.yaw;
       for (let i = 0; i < 4 && acc >= STEP; i++) { battle.step(STEP); acc -= STEP; }
@@ -320,7 +334,7 @@ export async function createStage() {
 
     if (AUTO && params.get('pstate')) { const [st, kind, t] = params.get('pstate').split(','); p.state = st; p.kind = kind; p.stateT = p.animT = +t; } // test: hold a pose
     // camera: over the right shoulder, or circling the body once the player is down
-    camLift += ((p.mounted ? 1 : 0) - camLift) * Math.min(1, (dt || 0.016) * 5); // higher and further back in the saddle
+    camLift += ((p.mounted ? 1 : p.aloft ? 0.55 : 0) - camLift) * Math.min(1, (dt || 0.016) * 5); // higher and further back in the saddle
     let yaw = input.yaw, pitch = input.pitch, dist = 3.5 + camLift * 1.6 + (fovNow - 58) * 0.12, side = 0.5 + camLift * 0.25; // and it falls back a little more at the gallop
     if (p.dead) { orbit += dt * 0.12; yaw += orbit; pitch = 0.42; dist = 9; side = 0; }
     const testCam = params.get('cam') ? params.get('cam').split(',').map(Number) : null;
@@ -372,8 +386,10 @@ export async function createStage() {
           }
         }
       } else if (a.st.bow) { now = C[BOWMAN[a.anim] || a.anim]; was = C[BOWMAN[a.prevAnim] || a.prevAnim]; }
+      let stow = a.dead ? 0 : STOW[a.anim] || 0;
+      if (a.carry && !a.dead && CARRY[a.anim]) { now = C[CARRY[a.anim]]; was = C[CARRY[a.prevAnim] || a.prevAnim]; stow = 1; }
       const rowA = clipRow(now, a.animT);
-      crowd.add(models[a.id], x, y, z, a.yaw, rowA, a.blend > 0 ? clipRow(was, a.prevT) : rowA, a.blend, a.scale, tints[a.id]);
+      crowd.add(models[a.id], x, y, z, a.yaw, rowA, a.blend > 0 ? clipRow(was, a.prevT) : rowA, a.blend, a.scale, tints[a.id], stow);
     }
     // the player's own horse, under him or standing where he left it
     const ph = p.horse;
@@ -449,6 +465,7 @@ export async function createStage() {
     skipping = true;
     let [until, more] = (params.get('until') || '').split(','); // test: until=alight,6 skips to six seconds after the first such event
     for (let t = 0; until ? t < 240 && (until !== '-' || (more -= STEP) > 0) : t < skip; t += STEP) { if (params.has('bot')) bot(); battle.step(STEP); if (until && battle.events.some((e) => e.type === until)) until = '-'; handleEvents(); }
+    if (params.has('gun') && battle.rampart?.scorpions[+params.get('gun')]) { battle.step(STEP); battle.takeGun(battle.player, battle.rampart.scorpions[+params.get('gun')]); for (let t = 0; t < 2; t += STEP) battle.step(STEP); } // test: put the player at a bolt-thrower
     skipping = false;
     canvas.hidden = false; resize();
     window.__game = { battle, crowd, world, renderer, camera, input, view, audio };

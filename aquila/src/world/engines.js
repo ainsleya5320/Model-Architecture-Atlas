@@ -2,6 +2,7 @@
 // with ladders inside and a bridge at the top. Built from boxes and cylinders in metres, with the
 // middle of the engine at the origin, its base on the ground and the wall towards +z.
 import * as THREE from 'three';
+import { BAR } from '../soldier/labour.js';
 
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 /** A square beam from one point to another. */
@@ -50,17 +51,19 @@ export function makeRam(E, R, make) {
   const group = B.build(), rolling = wheels(hl, [-hw - 0.04, hw + 0.04], [-2.0, 2.0], 0.42, make);
   for (const w of rolling) group.add(w);
   // the ram itself, slung on ropes from the ridge
-  const L = make();
+  const L = make(), lead = 0.15; // (lead: how far forward of the shed's middle it hangs at rest)
   L.add('timber', new THREE.CylinderGeometry(0.2, 0.24, 6.1, 12).rotateX(Math.PI / 2).translate(0, 0, 0.1), { mapping: 'round', su: 1.4, sv: 6.1, tint: PALE, grime: 0 });
   L.add('timber', new THREE.CylinderGeometry(0.2, 0.27, 0.55, 12).rotateX(Math.PI / 2).translate(0, 0, 3.35), { tint: IRON, grime: 0 });
   L.add('timber', new THREE.SphereGeometry(0.2, 12, 8).translate(0, 0, 3.6), { tint: IRON, grime: 0 });
   for (const z of [-2.2, 0, 2.2]) L.add('timber', new THREE.CylinderGeometry(0.265, 0.265, 0.12, 12).rotateX(Math.PI / 2).translate(0, 0, z), { tint: IRON, grime: 0 });
+  // a bar through it for each pair of the crew to push and swing it by
+  for (const [x, z] of E.stations) if (x > 0) L.add('timber', new THREE.CylinderGeometry(0.035, 0.035, 2.16, 8).rotateZ(Math.PI / 2).translate(0, 0, z + BAR.reach - lead), { tint: PALE, grime: 0 });
   const log = L.build(); group.add(log);
   const ropes = [-2.0, 2.0].map((z) => { const r = make(); for (const k of [-0.13, 0.13]) r.add('timber', box(0.045, 1.45, 0.045, k, -1.45, 0), { tint: [1.3, 1.15, 0.85], grime: 0 }); const g = r.build(); g.position.set(0, ridge - 0.1, z); group.add(g); return g; });
   return { group, tick(e) {
     // it hangs 1.45 m below the ridge and swings like the pendulum it is (swing: -1 drawn back, 1 home)
-    const s = e.swing * 0.55, a = Math.asin(Math.max(-0.6, Math.min(0.6, s / 1.45)));
-    log.position.set(0, ridge - 0.1 - 1.45 * Math.cos(a), s);
+    const s = e.swing * BAR.swing, a = Math.asin(Math.max(-0.6, Math.min(0.6, s / 1.45)));
+    log.position.set(0, ridge - 0.1 - 1.45 * Math.cos(a), s + lead);
     for (const r of ropes) r.rotation.x = -a;
     for (const w of rolling) w.rotation.x = e.roll / w.userData.r;
   } };
@@ -90,14 +93,14 @@ export function makeScorpion(make) {
   const bolt = D.build(); top.add(bolt);
   let yaw = null, pitch = 0;
   return { group, tick(s, side, dt) {
-    const to = s.aimed ? s.yaw : side > 0 ? Math.PI : 0;
+    const to = s.aimed ? s.yaw : side > 0 ? Math.PI : 0; // (until the rules have begun, it points straight out)
     if (yaw === null) yaw = to;
     yaw += Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)) * Math.min(1, dt * 8); pitch += (s.pitch - pitch) * Math.min(1, dt * 8);
     top.rotation.y = yaw; top.rotation.x = pitch - s.kick * 0.05;
     // wound back over the last seconds before it is ready, and let go
     const drawn = Math.max(0, Math.min(1, 1 - (s.t - 0.8) / 5)), z = -0.05 - 0.75 * drawn;
     for (const { k, g } of cords) { const dx = -k * 0.86, dz = z - 0.02; g.rotation.y = Math.atan2(dx, dz); g.scale.z = Math.hypot(dx, dz); }
-    bolt.visible = drawn > 0.95; bolt.position.z = z + 0.42;
+    bolt.visible = drawn > 0.95 && s.bolts > 0; bolt.position.z = z + 0.42;
   } };
 }
 
@@ -133,6 +136,10 @@ export function makeTower(E, R, make) {
     for (const k of [-0.26, 0.26]) B.add('timber', beam([x + k, 0.05, foot], [x + k, H + 0.75, foot + R.run * (1 + 0.75 / H)], 0.075), { tint: PALE, grime: 0 });
     for (let y = 0.33; y < H + 0.1; y += 0.32) B.add('timber', box(0.54, 0.05, 0.05, x, y - 0.025, foot + (y / H) * R.run), { tint: PALE, grime: 0 });
   }
+  // the bars the crew push at, taken away once it is at the wall
+  const P = make();
+  for (const z of [...new Set(E.stations.map((s) => s[1]))]) P.add('timber', box(hw * 2 - 0.3, 0.09, 0.09, 0, BAR.height - 0.045, z + BAR.reach), { tint: PALE, grime: 0 });
+  const bars = P.build();
   const group = B.build(), rolling = wheels(hl, [-hw - 0.16, hw + 0.16], [-hl + 0.6, hl - 0.6], 0.55, make);
   for (const w of rolling) group.add(w);
   // the bridge: hinged at the sill of the upper floor, a shield for the men behind it until it drops
@@ -140,8 +147,9 @@ export function makeTower(E, R, make) {
   for (let i = 0; i < 9; i++) { const v = 0.85 + ((i * 5) % 7) * 0.05; D.add('timber', box(hw * 2 - 0.45, 0.22, 0.09, 0, i * 0.228, 0), { tint: [v, v * 0.93, v * 0.82], grime: 0 }); }
   for (const x of [-1.2, 1.2]) D.add('timber', box(0.14, len, 0.1, x, 0, -0.08), { tint: DARK, grime: 0 });
   for (const x of [-0.85, 0.85]) D.add('hide', box(1.6, 1.6, 0.04, x * 0.92, 0.25, 0.07), { tint: [0.9, 0.86, 0.8], grime: 0 });
-  const door = D.build(); door.position.set(0, H + 0.02, hl - 0.05); group.add(door);
+  const door = D.build(); door.position.set(0, H + 0.02, hl - 0.05); group.add(door); group.add(bars);
   return { group, tick(e) {
+    bars.visible = !e.at;
     const k = e.bridge, drop = k * k * (1 + 0.0 * k);
     door.rotation.x = drop * (Math.PI / 2 - 0.02);
     for (const w of rolling) w.rotation.x = e.roll / w.userData.r;

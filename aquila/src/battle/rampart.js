@@ -10,7 +10,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 // engine, hl and hw half its length and width, `need` the hands it takes to go at its full pace.
 export const ENGINES = {
   ram: { hl: 3, hw: 1.35, need: 8, pace: 1.3, stations: [2.1, 0.7, -0.7, -2.1].flatMap((d) => [[-0.8, d], [0.8, d]]) },
-  tower: { hl: 2.2, hw: 1.95, need: 10, pace: 1.05, stations: [...[-1.35, -0.45, 0.45, 1.35].flatMap((x) => [[x, -2.75], [x, -0.5]]), [-1.2, 0.9], [1.2, 0.9]] },
+  tower: { hl: 2.2, hw: 1.95, need: 10, pace: 1.05, stations: [...[-1.35, -0.45, 0.45, 1.35].flatMap((x) => [[x, -2.75], [x, -1.7]]), [-1.2, 0.9], [1.2, 0.9]] },
 };
 export const RAM_BEAT = 2.5; // seconds from one stroke of a fully manned ram to the next
 const START = -46; // where the engines stand when the storm begins
@@ -62,7 +62,7 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, defen
   }
   R.ladders = R.lanes.filter((l) => !l.tower).length; // (tower lanes come last)
   R.pots = defences?.pitch ? 12 : 0;
-  R.scorpions = defences?.scorpion ? [-1, 1].map((k) => ({ x: k * (gate + (stone ? 2.7 : 1.6)), d: stone ? -0.6 : -0.5, y: stone ? 10.2 : 4.6, yaw: 0, pitch: 0, t: 4 + (k > 0 ? 3.5 : 0), kick: 0 })) : [];
+  R.scorpions = defences?.scorpion ? [-1, 1].map((k) => ({ x: k * (gate + (stone ? 2.7 : 1.6)), d: stone ? -0.6 : -0.5, y: stone ? 10.2 : 4.6, yaw: 0, pitch: 0, t: 4 + (k > 0 ? 3.5 : 0), kick: 0, bolts: 16, by: null })) : [];
   return R;
 }
 

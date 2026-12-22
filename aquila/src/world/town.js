@@ -48,30 +48,45 @@ const PAINTERS = {
     for (let r = 0; r < rows; r++) { g.fillStyle = 'rgba(48,24,16,0.55)'; g.fillRect(0, r * h, S, 3); g.fillStyle = 'rgba(214,150,116,0.3)'; g.fillRect(0, r * h + 3, S, 2); }
   },
   timber(g, S, rnd) { mottle(g, S, rnd, [104, 82, 58], 80, 0.4); streaks(g, S, rnd, 900, 80, [[74, 58, 40], [128, 104, 76], [92, 72, 50], [58, 46, 32]], 1.6); },
+  // squared blocks in uneven courses, each its own shade, worn at the edges and stained a little by the weather
   stone(g, S, rnd) {
-    g.fillStyle = rgb(104, 98, 86); g.fillRect(0, 0, S, S);
-    const rows = 8, h = S / rows;
-    for (let r = 0; r < rows; r++) {
-      let x = -rnd() * 40;
-      while (x < S) {
-        const w = 44 + rnd() * 46, v = 0.82 + rnd() * 0.34, t = rnd();
-        g.fillStyle = rgb(176 + t * 14, 168 + t * 8, 150 - t * 6, v);
-        for (const ox of [0, S]) g.fillRect(x + ox + 1.5, r * h + 1.5, w - 3, h - 3);
+    g.fillStyle = rgb(126, 119, 105); g.fillRect(0, 0, S, S);
+    const cuts = [0]; while (cuts[cuts.length - 1] < 0.9) cuts.push(cuts[cuts.length - 1] + 0.095 + rnd() * 0.05);
+    const total = cuts[cuts.length - 1];
+    for (let r = 0; r + 1 < cuts.length; r++) {
+      const y = (cuts[r] / total) * S, h = ((cuts[r + 1] - cuts[r]) / total) * S, start = -rnd() * 60;
+      for (let x = start; x < S + start;) {
+        let w = 46 + rnd() * 58; if (S + start - x - w < 34) w = S + start - x;
+        const v = 0.86 + rnd() * 0.2, t = rnd(), c = [176 + t * 14, 167 + t * 8, 149 - t * 6];
+        for (const ox of [0, S]) {
+          g.fillStyle = rgb(...c, v); g.beginPath(); g.roundRect(x + ox + 1, y + 1, w - 2, h - 2, 4); g.fill();
+          g.fillStyle = 'rgba(255,248,228,0.13)'; g.fillRect(x + ox + 3, y + 1.5, w - 6, 2.5);
+          g.fillStyle = 'rgba(50,42,32,0.16)'; g.fillRect(x + ox + 3, y + h - 4.5, w - 6, 3);
+        }
         x += w;
       }
     }
+    for (let i = 0; i < 9000; i++) { const d = rnd() < 0.5; g.fillStyle = d ? `rgba(70,62,50,${0.05 + rnd() * 0.14})` : `rgba(235,226,204,${0.05 + rnd() * 0.13})`; const w = 1 + rnd() * 3.2; g.fillRect(rnd() * S, rnd() * S, w, 1 + rnd() * 2.4); }
     g.globalCompositeOperation = 'multiply';
-    for (let i = 0; i < 260; i++) { const v = 215 + rnd() * 40; g.fillStyle = `rgba(${v},${v},${v - 8},0.45)`; g.beginPath(); g.ellipse(rnd() * S, rnd() * S, 6 + rnd() * 26, 4 + rnd() * 14, rnd() * 3, 0, 6.3); g.fill(); }
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * S, y = rnd() * S, r = 18 + rnd() * 46, a = 0.1 + rnd() * 0.16;
+      for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { const m = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); m.addColorStop(0, `rgba(150,142,118,${a})`); m.addColorStop(1, 'rgba(150,142,118,0)'); g.fillStyle = m; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); }
+    }
     g.globalCompositeOperation = 'source-over';
-    streaks(g, S, rnd, 40, 120, [[96, 92, 80]], 4);
   },
   // raw hides, hair side out, patched and stitched
   hide(g, S, rnd) {
-    mottle(g, S, rnd, [118, 88, 62], 150, 0.5, 34);
-    mottle2(g, S, rnd, [66, 46, 34], 26, 0.7); mottle2(g, S, rnd, [170, 144, 112], 16, 0.55);
-    streaks(g, S, rnd, 900, 13, [[88, 64, 44], [142, 110, 80], [70, 50, 36]], 1);
-    g.strokeStyle = 'rgba(34,22,14,0.7)'; g.lineWidth = 3;
-    for (const [x0, y0, x1, y1] of [[0, S * 0.52, S, S * 0.46], [S * 0.46, 0, S * 0.54, S * 0.5], [S * 0.3, S * 0.49, S * 0.24, S]]) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+    g.fillStyle = rgb(112, 86, 62); g.fillRect(0, 0, S, S);
+    // the colour runs from one beast to the next without an edge
+    const cloud = (n, c, lo, hi, a) => { for (let i = 0; i < n; i++) { const x = rnd() * S, y = rnd() * S, r = lo + rnd() * (hi - lo), k = a * (0.5 + rnd() * 0.5); for (const ox of [0, S, -S]) for (const oy of [0, S, -S]) { const m = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); m.addColorStop(0, `rgba(${c},${k})`); m.addColorStop(1, `rgba(${c},0)`); g.fillStyle = m; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); } } };
+    cloud(16, '62,44,32', 50, 130, 0.55); cloud(12, '158,130,98', 40, 110, 0.45); cloud(30, '78,56,40', 14, 40, 0.35);
+    streaks(g, S, rnd, 5200, 11, [[84, 62, 44], [138, 110, 82], [64, 47, 34], [120, 94, 68]], 1);
+    // seams where one is stitched to the next
+    for (const [x0, y0, x1, y1] of [[0, S * 0.52, S, S * 0.52], [S * 0.46, 0, S * 0.46, S * 0.52], [S * 0.24, S * 0.52, S * 0.24, S]]) {
+      g.strokeStyle = 'rgba(40,28,20,0.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      const n = 26, dx = (x1 - x0) / n, dy = (y1 - y0) / n; g.strokeStyle = 'rgba(176,152,116,0.5)'; g.lineWidth = 1.2;
+      for (let i = 0; i < n; i++) { const x = x0 + dx * (i + 0.5), y = y0 + dy * (i + 0.5); g.beginPath(); if (dx) { g.moveTo(x - 2, y - 5); g.lineTo(x + 2, y + 5); } else { g.moveTo(x - 5, y - 2); g.lineTo(x + 5, y + 2); } g.stroke(); }
+    }
   },
   // trodden earth of a rampart: soil with a thin skin of grass
   earth(g, S, rnd) {
@@ -375,7 +390,7 @@ export function makeTown(t) {
         if (!l.placed) continue;
         // in the hands it rides at the hip, beside the men; dropped, it lies on the grass
         pivot.position.set(l.fx, heightAt(l.fx, l.fz) + 0.05 + 0.92 * l.lift, l.fz); pivot.rotation.y = l.yaw;
-        mesh.position.x = 0.36 * l.lift; mesh.rotation.x = flat + (lean - flat) * e; // (heaved off, it goes over backwards)
+        mesh.position.x = -0.62 * l.lift; mesh.rotation.x = flat + (lean - flat) * e; // (heaved off, it goes over backwards)
       }
       for (const e of engines) { settle(e); if (e.E.burning) char(e); }
       for (const { s, m } of scorpions) m.tick(s, side, dt);

@@ -1,6 +1,6 @@
 // Soldier definitions: which parts make up each troop type.
 import * as THREE from 'three';
-import { MeshBuilder, TINT } from './meshbuilder.js';
+import { MeshBuilder, TINT, HELD } from './meshbuilder.js';
 import { addBody, addHead, onBoneBasis } from './parts.js';
 import * as kit from './kit.js';
 import { bow, quiver } from './archery.js';
@@ -73,7 +73,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     kit.breeches(mb);
     kit.shoes(mb);
     if (def.greaves) kit.legWraps(mb, { tile: 'bronze' });
-    kit.scabbard(mb, { side: -1 });
+    kit.scabbard(mb, { side: -1, sword: def.sword });
   } else {
     kit.trousers(mb);
     if (def.armour === 'mail') { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2] }); kit.scarf(mb); }
@@ -81,7 +81,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     else kit.torc(mb);
     kit.belt(mb, { y: 1.03 });
     kit.shoes(mb, { height: 0.2 });
-    kit.scabbard(mb, { side: 1, length: 0.8 });
+    kit.scabbard(mb, { side: 1, length: 0.8, sword: def.sword });
   }
   if (def.helmet) kit.helmet(mb, def.helmet); else if (def.hair) kit.hair(mb, def.hair);
   if (def.beard) kit.beard(mb, def.beard);
@@ -90,9 +90,14 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   const sm = onBoneBasis(rig, 'hand_l', s.pos, s.x, s.y, s.z);
   if (def.bow) { bow(mb); quiver(mb); return mb.toGeometry(); }
   if (def.standard) kit.standard(mb, sm, 'hand_l', def.standard);
-  else if (def.shield === 'scutum') kit.scutum(mb, sm, 'hand_l');
-  else if (def.shield === 'round') kit.ovalShield(mb, sm, 'hand_l', { h: 0.9, w: 0.9 });
-  else kit.ovalShield(mb, sm, 'hand_l');
+  else {
+    // the shield twice over: on the arm, and slung across the back for when he needs both hands
+    const shield = (m, bone) => { if (def.shield === 'scutum') kit.scutum(mb, m, bone); else kit.ovalShield(mb, m, bone, def.shield === 'round' ? { h: 0.9, w: 0.9 } : undefined); };
+    mb.hold = HELD.shield; shield(sm, 'hand_l');
+    mb.hold = HELD.slung; shield(kit.place([0, 1.13, -0.25], [0.06, Math.PI, def.shield === 'scutum' ? 0 : 0.35]), 'spine_02');
+  }
+  mb.hold = HELD.sword;
   kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword);
+  mb.hold = 0;
   return mb.toGeometry();
 }

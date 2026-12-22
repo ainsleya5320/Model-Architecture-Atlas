@@ -74,6 +74,9 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   it and it burns down to its frame. Archers on the wall shoot burning arrows at engines, which do
   little by themselves. Two men at the head of a ladder heave it off if none of the enemy is near the
   top, and it is a while before it goes up again. You do the same with E, and throw fire pots with F.
+  Each bolt-thrower has a crew of two from the garrison, who can be shot down (two more come up from
+  the wall in their place) and sixteen bolts. E behind a gate tower puts you at it: it is laid on
+  whatever is in the middle of your view and loosed with the left button.
 - **Generals** ride with one unit and steady every unit beside them, on the field and when a battle
   is settled off it; in a town they govern it (better order, more tax). They gain command by
   winning hard fights, die in lost ones, of old age, and sometimes when you fall leading them
@@ -170,6 +173,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
 | `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
+| `src/soldier/labour.js`, `ik.js` | Work poses made in code: pushing an engine, swinging the ram, carrying a ladder, heaving one off, serving a bolt-thrower. |
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
 | `src/world/fire.js` | Flames and smoke: two pools of soft puffs. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
@@ -223,15 +227,13 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   yours, so it only reaches as far as your own territory and its edges. A power has one army in a
   place at most, of eight units. The rival powers do not merge their units or plan marches of
   more than a season.
-- On a wall: the climbing motion is made in code (the animation library has none), so a climber
-  keeps his sword in the hand he grips the rail with and holds his shield out to one side. A
-  carried ladder floats at the bearers' hips, not in their hands, and it raises itself once it is
-  at its mark. The bolt-throwers have no crew to be seen and the player cannot work
-  them; fire takes only on engines, never on the gate or a palisade. A ram's crew walk beside it with their weapons in hand and
-  do not touch the beam. The wall's own towers are solid, but nobody
-  fights from the top of one. Only walled towns are stormed this
-  way; an open town, an assault without a siege, a sally and a relief are still fought in front of
-  the town. A siege by sea is treated like one by land.
+- On a wall: the climbing and work poses are made in code (the animation library has none). A sword
+  or shield is put away and taken out again in an instant, with no motion for it, and a ladder still
+  raises itself once its bearers are at the mark. A man sent up to a bolt-thrower, the player
+  included, does not climb the tower: he goes behind it and is on top. Only the two gate towers can
+  be manned. Fire takes only on engines, never on the gate or a palisade. Only walled towns are
+  stormed this way; an open town, an assault without a siege, a sally and a relief are still fought
+  in front of the town. A siege by sea is treated like one by land.
 - The rival powers storm as soon as the odds allow, so they rarely starve a town out, and they do
   not hold games. Only Rome is playable, and only Rome hears from the Senate.
 - Money still piles up in a large empire; games and the governors' cut slow it, no more.

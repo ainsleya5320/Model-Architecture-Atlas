@@ -84,14 +84,19 @@ export class Hud {
     this.rally.lastChild.textContent = battle.rallyCooldown > 0 ? `Rally ${Math.ceil(battle.rallyCooldown)}` : 'Rally';
 
     const p = battle.player;
-    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p);
+    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), gun = p.dead ? null : p.aloft || battle.gunBy(p);
     this.pila.lastChild.textContent = mark ? `Fire pot × ${battle.rampart.pots}` : `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', !mark && p.ammo === 0);
     // the horse: how it is, and what E would do just now
     const h = p.horse;
     $('horseMeter').style.display = h && !h.dead ? '' : 'none';
-    this.mount.style.display = (h || lad) && !p.dead ? '' : 'none';
+    this.mount.style.display = (h || lad || gun) && !p.dead ? '' : 'none';
     if (lad) {
       const text = p.shove ? 'Heaving…' : 'Throw down ladder';
+      if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
+      if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
+      this.mount.classList.remove('cool');
+    } else if (gun) {
+      const text = p.aloft ? 'Leave bolt-thrower' : 'Man bolt-thrower';
       if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
       if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
       this.mount.classList.remove('cool');
@@ -114,7 +119,8 @@ export class Hud {
     else if (p.state === 'chamber' || p.state === 'attack') { aim.className = 'on'; this.arrow(aim, ATTACK_ARROW[p.kind], 26); stance = ATTACK_NAME[p.kind]; }
     else {
       aim.className = '';
-      if (p.state === 'stagger') stance = 'guard broken';
+      if (p.aloft) { const s = p.aloft; stance = s.bolts <= 0 ? 'no bolts left' : (s.t > 0 ? `winding back, ${Math.ceil(s.t)}` : 'ready to loose') + ` · ${s.bolts} bolts`; }
+      else if (p.state === 'stagger') stance = 'guard broken';
       else if (p.mounted) { const v = p.speed; stance = v < -0.2 ? 'backing' : v < 0.3 ? (p.rein > 0.3 ? 'moving off' : 'halted') : p.hAnim === 'hWalk' ? 'at a walk' : v < 7.6 ? 'at a canter' : 'at the gallop'; }
     }
     $('stance').textContent = p.dead ? 'you have fallen' : stance;

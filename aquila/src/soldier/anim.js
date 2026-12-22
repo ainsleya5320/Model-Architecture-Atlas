@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { shootClip } from './archery.js';
 import { climbClip } from './climb.js';
+import { labourClips } from './labour.js';
 
 const SHIELD_ARM = ['clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l'];
 const LOWER = /^(root|pelvis|thigh_|calf_|foot_|ball_)/;
@@ -124,6 +125,7 @@ export function buildActionClips(rig) {
   }
   out.shoot = shootClip(rig, out.b_stand);
   out.climb = climbClip(rig, out.stand);
+  Object.assign(out, labourClips(rig, { stand: out.stand, walk: out.walk, jog: out.jog, free: out.b_stand, freeWalk: out.b_walk }));
   // the same again for men on horseback
   const seat = seatedPose(rig, byName.Idle_Loop), hip = byName.Idle_Loop.tracks.find((t) => t.name === 'pelvis.position').values.slice(0, 3);
   for (const name of MOUNTED) {

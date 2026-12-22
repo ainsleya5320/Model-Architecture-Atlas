@@ -1,7 +1,7 @@
 // Clothing, armour and weapons, built at historical dimensions around the body.
 // Units are metres; the body is ~1.83 m tall, faces +Z, and its left side is +X.
 import * as THREE from 'three';
-import { TINT } from './meshbuilder.js';
+import { TINT, HELD } from './meshbuilder.js';
 import { bodyProfile, loft, surface, addProp, addShell, onBone, place } from './parts.js';
 
 const V3 = THREE.Vector3;
@@ -533,8 +533,14 @@ export function sword(mb, matrix, bone, kind = 'gladius') {
   addProp(mb, new THREE.SphereGeometry(0.5, 10, 6), M([0, -grip / 2 - 0.016, 0], [0, 0, 0], long ? [0.05, 0.04, 0.03] : [0.052, 0.046, 0.046]), bone, long ? 'bronze' : 'wood', { uvScale: [0.3, 0.3] });
 }
 
-/** Scabbard hanging at the hip. side: +1 left, -1 right. */
-export function scabbard(mb, { side = -1, length = 0.5 } = {}) {
+/** Scabbard hanging at the hip, with the hilt of the sword that shows in it when it is put away. side: +1 left, -1 right. */
+export function scabbard(mb, { side = -1, length = 0.5, sword = 'gladius' } = {}) {
+  const long = sword === 'long', h = new THREE.Matrix4().multiplyMatrices(place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]), place([0, length / 2, 0]));
+  const part = (g, y, tile, scale) => addProp(mb, g, new THREE.Matrix4().multiplyMatrices(h, place([0, y, 0], [0, 0, 0], scale)), 'pelvis', tile, { uvScale: [0.3, 0.3] });
+  mb.hold = HELD.hilt;
+  part(new THREE.CylinderGeometry(0.0135, 0.015, 0.09, 8), 0.065, long ? 'leather' : 'wood');
+  for (const [y, w] of [[0.012, long ? 0.1 : 0.085], [0.125, 0.052]]) part(new THREE.SphereGeometry(0.5, 8, 5), y, long ? 'bronze' : 'wood', [w, 0.034, 0.042]);
+  mb.hold = 0;
   const m = place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]);
   addProp(mb, new THREE.BoxGeometry(0.058, length, 0.02), m, 'pelvis', 'leather', { uvScale: [0.2, 1] });
   addProp(mb, new THREE.BoxGeometry(0.064, 0.03, 0.026), new THREE.Matrix4().multiplyMatrices(m, place([0, length / 2 - 0.015, 0])), 'pelvis', 'bronze', { uvScale: [0.2, 0.1] });

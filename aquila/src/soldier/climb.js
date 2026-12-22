@@ -7,6 +7,7 @@
 // so a planted foot stays on its rung, a man who stops hangs still, and one coming down plays it backwards.
 import * as THREE from 'three';
 import { CLIMB } from '../battle/rampart.js';
+import { poser, rotX } from './ik.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
 const STEPS = 20, HI = 0.22; // keys in the stride; how far above the man's own position a foot is planted
@@ -22,24 +23,8 @@ export function climbClip(rig, idle) {
   const start = rig.bones.map((b) => ({ p: b.position.clone(), q: b.quaternion.clone() }));
   act.stop(); mixer.uncacheClip(idle);
 
-  const worldQ = (b) => b.getWorldQuaternion(new Q()), worldP = (b) => b.getWorldPosition(new V3());
-  const setWorld = (b, q) => { b.quaternion.copy(worldQ(b.parent).invert().multiply(q)); b.updateMatrixWorld(true); };
-  const rx = (a) => new Q().setFromAxisAngle(new V3(1, 0, 0), a);
-  const bind = rig.bonePos, lean = rx(CLIMB.lean);
+  const { worldQ, worldP, setWorld, limb } = poser(rig), rx = rotX, lean = rx(CLIMB.lean);
 
-  /** Points a limb's two bones so that its end reaches `target`, the joint between leaning towards `pole`. */
-  function limb(up, lo, end, target, pole, endQ) {
-    const a1 = bind[lo].clone().sub(bind[up]).normalize(), a2 = bind[end].clone().sub(bind[lo]).normalize();
-    const l1 = bind[up].distanceTo(bind[lo]), l2 = bind[lo].distanceTo(bind[end]);
-    const S = worldP(B(up)), to = target.clone().sub(S), d = Math.min(to.length(), (l1 + l2) * 0.995), dir = to.normalize();
-    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
-    const bend = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
-    const E = S.clone().addScaledVector(dir, along).addScaledVector(bend, out), H = S.clone().addScaledVector(dir, d);
-    const q1 = new Q().setFromUnitVectors(a1, E.clone().sub(S).normalize()), q2 = new Q().setFromUnitVectors(a2, H.clone().sub(E).normalize());
-    setWorld(B(up), q1.multiply(rig.boneQuat[up]));
-    setWorld(B(lo), q2.clone().multiply(rig.boneQuat[lo]));
-    setWorld(B(end), (endQ || q2).clone().multiply(rig.boneQuat[end]));
-  }
   /** A foot or hand through the stride: planted for the first half (it sinks as the body rises), swung up in the second. Returns [height, lift]. */
   const stride = (p) => {
     p = ((p % 1) + 1) % 1;

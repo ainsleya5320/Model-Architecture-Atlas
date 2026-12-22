@@ -4,11 +4,15 @@ import { tileUV } from './atlas.js';
 const WHITE = [1, 1, 1];
 export const TINT = { none: [0, 0, 0], cloth: [1, 0, 0], accent: [0, 1, 0], skin: [0, 0, 1] };
 
+/** Gear that comes and goes: a man with his hands full has the sword in its scabbard and the shield on his back. */
+export const HELD = { sword: 1, shield: 2, hilt: 3, slung: 4 };
+
 /** Accumulates skinned geometry for one soldier type (everything in bind/T-pose space). */
 export class MeshBuilder {
   constructor(rig) {
     this.rig = rig;
-    this.pos = []; this.nor = []; this.uv = []; this.si = []; this.sw = []; this.tint = []; this.col = []; this.idx = [];
+    this.pos = []; this.nor = []; this.uv = []; this.si = []; this.sw = []; this.tint = []; this.col = []; this.held = []; this.idx = [];
+    this.hold = 0; // what the vertices added next belong to: see HELD
   }
   get count() { return this.pos.length / 3; }
   /** bones: [[boneIndex, weight], ...] (max 4) */
@@ -19,7 +23,7 @@ export class MeshBuilder {
     let sum = 0;
     for (let k = 0; k < 4; k++) sum += bones[k]?.[1] ?? 0;
     for (let k = 0; k < 4; k++) { this.si.push(bones[k]?.[0] ?? 0); this.sw.push((bones[k]?.[1] ?? 0) / (sum || 1)); }
-    this.tint.push(tint[0], tint[1], tint[2]);
+    this.tint.push(tint[0], tint[1], tint[2]); this.held.push(this.hold);
     this.col.push(color[0] ** 2.2, color[1] ** 2.2, color[2] ** 2.2); // given as sRGB, stored linear
     return i;
   }
@@ -71,6 +75,7 @@ export class MeshBuilder {
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
     g.setAttribute('tintMask', new THREE.Float32BufferAttribute(this.tint, 3));
+    g.setAttribute('held', new THREE.Float32BufferAttribute(this.held, 1));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setIndex(this.idx);
     g.computeBoundingSphere();

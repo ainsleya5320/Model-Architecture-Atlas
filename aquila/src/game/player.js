@@ -2,6 +2,7 @@
 // separately, so you can walk while winding up a cut or holding a block.
 import * as THREE from 'three';
 import { splitClip, RIDE_LEAN } from '../soldier/anim.js';
+import { STOW } from '../soldier/labour.js';
 
 const FADE = 0.14, VAULT = 0.42; // seconds: blending between clips; getting into or out of the saddle
 const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3();
@@ -51,8 +52,9 @@ export class PlayerView {
   /** seat: where the saddle is relative to the horse's feet, when the player is mounted. aim: where he is looking. */
   update(p, dt, enemyNear, seat = null, aim = 0) {
     // getting up or down (or being thrown) carries the body between the ground and the saddle in a short arc
-    if (this.seated !== null && this.seated !== !!seat) { this.from.copy(this.root.position); this.fromYaw = this.root.rotation.y; this.vault = 0; }
-    this.seated = !!seat;
+    const up = !!seat || !!p.aloft;
+    if (this.seated !== null && this.seated !== up) { this.from.copy(this.root.position); this.fromYaw = this.root.rotation.y; this.vault = 0; }
+    this.seated = up;
     this.root.position.set(p.x + (seat ? seat.x : 0), p.y + (seat ? seat.y : 0), p.z + (seat ? seat.z : 0));
     this.root.rotation.y = p.yaw;
     if (this.vault < 1) {
@@ -83,6 +85,13 @@ export class PlayerView {
     if (seat && !p.dead) { lower = 'm_stand'; lowerT = 0; if (upper === 'walk' || upper === 'jog' || upper === 'sprint') { upper = enemyNear ? 'guard' : 'stand'; } }
     // on a ladder: hand over hand, facing it, unless he has a blow or his guard in hand
     if (p.climb > 0 && !p.span && !p.dead && !seat) { if (upper === lower) { upper = 'climb'; upperT = p.climbT; } lower = 'climb'; lowerT = p.climbT; this.root.rotation.y = p.wallYaw; }
+    // working a bolt-thrower, or with his shoulder to a ladder
+    if (!p.dead && !seat && p.state === 'idle') {
+      if (p.aloft) { lower = upper = 'serve'; this.workT = p.aloft.t > 0.3 && p.aloft.bolts > 0 ? (this.workT || 0) + dt : 0; lowerT = upperT = this.workT; this.root.rotation.y = p.aloft.yaw; }
+      else if (p.shove) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.shoveYaw; }
+    }
+    const stow = p.dead ? 0 : STOW[upper] || 0;
+    this.root.userData.mesh.material.userData.uniforms.stow.value = stow;
     this.set('lower', lower, lowerT, dt);
     this.set('upper', upper, upperT, dt);
     // Take last frame's turns of the spine and neck off again before the clips are applied. The mixer writes a bone only

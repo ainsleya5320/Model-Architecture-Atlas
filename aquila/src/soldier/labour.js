@@ -1,0 +1,83 @@
+// Men at work in a siege, with their hands on what they are working: rolling an engine, swinging the ram, carrying a
+// ladder, heaving one off the wall, serving a bolt-thrower. The rig has none of these, so the arms (and for the standing
+// work the legs too) are placed by IK. While a man does any of it his sword is in its scabbard, and if he needs both
+// hands his shield is on his back (see `stow` in crowd.js).
+import * as THREE from 'three';
+import { poser, rotX } from './ik.js';
+
+const V3 = THREE.Vector3;
+const LEGS = ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
+const arm = (s) => ['upperarm_' + s, 'lowerarm_' + s, 'hand_' + s];
+/** Where the bar is that a man pushes on: so far in front of him, so high; and how far the ram carries it to and fro. */
+export const BAR = { reach: 0.5, height: 1.2, swing: 0.4 };
+/** What a man with a ladder on his arm does in place of the ordinary gaits. */
+export const CARRY = { stand: 'c_stand', ready: 'c_stand', guard: 'c_stand', walk: 'c_walk', jog: 'c_jog', sprint: 'c_jog' };
+/** Clips that need the sword put away (1), or the shield slung as well (3). */
+export const STOW = { climb: 1, c_stand: 1, c_walk: 1, c_jog: 1, push: 3, swing: 3, heave: 3, serve: 3 };
+
+export function labourClips(rig, { stand, walk, jog, free, freeWalk }) {
+  const { B, worldQ, worldP, setWorld, limb, borrow } = poser(rig);
+  const out = {};
+
+  /** Samples `src` and hands each frame to `pose`, recording the bones named. */
+  function over(name, src, posed, pose, { duration = src.duration, fps = 20, data = {} } = {}) {
+    borrow(() => {
+      const mixer = new THREE.AnimationMixer(rig.scene), act = mixer.clipAction(src);
+      act.play();
+      const n = Math.max(2, Math.round(duration * fps)), times = [], keys = [], hips = [];
+      for (let k = 0; k <= n; k++) {
+        const u = k / n;
+        // (from the top each time: the mixer leaves alone any bone whose value has not changed)
+        mixer.setTime(0); act.reset(); mixer.setTime(Math.min(u * src.duration, src.duration - 1e-4));
+        for (const t of src.tracks) { const [node, prop] = t.name.split('.'); if (posed.includes(node) || node === 'pelvis') { const v = t.createInterpolant().evaluate(Math.min(u * src.duration, src.duration - 1e-4)); if (prop === 'quaternion') B(node).quaternion.fromArray(v); else if (prop === 'position') B(node).position.fromArray(v); } }
+        rig.scene.updateMatrixWorld(true);
+        pose(u, worldP(B('root')));
+        times.push(u * duration); hips.push(...B('pelvis').position.toArray());
+        keys.push(Object.fromEntries(posed.map((b) => [b, B(b).quaternion.toArray()])));
+      }
+      act.stop(); mixer.uncacheClip(src);
+      const stretch = duration / src.duration;
+      const tracks = src.tracks.filter((t) => { const [node, prop] = t.name.split('.'); return !(posed.includes(node) && prop === 'quaternion') && !(node === 'pelvis' && prop === 'position'); }).map((t) => { const c = t.clone(); c.times = c.times.map((x) => x * stretch); return c; });
+      for (const b of posed) tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, keys.flatMap((k) => k[b])));
+      tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, hips));
+      const clip = new THREE.AnimationClip(name, duration, tracks);
+      clip.userData = { name, loop: true, duration, ...data };
+      out[name] = clip;
+    });
+  }
+
+  const lean = (bone, a) => setWorld(B(bone), rotX(a).multiply(worldQ(B(bone))));
+  /** Both hands on a bar `y` up and `z` in front, elbows down and a little out. */
+  const hands = (o, y, z, w = 0.23) => { for (const [s, k] of [['l', 1], ['r', -1]]) limb(...arm(s), new V3(o.x + k * w, o.y + y + 0.03, o.z + z - 0.09), new V3(k * 0.7, -1, -0.2)); };
+  /** Braced on the spot: hips moved, one foot well ahead of the other, both flat on the ground. */
+  const brace = (o, drop, fwd, ankle, front = 0.3, back = 0.42) => {
+    const hip = worldP(B('pelvis')).add(new V3(0, -drop, fwd));
+    B('pelvis').position.copy(B('pelvis').parent.worldToLocal(hip)); rig.scene.updateMatrixWorld(true);
+    limb('thigh_l', 'calf_l', 'foot_l', new V3(o.x + 0.13, ankle, o.z + front), new V3(0.15, 0, 1), rotX(0));
+    limb('thigh_r', 'calf_r', 'foot_r', new V3(o.x - 0.13, ankle + 0.05, o.z - back), new V3(-0.15, 0, 1), rotX(0.32));
+  };
+  const ankle = rig.bonePos.foot_l.y;
+  const BOTH = [...arm('l'), ...arm('r')];
+
+  // rolling an engine along: an ordinary walk, bent to the bar
+  over('push', freeWalk, ['spine_01', 'neck_01', ...BOTH], (u, o) => { lean('spine_01', 0.36); lean('neck_01', -0.26); hands(o, BAR.height, BAR.reach); }, { data: { speed: walk.userData.speed } });
+  // the ram: not played against the clock but by how far the beam has swung (0 drawn back, 1 home)
+  over('swing', free, ['spine_01', 'neck_01', ...LEGS, ...BOTH], (u, o) => {
+    const s = u * 2 - 1;
+    brace(o, 0.1, 0.17 * s, ankle); lean('spine_01', 0.2 + 0.2 * s); lean('neck_01', -0.14 - 0.14 * s); hands(o, BAR.height, BAR.reach + BAR.swing * s);
+  }, { duration: 1, data: { loop: false } });
+  // shoulders to a ladder's head, thrusting in short heaves
+  over('heave', free, ['spine_01', 'neck_01', ...LEGS, ...BOTH], (u, o) => {
+    const s = 0.5 - 0.5 * Math.cos(u * Math.PI * 2), k = s * s;
+    brace(o, 0.17, 0.02 + 0.14 * k, ankle, 0.34, 0.5); lean('spine_01', 0.42 + 0.14 * k); lean('neck_01', -0.3); hands(o, 0.98, 0.5 + 0.16 * k, 0.21);
+  }, { duration: 0.85 });
+  // winding back and laying a bolt-thrower: both hands on the windlass behind its slider
+  over('serve', free, ['spine_01', 'neck_01', ...LEGS, ...BOTH], (u, o) => {
+    const a = u * Math.PI * 2;
+    brace(o, 0.06, -0.04, ankle, 0.2, 0.24); lean('spine_01', 0.24 + 0.05 * Math.sin(a)); lean('neck_01', -0.14); hands(o, 1.0 + 0.1 * Math.cos(a), 0.45 + 0.1 * Math.sin(a), 0.17);
+  }, { duration: 1.1 });
+  // a ladder at the hip: the right hand has the near rail, the shield stays on the other arm
+  const grip = (u, o) => limb(...arm('r'), new V3(o.x - 0.36, o.y + 1.0, o.z + 0.08), new V3(-0.5, -0.3, -1));
+  for (const [name, src] of [['c_stand', stand], ['c_walk', walk], ['c_jog', jog]]) over(name, src, arm('r'), grip, { data: { speed: src.userData.speed } });
+  return out;
+}

@@ -68,7 +68,7 @@ export class Crowd {
    * @param rig   from loadRig
    * @param maps  from loadSoldierMaps
    * @param bake  from bakeAnimations
-   * @param types { name: capacity } for soldier types, or { name: { capacity, geometry } } for anything else on the same texture
+   * @param types { name: capacity } for soldier types, or { name: { capacity, geometry, hide } } for anything else on the same texture (hide: coloured as a horse)
    */
   constructor(rig, maps, bake, types) {
     this.group = new THREE.Group();
@@ -82,18 +82,19 @@ export class Crowd {
     const matNear = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, false);
     const matFar = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, true);
     this.materials = [matNear, matFar];
+    const hide = [false, true].map((far) => patchSkinning(makeSoldierMaterial(maps, { instanced: true, hide: true }), this.uniforms, far));
     for (const [type, spec] of Object.entries(types)) {
       const capacity = spec.capacity ?? spec, base = spec.geometry || buildSoldierGeometry(rig, type);
       if (!base.attributes.held) base.setAttribute('held', new THREE.BufferAttribute(new Float32Array(base.attributes.position.count), 1));
       const lods = LOD_RATIO.map((ratio, li) => {
         const g = new THREE.InstancedBufferGeometry();
         for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'tintMask', 'color', 'held']) g.setAttribute(k, base.attributes[k]);
-        g.setIndex(simplified(base, ratio));
+        g.setIndex(base.userData.lods?.[li] || simplified(base, ratio));
         const attr = (name, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
         const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 4), wear: attr('iWear', 2) }; // skin colour, and which face
         g.instanceCount = 0;
         const far = li === 2;
-        const mesh = new THREE.Mesh(g, far ? matFar : matNear);
+        const mesh = new THREE.Mesh(g, spec.hide ? hide[+far] : far ? matFar : matNear);
         mesh.customDepthMaterial = far ? depthFar : depthNear;
         mesh.frustumCulled = false;
         mesh.castShadow = true; mesh.receiveShadow = li < 2;

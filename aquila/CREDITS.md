@@ -5,7 +5,7 @@ The code in this folder was written for this project. It uses the following thir
 | Asset | Author | Licence | Used for |
 | --- | --- | --- | --- |
 | Universal Animation Library and Universal Animation Library 2 | Quaternius | CC0 1.0 | Body rig and all animation clips (`src/assets/soldier.glb`) |
-| "Ultimate Animated Animals" (the horse) | Quaternius | CC0 1.0 | Horse model and its gaits (`src/assets/horse.glb`). Changes: recoloured, widened, saddle cloth added. |
+| "Ultimate Animated Animals" (the horse) | Quaternius | CC0 1.0 | Horse model and its gaits (`src/assets/horse.glb`). Changes: recoloured, widened, smoothed; mane, tail, bridle, harness, saddle and cloth added. |
 | "Infinite, 3D Head Scan" | Lee Perry-Smith (www.triplegangers.com, www.ir-ltd.net) | Creative Commons Attribution 3.0 Unported | Head mesh and face texture (`src/assets/head.glb`, part of `atlas_*.jpg`, and every face in `faces_col.jpg`). Changes: mesh decimated, eyes painted open, texture colour-matched and packed into an atlas; see the next row for the other faces. |
 | Seven face variants (`src/assets/faces_col.jpg`, all but the first face) | Made for this project by editing the head scan's texture with an image model (Seedream 5.5, through Higgsfield), then warped, colour-evened and blended back onto the scan by `tools/build-faces.mjs` | Derived from the head scan above, so its Creative Commons Attribution 3.0 terms and credit carry over | The different faces of the soldiers. They are generated: none is a likeness of a real person. |
 | Kloofendal 48d Partly Cloudy (Pure Sky) HDRI | Poly Haven | CC0 1.0 | Sky and lighting |

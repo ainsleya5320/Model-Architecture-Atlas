@@ -1,12 +1,13 @@
 // The horse: a rigged, animated model (see CREDITS.md) prepared for the instanced crowd.
-// Its facets are smoothed, its flat material colours become a coat that can be tinted per animal,
-// and a saddle cloth is added. It shares the soldiers' material and animation texture.
+// Its facets are smoothed and rounded, its hide is coloured by the material (see COAT in material.js), and it is
+// given a combed mane and tail, a bridle, a harness and a saddle. It shares the soldiers' animation texture.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS } from '../assets.js';
 import { MeshBuilder, TINT } from './meshbuilder.js';
 import { tileUV } from './atlas.js';
 
+const V3 = THREE.Vector3;
 export const HORSE_SCALE = 0.42; // model units to metres: about 1.54 m at the withers
 /** Where the rider's hips go, in model units, and the bone they follow as the horse moves. */
 export const SEAT = { y: 3.5, z: 0.22, bone: 'Torso2' };
@@ -23,16 +24,16 @@ export const HORSE_ACTIONS = {
 
 /** [coat, mane] pairs, sRGB. */
 export const COATS = [
-  [0x7a4524, 0x191512], [0x5a3118, 0x14110f], [0x93552a, 0x6e3f1e], [0x3a2416, 0x100e0d],
-  [0x262019, 0x0e0d0c], [0xa39d92, 0x4a4743], [0x9c7646, 0x1a1613], [0x6e3b1c, 0x15120f],
+  [0x6b3a1e, 0x14110f], [0x4d2a16, 0x110f0d], [0x7c4522, 0x5e3318], [0x2f1e14, 0x0e0d0c],
+  [0x1f1a16, 0x0c0b0a], [0x9a948a, 0x3c3936], [0x7e6242, 0x171310], [0x5f321a, 0x120f0d],
 ];
 
 const GIRTH = 1.13; // the model is a little narrow through the barrel
 
 // How each of the model's materials is treated: [shade, tint channel]
 const PARTS = {
-  Main: [1.5, TINT.skin], Main_Dark: [1.0, TINT.skin], Main_Light: [1.8, TINT.skin], Muzzle: [0.6, TINT.skin],
-  Hair: [1.6, TINT.accent], Hooves: [0.22, TINT.none], Eye_White: [0.05, TINT.none], Eye_Black: [0.03, TINT.none],
+  Main: [1, TINT.skin], Main_Dark: [1, TINT.skin], Main_Light: [1, TINT.skin], Muzzle: [1, TINT.skin],
+  Hair: [0.85, TINT.accent], Hooves: [0.3, TINT.none], Eye_White: [0.05, TINT.none], Eye_Black: [0.03, TINT.none],
 };
 
 export async function loadHorse(url = ASSETS.horse) {
@@ -62,69 +63,226 @@ export async function loadHorse(url = ASSETS.horse) {
     o += c; oi += g.index.count;
   }
 
-  // The model is faceted: every face has its own vertices. Share normals (and coat shade) between
-  // vertices at the same place so that it shades as a smooth animal.
-  const key = (i) => Math.round(position[i * 3] * 500) + ',' + Math.round(position[i * 3 + 1] * 500) + ',' + Math.round(position[i * 3 + 2] * 500);
-  const acc = new Map();
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), fn = new THREE.Vector3();
-  const coat = (i) => PARTS[part[i]][1] === TINT.skin;
-  for (let i = 0; i < n; i++) { const k = key(i); let e = acc.get(k); if (!e) acc.set(k, (e = { n: new THREE.Vector3(), shade: 0, count: 0 })); if (coat(i)) { e.shade += PARTS[part[i]][0]; e.count++; } }
+  // The model is faceted: every face has its own vertices. Join those at the same place (hair and hide
+  // apart, as they are coloured differently) and share the normal between them, so that it shades as a smooth animal.
+  const at = (i) => Math.round(position[i * 3] * 500) + ',' + Math.round(position[i * 3 + 1] * 500) + ',' + Math.round(position[i * 3 + 2] * 500);
+  const normals = new Map(), a = new V3(), b = new V3(), c = new V3(), fn = new V3();
+  for (let i = 0; i < n; i++) if (!normals.has(at(i))) normals.set(at(i), new V3());
   for (let t = 0; t < ni; t += 3) {
     a.fromArray(position, index[t] * 3); b.fromArray(position, index[t + 1] * 3); c.fromArray(position, index[t + 2] * 3);
     fn.subVectors(b, a).cross(c.sub(a)); // length = twice the area, so big faces count for more
-    for (let k = 0; k < 3; k++) acc.get(key(index[t + k])).n.add(fn);
+    for (let k = 0; k < 3; k++) normals.get(at(index[t + k])).add(fn);
   }
+  for (const v of normals.values()) v.normalize();
 
   const rig = { scene: gltf.scene, skeleton, bones, boneIndex, clips: gltf.animations, body: { position, skinIndex, skinWeight, count: n } };
-  const mb = new MeshBuilder(rig);
-  const p = new THREE.Vector3(), nn = new THREE.Vector3(), uv = [0, 0];
-  for (let i = 0; i < n; i++) {
-    const e = acc.get(key(i)), [shade, tint] = PARTS[part[i]];
-    p.fromArray(position, i * 3); nn.copy(e.n).normalize();
-    const s = coat(i) ? e.shade / e.count : shade;
-    // a short coat: smooth, faintly mottled and with a slight sheen, which is what the atlas's skin tile is once its colour is taken out
-    const ax = Math.abs(nn.x), ay = Math.abs(nn.y), az = Math.abs(nn.z);
-    if (ax >= ay && ax >= az) tileUV('skin', p.z * 0.4, p.y * 0.4, uv); else if (ay >= az) tileUV('skin', p.z * 0.4, p.x * 0.4, uv); else tileUV('skin', p.x * 0.4, p.y * 0.4, uv);
-    mb.vertex(p, nn, [uv[0], uv[1]], mb.bodyWeights(i), tint, [s * 0.44, s * 0.76, s * 1.02].map((v) => v ** (1 / 2.2)));
-  }
-  for (let t = 0; t < ni; t++) mb.idx.push(index[t]);
-  saddle(mb, index);
+  const mb = new MeshBuilder(rig), uv = [0, 0];
+  const put = (p, nn, weights, kind) => {
+    const [shade, tint] = kind === 'hide' ? [1, TINT.skin] : PARTS[kind];
+    const ax = Math.abs(nn.x), ay = Math.abs(nn.y), az = Math.abs(nn.z), tile = kind === 'Hair' ? 'hair' : 'skin';
+    if (ax >= ay && ax >= az) tileUV(tile, p.z * 0.4, p.y * 0.4, uv); else if (ay >= az) tileUV(tile, p.z * 0.4, p.x * 0.4, uv); else tileUV(tile, p.x * 0.4, p.y * 0.4, uv);
+    return mb.vertex(p, nn, [uv[0], uv[1]], weights, tint, [shade, shade, shade]);
+  };
+  const kindOf = (i) => (PARTS[part[i]][1] === TINT.skin ? 'hide' : part[i]);
+  const joined = new Map(), coarse = [], fine = [], corner = []; // corner: by vertex of mb, { p, n, w, kind }
+  const join = (i) => {
+    const kind = kindOf(i), key = kind + at(i); let v = joined.get(key);
+    if (v === undefined) { const q = { p: new V3().fromArray(position, i * 3), n: normals.get(at(i)), w: mb.bodyWeights(i), kind }; v = put(q.p, q.n, q.w, kind); corner[v] = q; joined.set(key, v); }
+    return v;
+  };
+  for (let t = 0; t < ni; t += 3) { const q = [join(index[t]), join(index[t + 1]), join(index[t + 2])]; if (q[0] !== q[1] && q[1] !== q[2] && q[2] !== q[0]) coarse.push(...q); }
+  // Close to, every face is split in four, and the new points are pushed out to where a rounded skin would lie.
+  const halves = new Map(), pa = new V3(), pb = new V3();
+  const half = (i, j) => {
+    const key = i < j ? i + '_' + j : j + '_' + i; let v = halves.get(key);
+    if (v === undefined) {
+      const A = corner[i], B = corner[j], m = A.p.clone().add(B.p).multiplyScalar(0.5);
+      pa.copy(m).addScaledVector(A.n, -fn.subVectors(m, A.p).dot(A.n)); pb.copy(m).addScaledVector(B.n, -fn.subVectors(m, B.p).dot(B.n));
+      m.lerp(pa.add(pb).multiplyScalar(0.5), 0.7);
+      v = put(m, A.n.clone().add(B.n).normalize(), blend([[A.w, 0.5], [B.w, 0.5]]), A.kind); halves.set(key, v);
+    }
+    return v;
+  };
+  for (let t = 0; t < coarse.length; t += 3) { const [i, j, k] = coarse.slice(t, t + 3), ij = half(i, j), jk = half(j, k), ki = half(k, i); fine.push(i, ij, ki, ij, j, jk, ki, jk, k, ij, jk, ki); }
+
+  const skin = mb.pos.slice(), cast = caster(skin, fine, mb), hide = caster(skin, fine.filter((_, i) => corner[coarse[Math.floor(i / 12) * 3]].kind === 'hide'), mb);
+  const cloth = added(mb, () => saddle(mb, cast)), tack = added(mb, () => { bridle(mb, cast); harness(mb, hide); }), hair = added(mb, () => locks(mb, cast));
+  mb.idx = [...fine, ...cloth, ...tack, ...hair];
   const geometry = mb.toGeometry();
+  geometry.userData.lods = [mb.idx, [...coarse, ...cloth, ...tack, ...hair], [...coarse, ...cloth]].map((l) => new THREE.BufferAttribute(new Uint32Array(l), 1));
   geometry.boundingSphere.radius = 3.5; geometry.boundingSphere.center.set(0, 2.4, 0.5);
-  const rest = bones[boneIndex[SEAT.bone]].getWorldPosition(new THREE.Vector3()).toArray();
+  const rest = bones[boneIndex[SEAT.bone]].getWorldPosition(new V3()).toArray();
   for (const a of Object.values(HORSE_ACTIONS)) a.rest = rest; // the seat bone's place when the horse stands square
   return { ...rig, geometry };
 }
 
-/** A saddle cloth in the rider's colours with a leather pad on top, wrapped over the barrel. */
-function saddle(mb, index) {
-  const P = mb.rig.body.position;
-  // the back's outline at a given z: for each bearing from straight up, where a line from the spine leaves the barrel
-  const cy = 2.85, ray = new THREE.Ray(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), hit = new THREE.Vector3();
-  const tris = []; // those of the barrel only: the neck and tail also stand over the back
-  for (let t = 0; t < index.length; t += 3) { const z = [0, 1, 2].map((k) => P[index[t + k] * 3 + 2]), y = [0, 1, 2].map((k) => P[index[t + k] * 3 + 1]); if (Math.max(...z) > -1.4 && Math.min(...z) < 1.5 && Math.max(...y) > 1.7) tris.push(t); }
-  const reach = (z, ang) => {
-    ray.origin.set(0, cy, z); ray.direction.set(Math.sin(ang), Math.cos(ang), 0);
-    let best = 0;
-    for (const t of tris) { A.fromArray(P, index[t] * 3); B.fromArray(P, index[t + 1] * 3); C.fromArray(P, index[t + 2] * 3); if (ray.intersectTriangle(A, B, C, false, hit)) { const r = hit.distanceTo(ray.origin); if (r < 1.2 && r > best) best = r; } }
-    return best || 0.55;
-  };
-  // cloth bridges the hollows: it lies on the highest of what is just round about
-  const radius = (z, ang) => Math.max(reach(z, ang), ...[[0.12, 0], [-0.12, 0], [0.24, 0], [-0.24, 0], [0, 0.12], [0, -0.12], [0.12, 0.12], [-0.12, -0.12]].map(([dz, da]) => reach(z + dz, ang + da) - 0.015));
-  const sheet = (z0, z1, spread, lift, tile, tint, color, uvScale) => {
-    const nz = 12, na = 20, base = mb.count, p = new THREE.Vector3(), nn = new THREE.Vector3();
-    for (let iz = 0; iz <= nz; iz++) {
-      const z = z0 + ((z1 - z0) * iz) / nz;
-      for (let ia = 0; ia <= na; ia++) {
-        const ang = (ia / na - 0.5) * 2 * spread, r = radius(z, ang) + lift;
-        p.set(Math.sin(ang) * r, cy + Math.cos(ang) * r, z); nn.set(Math.sin(ang), Math.cos(ang), 0);
-        mb.vertex(p, nn, tileUV(tile, (ia / na) * uvScale[0], (iz / nz) * uvScale[1]), mb.nearestWeights(p), tint, color);
-      }
+/** What `make` adds to the mesh, as a list of its own. */
+function added(mb, make) { mb.idx = []; make(); return mb.idx; }
+
+/** Several sets of bone weights in one: sets is [[weights, share], ...]. */
+function blend(sets) {
+  const sum = new Map();
+  for (const [w, share] of sets) for (const [b, v] of w) sum.set(b, (sum.get(b) || 0) + v * share);
+  return [...sum].sort((p, q) => q[1] - p[1]).slice(0, 4);
+}
+
+/**
+ * Finds the horse's skin: cast(from, dir, { reach, test }) follows a line out of the animal and gives the last
+ * place it leaves it, { p, w }, with the weights of that very spot so that what lies there moves with the skin.
+ */
+function caster(P, index, mb) {
+  const A = new V3(), B = new V3(), C = new V3(), hit = new V3(), ray = new THREE.Ray(), bary = new V3();
+  const lists = new Map(), weights = (i) => [0, 1, 2, 3].map((k) => [mb.si[i * 4 + k], mb.sw[i * 4 + k]]).filter((w) => w[1] > 0);
+  return (from, dir, { reach = 1.2, test = null } = {}) => {
+    let list = lists.get(test);
+    if (!list) { list = []; for (let t = 0; t < index.length; t += 3) { const y = [0, 1, 2].map((k) => P[index[t + k] * 3 + 1]), z = [0, 1, 2].map((k) => P[index[t + k] * 3 + 2]); if (!test || test(y, z)) list.push(t); } lists.set(test, list); }
+    ray.origin.copy(from); ray.direction.copy(dir).normalize();
+    let best = -1, bt = -1; const p = new V3();
+    for (const t of list) {
+      A.fromArray(P, index[t] * 3); B.fromArray(P, index[t + 1] * 3); C.fromArray(P, index[t + 2] * 3);
+      if (!ray.intersectTriangle(A, B, C, false, hit)) continue;
+      const r = hit.distanceTo(from); if (r < reach && r > best) { best = r; bt = t; p.copy(hit); }
     }
+    if (bt < 0) return null;
+    A.fromArray(P, index[bt] * 3); B.fromArray(P, index[bt + 1] * 3); C.fromArray(P, index[bt + 2] * 3); THREE.Triangle.getBarycoord(p, A, B, C, bary);
+    return { p, r: best, w: blend([[weights(index[bt]), bary.x], [weights(index[bt + 1]), bary.y], [weights(index[bt + 2]), bary.z]]) };
+  };
+}
+
+const BARREL = (y, z) => Math.max(...z) > -1.4 && Math.min(...z) < 1.5 && Math.max(...y) > 1.7; // the barrel only: the neck and tail also stand over the back
+const HIDE = [1.25, 1.2, 1.15], BRASS = [1.1, 1.05, 1];
+
+/** A strap along `line`, a list of { p, n (away from the horse), w }: a flat band with rounded edges. */
+function strap(mb, line, width, { closed = false, tile = 'leather', tint = TINT.none, color = HIDE, thick = 0.022, lift = 0.004 } = {}) {
+  const N = line.length, base = mb.count, along = new V3(), side = new V3(), p = new V3(), nn = new V3(); let run = 0;
+  for (let i = 0; i < N; i++) {
+    const q = line[i], prev = line[closed ? (i + N - 1) % N : Math.max(0, i - 1)], next = line[closed ? (i + 1) % N : Math.min(N - 1, i + 1)];
+    along.subVectors(next.p, prev.p).normalize(); side.crossVectors(along, q.n).normalize();
+    if (i) run += q.p.distanceTo(line[i - 1].p);
+    for (const [u, h, tilt] of [[-1, -0.01, -1.2], [-0.72, thick, -0.4], [0.72, thick, 0.4], [1, -0.01, 1.2]]) {
+      p.copy(q.p).addScaledVector(side, u * width * 0.5).addScaledVector(q.n, h + lift); nn.copy(q.n).addScaledVector(side, tilt).normalize();
+      mb.vertex(p, nn, tileUV(tile, 0.1 + run * 0.5, 0.5 + u * 0.12), q.w, tint, color);
+    }
+  }
+  for (let i = 0; i < (closed ? N : N - 1); i++) for (let k = 0; k < 3; k++) { const r = base + i * 4 + k, t = base + ((i + 1) % N) * 4 + k; mb.quad(r, r + 1, t + 1, t); }
+}
+
+/** A brass boss where straps meet. */
+function boss(mb, q, size) {
+  const g = new THREE.SphereGeometry(size, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.45, 1);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), q.n)); g.translate(q.p.x + q.n.x * 0.02, q.p.y + q.n.y * 0.02, q.p.z + q.n.z * 0.02);
+  mb.add(g, () => q.w, 'bronze', TINT.none, [0.3, 0.3], BRASS);
+}
+
+const smoothLine = (line) => line.map((q, i) => { const a = line[i - 1], b = line[i + 1]; if (!a || !b) return q; return { ...q, p: q.p.clone().multiplyScalar(2).add(a.p).add(b.p).multiplyScalar(0.25).addScaledVector(q.n, 0.006) }; });
+
+/** Noseband, headstall, browband, cheek straps, bit and reins. */
+function bridle(mb, cast) {
+  const head = (y, z) => Math.min(...z) > 1.9 && Math.min(...y) > 3.3;
+  const X = new V3(1, 0, 0);
+  // a band round the head in the plane through c that holds X and `up`
+  const ring = (c, up, from = 0, to = Math.PI * 2, steps = 22) => {
+    const out = [], u = new V3(...up).normalize(), full = to - from > 6.2;
+    for (let i = 0; i < steps + (full ? 0 : 1); i++) { const f = from + ((to - from) * i) / steps, n = u.clone().multiplyScalar(Math.cos(f)).addScaledVector(X, Math.sin(f)), h = cast(new V3(...c), n, { test: head, reach: 0.8 }); if (h) out.push({ p: h.p, n, w: h.w }); }
+    return smoothLine(out);
+  };
+  strap(mb, ring([0, 3.8, 3.06], [0, 0.73, 0.68]), 0.075, { closed: true }); // noseband
+  strap(mb, ring([0, 4.08, 2.5], [0, 1, -0.06], 0, Math.PI * 2, 26), 0.06, { closed: true }); // over the poll behind the ears, and under the throat
+  strap(mb, ring([0, 4.12, 2.62], [0, 0.72, 0.69], -1.35, 1.35, 16), 0.07); // across the brow
+  for (const s of [1, -1]) {
+    const side = (y, z, up = 0) => { const n = new V3(s, up, 0).normalize(), h = cast(new V3(0, y, z), n, { test: head, reach: 0.8 }); return h && { p: h.p, n, w: h.w }; };
+    const line = []; for (let i = 0; i <= 9; i++) { const t = i / 9, q = side(4.12 - 0.52 * t, 2.56 + 0.56 * t); if (q) line.push(q); }
+    strap(mb, smoothLine(line), 0.065);
+    const brow = side(4.2, 2.6), bit = side(3.57, 3.13);
+    if (brow) boss(mb, brow, 0.05);
+    if (!bit) continue;
+    mb.add(new THREE.TorusGeometry(0.06, 0.014, 5, 12).rotateY(Math.PI / 2).translate(bit.p.x + s * 0.02, bit.p.y, bit.p.z), () => bit.w, 'steel', TINT.none, [0.3, 0.3]);
+    // the reins lie along the neck and come together over the withers
+    const rein = [];
+    for (let i = 0; i <= 18; i++) {
+      const t = i / 18, y = bit.p.y + (4.02 - bit.p.y) * t - Math.sin(t * Math.PI) * 0.14, z = bit.p.z + (0.72 - bit.p.z) * t;
+      const h = cast(new V3(0, y, z), new V3(s, 0, 0), { reach: 0.9 }), x = Math.max(Math.abs(bit.p.x) * (1 - t) + 0.05 * t + 0.02, h ? h.r + 0.03 : 0);
+      rein.push({ p: new V3(s * x, y, z), n: new V3(s, 0.15, 0).normalize(), w: h ? h.w : t < 0.3 ? bit.w : mb.softWeights(new V3(s * x, y, z), null, 0.25) });
+    }
+    for (let k = 0; k < 2; k++) for (let i = 1; i < 18; i++) { rein[i].p.x = Math.max(Math.abs(rein[i].p.x), (Math.abs(rein[i - 1].p.x) + Math.abs(rein[i + 1].p.x)) / 2) * s; rein[i].w = blend([[rein[i - 1].w, 0.25], [rein[i].w, 0.5], [rein[i + 1].w, 0.25]]); }
+    strap(mb, rein, 0.05, { thick: 0.012 });
+  }
+}
+
+/** The breast strap and breeching that keep the saddle from sliding, hung with bosses. */
+function harness(mb, cast) {
+  const round = (c, from, to, steps, drop) => { const out = []; for (let i = 0; i <= steps; i++) { const f = from + ((to - from) * i) / steps, n = new V3(Math.sin(f), 0, Math.cos(f)), o = new V3(c[0], c[1] - drop * Math.cos(((i / steps) - 0.5) * Math.PI), c[2]), h = cast(o, n, { test: TRUNK, reach: 1.7 }); if (h) out.push({ p: h.p, n, w: h.w }); } return smoothLine(smoothLine(out)); };
+  const breast = round([0, 3.05, 0.75], -1.75, 1.75, 26, 0.22), rump = round([0, 3.0, -0.6], Math.PI - 1.7, Math.PI + 1.7, 28, 0.3);
+  strap(mb, breast, 0.1, { lift: 0.014 }); strap(mb, rump, 0.085, { lift: 0.014 });
+  for (const f of [0.22, 0.36, 0.5, 0.64, 0.78]) boss(mb, breast[Math.round(f * (breast.length - 1))], f === 0.5 ? 0.085 : 0.06);
+  for (const f of [0.2, 0.8]) boss(mb, rump[Math.round(f * (rump.length - 1))], 0.06);
+}
+const TRUNK = (y, z) => Math.min(...y) > 1.5 && Math.max(...y) < 3.9 && Math.max(...z) < 2.2;
+
+/** Mane, forelock and tail: tapering locks laid over the model's own solid ones. */
+function locks(mb, cast) {
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // line: [{ p, n, w }], side: which way the lock is broad
+  const lock = (line, side, width) => {
+    const base = mb.count, N = line.length, tone = 0.7 + rnd() * 0.75, u0 = rnd() * 0.7, p = new V3(), nn = new V3();
+    line.forEach((q, i) => { const t = i / (N - 1), w = width * 0.5 * (t > 0.99 ? 0.06 : 1 - t * t * 0.75), c = tone * (0.85 + t * 0.3); for (const k of [-1, 1]) { p.copy(q.p).addScaledVector(q.side || side, k * w); nn.copy(q.n).addScaledVector(q.side || side, k * 0.5).normalize(); mb.vertex(p, nn, tileUV('hair', u0 + (k + 1) * 0.12, t * 0.9), q.w, TINT.accent, [c, c, c]); } });
+    for (let i = 0; i < N - 1; i++) { const r = base + i * 2; mb.quad(r, r + 1, r + 3, r + 2); }
+  };
+  const axis = (t) => new V3(0, 2.95 + 1.3 * t, 1.42 + 1.12 * t), back = new V3(0, 0.63, -0.78), along = new V3(0, 0.78, 0.63), X = new V3(1, 0, 0);
+  for (let i = 0; i < 46; i++) {
+    const t = 0.04 + (0.96 * (i + rnd() * 0.8)) / 46, s = i % 5 === 4 ? -1 : 1, top = cast(axis(t), back, { reach: 1.5 }); if (!top) continue;
+    const len = (s > 0 ? 0.62 : 0.36) * (0.8 + rnd() * 0.45) * (0.65 + 0.35 * Math.sin(t * Math.PI)), sweep = 0.05 + rnd() * 0.16, line = [{ p: top.p.clone().addScaledVector(back, 0.02 + rnd() * 0.02), n: back, w: top.w }];
+    for (let k = 1; k <= 5; k++) {
+      const f = k / 5, o = new V3(0, top.p.y - len * f, top.p.z - sweep * f), h = cast(o, X.clone().multiplyScalar(s), { reach: 1 }), last = line[k - 1];
+      const x = Math.max(h ? h.r + 0.025 + 0.02 * (1 - f) + rnd() * 0.012 : 0, Math.abs(last.p.x) * 0.98);
+      line.push({ p: o.setX(s * Math.max(x, 0.07)), n: new V3(s, 0.35 * (1 - f), 0).normalize(), w: h ? h.w : last.w });
+    }
+    lock(line, along, 0.15 + rnd() * 0.07);
+  }
+  const brow = (y, z) => Math.min(...z) > 2.2 && Math.min(...y) > 3.7 && Math.max(...y) < 4.62;
+  for (let i = 0; i < 8; i++) {
+    const x0 = (i - 3.5) * 0.03, x1 = 0.05 + x0 * 0.55 + (rnd() - 0.5) * 0.05, len = 0.8 + (1 - Math.abs(i - 3.5) / 3.5) * 0.5 + rnd() * 0.2, line = [];
+    for (let k = 0; k <= 5; k++) { const f = 1.45 - (k / 5) * len, x = x0 + ((x1 - x0) * k) / 5, n = new V3(0, Math.sin(f), Math.cos(f)), h = cast(new V3(x, 4.12, 2.6), n, { test: brow, reach: 0.9 }); if (h) line.push({ p: h.p.addScaledVector(n, 0.03 + rnd() * 0.012), n, w: h.w }); }
+    if (line.length > 2) lock(line, X, 0.085);
+  }
+  const names = ['Tail1', 'Tail2', 'Tail3', 'Tail4', 'Tail5', 'Tail6', 'Tail7'], J = names.map((k) => mb.rig.bones[mb.rig.boneIndex[k]].getWorldPosition(new V3()));
+  const curve = new THREE.CatmullRomCurve3(J), end = J[6].clone(), tail = (y, z) => Math.max(...z) < -1.35;
+  for (let i = 0; i < 40; i++) {
+    const f = (i / 40) * 6.283 + rnd() * 0.2, t0 = 0.2 + rnd() * 0.36, run = 0.4 + rnd() * 0.32, line = [], flare = 0.04 + rnd() * 0.06;
+    for (let k = 0; k <= 6; k++) {
+      const g = k / 6, t = t0 + run * g, over = Math.max(0, t - 1), c = curve.getPoint(Math.min(1, t)); if (over) c.copy(end).add(new V3(0, -over * 2.2, 0));
+      const T = curve.getTangent(Math.min(1, t)), dir = new V3().crossVectors(X, T).normalize().multiplyScalar(Math.cos(f)).addScaledVector(X, Math.sin(f)), h = cast(c, dir, { test: tail, reach: 0.45 }), r = h && !over ? h.r + 0.015 + flare * g : line.length ? line[k - 1].r * 0.93 : 0.12;
+      const b = Math.min(5.999, Math.min(1, t) * 6), j = Math.floor(b);
+      line.push({ p: c.addScaledVector(dir, r), n: dir, r, side: T.cross(dir).normalize(), w: blend([[mb.bone(names[j]), 1 - (b - j)], [mb.bone(names[j + 1]), b - j]]) });
+    }
+    lock(line, X, 0.13 + rnd() * 0.05);
+  }
+}
+
+/** A saddle cloth in the rider's colours, edged with braid, and on it a leather saddle with a horn at each corner. */
+function saddle(mb, cast) {
+  const cy = 2.85, dir = (ang) => new V3(Math.sin(ang), Math.cos(ang), 0), seen = new Map();
+  const reach = (z, ang) => { const key = z.toFixed(3) + ',' + ang.toFixed(3); let h = seen.get(key); if (!h) { h = cast(new V3(0, cy, z), dir(ang), { test: BARREL }) || { r: 0.55, w: mb.nearestWeights(dir(ang).multiplyScalar(0.55).add(new V3(0, cy, z))) }; seen.set(key, h); } return h; };
+  // cloth bridges the hollows: it lies on the highest of what is just round about
+  const radius = (z, ang) => Math.max(reach(z, ang).r, ...[[0.12, 0], [-0.12, 0], [0.24, 0], [-0.24, 0], [0, 0.12], [0, -0.12], [0.12, 0.12], [-0.12, -0.12]].map(([dz, da]) => reach(z + dz, ang + da).r - 0.015));
+  const on = (z, ang, lift) => { const n = dir(ang); return { p: n.clone().multiplyScalar(radius(z, ang) + lift).add(new V3(0, cy, z)), n, w: reach(z, ang).w }; };
+  const sheet = (z0, z1, spread, lift, tile, tint, color, uvScale) => {
+    const nz = 12, na = 20, base = mb.count;
+    for (let iz = 0; iz <= nz; iz++) for (let ia = 0; ia <= na; ia++) { const q = on(z0 + ((z1 - z0) * iz) / nz, (ia / na - 0.5) * 2 * spread, lift); mb.vertex(q.p, q.n, tileUV(tile, 0.04 + (ia / na) * uvScale[0], 0.04 + (iz / nz) * uvScale[1]), q.w, tint, color); }
     for (let iz = 0; iz < nz; iz++) for (let ia = 0; ia < na; ia++) { const q = base + iz * (na + 1) + ia; mb.quad(q, q + 1, q + na + 2, q + na + 1); }
   };
-  sheet(-0.8, 1.0, 1.7, 0.065, 'cloth', TINT.cloth, [1, 1, 1], [2, 2]);
-  sheet(-0.28, 0.72, 0.62, 0.095, 'leather', TINT.none, [1.25, 1.2, 1.15], [1, 1]);
+  sheet(-0.8, 1.0, 1.7, 0.075, 'cloth', TINT.cloth, [1, 1, 1], [0.92, 0.92]);
+  const edge = []; // round the cloth's two sides and its back
+  for (let i = 0; i <= 10; i++) edge.push(on(1.0 - 0.18 * i, -1.7, 0.075));
+  for (let i = 1; i <= 24; i++) edge.push(on(-0.8, -1.7 + (3.4 * i) / 24, 0.075));
+  for (let i = 1; i <= 10; i++) edge.push(on(-0.8 + 0.18 * i, 1.7, 0.075));
+  strap(mb, edge, 0.09, { tile: 'cloth', color: [0.95, 0.78, 0.42], thick: 0.014 });
+  sheet(-0.34, 0.78, 0.66, 0.12, 'leather', TINT.none, HIDE, [0.9, 0.9]);
+  for (const z of [-0.26, 0.7]) for (const s of [1, -1]) {
+    const q = on(z, s * 0.42, 0.1), lean = new V3(s * 0.45, 1, z < 0 ? -0.25 : 0.3).normalize();
+    const g = new THREE.CylinderGeometry(0.035, 0.085, 0.3, 8, 2).translate(0, 0.13, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), lean)).translate(q.p.x, q.p.y, q.p.z);
+    mb.add(g, () => q.w, 'leather', TINT.none, [0.4, 0.4], HIDE);
+  }
 }
 
 const RIDER_HIP = 0.9; // how far above his own origin a seated rider's seat is

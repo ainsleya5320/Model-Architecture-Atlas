@@ -24,6 +24,27 @@ const SOIL = `
       mix(mix(soilAt(i + vec3(0, 0, 1)), soilAt(i + vec3(1, 0, 1)), f.x), mix(soilAt(i + vec3(0, 1, 1)), soilAt(i + vec3(1, 1, 1)), f.x), f.y), f.z);
   }`;
 
+// A horse's hide, worked out from the place on the animal. Its legs, muzzle and ears take the colour of its mane, as a
+// bay's do; greys are dappled; and `mark` says which feet are white and whether there is a star or a blaze on the face.
+const COAT = `
+  if (vHide > 0.5) {
+    vec3 h = vRest; float fur = soil(h * vec3(46.0, 13.0, 34.0)), broad = soil(h * 1.9 + 3.0), side = abs(h.x);
+    vec3 coat = mix(vec3(dot(vHideC, vec3(0.3, 0.59, 0.11))), vHideC, 0.86) * 0.86 * (0.84 + 0.32 * broad) * (0.9 + 0.2 * fur);
+    float pale = smoothstep(0.16, 0.34, vHideC.g) * (1.0 - smoothstep(0.1, 0.3, vHideC.r - vHideC.b));
+    float dapple = smoothstep(0.32, 0.62, soil(h * 5.2) * 0.75 + soil(h * 11.0) * 0.25);
+    coat *= mix(1.0, 0.62 + 0.55 * dapple, pale * smoothstep(1.5, 2.2, h.y) * smoothstep(2.6, 1.6, h.z));
+    coat *= 1.0 + 0.28 * smoothstep(2.35, 1.95, h.y) * smoothstep(1.5, 1.8, h.y); // paler under the belly
+    float points = max(max(smoothstep(1.75, 0.95, h.y + (broad - 0.5) * 0.5) * 0.86, smoothstep(3.0, 3.42, h.z) * 0.72), smoothstep(4.45, 4.8, h.y) * 0.7);
+    coat = mix(coat, vManeC * (0.8 + 0.5 * fur), points);
+    float mark = floor(vMark + 0.5), face = mod(mark, 4.0), feet = floor(mark / 4.0), foot = (h.x > 0.0 ? 1.0 : 0.0) + (h.z > 0.3 ? 2.0 : 0.0);
+    float white = mod(floor(feet / exp2(foot)), 2.0) * smoothstep(0.05, -0.05, h.y - 0.62 - foot * 0.09 + (soil(h * 9.0) - 0.5) * 0.35);
+    float brow = step(3.6 + (3.4 - h.z) * 1.02, h.y) * step(2.7, h.z), edge = (soil(h * 14.0) - 0.5) * 0.07;
+    if (face > 2.5) white = max(white, brow * smoothstep(0.02, -0.02, side - 0.075 + edge) * step(h.y, 4.42));
+    else if (face > 1.5) white = max(white, brow * smoothstep(0.02, -0.02, length(vec2(side, (h.y - 4.28) * 0.8)) - 0.075 + edge));
+    coat = mix(coat, vec3(0.5, 0.475, 0.43) * (0.8 + 0.25 * fur), white);
+    diffuseColor.rgb = coat;
+  }`;
+
 /**
  * One PBR material for every soldier. Per-vertex `tintMask` (cloth, accent, skin) is multiplied by
  * three colours that come from uniforms (single figure) or instance attributes (crowd).
@@ -31,7 +52,7 @@ const SOIL = `
  * (single figure) or rides in the fourth component of the instance's skin tint (crowd). Head
  * vertices are the ones whose UVs lie in the atlas's top-left quarter (see headUV in atlas.js).
  */
-export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0 } = {}) {
+export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, hide = false } = {}) {
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, map: maps.col, normalMap: maps.nor, roughnessMap: maps.orm, metalnessMap: maps.orm, metalness: 1, roughness: 1, envMapIntensity: 1 });
   mat.normalScale.set(1, 1);
   const u = {
@@ -51,18 +72,21 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0 }
         attribute vec3 tintMask;
         ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held;'}
         varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear;
+        ${hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : ''}
         ${instanced ? 'attribute vec2 iWear;' : 'uniform vec2 wear;'}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, tintMask.y) * mix(vec3(1.0), ${instanced ? 'iTintSkin.rgb' : 'tintSkin'}, tintMask.z);
+        ${hide ? 'vHide = tintMask.z; vMark = iTintSkin.w; vHideC = iTintSkin.rgb; vManeC = iTintAccent;' : ''}
         vRest = position; vWear = ${instanced ? 'iWear' : 'wear'};
         float faceN = ${instanced ? 'iTintSkin.w' : 'faceIndex'}, faceRow = floor(faceN / 4.0 + 0.01);
         vFace = uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0) : vec3(0.5, 0.5, 0.0);`);
     if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `transformed *= ${STOWED('stow')};\n#include <project_vertex>`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; uniform sampler2D faceMap;' + SOIL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; uniform sampler2D faceMap;' + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL)
       .replace('#include <map_fragment>', `vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
 diffuseColor *= atlasColor;
 diffuseColor.rgb *= vTint;
+${hide ? COAT : ''}
         // the battle on him: mud from the ground up, dust all over, and blood in splashes (vRest is where the point lies on the man at rest)
         float sn = soil(vRest * 7.0), sf = soil(vRest * 27.0 + 5.0), skinOff = vFace.z > 0.5 ? 0.45 : 1.0;
         float mud = clamp(vWear.x * (smoothstep(0.95, 0.0, vRest.y + (sn - 0.5) * 0.7) * 1.1 + smoothstep(0.45, 0.8, sn * 0.6 + sf * 0.4) * 0.45), 0.0, 0.85) * skinOff;
@@ -70,8 +94,8 @@ diffuseColor.rgb *= vTint;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.115, 0.075) * (0.7 + 0.6 * sf), mud);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.092, 0.009, 0.007) * (0.6 + 0.8 * sf), gore);`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= (1.0 - mud) * (1.0 - gore);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) roughnessFactor = 0.56; else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) metalnessFactor = 0.0;\n' : '') + 'metalnessFactor *= (1.0 - mud) * (1.0 - gore);');
     // light thrown back up from sunlit ground and grass: without it every shaded cloak, shield and horse goes black
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       float up = normalize((vec4(normal, 0.0) * viewMatrix).xyz).y;
@@ -79,6 +103,6 @@ diffuseColor.rgb *= vTint;
       #include <opaque_fragment>`);
     mat.userData.shader = sh;
   };
-  mat.customProgramCacheKey = () => 'soldier' + (instanced ? 'I' : 'S');
+  mat.customProgramCacheKey = () => 'soldier' + (instanced ? 'I' : 'S') + (hide ? 'H' : '');
   return mat;
 }

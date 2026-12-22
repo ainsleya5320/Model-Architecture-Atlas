@@ -263,7 +263,7 @@ function makeGrass(count, radius) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = WIND; sh.uniforms.tMarks = { value: MARKS.texture };
     // fade tufts into the ground texture with distance instead of popping
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind; uniform sampler2D tMarks;').replace('#include <project_vertex>', `
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind; uniform sampler2D tMarks; varying float vSteep;').replace('#include <project_vertex>', `
       vec4 wp = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       float gd = distance(wp.xyz, cameraPosition);
       transformed.y *= 1.0 - smoothstep(55.0, 95.0, gd);
@@ -273,9 +273,14 @@ function makeGrass(count, radius) {
       // gusts run across the field: the tops of the blades bend, their feet stay
       float gust = uWind * 1.9 - wp.x * 0.35 - wp.z * 0.26, bend = (sin(gust) + 0.5 * sin(gust * 2.3 + wp.x * 1.7) + 0.6) * 0.045 * uv.y;
       transformed.x += bend * dot(vec2(0.8, 0.6), normalize(instanceMatrix[0].xz)); transformed.z += bend * dot(vec2(0.8, 0.6), normalize(instanceMatrix[2].xz));
+      // seen from above a card is only a dark line: there the blades splay away from the eye, and show their sunlit side
+      vec3 look = normalize(cameraPosition - wp.xyz); vSteep = max(smoothstep(0.3, 0.85, look.y), smoothstep(7.0, 15.0, cameraPosition.y - wp.y) * 0.9);
+      vec2 splay = -normalize(look.xz + vec2(1e-4)) * uv.y * vSteep * 0.34;
+      transformed.x += dot(splay, normalize(instanceMatrix[0].xz)); transformed.z += dot(splay, normalize(instanceMatrix[2].xz));
       #include <project_vertex>`);
     // Blades are lit as if they were the ground (straight up), whichever way a card faces.
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
   };
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);

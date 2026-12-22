@@ -36,7 +36,7 @@ const SKIN = [0xffffff, 0xf2dccb, 0xe6cbb5, 0xfff0e6];
 const ANY_FACE = Array.from({ length: FACES }, (_, i) => i); // a look may name its own mix of faces (see tools/build-faces.mjs for who is who)
 const GROUP_LABEL = { all: 'All troops', foot: 'Infantry', bows: 'Archers', horse: 'Cavalry' };
 const lin = (hex, v = 1) => { const c = new THREE.Color(hex); return [c.r * v, c.g * v, c.b * v]; };
-const MY_HORSE = { skin: lin(0xcfcac0), accent: lin(0x6a6660), cloth: lin(0x8f2a20) }; // the commander rides a grey
+const MY_HORSE = { skin: lin(0xb4aea4), accent: lin(0x5a5652), cloth: lin(0x8f2a20), face: 0 }; // the commander rides a grey
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
 export async function createStage() {
@@ -68,7 +68,7 @@ export async function createStage() {
   status('Drilling…', 0.6); await nextFrame();
   const bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]);
   status('Issuing arms…', 0.75); await nextFrame();
-  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' ? 8 : TYPES[t].standard ? 24 : 420])) });
+  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' ? 8 : TYPES[t].standard ? 24 : 420])) });
   world.scene.add(crowd.group);
   const figure = await makeFigure(rig, 'centurion', { tints: { cloth: 0x8f2a20, accent: 0xffffff, skin: 0xffffff }, face: 3 });
   world.scene.add(figure);
@@ -566,7 +566,7 @@ export async function createStage() {
     coats = battle.agents.map((a, i) => {
       if (!a.mounted) return null;
       const h = (n) => Math.floor(((a.seed * 7919 * n) % 1) * 1000), [coat, mane] = COATS[h(1) % COATS.length];
-      return { skin: lin(coat), accent: lin(mane), cloth: tints[i].cloth, size: 0.96 + (h(2) % 9) / 100, side: h(3) % 2 ? 1 : -1 };
+      return { skin: lin(coat), accent: lin(mane), cloth: tints[i].cloth, face: (h(5) % 4) + 4 * (h(7) % 3 ? h(11) & h(13) & 15 : 0), size: 0.96 + (h(2) % 9) / 100, side: h(3) % 2 ? 1 : -1 };
     });
     groups = GROUPS.filter((g) => g === 'all' || battle.units.some((u) => u.team === TEAM.ROME && u.group === g));
     group = 'all';

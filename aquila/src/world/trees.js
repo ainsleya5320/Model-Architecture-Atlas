@@ -51,7 +51,7 @@ function material(maps, wind) {
         vec3 tn = mix(textureLod(normalMap, cell(vPick.x), max(0.0, lod - 1.0)).xyz, textureLod(normalMap, cell(vPick.y), max(0.0, lod - 1.0)).xyz, vPick.z) * 2.0 - 1.0;
         normal = normalize((viewMatrix * vec4(vRight * tn.x + vec3(0.0, tn.y, 0.0) + vToCam * tn.z + vec3(0.0, 0.55, 0.0), 0.0)).xyz);`)
       // sunlight comes through leaves, so the shaded side of a crown is never black
-      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.5, 0.52, 0.34) * 0.9;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.5, 0.52, 0.34) * 0.75;\n#include <opaque_fragment>');
   };
   return mat;
 }
@@ -90,7 +90,7 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind }) {
     const mix = MIX[F.kind] || MIX.meadow;
     let n = 0;
     const plant = (x, z, k, height) => {
-      const y = heightAt(x, z), size = height * SHEET.trees[k].frame, v = 0.82 + rnd() * 0.32, warm = (rnd() - 0.5) * 0.14;
+      const y = heightAt(x, z), size = height * SHEET.trees[k].frame, v = (0.82 + rnd() * 0.32) * (k === SCRUB ? 0.62 : 0.86), warm = (rnd() - 0.5) * 0.14;
       where.setXYZW(n, x, y - 0.12, z, rnd() * 6.28); kind.setX(n, k);
       mesh.setMatrixAt(n, m.makeScale(size, size, size));
       mesh.setColorAt(n, col.setRGB(v * (1 + warm) * F.tint[0] * 1.75, v * F.tint[1] * 1.75, v * (1 - warm) * 0.95 * F.tint[2] * 1.75));

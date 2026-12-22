@@ -228,7 +228,8 @@ listed in `CREDITS.md`. It expects `rpg/`, `swishes/`, `rpg80/`, `impact/`, `ste
 folders plus `death_pain_grunts.wav`, `crowd_shouting.ogg` and `gallop/gallop_01.ogg`, and needs ffmpeg.
 
 The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in `assets-src/horse/`;
-`npm run horse` trims it to the clips the game uses.
+`npm run horse` trims it to the clips the game uses. The coat is worked out in the material (`COAT` in
+`src/soldier/material.js`); the mane, tail, tack and saddle are built in `src/soldier/horse.js` when the game loads.
 
 The sheet of faces (`src/assets/faces_col.jpg`) is built by `npm run faces` from the head scan's
 texture and seven edits of it in `assets-src/faces/` (the files named in that script, 2048² each). The

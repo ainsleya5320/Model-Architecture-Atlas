@@ -118,7 +118,7 @@ export const speedOf = (kind) => (UNITS[kind].role === 'horse' ? 3 : 2);
  */
 export const UNITS = {
   watch: { name: 'Town watch', short: 'Watch', culture: 'roman', type: 'levy', men: 40, cost: 70, upkeep: 7, barracks: 0, power: 0.6, turns: 1 },
-  auxilia: { name: 'Auxiliary cohort', short: 'Auxilia', culture: 'roman', type: 'auxiliary', men: 40, cost: 140, upkeep: 15, barracks: 1, power: 1.05, turns: 1 },
+  auxilia: { name: 'Auxiliary spearmen', short: 'Auxilia', culture: 'roman', type: 'auxiliary', men: 40, cost: 140, upkeep: 15, barracks: 1, power: 1.05, turns: 1 },
   legion: { name: 'Legionary cohort', short: 'Legionaries', culture: 'roman', type: 'legionary', men: 40, cost: 230, upkeep: 24, barracks: 2, power: 1.5, turns: 2 },
   warband: { name: 'Warband', short: 'Warband', culture: 'barbarian', type: 'tribesman', men: 46, cost: 80, upkeep: 10, barracks: 0, power: 0.75, turns: 1, fury: true },
   swords: { name: 'Sworn swords', short: 'Sworn swords', culture: 'barbarian', type: 'noble', men: 36, cost: 200, upkeep: 23, barracks: 1, power: 1.35, turns: 2, fury: true },
@@ -128,8 +128,8 @@ export const UNITS = {
   riders: { name: 'Noble horse', short: 'Noble horse', culture: 'barbarian', type: 'cavalry', role: 'horse', men: 16, cost: 210, upkeep: 22, barracks: 1, power: 3.0, turns: 2 },
   bowmen: { name: 'Bowmen', short: 'Bowmen', culture: 'civilised', type: 'archer', role: 'bows', men: 24, cost: 100, upkeep: 11, barracks: 0, power: 0.75, turns: 1 },
   lancers: { name: 'Light horse', short: 'Light horse', culture: 'civilised', type: 'lighthorse', role: 'horse', men: 16, cost: 150, upkeep: 17, barracks: 1, power: 2.3, turns: 1 },
-  levy: { name: 'Citizen levy', short: 'Levy', culture: 'civilised', type: 'levy', men: 44, cost: 75, upkeep: 10, barracks: 0, power: 0.65, turns: 1 },
-  heavy: { name: 'Armoured foot', short: 'Armoured foot', culture: 'civilised', type: 'heavy', men: 40, cost: 190, upkeep: 23, barracks: 1, power: 1.3, turns: 2 },
+  levy: { name: 'Citizen spears', short: 'Levy', culture: 'civilised', type: 'levy', men: 44, cost: 75, upkeep: 10, barracks: 0, power: 0.65, turns: 1 },
+  heavy: { name: 'Armoured spearmen', short: 'Armoured foot', culture: 'civilised', type: 'heavy', men: 40, cost: 190, upkeep: 23, barracks: 1, power: 1.3, turns: 2 },
 };
 /** Companies that sell themselves by the season, by the people whose country they are found in: [troop kind, what they are called]. */
 export const COMPANIES = {

@@ -127,8 +127,9 @@ export function buildActionClips(rig) {
   }
   out.shoot = shootClip(rig, out.b_stand);
   out.climb = climbClip(rig, out.stand);
-  Object.assign(out, labourClips(rig, { guard: out.guard, stand: out.stand, walk: out.walk, jog: out.jog, free: out.b_stand, freeWalk: out.b_walk }));
+  Object.assign(out, labourClips(rig, out));
   out.deathL = mirrored(rig, out.death, 'deathL'); out.deathBackL = mirrored(rig, out.deathBack, 'deathBackL');
+  out.l_deathL = mirrored(rig, out.l_death, 'l_deathL'); out.l_deathBackL = mirrored(rig, out.l_deathBack, 'l_deathBackL');
   // the same again for men on horseback
   const seat = seatedPose(rig, byName.Idle_Loop), hip = byName.Idle_Loop.tracks.find((t) => t.name === 'pelvis.position').values.slice(0, 3);
   for (const name of MOUNTED) {

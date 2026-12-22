@@ -93,15 +93,16 @@ export class Command {
   move(dx, dy) { this.px = clamp(this.px + dx, 0, innerWidth - 1); this.py = clamp(this.py + dy, 0, innerHeight - 1); }
   wheel(dy) { this.far = clamp(this.far * Math.exp(Math.sign(dy) * 0.16), 16, 105); }
   down(button) {
-    const g = this.ground(this.px, this.py);
+    const on = this.hud.radar.at(this.px, this.py), g = on || this.ground(this.px, this.py);
     if (this.press) { this.press = this.plan = null; return; } // the other button thinks better of it
-    this.press = { button, x: this.px, y: this.py, g: g && { ...g }, drag: false };
+    this.press = { button, x: this.px, y: this.py, g: g && { ...g }, drag: false, map: !!on };
   }
   up(button) {
     const P = this.press; if (!P || P.button !== button) return;
     this.press = null;
     const add = this.input.keys.has('ShiftLeft') || this.input.keys.has('ShiftRight') || this.input.keys.has('ControlLeft');
     if (button === 0) {
+      if (P.map) { this.x = clamp(P.g.x, -110, 110); this.z = clamp(P.g.z, -110, 110); return; } // the plan in the corner: look there
       const chip = this.chipAt(this.px, this.py); if (chip && !P.drag) { this.onChip?.(chip); return; }
       if (!add) this.selected.clear();
       if (P.drag) {
@@ -110,7 +111,7 @@ export class Command {
       } else { const u = this.unitAt(this.px, this.py); if (u && u.team === TEAM.ROME && !u.routed) { if (add && this.selected.has(u)) this.selected.delete(u); else this.selected.add(u); } }
       this.onPick?.();
     } else if (button === 2 && this.selected.size) {
-      const units = this.picked(), foe = !P.drag && this.unitAt(P.x, P.y), quick = performance.now() / 1000 - this.clicked.t < 0.4 && Math.hypot(this.clicked.x - P.x, this.clicked.y - P.y) < 12;
+      const units = this.picked(), foe = !P.drag && !P.map && this.unitAt(P.x, P.y), quick = performance.now() / 1000 - this.clicked.t < 0.4 && Math.hypot(this.clicked.x - P.x, this.clicked.y - P.y) < 12;
       this.clicked = { t: performance.now() / 1000, x: P.x, y: P.y };
       if (foe && foe.team !== TEAM.ROME && !foe.routed) { if (this.battle.setOn(units, foe)) this.hud.say(`${this.calls(units)} at the enemy ${foe.name.toLowerCase()}.`); }
       else if (P.g) {
@@ -150,6 +151,7 @@ export class Command {
     return v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.15 ? null : { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
   }
   unitAt(px, py) {
+    if (this.hud.radar.at(px, py)) return null;
     const row = [...this.hud.unitRows].find(([, r]) => { const b = r.getBoundingClientRect(); return px >= b.left && px <= b.right && py >= b.top && py <= b.bottom; }); if (row) return row[0];
     let best = null, bd = 24;
     for (const u of this.battle.units) { const s = this.screen(u); if (!s) continue; const d = Math.hypot(s.x - px, s.y - 14 - py); if (d < bd) { bd = d; best = u; } }
@@ -173,7 +175,7 @@ export class Command {
       this.x = clamp(this.x + (s * f - c * r) * v, -110, 110); this.z = clamp(this.z + (c * f + s * r) * v, -110, 110);
       this.farNow += (this.far - this.farNow) * Math.min(1, dt * 9);
       const P = this.press;
-      if (P && !P.drag && Math.hypot(this.px - P.x, this.py - P.y) > DRAG) P.drag = true;
+      if (P && !P.drag && !P.map && Math.hypot(this.px - P.x, this.py - P.y) > DRAG) P.drag = true;
     }
     const tilt = 0.62 + 0.42 * clamp((this.farNow - 16) / 70, 0, 1), h = Math.sin(tilt) * this.farNow, b = Math.cos(tilt) * this.farNow;
     this.at.set(this.x, this.heightAt(this.x, this.z) + 1, this.z);

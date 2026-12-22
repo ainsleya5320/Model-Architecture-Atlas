@@ -590,11 +590,22 @@ export function sword(mb, matrix, bone, kind = 'gladius') {
   addProp(mb, new THREE.SphereGeometry(0.5, 10, 6), M([0, -grip / 2 - 0.016, 0], [0, 0, 0], long ? [0.05, 0.04, 0.03] : [0.052, 0.046, 0.046]), bone, long ? 'bronze' : 'wood', { uvScale: [0.3, 0.3] });
 }
 
+/** A thrusting spear, gripped a little behind its middle: a leaf of iron at one end and a spike at the other. */
+export const SPEAR = { fore: 1.42, aft: 0.78 };
+export function spear(mb, matrix, bone) {
+  const part = (g, y, tile, scale) => addProp(mb, g, new THREE.Matrix4().multiplyMatrices(matrix, place([0, y, 0], [0, 0, 0], scale)), bone, tile, { uvScale: [0.3, 1] });
+  part(new THREE.CylinderGeometry(0.0115, 0.0145, SPEAR.fore + SPEAR.aft, 7), (SPEAR.fore - SPEAR.aft) / 2, 'wood');
+  part(new THREE.CylinderGeometry(0.0125, 0.0165, 0.1, 7), SPEAR.fore, 'steel');
+  part(bladeGeometry(0.24, 0.052, 0.013, 0.15), SPEAR.fore + 0.04, 'steel');
+  part(new THREE.ConeGeometry(0.015, 0.13, 7).rotateX(Math.PI), -SPEAR.aft - 0.05, 'bronze');
+  part(new THREE.CylinderGeometry(0.0165, 0.0165, 0.13, 7), 0, 'leather');
+}
+
 /** Scabbard hanging at the hip, with the hilt of the sword that shows in it when it is put away. side: +1 left, -1 right. */
-export function scabbard(mb, { side = -1, length = 0.5, sword = 'gladius' } = {}) {
+export function scabbard(mb, { side = -1, length = 0.5, sword = 'gladius', kept = false } = {}) {
   const long = sword === 'long', h = new THREE.Matrix4().multiplyMatrices(place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]), place([0, length / 2, 0]));
   const part = (g, y, tile, scale) => addProp(mb, g, new THREE.Matrix4().multiplyMatrices(h, place([0, y, 0], [0, 0, 0], scale)), 'pelvis', tile, { uvScale: [0.3, 0.3] });
-  mb.hold = HELD.hilt;
+  mb.hold = kept ? 0 : HELD.hilt; // (a spearman's sword stays where it is)
   part(new THREE.CylinderGeometry(0.0135, 0.015, 0.09, 8), 0.065, long ? 'leather' : 'wood');
   for (const [y, w] of [[0.012, long ? 0.1 : 0.085], [0.125, 0.052]]) part(new THREE.SphereGeometry(0.5, 8, 5), y, long ? 'bronze' : 'wood', [w, 0.034, 0.042]);
   mb.hold = 0;

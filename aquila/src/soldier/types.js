@@ -15,18 +15,18 @@ const LONG = { length: 0.13, hang: 1, color: BROWN, fringe: 0.03 }, LIMED = { le
 export const TYPES = {
   legionary: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial' }, shield: 'scutum', sword: 'gladius' },
   centurion: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial', crest: 'transverse' }, shield: 'scutum', sword: 'gladius', greaves: true },
-  auxiliary: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'gladius' },
-  levy: { faction: 'rome', armour: 'tunic', hair: {}, shield: 'oval', sword: 'gladius', plain: true },
-  heavy: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, shield: 'oval', sword: 'gladius', plain: true },
+  auxiliary: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'gladius', spear: true },
+  levy: { faction: 'rome', armour: 'tunic', hair: {}, shield: 'oval', sword: 'gladius', spear: true, plain: true },
+  heavy: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, shield: 'oval', sword: 'gladius', spear: true, plain: true },
   tribesman: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, shield: 'oval', sword: 'long' },
   noble: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, shield: 'oval', sword: 'long' },
   // variants of the above, mixed into the ranks so that no two neighbours look alike
   legionary_b: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'scutum', sword: 'gladius' },
   tribesman_b: { faction: 'gaul', armour: 'none', bare: true, hair: LIMED, moustache: FAIR, shield: 'oval', sword: 'long' },
   tribesman_c: { faction: 'gaul', armour: 'tunic', hair: { color: RED }, beard: { color: RED, length: 0.03 }, shield: 'oval', sword: 'long' },
-  levy_b: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, shield: 'round', sword: 'gladius', plain: true },
-  heavy_b: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BLACK, length: 0.02 }, shield: 'oval', sword: 'gladius', plain: true },
-  hoplite: { faction: 'rome', armour: 'cuirass', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.82, 0.8, 0.74] }, beard: { color: BLACK, length: 0.016 }, shield: 'round', sword: 'gladius', greaves: true, plain: true },
+  levy_b: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, shield: 'round', sword: 'gladius', spear: true, plain: true },
+  heavy_b: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BLACK, length: 0.02 }, shield: 'oval', sword: 'gladius', spear: true, plain: true },
+  hoplite: { faction: 'rome', armour: 'cuirass', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.82, 0.8, 0.74] }, beard: { color: BLACK, length: 0.016 }, shield: 'round', sword: 'gladius', spear: true, greaves: true, plain: true },
   // the enemy's commander, with a crest to be seen by (see Battle.crown)
   chief_gaul: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze', crest: 'fore-aft', crestColor: [0.5, 0.06, 0.04] }, moustache: FAIR, shield: 'oval', sword: 'long' },
   chief_civ: { faction: 'rome', armour: 'cuirass', helmet: { style: 'imperial', tile: 'bronze', crest: 'transverse', crestColor: [0.86, 0.83, 0.76] }, beard: { color: BLACK, length: 0.02 }, shield: 'round', sword: 'gladius', greaves: true, plain: true },
@@ -87,7 +87,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     kit.breeches(mb);
     kit.shoes(mb);
     if (def.greaves) kit.legWraps(mb, { tile: 'bronze' });
-    kit.scabbard(mb, { side: -1, sword: def.sword });
+    kit.scabbard(mb, { side: -1, sword: def.sword, kept: def.spear });
   } else {
     kit.trousers(mb);
     if (def.armour === 'mail') { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2], under: 0.024 }); kit.scarf(mb); }
@@ -111,7 +111,8 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     mb.hold = HELD.slung; shield(kit.place([0, 1.13, -0.25], [0.06, Math.PI, def.shield === 'scutum' ? 0 : 0.35]), 'spine_02');
   }
   mb.hold = HELD.sword;
-  kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword);
+  if (def.spear) kit.spear(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r');
+  else kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword);
   mb.hold = 0;
   return mb.toGeometry();
 }

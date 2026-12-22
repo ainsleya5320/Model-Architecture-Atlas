@@ -133,6 +133,13 @@ async function quickBattle() {
       await s.run({ build: (o) => battleFromArmies({ ...o, mine: rome, theirs: gaul, enemyAttacks: !attack, moraleBonus: attack ? [0, 8] : [8, 0] }), field: { terrain, snow: lying, weather, defender: attack ? 1 : -1, town: { culture: attack ? 'barbarian' : 'roman', walls: +walls }, storm: { breach: +breach, defences: { pitch: +(params.get('ready') || '').includes('pitch'), scorpion: +(params.get('ready') || '').includes('scorpion') }, works: params.has('works') ? worksFrom(params.get('works')) : null } }, intro: { sub: 'A storm', fine: 'Test.' }, exit: 'Back to the menu', withdraw: 'Quit the field' });
       return showMenu();
     }
+    if (params.get('field')) {
+      // test: field=heavy,levy|cavalry,tribesman puts any troops on the field, ours | theirs (side=defend: they come to us; look=2|1: whose colours each wears)
+      const { battleFromArmies } = await import('./battle/scenario.js'), [a, b] = params.get('field').split('|'), [la, lb] = (params.get('look') || '0|1').split('|');
+      const army = (l, f) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: l.split(',').map((type, i) => ({ type, men: { cavalry: 16, lighthorse: 16, archer: 24, noble: 36, tribesman: 46 }[type] || 40, xp: 0, name: `${type[0].toUpperCase()}${type.slice(1)} ${i + 1}`, fury: type === 'tribesman', look: LOOKS[f] })) });
+      await s.run({ build: (o) => battleFromArmies({ ...o, mine: army(a, +la), theirs: army(b, +lb), enemyAttacks: params.get('side') === 'defend' }), field: { terrain, snow: lying, weather }, intro: { sub: 'A trial of arms', fine: '' } });
+      return showMenu();
+    }
     const chief = NAMES[1], one = (l) => l[Math.floor(Math.random() * l.length)], lord = params.has('auto') ? params.get('chief') : `${one(chief.first)} ${one(chief.second)}`;
     await s.run({ build: (o) => { const b = standardBattle(o); if (lord) b.crown(lord); return b; }, field: { terrain, snow: lying, weather }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, ${WEATHER[weather].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.${lord ? ` ${lord} leads them: look for the crest.` : ''}` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
   } catch (err) {

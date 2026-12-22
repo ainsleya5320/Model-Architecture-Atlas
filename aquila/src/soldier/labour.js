@@ -12,10 +12,13 @@ const arm = (s) => ['upperarm_' + s, 'lowerarm_' + s, 'hand_' + s];
 export const BAR = { reach: 0.5, height: 1.2, swing: 0.4 };
 /** What a man with a ladder on his arm does in place of the ordinary gaits. */
 export const CARRY = { stand: 'c_stand', ready: 'c_stand', guard: 'c_stand', walk: 'c_walk', jog: 'c_jog', sprint: 'c_jog' };
+/** What a man with a spear levelled does in place of the ordinary clips: the shaft over his shoulder and past the rim of his shield. */
+export const LEVEL = Object.fromEntries(['ready', 'guard', 'walk', 'jog', 'sprint', 'crouch', 'creep', 'thrust', 'overhead', 'block', 'bash', 'hit', 'hitHead', 'stagger'].map((k) => [k, 'l_' + k]));
 /** Clips that need the sword put away (1), or the shield slung as well (3). */
 export const STOW = { climb: 1, c_stand: 1, c_walk: 1, c_jog: 1, push: 3, swing: 3, heave: 3, serve: 3 };
 
-export function labourClips(rig, { guard, stand, walk, jog, free, freeWalk }) {
+export function labourClips(rig, all) {
+  const { guard, stand, walk, jog, b_stand: free, b_walk: freeWalk } = all;
   const { B, worldQ, worldP, setWorld, limb, borrow } = poser(rig);
   const out = {};
 
@@ -100,9 +103,32 @@ export function labourClips(rig, { guard, stand, walk, jog, free, freeWalk }) {
       limb(...arm('r'), new V3(o.x - 0.31, o.y + 1.06 + bob, o.z + 0.24), new V3(-0.55, -1, -0.5)); aim(new V3(0, 1, 0.14).normalize());
     }, { data: { speed: src.userData.speed } });
   }
+  // a spear levelled: the fist beside and above the shoulder, the shaft over it; and the two thrusts with it
+  const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  /** `fwd`: how far the arm is driven out (0 at the ready, 1 at full stretch). `dip`: how steeply the point looks down. */
+  const level = (o, fwd, dip, high = 0) => {
+    const s = worldP(B('upperarm_r'));
+    limb(...arm('r'), new V3(Math.min(s.x, o.x - 0.12) - 0.1 + 0.1 * fwd, s.y + 0.17 + high - 0.1 * fwd, s.z - 0.02 + 0.5 * fwd), new V3(-1, -0.25 + 0.2 * fwd, -0.35));
+    aim(new V3(0.03, -dip, 1).normalize());
+  };
+  for (const key of Object.keys(LEVEL)) {
+    const src = all[key], d = src.userData, blow = key === 'thrust' || key === 'overhead', flinch = { block: 0.05, hit: 0.1, hitHead: 0.12, stagger: 0.22, bash: 0.1 }[key] || 0;
+    over('l_' + key, src, blow ? ['spine_01', ...arm('r')] : arm('r'), (u, o) => {
+      const t = u * src.duration;
+      if (blow) {
+        const back = ease(t / d.chamber) * (1 - ease((t - d.chamber) / (d.hit - d.chamber))), out = ease((t - d.chamber) / (d.hit - d.chamber)) * (1 - ease((t - d.hit - 0.1) / 0.45)), hi = key === 'overhead' ? 1 : 0;
+        lean('spine_01', 0.1 * out - 0.05 * back); level(o, out - 0.34 * back, 0.1 + hi * (0.12 + 0.16 * out), hi * 0.07);
+      } else level(o, 0.025 * Math.sin(u * Math.PI * 2), 0.1 + flinch * Math.sin(Math.PI * Math.min(1, u * 1.2)));
+    }, { fps: blow ? 30 : 20, data: { ...d, name: 'l_' + key } });
+  }
+  // falling, he lets the spear go flat with him: it would stand up out of the ground otherwise
+  for (const key of ['death', 'deathBack']) {
+    const src = all[key], z = new V3();
+    over('l_' + key, src, ['hand_r'], (u) => { z.set(0, 0, 1).applyQuaternion(worldQ(B('hand_r'))); z.y *= 1 - ease(u * 1.7); if (z.lengthSq() < 0.05) z.set(0.5, 0, 1); aim(z.normalize()); }, { data: { ...src.userData, name: 'l_' + key } });
+  }
   // drawing the sword: hand to the hilt, up and out, and round to the guard. From the right hip (Romans) or the left.
   for (const [name, side] of [['drawR', -1], ['drawL', 1]]) {
-    const P0 = new V3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), P = new V3(), ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    const P0 = new V3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), P = new V3();
     over(name, guard, ['spine_01', 'neck_01', ...arm('r')], (u, o) => {
       P0.copy(worldP(B('hand_r'))); Q0.copy(worldQ(B('hand_r')));
       const to = ease(u / 0.34), up = ease((u - 0.4) / 0.24), on = ease((u - 0.6) / 0.4);

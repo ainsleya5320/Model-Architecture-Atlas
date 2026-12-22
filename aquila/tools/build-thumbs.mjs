@@ -9,9 +9,10 @@ const base = process.argv[2] || 'http://localhost:5173', only = process.argv[3]?
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 400)));
-await page.goto(base + '/tools/thumbs.html'); await page.waitForFunction('window.READY===true', null, { timeout: 90000 });
 for (const [name, S] of Object.entries(SHEETS)) {
   if (only && !only.includes(name)) continue;
+  // (afresh for each sheet: saving one makes the dev server reload the page)
+  await page.goto(base + '/tools/thumbs.html'); await page.waitForFunction('window.READY===true', null, { timeout: 90000 });
   const parts = [], K = 2; // (each picture is taken at twice its size and brought down, for smooth edges)
   for (const [i, shot] of S.shots.entries()) {
     const png = Buffer.from((await page.evaluate((s) => window.shoot(s), { ...shot, w: S.w * K, h: S.h * K })).split(',')[1], 'base64');

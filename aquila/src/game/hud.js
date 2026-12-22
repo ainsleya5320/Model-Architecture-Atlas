@@ -1,5 +1,7 @@
 // On-screen battle interface (plain DOM over the canvas).
 import { TEAM, ORDERS, BLOCK_FOR } from '../battle/sim.js';
+import { Cards } from './cards.js';
+import { Radar } from './radar.js';
 
 const $ = (id) => document.getElementById(id);
 const ORDER_LABEL = { hold: 'Hold', follow: 'Follow me', advance: 'Advance', charge: 'Charge', wall: 'Shield wall' };
@@ -30,7 +32,8 @@ export class Hud {
     this.groupEl = document.createElement('div');
     this.groupEl.className = 'order group'; this.groupEl.innerHTML = '<kbd>Tab</kbd><span></span>';
     $('orders').prepend(this.groupEl);
-    this.unitRows = new Map();
+    this.cards = new Cards($('units')); this.unitRows = this.cards.rows;
+    this.radar = new Radar($('radar'));
     this.feed = [];
   }
 
@@ -44,13 +47,7 @@ export class Hud {
   show(on) { this.el.hidden = !on; }
 
   reset(battle) {
-    $('units').innerHTML = ''; this.unitRows.clear();
-    for (const u of battle.units) {
-      if (u.team !== TEAM.ROME) continue;
-      const row = document.createElement('div');
-      row.className = 'unit'; row.innerHTML = `<span class="n">${u.name}</span><span class="c"></span><span class="m"></span>`;
-      $('units').appendChild(row); this.unitRows.set(u, row);
-    }
+    this.cards.reset(battle.units.filter((u) => u.team === TEAM.ROME));
     $('feed').innerHTML = ''; this.feed = [];
     this.markT = this.blowT = this.hurtT = 0; this.watching = null; $('hurt').style.opacity = $('hitmark').style.opacity = $('blow').style.opacity = 0;
     $('nameA').textContent = battle.sides?.[0] || 'Rome'; $('nameB').textContent = battle.sides?.[1] || 'Gauls';
@@ -98,13 +95,9 @@ export class Hud {
     $('romeBar').style.width = (r.alive / total) * 100 + '%'; $('gaulBar').style.width = (g.alive / total) * 100 + '%';
 
     let order = null;
-    for (const [u, row] of this.unitRows) {
-      row.children[1].textContent = u.alive;
-      row.children[2].textContent = u.alive === 0 ? 'destroyed' : u.routed ? 'routing' : u.wavering ? 'wavering' : u.morale > 70 ? 'eager' : 'steady';
-      const mine = this.group === 'all' || u.group === this.group;
-      row.className = 'unit' + (u.routed ? ' rout' : u.wavering ? ' waver' : '') + (mine ? '' : ' aside');
-      if (!u.routed && mine && u.alive > 0) order = order ?? u.order;
-    }
+    const spoken = (u) => this.group === 'all' || u.group === this.group;
+    for (const u of this.unitRows.keys()) if (!u.routed && u.alive > 0 && spoken(u)) { order = u.order; break; }
+    this.cards.update(spoken, battle.scale, dt);
     for (const o in this.orders) this.orders[o].classList.toggle('on', o === order);
     this.rally.classList.toggle('cool', battle.rallyCooldown > 0);
     this.rally.lastChild.textContent = battle.rallyCooldown > 0 ? `Rally ${Math.ceil(battle.rallyCooldown)}` : 'Rally';

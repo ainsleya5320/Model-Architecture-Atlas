@@ -211,7 +211,18 @@ A shield stops a blow from any side in front of you, at a cost in stamina. Meeti
 matching direction costs much less, and doing it just before it lands turns the blow aside and
 staggers the attacker. The red marker near the crosshair shows where the next blow is coming from.
 
-Both sides throw javelins as the lines close: legionaries two pila each, most others one. A raised
+**Spears.** Auxiliaries, the Town watch and the foot of Carthage and the Greek cities carry a long spear over the rim of the
+shield. It reaches further than a sword, so the second rank can fight too, but it is worth half as much against a man who has got inside
+the point. Holding or advancing in formation and facing the right way, spearmen stop a cavalry charge: the horse is
+checked and often its rider with it. From the side, from behind, or on a loose charge of their own they have no such
+protection. They carry no javelins. (`SPEAR` in `src/battle/sim.js` has the numbers.)
+
+**The unit cards** along the foot of the screen show each unit's picture, the men left, its nerve (the bar), its order,
+its missiles (the upright bar), and whether it is fighting or running. **The plan** in the top corner shows every man in the fight, with
+the way you are looking always up. From the commander's view both can be clicked: a card picks its unit; on the plan, left-click
+looks at a place and right-click sends the picked units there.
+
+Swordsmen throw javelins as the lines close: legionaries two pila each, warbands one. A raised
 shield stops most of them, but a man at a run cannot use his properly, and men who stand to receive a charge keep their
 throw until it is close.
 
@@ -245,8 +256,8 @@ return to his ranks), or let them go, which he will remember when you want peace
 
 **When they wait for you**, they throw their javelins from a standing line and then go in all together, with their
 horse behind the line until it is at grips. In a fair fight (equal campaign strength, the player standing idle,
-`npm run fair`) a plain charge won 28 of 30 on Easy, 14 on Normal and 8 on Hard; holding against their attack won
-27, 20 and 14. A waiting army of tribesmen of equal strength beat the plain charge every time on Normal and Hard.
+`npm run fair`) a plain charge won 24 of 26 on Easy, 9 on Normal and 4 on Hard; holding against their attack won
+24, 19 and 11. Spearmen, having nothing to throw, stand with their points down until you are close and then go in. A waiting army of tribesmen of equal strength beat the plain charge every time on Normal and Hard.
 
 **Your cavalry, told to hold,** watches theirs: when it charges and comes within 60 m, yours rides out to meet it and goes
 back to its place afterwards.
@@ -317,6 +328,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/battle/formation.js`, `src/game/command.js` | The commander's view: where units stand when sent somewhere or drawn up along a line, and the overhead camera, pointer, flags and markers. |
 | `src/battle/pins.js` | Arrows and javelins that stay in the men and shields they hit, and the javelin in a thrower's hand. |
 | `src/battle/marks.js` | What a battle leaves behind: churned ground and trampled grass, stains where men fell, dirt and blood on the men. Only for show (`B` hides the blood). |
+| `src/game/cards.js`, `src/game/radar.js` | The unit cards and the small plan of the field. |
 | `src/battle/hands.js` | What a man has in his right hand: a javelin carried upright until he throws or meets the enemy, then the sword, drawn. Only for show. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
@@ -394,6 +406,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   of proper body meshes on the same rig (Quaternius "Universal Base Characters") would be a drop-in
   upgrade.
 - There is no music, and horses have no voice: only hooves.
+- A spearman whose sword would serve him better never draws it, and on a ladder his spear is simply out of sight.
 - A man draws his sword with a proper motion if he is standing or walking, but on the run it is simply in his hand; a second
   javelin likewise appears in the fist once the first has gone. The player keeps his sword in hand until he readies a javelin, and then the one simply takes the place of the other.
 - Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.

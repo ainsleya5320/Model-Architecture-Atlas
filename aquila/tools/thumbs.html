@@ -46,7 +46,7 @@ function man(m) {
     seatOffset(C, clip, clipFrame(C[clip], t), yaw, HORSE_SCALE, 1, o);
     const r = clipRow(C['m_' + (m.pose || 'stand')], m.t || 0);
     crowd.add(m.type, m.x + o.x, y + o.y, m.z + o.z, yaw, r, r, 0, 1, tint, m.stow || 0);
-  } else { const r = clipRow(C[m.pose || 'stand'], m.t || 0); crowd.add(m.type, m.x, y, m.z, yaw, r, r, 0, 1, tint, m.stow || 0); }
+  } else { const r = clipRow(C[(TYPES[m.type]?.spear && { stand: 'j_stand', ready: 'j_stand', guard: 'l_guard', slash: 'l_thrust' }[m.pose || 'stand']) || m.pose || 'stand'], m.t || 0); crowd.add(m.type, m.x, y, m.z, yaw, r, r, 0, 1, tint, m.stow || 0); }
 }
 const modelsFor = (type, f) => LOOKS[f].models?.[type] || MODELS[type] || [type];
 const paint = (hex, rough = 0.9, metal = 0) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
@@ -66,7 +66,7 @@ const SHOTS = {
       return { cam: [-0.05, 1.8, 5.9], look: [-0.16, 1.5, 0], fov: 25 };
     }
     const pose = bow ? 'shoot' : 'stand';
-    man({ type: pool[0], f, i: 0, x: 0, z: 0, yaw: bow ? -0.75 : kind === 'legion' ? 0.78 : 0.62, pose, t: bow ? 1.15 : 0.3 });
+    man({ type: pool[0], f, i: 0, x: 0, z: 0, yaw: bow ? -0.75 : kind === 'legion' ? 0.78 : TYPES[pool[0]]?.spear ? 0.44 : 0.62, pose, t: bow ? 1.15 : 0.3 });
     man({ type: pool[1 % pool.length], f, i: 1, x: -0.72, z: -1.15, yaw: -0.36, pose: bow ? 'b_stand' : 'stand', t: 0.8 });
     man({ type: pool[2 % pool.length], f, i: 2, x: 0.8, z: -1.25, yaw: -0.36, pose: bow ? 'b_stand' : 'stand', t: 1.4 });
     return { cam: [-0.1, 1.5, 3.7], look: [bow ? -0.04 : 0.1, bow ? 1.34 : 1.3, 0], fov: bow ? 18.5 : 17 };
@@ -150,6 +150,9 @@ const SHOTS = {
     return view;
   },
 };
+
+/** For looking at motions, not for the game: one man after another, each held at a moment of a clip. s: { type, f, poses: [[clip, seconds]], yaw } */
+SHOTS.poses = (s) => { const n = s.poses.length; s.poses.forEach(([pose, t], i) => { const r = clipRow(C[pose], t), L = LOOKS[s.f || 0]; crowd.add(s.type, (i - (n - 1) / 2) * 1.5, 0, 0, s.yaw ?? 1.2, r, r, 0, 1, { cloth: lin(L.cloth[0]), accent: lin(L.accent[0]), skin: lin(SKIN[0]), face: 0 }, 0); }); return { cam: [0, 1.6, n * 2.6], look: [0, 1.05, 0], fov: 30, sun: [-3, 6, 5], span: n }; };
 
 /** Takes one picture and hands it back as a PNG. s: { what, w, h, ...its own settings } */
 window.shoot = (s) => {

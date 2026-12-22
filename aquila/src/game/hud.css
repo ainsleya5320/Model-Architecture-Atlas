@@ -21,7 +21,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 
 #chief { position: absolute; left: 0; top: 0; padding: 1px 7px; font-size: 13px; font-variant: small-caps; letter-spacing: 0.05em; white-space: nowrap; color: #f0d9a8; background: rgba(60, 14, 10, 0.62); border-bottom: 1px solid #c2503c; }
 #chief[hidden] { display: none; }
-#tip { position: absolute; right: 16px; bottom: 92px; width: 290px; padding: 11px 14px; background: var(--panel); border-right: 3px solid var(--gold); font-size: 15px; line-height: 1.45; opacity: 0; transition: opacity 0.4s; }
+#tip { position: absolute; right: 16px; bottom: 150px; width: 290px; padding: 11px 14px; background: var(--panel); border-right: 3px solid var(--gold); font-size: 15px; line-height: 1.45; opacity: 0; transition: opacity 0.4s; }
 #tip.on { opacity: 1; }
 #tip kbd { font: inherit; color: var(--gold); }
 #reticle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
@@ -41,14 +41,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 /* a blow taken: the edge of the view reddens on the side it came from; badly hurt, the whole edge stays dark */
 #hurt { position: absolute; inset: 0; opacity: 0; }
 
-#units { position: absolute; left: 16px; bottom: 60px; display: flex; flex-direction: column; gap: 5px; }
-.unit { display: grid; grid-template-columns: 118px 34px 78px; gap: 8px; align-items: baseline; padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--rome); }
-.unit .n { font-variant: small-caps; letter-spacing: 0.05em; }
-.unit .c { text-align: right; }
-.unit .m { color: var(--dim); font-style: italic; font-size: 13px; }
-.unit.waver .m { color: #e0b070; } .unit.rout { opacity: 0.6; } .unit.rout .m { color: #e08a78; }
+/* the player's units: a card each, along the foot of the screen */
+#units { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); display: flex; gap: 4px; }
+.unit { position: relative; width: min(56px, calc((100vw - 40px) / var(--n) - 4px)); aspect-ratio: 56 / 74; background: linear-gradient(#6d614c, #2f281e); border: 1px solid rgba(0, 0, 0, 0.75); outline: 1px solid var(--line); overflow: hidden; }
+.unit img { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 4px); object-fit: cover; object-position: 50% 20%; }
+.unit .num { position: absolute; left: 3px; top: 1px; font-size: 11px; letter-spacing: 0.04em; color: #f3ead2; }
+.unit .state { position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; } .unit svg { display: block; width: 100%; height: 100%; fill: #f3ead2; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.unit .foot { position: absolute; left: 0; right: 0; bottom: 4px; display: flex; justify-content: space-between; align-items: center; padding: 6px 3px 1px; background: linear-gradient(transparent, rgba(12, 9, 6, 0.85) 60%); }
+.unit .doing { width: 11px; height: 11px; opacity: 0.85; } .unit b { font-weight: normal; font-size: 13px; line-height: 1; font-variant-numeric: tabular-nums; }
+.unit .nerve, .unit .shot { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #14100b; } .unit .nerve i { display: block; height: 100%; background: #86a656; } .unit .nerve i.mid { background: #cfa545; } .unit .nerve i.low { background: #d2573f; }
+.unit .shot { left: auto; top: 18px; bottom: 24px; right: 3px; width: 3px; height: auto; background: rgba(12, 9, 6, 0.6); transform: scaleY(-1); } .unit .shot i { display: block; width: 100% !important; background: #a9bccd; }
+.unit.waver { outline-color: #e6a23c; animation: waver 0.9s infinite alternate; } @keyframes waver { to { outline-color: #6a4a1c; } }
+.unit.loss::after { content: ''; position: absolute; inset: 0; background: rgba(190, 30, 16, 0.2); }
+.unit.rout img { filter: grayscale(1) brightness(0.75); } .unit.gone img { filter: grayscale(1) brightness(0.3); } .unit.gone .state { opacity: 0.4; } .unit.rout .nerve, .unit.gone .nerve { visibility: hidden; }
+#radar { position: absolute; left: 16px; top: 14px; width: 172px; height: 172px; }
 
-#self { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); width: 300px; }
+#self { position: absolute; left: 50%; bottom: 138px; transform: translateX(-50%); width: 300px; }
 .meter { height: 8px; margin-top: 4px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(0, 0, 0, 0.65); }
 .meter i { display: block; height: 100%; width: 100%; }
 .meter.health i { background: #9c3a2e; } .meter.stamina i { background: #b9a468; }
@@ -64,7 +72,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 .order.on { color: var(--ink); border-color: var(--gold); background: rgba(60, 44, 22, 0.78); }
 .order.cool { opacity: 0.5; }
 .order.group { color: var(--ink); border-color: var(--gold); margin-right: 8px; }
-.unit.aside { opacity: 0.5; }
+.unit.aside { opacity: 0.45; }
 
 #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(20, 17, 14, 0.55), rgba(10, 8, 6, 0.9)); }
 #overlay[hidden] { display: none; }
@@ -93,7 +101,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 
 /* the commander's view */
 #hud.above #reticle, #hud.above #self, #hud.above #hurt, #hud.above .order.own { display: none; }
-.unit.picked { border-color: var(--gold); background: rgba(60, 44, 22, 0.78); }
+.unit.picked { outline: 2px solid var(--gold); transform: translateY(-5px); }
+#hud.above .unit { width: min(66px, calc((100vw - 40px) / var(--n) - 4px)); }
 #command .flag { position: absolute; left: 0; top: 0; width: 34px; padding: 3px 0 0; text-align: center; background: rgba(18, 15, 12, 0.82); border: 1px solid rgba(0, 0, 0, 0.7); border-top: 3px solid var(--rome); line-height: 1; }
 #command .flag.theirs { border-top-color: var(--gaul); }
 #command .flag svg { width: 15px; height: 15px; fill: var(--ink); display: block; margin: 0 auto; }
@@ -103,7 +112,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #command .time { position: absolute; top: 14px; right: 18px; padding: 6px 14px; background: var(--panel); border: 1px solid var(--line); font-variant: small-caps; letter-spacing: 0.08em; }
 #command .time::after { content: 'Space stops it · V back to the line · wheel to zoom · Q E to turn'; display: block; font-size: 12px; font-variant: normal; letter-spacing: 0; color: var(--dim); }
 #command.deploy .time { max-width: 250px; } #command.deploy .time::after { line-height: 1.4; content: 'Enter begins the battle · 1 to 5 give the order they start on · wheel to zoom · Q E to turn'; }
-#command .tip { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); width: min(560px, 44vw); box-sizing: border-box; padding: 7px 14px; background: var(--panel); border: 1px solid var(--line); text-align: center; font-size: 14.5px; font-style: italic; }
+#command .tip { position: absolute; left: 50%; bottom: 158px; transform: translateX(-50%); width: min(560px, 44vw); box-sizing: border-box; padding: 7px 14px; background: var(--panel); border: 1px solid var(--line); text-align: center; font-size: 14.5px; font-style: italic; }
 #command .tip b { display: block; font-style: normal; font-weight: normal; font-variant: small-caps; letter-spacing: 0.06em; color: var(--gold); }
 #command .box { position: absolute; border: 1px solid var(--gold); background: rgba(201, 164, 92, 0.14); }
 #command .name { position: absolute; left: 0; top: 0; padding: 3px 9px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }

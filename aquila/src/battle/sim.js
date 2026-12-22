@@ -33,16 +33,19 @@ export const TIMING = {
 export const STATS = {
   legionary: { hp: 100, armour: 0.45, guard: 0.62, damage: 34, reach: 1.5, morale: 72, speed: 4.1, mix: [0.62, 0.26, 0.12] },
   centurion: { hp: 135, armour: 0.5, guard: 0.7, damage: 38, reach: 1.5, morale: 88, speed: 4.2, mix: [0.55, 0.3, 0.15] },
-  auxiliary: { hp: 90, armour: 0.3, guard: 0.54, damage: 33, reach: 1.5, morale: 62, speed: 4.3, mix: [0.5, 0.35, 0.15] },
+  auxiliary: { hp: 90, armour: 0.3, guard: 0.54, damage: 33, reach: 1.9, morale: 62, speed: 4.3, mix: [0.8, 0, 0.2], spear: true },
   tribesman: { hp: 85, armour: 0.08, guard: 0.4, damage: 39, reach: 1.72, morale: 60, speed: 4.6, mix: [0.18, 0.52, 0.3] },
-  levy: { hp: 80, armour: 0.1, guard: 0.5, damage: 30, reach: 1.5, morale: 52, speed: 4.4, mix: [0.5, 0.35, 0.15] },
-  heavy: { hp: 105, armour: 0.4, guard: 0.62, damage: 35, reach: 1.5, morale: 72, speed: 4.1, mix: [0.55, 0.3, 0.15] },
+  levy: { hp: 80, armour: 0.1, guard: 0.5, damage: 27, reach: 1.9, morale: 52, speed: 4.4, mix: [0.8, 0, 0.2], spear: true },
+  heavy: { hp: 105, armour: 0.4, guard: 0.62, damage: 30, reach: 1.9, morale: 72, speed: 4.1, mix: [0.8, 0, 0.2], spear: true },
   noble: { hp: 112, armour: 0.33, guard: 0.55, damage: 42, reach: 1.72, morale: 76, speed: 4.4, mix: [0.2, 0.5, 0.3] },
   // horse and rider are one target; speed is the gallop
   cavalry: { hp: 150, armour: 0.35, guard: 0.5, damage: 40, reach: 1.95, morale: 76, speed: 9.4, mix: [0.15, 0.6, 0.25], mounted: true },
   lighthorse: { hp: 125, armour: 0.1, guard: 0.42, damage: 35, reach: 1.95, morale: 64, speed: 10.2, mix: [0.2, 0.6, 0.2], mounted: true },
   archer: { hp: 70, armour: 0.05, guard: 0.2, damage: 20, reach: 1.35, morale: 52, speed: 4.6, mix: [1, 0, 0], bow: true },
 };
+// Spears. close: nearer than this (m) the point is past his man, and the blow is worth `cramped` of itself. horse: what it is worth against a
+// horse or its rider. A horse ridden at the front of a formed body of them runs on to the points: how often, how hard, and what is left of its own blow.
+export const SPEAR = { close: 1.15, cramped: 0.5, horse: 1.5, set: 0.8, wound: 3.6, blunt: 0.5 };
 export const GROUPS = ['all', 'foot', 'bows', 'horse'];
 /** How each arm is drawn up: files across, and room per man (or horse). */
 export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 } };
@@ -50,8 +53,8 @@ const MOUNT_REACH = 3;
 const HORSE = { hp: 130, walk: 2.2, canter: 6.2, gallop: 9.4, reach: 0.5, share: 0.38 }; // the player's own mount; share = how many blows aimed at him land on it
 const CONTACT = new Set(['wound', 'death', 'block', 'parry', 'impact']);
 const groupOf = (type) => (STATS[type].mounted ? 'horse' : STATS[type].bow ? 'bows' : 'foot');
-// javelins each man carries (the legionary's are the heavy pilum)
-const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 1, tribesman: 1, levy: 1, heavy: 1, noble: 0, cavalry: 0, lighthorse: 3, archer: 0 };
+// javelins each man carries (the legionary's are the heavy pilum; spearmen have none)
+const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 0, tribesman: 1, levy: 0, heavy: 0, noble: 0, cavalry: 0, lighthorse: 3, archer: 0 };
 /** The enemy's commander: how much tougher than his men, how far they see him, what seeing him is worth, and what losing him costs. */
 const CHIEF = { hp: 1.8, near: 24, heart: 2, loss: 9 };
 const BOW = { speed: 42, range: 78, min: 12, arrows: 24 };
@@ -125,7 +128,7 @@ export class Battle {
 
   // ---------- setup ----------
   addUnit({ team, name, type, count, cols, x, z, facing, spacing = 0.95, rankSpacing = 1.1, order = 'hold', mix = null, loose = 0, quality = 1, fury = false, look = null, ref = null }) {
-    const unit = { id: this.units.length, team, name, type, cols, spacing, rankSpacing, loose, order, anchor: { x, z }, facing, agents: [], start: count, baseMorale: STATS[type].morale * (0.9 + 0.1 * quality) + (quality - 1) * 30, fury, look, ref, quality, morale: STATS[type].morale, shock: 0, rally: 0, routed: false, wavering: false, engaged: false, speed: 1.5, cx: x, cz: z, alive: count, awake: team === TEAM.ROME, mounted: !!STATS[type].mounted, bow: !!STATS[type].bow, group: groupOf(type) };
+    const unit = { id: this.units.length, team, name, type, cols, spacing, rankSpacing, loose, order, anchor: { x, z }, facing, agents: [], start: count, baseMorale: STATS[type].morale * (0.9 + 0.1 * quality) + (quality - 1) * 30, fury, look, ref, quality, morale: STATS[type].morale, shock: 0, rally: 0, routed: false, wavering: false, engaged: false, speed: 1.5, cx: x, cz: z, alive: count, awake: team === TEAM.ROME, mounted: !!STATS[type].mounted, bow: !!STATS[type].bow, spears: !!STATS[type].spear, group: groupOf(type) };
     if (unit.mounted) this.hasMounted = true;
     this.units.push(unit);
     for (let i = 0; i < count; i++) {
@@ -1436,6 +1439,7 @@ export class Battle {
     let dmg = a.st.damage * KIND_DAMAGE[a.kind] * (0.8 + this.rand() * 0.4) * scale * charge * TUNE.lethality;
     dmg *= 1 - b.st.armour * (a.kind === 'thrust' ? 0.8 : 1);
     if (side === 'rear') dmg *= 1.5; else if (side === 'flank') dmg *= 1.2;
+    if (a.st.spear && !a.bearer && a.kind !== 'bash') { if (b.mounted) dmg *= SPEAR.horse; else if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < SPEAR.close ** 2) dmg *= SPEAR.cramped; }
     if (b.routing) dmg *= 1.4;
     if (b.climb > 0 && !b.span && !b.isPlayer) dmg *= TUNE.ladderHurt; else if (a.climb > 0 && !a.span && !a.isPlayer) dmg *= TUNE.ladderBlow; // the man above has the best of it
     if (a.isPlayer) dmg *= 2.6; // the player's blows are worth two or three of anyone else's
@@ -1661,7 +1665,7 @@ export class Battle {
       let best = null, bd = 1e9;
       for (const e of this.units) {
         if (e.team === u.team || e.alive === 0 || e.routed || (u.prey && !u.prey.routed && u.prey.alive > 0 && e !== u.prey)) continue;
-        const d = Math.hypot(e.cx - u.cx, e.cz - u.cz) - (e.engaged ? 30 : 0) - (e.bow ? 22 : 0) + (e.order === 'wall' ? 25 : 0);
+        const d = Math.hypot(e.cx - u.cx, e.cz - u.cz) - (e.engaged ? 30 : 0) - (e.bow ? 22 : 0) + (e.order === 'wall' ? 25 : 0) + (e.spears && !e.engaged ? 20 : 0);
         if (d < bd) { bd = d; best = e; }
       }
       if (!best) return;
@@ -1825,8 +1829,10 @@ export class Battle {
       if (b.isPlayer) brace = b.state === 'guard' && facing ? 0.3 : 1;
       else if (ub && !ub.routed && facing && !b.routing && b.state !== 'stagger') brace = ub.order === 'wall' ? 0.3 : ub.order === 'hold' || ub.order === 'advance' ? 0.6 : 0.9;
       if (b.routing) brace = 1.4;
+      const set = b.st.spear && !b.bearer && ub && !ub.routed && facing && !b.routing && brace <= 0.6; // points down, and the ranks behind them
+      if (set) brace *= SPEAR.blunt;
       const dmg = (20 + this.rand() * 16) * power * brace * (1 - b.st.armour * 0.5) * TUNE.impact;
-      a.speed *= brace < 0.5 ? 0.3 : brace < 0.8 ? 0.5 : 0.68;
+      a.speed *= set ? 0.15 : brace < 0.5 ? 0.3 : brace < 0.8 ? 0.5 : 0.68;
       if (ub) { const rear = Math.abs(wrap(Math.atan2(a.x - ub.cx, a.z - ub.cz) - ub.facing)) > 1.7; ub.shock += (0.4 + (rear ? 0.45 : 0)) * power * brace; }
       b.hp -= dmg; b.lastHitBy = a;
       b.vx += fx * a.speed * 0.5; b.vz += fz * a.speed * 0.5;
@@ -1834,10 +1840,12 @@ export class Battle {
       if (b.hp <= 0) this.kill(b, a, facing ? 'front' : 'rear', 'impact');
       else if (brace > 0.5 || b.isPlayer) { b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0); }
       else { b.stamina = Math.max(5, b.stamina - 22); b.state = 'block'; b.stateT = 0; if (!b.isPlayer) this.setAnim(b, 'block', 0); }
-      if (brace < 0.8 && !b.isPlayer && this.rand() < 0.3) {
-        if (a.isPlayer) { this.hurtHorse(a, (22 + this.rand() * 16) * TUNE.lethality * 2, b); return; }
-        a.hp -= (22 + this.rand() * 16) * TUNE.lethality * 2 * (1 - a.st.armour * 0.5); a.lastHitBy = b;
-        if (a.unit) a.unit.shock += 0.4;
+      if (brace < 0.8 && !b.isPlayer && this.rand() < (set ? SPEAR.set : 0.3)) {
+        const deep = set ? SPEAR.wound * power : 1;
+        if (set) this.events.push({ type: 'spitted', a, b });
+        if (a.isPlayer) { this.hurtHorse(a, (22 + this.rand() * 16) * TUNE.lethality * 2 * deep, b); return; }
+        a.hp -= (22 + this.rand() * 16) * TUNE.lethality * 2 * deep * (1 - a.st.armour * 0.5); a.lastHitBy = b;
+        if (a.unit) a.unit.shock += set ? 0.8 : 0.4;
         if (a.hp <= 0) this.kill(a, b, 'front'); else { a.state = 'hit'; a.stateT = 0; this.setAnim(a, 'hit', 0); }
       }
     });

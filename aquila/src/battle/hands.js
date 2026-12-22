@@ -12,13 +12,20 @@ export const UPRIGHT = { stand: 'j_stand', ready: 'j_stand', guard: 'j_stand', w
 export class Hands {
   clear(agents) {
     this.jav = new Uint8Array(agents.map((a) => (a.ammo > 0 && !a.bearer && !a.st.bow ? 1 : 0)));
-    this.t = new Float32Array(agents.length).fill(-1); this.calm = new Float32Array(agents.length);
-    this.out = { stow: 0, draw: -1, pitch: null, carry: false };
+    this.t = new Float32Array(agents.length).fill(-1); this.low = new Float32Array(agents.length); this.calm = new Float32Array(agents.length).fill(9);
+    this.out = { stow: 0, draw: -1, pitch: null, carry: false, low: 0 };
   }
   /** Moves one man on by dt and says how to draw him: what is put away, how far through a draw he is, and the pitch of the javelin in his fist (null: none). */
   step(a, dt) {
-    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false;
+    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0;
     if (a.st.bow || a.bearer) return o;
+    if (a.st.spear) { // upright until there is somebody to point it at: then the front two ranks bring it down (and the rest as they are needed)
+      const u = a.unit, near = u && !u.routed && (a.target || (a.slot < u.cols * 2 && u.enemyDist < (u.order === 'charge' ? 16 : 32)));
+      this.calm[i] = near || a.state !== 'idle' ? 0 : this.calm[i] + dt;
+      const down = !a.routing && (this.calm[i] < 1.5 && (near || this.low[i] > 0)); // (not up again the moment his man is down)
+      this.low[i] = a.state !== 'idle' ? 1 : Math.max(0, Math.min(1, this.low[i] + (down ? dt : -dt) / (0.32 + 0.2 * a.seed)));
+      o.low = this.low[i]; return o;
+    }
     const pitch = -1.42 + 0.09 * Math.min(5, Math.abs(a.speed || 0));
     if (a.dead) { if (this.jav[i] && a.ammo > 0) { o.stow = 1; o.pitch = pitch * Math.max(0, 1 - a.stateT * 1.6); } return o; }
     if (a.state === 'attack' && a.kind === 'throw') {

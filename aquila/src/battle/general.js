@@ -82,6 +82,7 @@ export class General {
         // men who come on at the run are met with javelins from a standing line; then, all together, with a rush
         const e = this.nearest(u, foes), d = dist(u, e), rushed = e.group === 'foot' && (e.order === 'charge' || (e.order === 'go' && e.dest.run));
         if (u.volleyWait > 2 || !u.agents.some((a) => !a.dead && a.ammo > 0)) u.thrown = !u.agents.some((a) => !a.dead && a.throwAt !== undefined);
+        if (u.spears) u.thrown = d < 24; // (with nothing to throw they stand with their points down until the last)
         const together = u.thrown && line.every((v) => v.thrown || v.order !== 'hold' || dist(v, this.nearest(v, foes)) > 40);
         if (u.order !== 'hold') continue;
         if (rushed ? b.melee || d < 15 || together : !u.engaged && d < 40) this.tell(u, rushed ? 'charge' : 'advance');

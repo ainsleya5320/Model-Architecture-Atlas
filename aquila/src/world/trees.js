@@ -1,0 +1,117 @@
+// Trees and scrub around the field. Each is a card turned to the camera, showing the photograph (of eight taken
+// round the real model, see tools/build-trees.mjs) nearest the side it is seen from, and lit by the field's own sun.
+import * as THREE from 'three';
+import { ASSETS } from '../assets.js';
+import SHEET from '../assets/trees.json';
+
+const V = SHEET.views, ROWS = SHEET.trees.length, SCRUB = ROWS - 1;
+/** How much of each kind grows on each sort of ground; the last kind is scrub, which is planted by itself. */
+const MIX = { meadow: [0.42, 0.3, 0.28], downs: [0.3, 0.3, 0.4], hillside: [0.2, 0.25, 0.55], woodland: [0.62, 0.28, 0.1], heath: [0.06, 0.2, 0.74] };
+
+export async function loadTreeMaps() {
+  const L = new THREE.TextureLoader();
+  const [col, nor] = await Promise.all([ASSETS.treesCol, ASSETS.treesNor].map((f) => L.loadAsync(f)));
+  col.colorSpace = THREE.SRGBColorSpace; col.anisotropy = nor.anisotropy = 4;
+  return { col, nor };
+}
+
+function material(maps) {
+  const mat = new THREE.MeshStandardMaterial({ map: maps.col, normalMap: maps.nor, roughness: 0.9, metalness: 0, envMapIntensity: 0.75, alphaTest: 0.42, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec4 iTree; attribute float iKind; varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam;`)
+      .replace('#include <project_vertex>', `
+        // iTree: where its foot is, and which way it faces; the instance's scale is the size of its card
+        vec3 to = cameraPosition - iTree.xyz; to.y = 0.0; to = normalize(to + vec3(1e-4, 0.0, 0.0));
+        vec3 rt = vec3(to.z, 0.0, -to.x);
+        float size = instanceMatrix[0][0];
+        vec3 wpos = iTree.xyz + rt * position.x * size + vec3(0.0, position.y * size, 0.0);
+        float turn = fract((atan(to.x, to.z) - iTree.w) / 6.2831853 + 2.0) * ${V}.0;
+        float a = floor(turn), k = smoothstep(0.4, 0.6, turn - a);
+        vPick = vec4(a, mod(a + 1.0, ${V}.0), k, iKind); vCard = vec2(position.x + 0.5, position.y); vRight = rt; vToCam = to;
+        vec4 mvPosition = viewMatrix * vec4(wpos, 1.0);
+        gl_Position = projectionMatrix * mvPosition;`)
+      .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(wpos, 1.0);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam;
+        vec2 cell(float v) { return vec2((v + clamp(vCard.x, 0.004, 0.996)) / ${V}.0, (${ROWS - 1}.0 - floor(vPick.w + 0.5) + clamp(vCard.y, 0.004, 0.996)) / ${ROWS}.0); }`)
+      .replace('#include <map_fragment>', `
+        vec2 px = vCard * 384.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+        lod = clamp(lod - 0.9, 0.0, 5.0);
+        vec4 leaf = mix(textureLod(map, cell(vPick.x), lod), textureLod(map, cell(vPick.y), lod), vPick.z);
+        leaf.a *= 1.0 + lod * 0.22; // shrinking the picture thins the leaves; this keeps far crowns full
+        diffuseColor *= leaf;`)
+      .replace('#include <normal_fragment_maps>', `
+        vec3 tn = mix(textureLod(normalMap, cell(vPick.x), max(0.0, lod - 1.0)).xyz, textureLod(normalMap, cell(vPick.y), max(0.0, lod - 1.0)).xyz, vPick.z) * 2.0 - 1.0;
+        normal = normalize((viewMatrix * vec4(vRight * tn.x + vec3(0.0, tn.y, 0.0) + vToCam * tn.z + vec3(0.0, 0.55, 0.0), 0.0)).xyz);`)
+      // sunlight comes through leaves, so the shaded side of a crown is never black
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.5, 0.52, 0.34) * 0.9;\n#include <opaque_fragment>');
+  };
+  return mat;
+}
+
+/** The soft dark patch under a crown or bush, which seats it on the ground. */
+function shade() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  r.addColorStop(0, 'rgba(12,14,6,0.62)'); r.addColorStop(0.55, 'rgba(12,14,6,0.36)'); r.addColorStop(1, 'rgba(12,14,6,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+
+/**
+ * count: how many trees at most; F: the field's settings (see world.js); rng(seed) gives a random function.
+ * The group's rebuild() plants them afresh for the field in use.
+ */
+export function makeTrees(maps, count, { F, heightAt, rng }) {
+  const bushes = Math.round(count * 0.75), total = count + bushes;
+  const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const where = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), kind = new THREE.InstancedBufferAttribute(new Float32Array(total), 1);
+  card.setAttribute('iTree', where); card.setAttribute('iKind', kind);
+  const mesh = new THREE.InstancedMesh(card, material(maps), total); mesh.frustumCulled = false;
+  const patch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade(), total); patch.frustumCulled = false; patch.renderOrder = 1;
+  const group = new THREE.Group(); group.add(patch, mesh);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), n3 = new THREE.Vector3(), col = new THREE.Color();
+  group.rebuild = () => {
+    const rnd = rng(4242 + F.ox), t = F.town;
+    const inTown = (x, z, pad) => { if (!t) return false; const d = (z - t.front) * t.side; return d > -75 && d < t.depth + 18 + pad && Math.abs(x) < (d > -14 ? t.half + 14 + pad : 9 + pad); };
+    const clear = (x, z) => !(Math.abs(x) < 52 && z > -62 && z < 88) && !inTown(x, z, 0);
+    const copses = [];
+    for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = 130 + rnd() * 230; copses.push([Math.cos(a) * r, Math.sin(a) * r, 12 + rnd() * 40]); }
+    // woodland: the trees close in on both flanks and behind
+    if (F.copses) for (let i = 0; i < 34; i++) { const a = rnd() * 6.28, r = 78 + rnd() * 70; copses.push([Math.cos(a) * r * 1.05, Math.sin(a) * r, 14 + rnd() * 26]); }
+    const mix = MIX[F.kind] || MIX.meadow;
+    let n = 0;
+    const plant = (x, z, k, height) => {
+      const y = heightAt(x, z), size = height * SHEET.trees[k].frame, v = 0.82 + rnd() * 0.32, warm = (rnd() - 0.5) * 0.14;
+      where.setXYZW(n, x, y - 0.12, z, rnd() * 6.28); kind.setX(n, k);
+      mesh.setMatrixAt(n, m.makeScale(size, size, size));
+      mesh.setColorAt(n, col.setRGB(v * (1 + warm) * F.tint[0] * 1.75, v * F.tint[1] * 1.75, v * (1 - warm) * 0.95 * F.tint[2] * 1.75));
+      n3.set(heightAt(x - 1, z) - heightAt(x + 1, z), 2, heightAt(x, z - 1) - heightAt(x, z + 1)).normalize();
+      const w = height * (k === SCRUB ? 1.15 : 1.05);
+      patch.setMatrixAt(n, m.compose(p.set(x, y + 0.05, z), q.setFromUnitVectors(up, n3), s.set(w, 1, w)));
+      n++;
+    };
+    for (let tries = 0; tries < count * 4 && n < count; tries++) {
+      const cp = copses[Math.floor(rnd() * copses.length)], a = rnd() * 6.28, r = Math.sqrt(rnd()) * cp[2];
+      const x = cp[0] + Math.cos(a) * r, z = cp[1] + Math.sin(a) * r;
+      if (!clear(x, z)) continue;
+      let u = rnd(), k = 0; while (k < SCRUB - 1 && (u -= mix[k]) > 0) k++;
+      const T = SHEET.trees[k]; plant(x, z, k, T.lo + rnd() * (T.hi - T.lo));
+    }
+    // scrub: thick about the copses' edges, and in ones and twos over the open ground beyond the fighting
+    const trees = n, T = SHEET.trees[SCRUB];
+    for (let tries = 0; tries < bushes * 4 && n < trees + bushes; tries++) {
+      let x, z;
+      if (rnd() < 0.62) { const cp = copses[Math.floor(rnd() * copses.length)], a = rnd() * 6.28, r = cp[2] * (0.7 + rnd() * 0.5); x = cp[0] + Math.cos(a) * r; z = cp[1] + Math.sin(a) * r; }
+      else { const a = rnd() * 6.28, r = 58 + rnd() * 150; x = Math.cos(a) * r; z = Math.sin(a) * r + 12; }
+      if (clear(x, z) && !inTown(x, z, 3)) plant(x, z, SCRUB, T.lo + rnd() * rnd() * (T.hi - T.lo));
+    }
+    mesh.count = patch.count = n;
+    for (const a of [where, kind, mesh.instanceMatrix, mesh.instanceColor, patch.instanceMatrix]) a.needsUpdate = true;
+  };
+  return group;
+}

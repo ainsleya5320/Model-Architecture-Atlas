@@ -86,7 +86,7 @@ export function scarf(mb, { tint = TINT.cloth } = {}) {
     radius: (t, th) => {
       const k = (t - 1.452) / 0.1, bulge = Math.sin(k * Math.PI);
       const rx = lerp(0.098, 0.068, k), rz = lerp(0.105, 0.078, k);
-      return (rx * rz) / Math.hypot(rz * Math.sin(th), rx * Math.cos(th)) + 0.014 * bulge + 0.004 * Math.sin(th * 7 + k * 3);
+      return (rx * rz) / Math.hypot(rz * Math.sin(th), rx * Math.cos(th)) + 0.008 + 0.018 * bulge + 0.004 * Math.sin(th * 7 + k * 3);
     },
     weights: () => [[B.neck_01, 0.6], [B.spine_03, 0.4]],
   });
@@ -163,10 +163,8 @@ function shoulderTop(mb) {
 
 /** Collar piece spanning neck to shoulder tips, closing the gap between a garment's body and its sleeves. */
 export function yoke(mb, { tile = 'cloth', tint = TINT.none, lift = 0.014, color, uv = [3, 1] } = {}) {
-  const { chest } = ctx(mb), top = shoulderTop(mb);
-  surface(mb, {
-    rows: 6, segs: 28, tile, tint, color, uv, weights: (p) => mb.nearestWeights(p, chest.subset),
-    point: (u, v, out) => {
+  const { chest } = ctx(mb), top = shoulderTop(mb), R = 6, S = 28;
+  const shape = (u, v, out) => {
       const th = u * TAU, lat = Math.sin(th) ** 2;
       const r1 = lerp(chest(1.4, th) + 0.03, 0.215, lat), y1 = lerp(1.4, 1.44, lat);
       const r = lerp(0.07, r1, v), x = Math.sin(th) * r, z = Math.cos(th) * r - 0.022;
@@ -174,6 +172,24 @@ export function yoke(mb, { tile = 'cloth', tint = TINT.none, lift = 0.014, color
       const ride = Math.max(lerp(1.5, y1, v), Math.min(top(x, z), 1.535) + lift);
       const y = lerp(ride, Math.min(ride, y1 + 0.012), smooth(v, 0.72, 1));
       return out.set(x, y, z);
+    };
+  // The body beneath is lumpy, and plates that followed every lump would look crumpled: ease the heights round
+  // each ring (never below the body, so that nothing pokes through), then take the surface between those points.
+  const grid = [], tmp = new V3();
+  for (let j = 0; j <= R; j++) { grid.push([]); for (let i = 0; i < S; i++) grid[j].push(shape(i / S, j / R, tmp).clone()); }
+  const floor = grid.map((row) => row.map((p) => p.y));
+  for (let pass = 0; pass < 8; pass++) {
+    const was = grid.map((row) => row.map((p) => p.y));
+    for (let j = 0; j <= R; j++) for (let i = 0; i < S; i++) {
+      const round = (was[j][(i + 1) % S] + was[j][(i + S - 1) % S]) / 2, along = j > 0 && j < R ? (was[j - 1][i] + was[j + 1][i]) / 2 : round;
+      grid[j][i].y = Math.max(floor[j][i], (was[j][i] * 2 + round + along) / 4);
+    }
+  }
+  surface(mb, {
+    rows: R, segs: S, tile, tint, color, uv, weights: (p) => mb.nearestWeights(p, chest.subset),
+    point: (u, v, out) => {
+      const a = (((u % 1) + 1) % 1) * S, b = Math.min(R, v * R), i = Math.min(S - 1, Math.floor(a)), j = Math.min(R - 1, Math.floor(b)), fu = a - i, fv = b - j, n = (i + 1) % S;
+      return out.set(0, 0, 0).addScaledVector(grid[j][i], (1 - fu) * (1 - fv)).addScaledVector(grid[j][n], fu * (1 - fv)).addScaledVector(grid[j + 1][i], (1 - fu) * fv).addScaledVector(grid[j + 1][n], fu * fv);
     },
   });
 }

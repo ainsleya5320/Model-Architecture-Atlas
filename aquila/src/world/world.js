@@ -1,5 +1,6 @@
 // The battlefield: rolling terrain with blended ground textures, photographic sky, sun with shadows,
 // haze, grass and a distant tree line.
+import { loadTreeMaps, makeTrees } from './trees.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -51,11 +52,25 @@ function rawHeight(x, z) {
   const ridge = far * far * 0.00032 * (0.3 + vnoise(X / 160, Z / 160, 5) * 1.4) + (far > 0 ? (vnoise(X / 45, Z / 45, 31) - 0.5) * Math.min(8, far * 0.05) : 0);
   return roll + ridge + F.slope * 55 * Math.tanh(z / 55) * F.uphill;
 }
-/** Ground height in metres. Gentle in the middle where the fighting happens, rising to ridges far out; a town stands on a levelled terrace. */
-export function heightAt(x, z) {
+/** The shape of the ground in metres. Gentle in the middle where the fighting happens, rising to ridges far out; a town stands on a levelled terrace. */
+function groundShape(x, z) {
   let h = rawHeight(x, z);
   if (F.town) { const w = townWeight(x, z); if (w > 0) h += (F.town.level + F.town.rise * Math.max(0, (z - F.town.front) * F.town.side) - h) * w; }
   return h;
+}
+
+// The ground is drawn as a grid of triangles, finer towards the middle. Everything that stands on it must use the
+// height of those triangles, not of the smooth shape behind them, or grass and feet sink in where the two part.
+const SEG = 220, HALF = SIZE / 2, WARP = 1.7;
+const warp = (a) => Math.sign(a) * (Math.abs(a) / HALF) ** WARP * HALF, unwarp = (a) => Math.sign(a) * (Math.abs(a) / HALF) ** (1 / WARP) * HALF;
+const LINE = Float64Array.from({ length: SEG + 1 }, (_, i) => warp((i / SEG - 0.5) * SIZE)), GROUND = new Float32Array((SEG + 1) ** 2);
+/** Height of the ground as drawn, in metres. */
+export function heightAt(x, z) {
+  if (!(Math.abs(x) < HALF - 1 && Math.abs(z) < HALF - 1)) return groundShape(x, z);
+  const i = Math.min(SEG - 1, Math.floor((unwarp(x) / SIZE + 0.5) * SEG)), j = Math.min(SEG - 1, Math.floor((unwarp(z) / SIZE + 0.5) * SEG));
+  const u = (x - LINE[i]) / (LINE[i + 1] - LINE[i]), v = (z - LINE[j]) / (LINE[j + 1] - LINE[j]), o = j * (SEG + 1) + i;
+  const a = GROUND[o], d = GROUND[o + 1], b = GROUND[o + SEG + 1], c = GROUND[o + SEG + 2];
+  return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
 }
 
 // Tileable noise (three independent channels) used both by the ground shader and for scattering.
@@ -109,15 +124,11 @@ async function loadTextures(urls) {
 }
 
 function makeTerrain(tex) {
-  const seg = 220;
-  const g = new THREE.PlaneGeometry(SIZE, SIZE, seg, seg);
+  const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   g.rotateX(-Math.PI / 2);
   const P = g.attributes.position, U = g.attributes.uv;
   for (let i = 0; i < P.count; i++) {
-    // Denser grid in the middle: warp the regular grid so cells are ~2 m near the centre.
-    let x = P.getX(i), z = P.getZ(i);
-    const warp = (a) => Math.sign(a) * (Math.abs(a) / (SIZE / 2)) ** 1.7 * (SIZE / 2);
-    x = warp(x); z = warp(z);
+    const x = LINE[i % (SEG + 1)], z = LINE[Math.floor(i / (SEG + 1))];
     P.setXYZ(i, x, 0, z);
     U.setXY(i, x / TILE, z / TILE);
   }
@@ -155,7 +166,7 @@ function makeTerrain(tex) {
   mesh.receiveShadow = true;
   /** Re-shapes the ground for the field in use. */
   mesh.rebuild = () => {
-    for (let i = 0; i < P.count; i++) P.setY(i, heightAt(P.getX(i), P.getZ(i)));
+    for (let i = 0; i < P.count; i++) P.setY(i, GROUND[i] = groundShape(P.getX(i), P.getZ(i)));
     P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
     uniforms.uBias.value.set(F.dry, F.dirt); uniforms.uTint.value.fromArray(F.tint);
     const t = F.town; if (t) uniforms.uTown.value.set(t.front, t.side, t.half, t.depth); else uniforms.uTown.value.set(0, 0, 0, 0);
@@ -202,14 +213,24 @@ function grassTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d');
   const rnd = mulberry(7);
-  for (let i = 0; i < 170; i++) {
-    const x = 16 + rnd() * 480, h = 60 + rnd() * rnd() * 190, lean = (rnd() - 0.5) * 60, w = 1.6 + rnd() * 2.2;
-    const dry = rnd() < 0.22, v = 0.8 + rnd() * 0.4;
+  // Blades grow in clumps, and the ones at a clump's edge are shorter and rooted a little higher, so that a card's
+  // foot is ragged: a straight line of roots shows as a hard edge wherever grass meets bare ground.
+  const clumps = Array.from({ length: 9 }, (_, i) => [34 + i * 55.5 + (rnd() - 0.5) * 34, 18 + rnd() * 20, 0.55 + rnd() * 0.45]);
+  const blades = [];
+  for (let i = 0; i < 210; i++) {
+    const [cx, cw, ch] = clumps[Math.floor(rnd() * clumps.length)], off = (rnd() + rnd() - 1) * 1.3, x = Math.max(12, Math.min(500, cx + off * cw));
+    const rim = Math.min(1, Math.abs(off)), side = Math.min(1, Math.min(x, 512 - x) / 90);
+    blades.push({ x, foot: 256 - rim * rim * 26 - rnd() * 16 - (1 - side) * 14, h: (50 + rnd() * rnd() * 180) * ch * (1 - rim * 0.45) * (0.5 + side * 0.5) + 14, lean: off * 34 + (rnd() - 0.5) * 34, w: 1.5 + rnd() * 2 });
+  }
+  blades.sort((p, q) => p.foot - q.foot);
+  for (const { x, foot, h, lean, w } of blades) {
+    const dry = rnd() < 0.2, v = 0.74 + rnd() * 0.4, top = Math.max(4, foot - h);
     const col = (r, gg, b) => `rgb(${Math.round(r * v)},${Math.round(gg * v)},${Math.round(b * v)})`;
-    const grad = g.createLinearGradient(0, 256, 0, 256 - h);
-    grad.addColorStop(0, dry ? col(84, 78, 44) : col(52, 62, 30)); grad.addColorStop(1, dry ? col(168, 158, 104) : col(112, 126, 66));
+    const grad = g.createLinearGradient(0, foot, 0, top);
+    grad.addColorStop(0, dry ? col(112, 104, 62) : col(78, 86, 44)); grad.addColorStop(1, dry ? col(168, 158, 104) : col(112, 126, 66));
     g.fillStyle = grad;
-    g.beginPath(); g.moveTo(x - w, 256); g.quadraticCurveTo(x - w * 0.4 + lean * 0.35, 256 - h * 0.6, x + lean, 256 - h); g.quadraticCurveTo(x + w * 0.6 + lean * 0.35, 256 - h * 0.55, x + w, 256); g.fill();
+    const mid = (k) => foot + (top - foot) * k;
+    g.beginPath(); g.moveTo(x - w, foot); g.quadraticCurveTo(x - w * 0.4 + lean * 0.35, mid(0.6), x + lean, top); g.quadraticCurveTo(x + w * 0.6 + lean * 0.35, mid(0.55), x + w, foot); g.fill();
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
@@ -246,7 +267,7 @@ function makeGrass(count, radius) {
     const cov = coverAt(x, z);
     if (rnd() < cov.dirt * 0.95 + 0.05) continue;
     const k = 0.7 + rnd() * 0.7;
-    p.set(x, heightAt(x, z) - 0.02, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k, k * (0.6 + rnd() * 0.9), k);
+    p.set(x, heightAt(x, z) - 0.035 * k, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k, k * (0.6 + rnd() * 0.9), k);
     mesh.setMatrixAt(n, m.compose(p, q, s));
     const v = 0.75 + rnd() * 0.4;
     col.setRGB(v * (0.83 + cov.dry * 0.37) * F.tint[0], v * (0.94 + cov.dry * 0.16) * F.tint[1], v * (0.73 + cov.dry * 0.17) * F.tint[2]);
@@ -259,84 +280,10 @@ function makeGrass(count, radius) {
   return mesh;
 }
 
-/** Paints a broadleaf tree (trunk, boughs, then thousands of leaf dabs lit from the sun side). */
-function paintTree(g, ox, size, rnd) {
-  const cx = ox + size / 2, ground = size - 4;
-  const crownY = size * (0.4 + rnd() * 0.06), crownRx = size * (0.33 + rnd() * 0.1), crownRy = size * (0.3 + rnd() * 0.06);
-  g.strokeStyle = '#2c2218'; g.lineCap = 'round';
-  const bough = (x0, y0, x1, y1, w) => { g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + (rnd() - 0.5) * size * 0.06, (y0 + y1) / 2, x1, y1); g.stroke(); };
-  bough(cx, ground, cx + (rnd() - 0.5) * size * 0.04, crownY + crownRy * 0.3, size * 0.05);
-  for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (rnd() - 0.5) * 2.2; bough(cx, crownY + crownRy * 0.55, cx + Math.cos(a) * crownRx * 0.8, crownY + Math.sin(a) * crownRy * 0.7, size * 0.018); }
-  const clumps = [];
-  for (let i = 0; i < 16; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()); clumps.push([cx + Math.cos(a) * r * crownRx * 0.78, crownY + Math.sin(a) * r * crownRy * 0.74, size * (0.09 + rnd() * 0.07)]); }
-  clumps.sort((p, q) => q[1] - p[1]); // lower clumps first so upper ones overlap them
-  const dab = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, r, r * 0.62, rnd() * 3.14, 0, 6.28); g.fill(); };
-  const tones = [[24, 33, 16], [38, 52, 24], [58, 76, 34], [84, 102, 48], [112, 128, 64]];
-  for (const [x, y, r] of clumps) {
-    for (let pass = 0; pass < tones.length; pass++) {
-      const n = 150 - pass * 22, t = tones[pass];
-      // each lighter tone is confined closer to the lit (upper left) side of the clump
-      const sx = -r * 0.12 * pass, sy = -r * 0.16 * pass, rr = r * (1 - pass * 0.13);
-      for (let i = 0; i < n; i++) {
-        const a = rnd() * 6.28, d = Math.sqrt(rnd()) * rr, v = 0.85 + rnd() * 0.3;
-        dab(x + sx + Math.cos(a) * d, y + sy + Math.sin(a) * d * 0.85, size * 0.012 * (0.7 + rnd() * 0.7), `rgb(${Math.round(t[0] * v)},${Math.round(t[1] * v)},${Math.round(t[2] * v)})`);
-      }
-    }
-  }
-}
-
-function makeTrees(count) {
-  const rnd = mulberry(4242);
-  const V = 4, S = 512;
-  const c = document.createElement('canvas'); c.width = S * V; c.height = S;
-  const g = c.getContext('2d');
-  for (let v = 0; v < V; v++) paintTree(g, v * S, S, rnd);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, fog: true });
-  mat.color.setScalar(1.25);
-  const group = new THREE.Group();
-  const per = Math.ceil(count / V);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  for (let v = 0; v < V; v++) {
-    const quads = [0, 1].map((k) => {
-      const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(k * Math.PI / 2);
-      const U = quad.attributes.uv; for (let i = 0; i < U.count; i++) U.setX(i, (v + U.getX(i)) / V);
-      return quad;
-    });
-    const mesh = new THREE.InstancedMesh(mergeGeometries(quads), mat, per);
-    mesh.frustumCulled = false;
-    group.add(mesh);
-  }
-  /** Trees stand in copses around the field, never on it or in a town. */
-  group.rebuild = () => {
-    const rnd = mulberry(4242 + F.ox), t = F.town;
-    const clear = (x, z) => { if (Math.abs(x) < 52 && z > -62 && z < 88) return false; if (!t) return true; const d = (z - t.front) * t.side; return !(d > -75 && d < t.depth + 18 && Math.abs(x) < (d > -14 ? t.half + 14 : 9)); };
-    const copses = [];
-    for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = 130 + rnd() * 230; copses.push([Math.cos(a) * r, Math.sin(a) * r, 12 + rnd() * 40]); }
-    // woodland: the trees close in on both flanks and behind
-    if (F.copses) for (let i = 0; i < 34; i++) { const a = rnd() * 6.28, r = 78 + rnd() * 70; copses.push([Math.cos(a) * r * 1.05, Math.sin(a) * r, 14 + rnd() * 26]); }
-    const col = new THREE.Color();
-    for (const mesh of group.children) {
-      let n = 0;
-      for (let tries = 0; tries < per * 4 && n < per; tries++) {
-        const cp = copses[Math.floor(rnd() * copses.length)], a = rnd() * 6.28, r = Math.sqrt(rnd()) * cp[2];
-        const x = cp[0] + Math.cos(a) * r, z = cp[1] + Math.sin(a) * r, k = 9 + rnd() * 7;
-        if (!clear(x, z)) continue;
-        p.set(x, heightAt(x, z) - 0.3, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k * (0.9 + rnd() * 0.3), k, k * (0.9 + rnd() * 0.3));
-        mesh.setMatrixAt(n, m.compose(p, q, s));
-        const sh = 0.8 + rnd() * 0.35; mesh.setColorAt(n, col.setRGB(sh * F.tint[0], sh * F.tint[1], sh * 0.95 * F.tint[2]));
-        n++;
-      }
-      mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
-    }
-  };
-  return group;
-}
-
 const LOWTREES = (grass) => (grass < 50000 ? 320 : 460);
 
 export async function createWorld(renderer, { assets = ASSETS, grass = 70000, shadowSize = 2048 } = {}) {
-  const [tex, hdr] = await Promise.all([loadTextures(assets), new RGBELoader().setDataType(THREE.FloatType).loadAsync(assets.skyHdr)]);
+  const [tex, treeMaps, hdr] = await Promise.all([loadTextures(assets), loadTreeMaps(), new RGBELoader().setDataType(THREE.FloatType).loadAsync(assets.skyHdr)]);
   const scene = new THREE.Scene();
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -348,7 +295,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   const sky = makeSky(tex); scene.add(sky);
   const terrain = makeTerrain(tex); scene.add(terrain);
   const grassMesh = makeGrass(grass, 110); scene.add(grassMesh);
-  const trees = makeTrees(LOWTREES(grass)); scene.add(trees);
+  const trees = makeTrees(treeMaps, LOWTREES(grass), { F, heightAt, rng: mulberry }); scene.add(trees);
   let town = null;
   /**
    * Lays out the ground for a battle. field = { terrain, seed, defender: +1 (the enemy holds the far side) | -1,
@@ -368,7 +315,10 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     scene.fog.density = F.fog;
     terrain.rebuild(); grassMesh.rebuild(); trees.rebuild();
     if (town) { scene.remove(town); town.dispose(); town = null; }
-    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt, rampart }); scene.add(town); }
+    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt, rampart }); scene.add(town);
+      // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
+      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; } });
+    }
     return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart };
   }
   setField();

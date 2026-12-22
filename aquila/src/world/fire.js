@@ -13,21 +13,21 @@ function puff() {
 }
 
 class Pool {
-  constructor(n, map, blending, order, wind) {
-    this.n = n; this.wind = wind; this.at = 0;
+  constructor(n, map, blending, order, wind, { tone = null, fall = 0 } = {}) {
+    this.n = n; this.fall = fall; this.wind = wind; this.at = 0;
     this.p = Array.from({ length: n }, () => ({ life: 0, age: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0, s1: 0, a: 0, spin: 0 }));
     const geo = new THREE.BufferGeometry();
     this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.dat = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
     geo.setAttribute('position', this.pos); geo.setAttribute('dat', this.dat); geo.setDrawRange(0, 0);
     const flame = blending === THREE.AdditiveBlending;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: map }, scale: { value: 800 } }, transparent: true, depthWrite: false,
+      uniforms: { map: { value: map }, scale: { value: 800 }, tone: { value: tone || new THREE.Color() } }, transparent: true, depthWrite: false,
       // flames cover part of what is behind them as well as adding light, or they would turn green over grass
       ...(flame ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : { blending }),
       vertexShader: 'attribute vec4 dat; varying vec3 vDat; uniform float scale; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vDat = dat.yzw; gl_Position = projectionMatrix * mv; gl_PointSize = dat.x * scale / max(0.3, -mv.z); }',
-      fragmentShader: `uniform sampler2D map; varying vec3 vDat; void main() {
+      fragmentShader: `uniform sampler2D map; uniform vec3 tone; varying vec3 vDat; void main() {
         vec2 c = gl_PointCoord - 0.5; float s = sin(vDat.z), k = cos(vDat.z); float a = texture2D(map, vec2(c.x * k - c.y * s, c.x * s + c.y * k) + 0.5).a * vDat.x; float t = vDat.y;
-        ${flame ? 'vec3 col = mix(vec3(1.0, 0.62, 0.2), vec3(0.8, 0.16, 0.02), smoothstep(0.0, 0.7, t)) * 1.7;' : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
+        ${flame ? 'vec3 col = mix(vec3(1.0, 0.62, 0.2), vec3(0.8, 0.16, 0.02), smoothstep(0.0, 0.7, t)) * 1.7;' : tone ? 'vec3 col = tone;' : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
         gl_FragColor = vec4(col, a);
         #include <colorspace_fragment>
         ${flame ? 'gl_FragColor = vec4(gl_FragColor.rgb * a, a * 0.6);' : ''}
@@ -44,7 +44,7 @@ class Pool {
     for (const p of this.p) {
       if (p.age >= p.life) continue;
       p.age += dt; const t = Math.min(1, p.age / p.life);
-      p.x += (p.vx + this.wind * t) * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy *= 1 - 0.3 * dt;
+      p.x += (p.vx + this.wind * t) * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy = p.vy * (1 - 0.3 * dt) - this.fall * dt;
       this.pos.setXYZ(k, p.x, p.y, p.z); this.dat.setXYZW(k, p.s0 + (p.s1 - p.s0) * t, p.a * Math.min(1, t * 7) * (1 - t) ** 0.8, t, p.spin + t * 0.8); k++;
     }
     this.points.geometry.setDrawRange(0, k); this.pos.needsUpdate = this.dat.needsUpdate = true; this.points.visible = k > 0;
@@ -89,4 +89,22 @@ export class Fire {
     const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
     this.smoke.tick(dt, s); this.flame.tick(dt, s);
   }
+}
+
+/** Dust kicked up by hooves and running feet, clods where missiles land, and the spatter of a wound. */
+export class Dust {
+  constructor() {
+    const map = puff(); this.tone = new THREE.Color(0.4, 0.34, 0.24);
+    this.cloud = new Pool(1800, map, THREE.NormalBlending, 4, 0.9, { tone: this.tone });
+    this.spray = new Pool(240, map, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.13, 0.008, 0.006), fall: 7 });
+    this.group = new THREE.Group(); this.group.add(this.cloud.points, this.spray.points);
+  }
+  /** The field's earth gives the dust its colour. */
+  clear(tint = [1, 1, 1]) { this.cloud.clear(); this.spray.clear(); this.tone.setRGB(0.66 * tint[0], 0.58 * tint[1], 0.45 * tint[2]); }
+  /** One footfall's worth. k: 1 for a galloping horse, less for a man. (vx, vz) is how fast he was going. */
+  kick(x, y, z, vx, vz, k) { this.cloud.add(x + R(0.35), y + 0.12, z + R(0.35), vx * 0.18 + R(0.4), 0.35 + Math.random() * 0.5 * k, vz * 0.18 + R(0.4), 1 + Math.random() * 1.6 * k, 0.35 * k + 0.12, 2.3 * k + 0.4, 0.22 + 0.4 * k); }
+  /** Something heavy meeting the ground. */
+  thud(x, y, z, k) { for (let i = 0; i < 5 * k; i++) this.cloud.add(x + R(0.5 * k), y + 0.1, z + R(0.5 * k), R(0.9), 0.3 + Math.random() * 0.5, R(0.9), 0.8 + Math.random(), 0.25, 1.5 * k, 0.3); }
+  wound(x, y, z, dx, dz, k) { for (let i = 0; i < 4 + 6 * k; i++) this.spray.add(x + R(0.08), y + R(0.12), z + R(0.08), dx * (0.6 + Math.random() * 1.6) + R(0.8), 0.4 + Math.random() * 1.5, dz * (0.6 + Math.random() * 1.6) + R(0.8), 0.3 + Math.random() * 0.25, 0.05, 0.1 + 0.08 * k, 0.75); }
+  tick(dt, camera, height) { const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360)); this.cloud.tick(dt, s); this.spray.tick(dt, s); }
 }

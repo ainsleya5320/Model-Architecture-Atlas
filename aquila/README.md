@@ -190,7 +190,9 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
 | `src/soldier/labour.js`, `ik.js` | Work poses made in code: pushing an engine, swinging the ram, carrying a ladder, heaving one off, serving a bolt-thrower. |
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
-| `src/world/fire.js` | Flames and smoke: two pools of soft puffs. |
+| `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
+| `src/world/fire.js` | Flames, smoke, and the dust and blood of the field: pools of soft puffs. |
+| `src/battle/pins.js` | Arrows and javelins that stay in the men and shields they hit, and the javelin in a thrower's hand. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
 | `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up; `tools/cavalry.html` shows horses and riders. |
@@ -203,6 +205,8 @@ not in the repository. Put them in `assets-src/`:
 
 - `ual1.glb`, `ual2.glb`: the two Universal Animation Library packs by Quaternius (Godot/Unreal-Godot GLB from each download).
 - `head/LeePerrySmith.glb`, `head/Map-COL.jpg`, `head/Infinite-Level_02_Tangent_SmoothUV.jpg`: from the three.js examples (`examples/models/gltf/LeePerrySmith/`).
+- `trees/<name>/`: the glTF downloads of Poly Haven's `jacaranda_tree`, `tree_small_02`, `island_tree_02` and
+  `searsia_lucida` (1k size); `npm run trees` turns them into the pictures in `src/assets/trees_*`.
 - `polyhaven/`: fetched by `node tools/fetch-polyhaven.mjs` (see the top of that file for the texture and HDRI ids).
 
 Then run `npm run assets`.
@@ -259,9 +263,12 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   of proper body meshes on the same rig (Quaternius "Universal Base Characters") would be a drop-in
   upgrade.
 - There is no music, and horses have no voice: only hooves.
-- Men throw with the sword still in hand; there is no javelin in the fist before the release.
+- A javelin appears in a man's fist as he starts his throw and the sword goes away in the same instant;
+  there is no motion for either.
 - A town's wall and gate are solid, but its houses are scenery: nothing stops a man walking through one.
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.
-- Trees are simple.
+- Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you, do
+  not sway, and look thin if you ride right up to one.
+- Close up, clothing and hair can still show jagged edges, or skin through a collar, in some poses.
 
 See `CREDITS.md` for asset licences.

@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "assets": "node tools/build-assets.mjs && node tools/build-head.mjs && node tools/build-textures.mjs",
     "audio": "node tools/build-audio.mjs",
+    "trees": "node tools/build-trees.mjs",
     "faces": "node tools/build-faces.mjs",
     "horse": "node tools/build-horse.mjs",
     "sim": "node tools/sim-test.mjs",

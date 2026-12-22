@@ -90,7 +90,7 @@ export class PlayerView {
       if (p.aloft) { lower = upper = 'serve'; this.workT = p.aloft.t > 0.3 && p.aloft.bolts > 0 ? (this.workT || 0) + dt : 0; lowerT = upperT = this.workT; this.root.rotation.y = p.aloft.yaw; }
       else if (p.shove) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.shoveYaw; }
     }
-    const stow = p.dead ? 0 : STOW[upper] || 0;
+    const stow = p.dead ? 0 : STOW[upper] || (p.state === 'attack' && p.kind === 'throw' ? 1 : 0);
     this.root.userData.mesh.material.userData.uniforms.stow.value = stow;
     this.set('lower', lower, lowerT, dt);
     this.set('upper', upper, upperT, dt);

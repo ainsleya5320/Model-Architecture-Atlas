@@ -49,6 +49,11 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0 }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; uniform sampler2D faceMap;')
       .replace('#include <map_fragment>', 'vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));\ndiffuseColor *= atlasColor;\ndiffuseColor.rgb *= vTint;');
+    // light thrown back up from sunlit ground and grass: without it every shaded cloak, shield and horse goes black
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float up = normalize((vec4(normal, 0.0) * viewMatrix).xyz).y;
+      outgoingLight += diffuseColor.rgb * (1.0 - metalnessFactor * 0.8) * mix(vec3(0.62, 0.58, 0.44), vec3(0.34, 0.4, 0.5), up * 0.5 + 0.5) * 0.85;
+      #include <opaque_fragment>`);
     mat.userData.shader = sh;
   };
   mat.customProgramCacheKey = () => 'soldier' + (instanced ? 'I' : 'S');

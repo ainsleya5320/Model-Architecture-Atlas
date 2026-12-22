@@ -47,6 +47,11 @@ export const TYPES = {
 export const MODELS = { cavalry: ['eques'], lighthorse: ['rider'], archer: ['archer'], legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'] };
 export const BEARERS = { roman: 'aquilifer', barbarian: 'standard_gaul', civilised: 'standard_civ' };
 
+/** Where a type's shield is with the man at rest (its face looks along the matrix's +z). */
+export function shieldMatrix(rig) { const s = GRIP_L; return onBoneBasis(rig, 'hand_l', s.pos, s.x, s.y, s.z); }
+/** Where whatever a man holds in his right hand is with him at rest. */
+export function gripMatrix(rig) { const g = GRIP_R; return onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z); }
+
 export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   const def = { ...TYPES[type], ...opts.def };
   const mb = new MeshBuilder(rig);
@@ -62,8 +67,10 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   kit.elbows(mb);
 
   if (rome) {
-    kit.tunicSkirt(mb);
-    kit.sleeves(mb);
+    // under mail only the ends of the tunic show; the rest is left out, or it pushes through when he moves
+    const mailed = def.armour === 'mail';
+    kit.tunicSkirt(mb, mailed ? { top: 0.88 } : {});
+    kit.sleeves(mb, mailed ? { from: 0.25 } : {});
     kit.scarf(mb);
     if (def.armour === 'segmentata') kit.segmentata(mb);
     else if (def.armour === 'cuirass') { kit.cuirass(mb); kit.yoke(mb, { tile: 'bronze', uv: [1.5, 0.6] }); }

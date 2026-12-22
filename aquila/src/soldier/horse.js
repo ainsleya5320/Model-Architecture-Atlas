@@ -82,13 +82,13 @@ export async function loadHorse(url = ASSETS.horse) {
     const e = acc.get(key(i)), [shade, tint] = PARTS[part[i]];
     p.fromArray(position, i * 3); nn.copy(e.n).normalize();
     const s = coat(i) ? e.shade / e.count : shade;
-    // the coat is the atlas's plain cloth tile at a fine scale: matt, with a little tooth up close
+    // a short coat: smooth, faintly mottled and with a slight sheen, which is what the atlas's skin tile is once its colour is taken out
     const ax = Math.abs(nn.x), ay = Math.abs(nn.y), az = Math.abs(nn.z);
-    if (ax >= ay && ax >= az) tileUV('cloth', p.z * 0.8, p.y * 0.8, uv); else if (ay >= az) tileUV('cloth', p.z * 0.8, p.x * 0.8, uv); else tileUV('cloth', p.x * 0.8, p.y * 0.8, uv);
-    mb.vertex(p, nn, [uv[0], uv[1]], mb.bodyWeights(i), tint, [s, s, s].map((v) => v ** (1 / 2.2)));
+    if (ax >= ay && ax >= az) tileUV('skin', p.z * 0.4, p.y * 0.4, uv); else if (ay >= az) tileUV('skin', p.z * 0.4, p.x * 0.4, uv); else tileUV('skin', p.x * 0.4, p.y * 0.4, uv);
+    mb.vertex(p, nn, [uv[0], uv[1]], mb.bodyWeights(i), tint, [s * 0.44, s * 0.76, s * 1.02].map((v) => v ** (1 / 2.2)));
   }
   for (let t = 0; t < ni; t++) mb.idx.push(index[t]);
-  saddle(mb);
+  saddle(mb, index);
   const geometry = mb.toGeometry();
   geometry.boundingSphere.radius = 3.5; geometry.boundingSphere.center.set(0, 2.4, 0.5);
   const rest = bones[boneIndex[SEAT.bone]].getWorldPosition(new THREE.Vector3()).toArray();
@@ -97,21 +97,22 @@ export async function loadHorse(url = ASSETS.horse) {
 }
 
 /** A saddle cloth in the rider's colours with a leather pad on top, wrapped over the barrel. */
-function saddle(mb) {
-  const P = mb.rig.body.position, n = mb.rig.body.count;
-  // the back's outline at a given z: for each bearing from straight up, the furthest the body reaches
-  const cy = 2.85;
-  const radius = (z, ang) => {
+function saddle(mb, index) {
+  const P = mb.rig.body.position;
+  // the back's outline at a given z: for each bearing from straight up, where a line from the spine leaves the barrel
+  const cy = 2.85, ray = new THREE.Ray(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), hit = new THREE.Vector3();
+  const tris = []; // those of the barrel only: the neck and tail also stand over the back
+  for (let t = 0; t < index.length; t += 3) { const z = [0, 1, 2].map((k) => P[index[t + k] * 3 + 2]), y = [0, 1, 2].map((k) => P[index[t + k] * 3 + 1]); if (Math.max(...z) > -1.4 && Math.min(...z) < 1.5 && Math.max(...y) > 1.7) tris.push(t); }
+  const reach = (z, ang) => {
+    ray.origin.set(0, cy, z); ray.direction.set(Math.sin(ang), Math.cos(ang), 0);
     let best = 0;
-    for (let i = 0; i < n; i++) {
-      const dz = P[i * 3 + 2] - z; if (Math.abs(dz) > 0.3) continue;
-      const x = P[i * 3], y = P[i * 3 + 1] - cy, r = Math.hypot(x, y); if (r < 0.2 || y < -0.5) continue;
-      const d = Math.abs(Math.atan2(x, y) - ang); if (d < 0.22 && r > best) best = r;
-    }
+    for (const t of tris) { A.fromArray(P, index[t] * 3); B.fromArray(P, index[t + 1] * 3); C.fromArray(P, index[t + 2] * 3); if (ray.intersectTriangle(A, B, C, false, hit)) { const r = hit.distanceTo(ray.origin); if (r < 1.2 && r > best) best = r; } }
     return best || 0.55;
   };
+  // cloth bridges the hollows: it lies on the highest of what is just round about
+  const radius = (z, ang) => Math.max(reach(z, ang), ...[[0.12, 0], [-0.12, 0], [0.24, 0], [-0.24, 0], [0, 0.12], [0, -0.12], [0.12, 0.12], [-0.12, -0.12]].map(([dz, da]) => reach(z + dz, ang + da) - 0.015));
   const sheet = (z0, z1, spread, lift, tile, tint, color, uvScale) => {
-    const nz = 6, na = 12, base = mb.count, p = new THREE.Vector3(), nn = new THREE.Vector3();
+    const nz = 12, na = 20, base = mb.count, p = new THREE.Vector3(), nn = new THREE.Vector3();
     for (let iz = 0; iz <= nz; iz++) {
       const z = z0 + ((z1 - z0) * iz) / nz;
       for (let ia = 0; ia <= na; ia++) {
@@ -122,8 +123,8 @@ function saddle(mb) {
     }
     for (let iz = 0; iz < nz; iz++) for (let ia = 0; ia < na; ia++) { const q = base + iz * (na + 1) + ia; mb.quad(q, q + 1, q + na + 2, q + na + 1); }
   };
-  sheet(-0.8, 1.0, 1.7, 0.035, 'cloth', TINT.cloth, [1, 1, 1], [2, 2]);
-  sheet(-0.28, 0.72, 0.62, 0.065, 'leather', TINT.none, [1.25, 1.2, 1.15], [1, 1]);
+  sheet(-0.8, 1.0, 1.7, 0.065, 'cloth', TINT.cloth, [1, 1, 1], [2, 2]);
+  sheet(-0.28, 0.72, 0.62, 0.095, 'leather', TINT.none, [1.25, 1.2, 1.15], [1, 1]);
 }
 
 const RIDER_HIP = 0.9; // how far above his own origin a seated rider's seat is

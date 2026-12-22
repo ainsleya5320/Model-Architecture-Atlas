@@ -10,6 +10,7 @@ The code in this folder was written for this project. It uses the following thir
 | Seven face variants (`src/assets/faces_col.jpg`, all but the first face) | Made for this project by editing the head scan's texture with an image model (Seedream 5.5, through Higgsfield), then warped, colour-evened and blended back onto the scan by `tools/build-faces.mjs` | Derived from the head scan above, so its Creative Commons Attribution 3.0 terms and credit carry over | The different faces of the soldiers. They are generated: none is a likeness of a real person. |
 | Kloofendal 48d Partly Cloudy (Pure Sky) HDRI | Poly Haven | CC0 1.0 | Sky and lighting |
 | Forrest Ground 01, Brown Mud Dry, Grass Path 2 | Poly Haven | CC0 1.0 | Ground textures |
+| Jacaranda Tree, Tree Small 02, Island Tree 02, Searsia Lucida | Poly Haven | CC0 1.0 | Trees and bushes, as pictures taken of the models |
 | Brown Leather, Hessian 230, Dark Wood, Rusty Metal 02 and other material scans | Poly Haven | CC0 1.0 | Source material for the soldier texture atlas |
 | "RPG Sound Pack" and "Swishes Sound Pack" (all sound is in `src/assets/sounds.mp3`) | artisticdude (OpenGameArt) | CC0 1.0 | Metal clashes, armour, cloth and drawn swords; sword swings |
 | "80 CC0 RPG SFX" | rubberduck (OpenGameArt) | CC0 1.0 | Blade clashes, blows on wood, mail |

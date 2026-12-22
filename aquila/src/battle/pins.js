@@ -1,0 +1,86 @@
+// Arrows and javelins that stay where they struck: in a shield, or in a man. Each is fixed to a bone, so it goes
+// where the shield goes and falls with the man. Only for show; the rules know nothing of it.
+import * as THREE from 'three';
+import { TYPES, shieldMatrix, gripMatrix } from '../soldier/types.js';
+
+const MOST = 5, FAR = 70 ** 2; // how many a man carries about with him, and how far off they are still drawn
+const TIP = { arrow: 0.74, javelin: 1.2 }; // from the model's origin to where it enters
+const V = () => new THREE.Vector3(), rnd = (a, b) => a + Math.random() * (b - a);
+
+/** Whether a man is about to throw a javelin, and so has one in his hand and his sword put away. */
+export const poised = (a) => a.state === 'attack' && a.kind === 'throw' && !a.struck && !!a.aim && !a.aim.pot;
+
+export class Pins {
+  constructor(rig, bake) {
+    this.rig = rig; this.bake = bake; this.by = new Map();
+    this.shields = {};
+    this.bone = Object.fromEntries(rig.skeleton.bones.map((b, i) => [b.name, i]));
+    this.out = { arrow: [], javelin: [] }; this.used = { arrow: 0, javelin: 0 };
+    this.inst = new THREE.Matrix4(); this.pose = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = V().set(0, 1, 0); this.p = V(); this.s = V();
+    this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.fist = V().setFromMatrixPosition(gripMatrix(rig));
+  }
+  clear() { this.by.clear(); }
+  begin() { this.used.arrow = this.used.javelin = 0; }
+
+  /** Something has struck a man. where: 'shield', 'front' or 'rear'. */
+  add(id, type, kind, where) {
+    const def = TYPES[type]; let bone, at = V(), into = V();
+    if (where === 'shield') {
+      if (!def.shield) return;
+      const m = this.shields[type] ||= shieldMatrix(this.rig);
+      bone = 'hand_l';
+      if (def.shield === 'scutum') { const a = rnd(-0.7, 0.7), R = 0.42; at.set(Math.sin(a) * R, rnd(-0.42, 0.46), Math.cos(a) * R - R); into.set(-Math.sin(a) * 0.5, 0, -1); }
+      else { const a = rnd(0, 6.28), r = Math.sqrt(Math.random()) * 0.8, h = def.shield === 'round' ? 0.45 : 0.54, w = def.shield === 'round' ? 0.45 : 0.27; at.set(Math.cos(a) * r * w, Math.sin(a) * r * h, 0.01); into.set(0, 0, -1); }
+      at.applyMatrix4(m); into.x += rnd(-0.22, 0.22); into.y += rnd(-0.5, 0.05); into.normalize().transformDirection(m);
+    } else {
+      // in the trunk or a thigh, from before or behind (the man at rest faces +z)
+      const s = where === 'rear' ? -1 : 1, leg = kind === 'arrow' && Math.random() < 0.25;
+      if (leg) { const k = Math.random() < 0.5 ? 1 : -1; bone = k > 0 ? 'thigh_l' : 'thigh_r'; at.set(k * 0.1, rnd(0.62, 0.78), s * 0.07); }
+      else { bone = 'spine_02'; at.set(rnd(-0.12, 0.12), rnd(1.08, 1.32), s * 0.12); }
+      into.set(rnd(-0.3, 0.3), rnd(-0.45, -0.05), -s).normalize();
+    }
+    const i = this.bone[bone]; if (i === undefined) return;
+    const local = new THREE.Matrix4().compose(at.addScaledVector(into, -TIP[kind]), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), into), new THREE.Vector3(1, 1, 1));
+    const list = this.by.get(id) || []; this.by.set(id, list);
+    list.push({ kind, bone: i, local, shield: where === 'shield' });
+    if (list.length > MOST) list.shift();
+  }
+  /** The javelin in the fist of a man about to throw: held at its balance, point towards the enemy. m: his hand, bind to world. */
+  hold(m, yaw, pitch) {
+    const list = this.out.javelin, o = list[this.used.javelin] ||= new THREE.Matrix4();
+    this.p.copy(this.fist).applyMatrix4(m);
+    o.compose(this.p, this.q.setFromEuler(this.e.set(pitch, yaw, 0)), this.s.setScalar(1)); this.used.javelin++;
+  }
+  has(id) { return this.by.has(id); }
+
+  put(pin, m, floor) {
+    const k = pin.kind, list = this.out[k], o = list[this.used[k]] ||= new THREE.Matrix4();
+    o.multiplyMatrices(m, pin.local);
+    // the far end would be in the ground under a fallen man: he has snapped it off
+    const e = o.elements, back = k === 'javelin' ? -0.75 : 0;
+    if (e[13] + e[9] * back < floor + 0.02) return;
+    this.used[k]++;
+  }
+  /** One of the crowd, posed as crowd.js poses him. */
+  crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, poised = false) {
+    if ((x - camera.x) ** 2 + (z - camera.z) ** 2 > FAR) return;
+    const { image: { data } } = this.bake.texture, w = this.bake.width * 4;
+    this.inst.compose(this.p.set(x, y, z), this.q.setFromAxisAngle(this.up, yaw), this.s.setScalar(scale));
+    const pose = (bone) => {
+      const a = rowA * w + bone * 12, b = rowB * w + bone * 12, e = this.pose.elements;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = data[a + r * 4 + c] * (1 - blend) + data[b + r * 4 + c] * blend;
+      e[3] = e[7] = e[11] = 0; e[15] = 1;
+      return this.pose.premultiply(this.inst);
+    };
+    for (const pin of this.by.get(id) || []) if (!(pin.shield && stow > 1)) this.put(pin, pose(pin.bone), y);
+    if (poised) this.hold(pose(this.bone.hand_r), yaw, -0.22);
+  }
+  /** The player, whose figure has a skeleton of its own. */
+  figure(id, figure, y, stow, yaw = null) {
+    const { bones, boneInverses } = figure.userData.skeleton;
+    figure.updateMatrixWorld();
+    const pose = (i) => this.pose.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]);
+    for (const pin of this.by.get(id) || []) if (!(pin.shield && stow > 1)) this.put(pin, pose(pin.bone), y);
+    if (yaw !== null) this.hold(pose(this.bone.hand_r), yaw, -0.22);
+  }
+}

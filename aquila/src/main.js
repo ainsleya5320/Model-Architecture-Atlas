@@ -3,6 +3,7 @@ import { FACTIONS, UNITS, LOOKS, TOWNS, BUILDINGS, PLAYER, the, isTown, nearestT
 import * as R from './campaign/rules.js';
 import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
+import { openSettings, LEVELS } from './settings.js';
 import mapUrl from './assets/campaign_map.jpg?url';
 
 const params = new URLSearchParams(location.search);
@@ -95,16 +96,18 @@ function showMenu() {
   menu.hidden = false;
   const saved = store.load();
   $('continue').hidden = !saved;
-  if (saved) $('continue').firstElementChild.textContent = `${R.dateOf(saved.turn)} · ${R.townsOf(saved, PLAYER).length} towns`;
-  $('new').dataset.armed = '';
-  $('new').firstChild.textContent = 'New campaign';
+  if (saved) $('continue').firstElementChild.textContent = `${R.dateOf(saved.turn)} · ${R.townsOf(saved, PLAYER).length} towns · ${LEVELS[saved.level ?? 1].toLowerCase()}`;
+  choose(false);
 }
 function startCampaign(state) { menu.hidden = true; campaign.start(state); store.save(state); }
-$('new').addEventListener('click', () => {
-  const b = $('new');
-  if (store.load() && !b.dataset.armed) { b.dataset.armed = '1'; b.firstChild.textContent = 'Start over? The saved campaign will be lost'; return; }
-  startCampaign(R.newCampaign(+(params.get('seed') || 0) || (Date.now() % 1e9)));
+/** Show the choice of difficulty for a new campaign in place of the menu's buttons, or put them back. */
+function choose(on) { menu.classList.toggle('choosing', on); $('levels').hidden = !on; $('levels').firstElementChild.textContent = store.load() ? 'This starts over: the saved campaign will be lost.' : 'How hard should it be?'; }
+$('new').addEventListener('click', () => choose(true));
+$('levels').addEventListener('click', (e) => {
+  const level = e.target.closest('button')?.dataset.level;
+  if (level === '') choose(false); else if (level) startCampaign(R.newCampaign(+(params.get('seed') || 0) || (Date.now() % 1e9), +level));
 });
+$('setup').addEventListener('click', openSettings);
 $('continue').addEventListener('click', () => { const s = store.load(); if (s) startCampaign(s); });
 $('quick').addEventListener('click', quickBattle);
 
@@ -135,6 +138,6 @@ async function quickBattle() {
 // test and deep-link entry points
 window.__app = { campaign, store, R, march, attackHere, engage };
 if (params.has('auto') && !params.has('campaign')) quickBattle();
-else if (params.get('campaign') === 'new') startCampaign(R.newCampaign(+(params.get('seed') || 1)));
+else if (params.get('campaign') === 'new') startCampaign(R.newCampaign(+(params.get('seed') || 1), +(params.get('level') ?? 1)));
 else if (params.get('campaign') === 'continue' && store.load()) startCampaign(store.load());
 else showMenu();

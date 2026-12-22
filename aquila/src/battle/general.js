@@ -8,8 +8,8 @@ const dist = (a, b) => Math.hypot(a.cx - b.cx, a.cz - b.cz);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class General {
-  constructor(battle, team, skill = 1) {
-    this.b = battle; this.team = team; this.skill = skill; this.wait = 0; this.plan = null; this.told = new Map(); this.phase = 'wait'; this.t0 = 0; this.said = false;
+  constructor(battle, team) {
+    this.b = battle; this.team = team; this.wait = 0; this.plan = null; this.told = new Map(); this.phase = 'wait'; this.t0 = 0; this.said = false;
     let s = battle.agents.length * 7919 + Math.floor((battle.agents[3]?.seed || 0.37) * 1e6); this.dice = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
     for (const u of battle.units) if (u.team === team) u.led = true;
   }

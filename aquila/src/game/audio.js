@@ -2,10 +2,10 @@
 // positioned around the camera: quieter, duller and panned with distance and bearing.
 import { ASSETS } from '../assets.js';
 import index from '../assets/sounds.json';
+import { settings, change, onSettings } from '../settings.js';
 
 const MAX_VOICES = 28;
 const LEVEL = 1.5; // master gain; a limiter follows it
-const MUTE_KEY = 'aquila.mute';
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const vary = (amount) => 1 + (Math.random() - 0.5) * amount;
 
@@ -15,8 +15,11 @@ export class BattleAudio {
     this.clips = {}; this.voices = 0; this.last = {};
     this.lx = 0; this.lz = 0; this.lyaw = 0;
     this.stepDist = 0; this.unitClock = new Map(); this.prevState = 'idle';
-    try { this.muted = localStorage.getItem(MUTE_KEY) === '1'; } catch { this.muted = false; }
+    onSettings((s) => { this.muted = s.muted; if (this.master) this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.05); });
   }
+
+  /** Loudness wanted now: the old fixed level is 80% on the slider, and the slider is squared, as ears hear it. */
+  get level() { return this.muted ? 0 : LEVEL * (settings.volume / 0.8) ** 2; }
 
   /** Must be called from a click or key press: browsers only start audio on a user gesture. */
   async unlock() {
@@ -25,7 +28,7 @@ export class BattleAudio {
     if (!AC) { this.failed = true; return; }
     try {
       const ctx = (this.ctx = new AC());
-      this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : LEVEL;
+      this.master = ctx.createGain(); this.master.gain.value = this.level;
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
       this.master.connect(comp).connect(ctx.destination);
       const data = await (await fetch(ASSETS.sounds)).arrayBuffer();
@@ -70,9 +73,7 @@ export class BattleAudio {
   }
 
   toggleMute() {
-    this.muted = !this.muted;
-    try { localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0'); } catch { /* not stored */ }
-    if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : LEVEL, this.ctx.currentTime, 0.05);
+    change({ muted: !settings.muted });
     return this.muted;
   }
 

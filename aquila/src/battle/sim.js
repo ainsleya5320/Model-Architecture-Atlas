@@ -295,8 +295,15 @@ export class Battle {
     if (!e || Math.hypot(e.cx - u.cx, e.cz - u.cz) > 22) { u.order = 'hold'; u.anchor.x = u.cx; u.anchor.z = u.cz; if (e) u.facing = Math.atan2(e.cx - u.cx, e.cz - u.cz); this.frontToCentre(u); }
   }
 
-  /** Give the enemy a general with a mind of his own (not in a storm: a wall leaves him little to decide). skill: 1 or 2. */
-  lead(skill = 1) { if (!this.rampart && skill > 0) this.general = new General(this, TEAM.GAUL, skill); }
+  /** Give the enemy a general with a mind of his own (not in a storm: a wall leaves him little to decide). */
+  lead() { if (!this.rampart) this.general = new General(this, TEAM.GAUL); }
+  /** How hard a fight the player asked for: 0 easy, 1 normal, 2 hard. Call before the first step. */
+  setLevel(n) {
+    const p = this.player, k = [1.5, 1, 0.8][n];
+    if (p) p.hp = p.maxHp = Math.round(p.maxHp * k);
+    this.levelNerve = [-6, 0, 6][n];
+    if (n > 0) this.lead();
+  }
 
   // ---------- main step ----------
   step(dt) {
@@ -415,7 +422,7 @@ export class Battle {
   }
 
   updateMorale(u) {
-    const base = u.baseMorale + (this.moraleBonus?.[u.team] || 0);
+    const base = u.baseMorale + (this.moraleBonus?.[u.team] || 0) + (u.team === TEAM.GAUL ? this.levelNerve || 0 : 0);
     const lost = 1 - u.alive / u.start;
     let allies = 0, foes = 0, engaged = 0;
     this.near(u.cx, u.cz, 16, (a) => { if (a.routing) return; if (a.team === u.team) allies++; else foes++; });

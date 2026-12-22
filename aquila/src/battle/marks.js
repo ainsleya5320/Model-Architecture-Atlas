@@ -1,22 +1,23 @@
 // What a battle leaves behind it: ground churned up by feet and hooves, stains where men went down, and dirt and
 // blood on the men themselves. Only for show; the rules know nothing of it, and it draws on no random numbers of theirs.
+import { settings, change, onSettings } from '../settings.js';
 import { MARKS } from '../world/world.js';
 
-const N = MARKS.size, SPAN = MARKS.span, TICK = 0.2, KEY = 'aquila.blood';
+const N = MARKS.size, SPAN = MARKS.span, TICK = 0.2;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 
 export class Marks {
   constructor() {
     this.churn = new Float32Array(N * N); this.stain = new Float32Array(N * N);
-    try { this.gore = localStorage.getItem(KEY) !== '0'; } catch { this.gore = true; }
-    this.clear(0);
+    this.gore = settings.blood; this.clear(0);
+    onSettings((s) => { this.gore = s.blood; this.dirty = true; });
   }
   clear(men) {
     this.churn.fill(0); this.stain.fill(0); MARKS.data.fill(0); MARKS.texture.needsUpdate = true;
     this.dirt = new Float32Array(men).map((_, i) => 0.1 + 0.22 * hash(i)); this.blood = new Float32Array(men);
     this.pools = []; this.t = 0; this.dirty = false; this.sent = 0;
   }
-  toggle() { this.gore = !this.gore; try { localStorage.setItem(KEY, this.gore ? '1' : '0'); } catch { /* not stored */ } this.dirty = true; return this.gore; }
+  toggle() { change({ blood: !settings.blood }); return this.gore; }
   bloodOn(id) { return this.gore ? this.blood[id] : 0; }
 
   /** Adds to a map in a soft disc about a point on the field. */

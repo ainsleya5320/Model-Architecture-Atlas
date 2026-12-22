@@ -1,14 +1,18 @@
 // Keyboard and mouse. The mouse steers the camera; the way it was moving when a button went down
 // picks the direction of the attack or block (as in Mount & Blade).
 
+import { onSettings } from '../settings.js';
+
 const DIR_WINDOW = 0.16; // seconds of recent mouse movement that count towards a direction
+
+const SPEED = 0.0023; // radians for each dot the mouse moves
 
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
     this.keys = new Set();
     this.yaw = 0; this.pitch = 0.2;
-    this.sensitivity = 0.0023;
+    this.sensitivity = SPEED; this.up = 1; onSettings((s) => { this.sensitivity = SPEED * s.mouse; this.up = s.invert ? -1 : 1; });
     this.attack = false; this.block = false; this.strike = false; // strike: the attack button has gone down since this was last cleared
     this.attackDir = 'slash'; this.blockDir = 'down';
     this.recentX = 0; this.recentY = 0;
@@ -32,7 +36,7 @@ export class Input {
       if (!this.locked) return;
       if (this.grab) { this.grab.move(e.movementX, e.movementY); return; }
       this.yaw -= e.movementX * this.sensitivity;
-      this.pitch = Math.max(-0.35, Math.min(1.1, this.pitch + e.movementY * this.sensitivity));
+      this.pitch = Math.max(-0.35, Math.min(1.1, this.pitch + e.movementY * this.sensitivity * this.up));
       this.recentX += e.movementX; this.recentY += e.movementY;
     });
     canvas.addEventListener('mousedown', (e) => {

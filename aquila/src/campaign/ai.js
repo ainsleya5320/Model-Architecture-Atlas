@@ -187,11 +187,11 @@ async function diplomacy(state, f, hooks) {
   if (free && state.turn > 3) {
     const reach = new Set();
     for (const i of mine) for (const n of NEIGHBOURS[i]) { const o = state.towns[n.to].owner; if (o !== f && o !== REBELS) reach.add(o); }
-    let best = -1, bestScore = 0;
+    let best = -1, bestScore = 0; const level = state.level ?? 1;
     for (const b of reach) {
       if (state.rel[f][b] === 'ally' || state.truce[f][b] > 0) continue;
       // the player is given time to find their feet, and is not set upon by everyone at once
-      if (b === PLAYER && (state.turn < 12 || FACTIONS.filter((_, c) => c !== REBELS && state.alive[c] && R.atWar(state, PLAYER, c)).length >= (state.turn < 28 ? 1 : 2))) continue;
+      if (b === PLAYER && (state.turn < [20, 12, 8][level] || FACTIONS.filter((_, c) => c !== REBELS && state.alive[c] && R.atWar(state, PLAYER, c)).length >= (state.turn < [48, 28, 20][level] ? 1 : 2))) continue;
       const theirs = R.factionStrength(state, b), big = R.townsOf(state, b).length, friends = others.filter((c) => c !== b && state.rel[b][c] === 'ally');
       const score = strength / (theirs + 1) + big * 0.04 + (R.leadingPower(state) === b ? 0.5 : 0) - state.standing[f][b] * 0.012 + (FACTIONS.some((_, c) => c !== f && c !== REBELS && R.atWar(state, b, c)) ? 0.25 : 0)
         - (friends.length ? 0.2 : 0) - (R.treatyOf(state, 'trade', f, b) ? 0.15 : 0);
@@ -201,7 +201,7 @@ async function diplomacy(state, f, hooks) {
     }
     // (being told no when it asked for tribute makes up a power's mind for it)
     const spurned = best === PLAYER && state.turn - (state.refused?.[`${f}:tribute`]?.turn ?? -99) < 5;
-    if (best >= 0 && chance(best === PLAYER ? (spurned ? 0.3 : 0.08) : 0.16)) { R.declareWar(state, f, best); await gather(state, f, best, hooks); }
+    if (best >= 0 && chance(best === PLAYER ? (spurned ? 0.3 : [0.05, 0.08, 0.12][level]) : 0.16)) { R.declareWar(state, f, best); await gather(state, f, best, hooks); }
   } else if (chance(0.12)) for (const b of wars) if (R.atWar(state, f, b)) await gather(state, f, b, hooks);
   for (const b of others) {
     if (state.rel[f][b] === 'war' || !state.alive[b]) continue;

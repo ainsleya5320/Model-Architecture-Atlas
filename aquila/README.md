@@ -127,6 +127,8 @@ Then open the printed address. Other commands:
 | `npm run build` | Static site in `dist/` |
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
+| `npm run general` | Runs battles against the enemy general, by plan and by difficulty (`LEVEL=0`, `1` or `2`) |
+| `npm run levels` | Plays AI-only campaigns at each campaign difficulty and compares how Rome does |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
@@ -168,6 +170,18 @@ staggers the attacker. The red marker near the crosshair shows where the next bl
 Both sides throw javelins as the lines close: legionaries two pila each, most others one. A raised
 shield stops most of them. Every unit of a dozen men or more carries a standard; losing its bearer
 shakes the unit.
+
+**The enemy has a general** (on Normal and Hard, in the open field). He picks a plan from what he has and what
+is against him, and you are not told which: come straight on; send warbands round your flank while the line
+waits for them; keep men back and send them where the line is failing; or, if he has more bows, stand off
+and shoot. Defending, he waits for you with a reserve in hand. If you rush him before his flankers are in
+place, everybody goes in at once. His bowmen fall back from a charge.
+
+**Settings** (from the menu or a paused battle): battle difficulty, mouse speed and inversion, volume, sound,
+blood and graphics, kept in this browser. Easy battles have no enemy general, weaker enemy nerve and a
+tougher you; Hard ones steadier enemies and a frailer you. Campaign difficulty is chosen when a campaign
+starts and kept in its save: Easy gives Rome 600 more to start with, rivals 12% less income and a longer peace;
+Hard gives rivals 18% more income and has them turn on Rome sooner. The rules and dice are the same at every level.
 
 **The commander's view** (V) lifts you above the field and slows time to about a fifth; Space stops it.
 Click a unit, its flag or its row in the list, or drag a box round several; Tab picks your troops by kind.
@@ -214,6 +228,8 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
 | `src/world/fire.js` | Flames, smoke, and the dust and blood of the field: pools of soft puffs. |
+| `src/battle/general.js` | The enemy's general: choosing a plan and seeing it through. |
+| `src/settings.js` | The player's settings and the panel that changes them. |
 | `src/battle/formation.js`, `src/game/command.js` | The commander's view: where units stand when sent somewhere or drawn up along a line, and the overhead camera, pointer, flags and markers. |
 | `src/battle/pins.js` | Arrows and javelins that stay in the men and shields they hit, and the javelin in a thrower's hand. |
 | `src/battle/marks.js` | What a battle leaves behind: churned ground and trampled grass, stains where men fell, dirt and blood on the men. Only for show (`B` hides the blood). |

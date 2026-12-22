@@ -17,12 +17,14 @@ export function makeUnit(state, kind, men = UNITS[kind].men, xp = 0) { return { 
 
 export const SAVE_VERSION = 3;
 
-export function newCampaign(seed = 1) {
-  const state = { v: SAVE_VERSION, turn: 0, seed: seed | 0, nextId: 1, treasury: [800, 420, 520, 480, 400, 0], alive: FACTIONS.map(() => true), over: null, log: [], rel: [], standing: [], warTurns: [], truce: [], mission: null, missionWait: 0, missions: 0, armies: [], treaties: [], memory: {}, calls: [], towns: [] };
+/** level: 0 easy, 1 normal, 2 hard. It is kept in the save; saves from before there were levels are normal. */
+export function newCampaign(seed = 1, level = 1) {
+  const state = { v: SAVE_VERSION, level, turn: 0, seed: seed | 0, nextId: 1, treasury: [800, 420, 520, 480, 400, 0], alive: FACTIONS.map(() => true), over: null, log: [], rel: [], standing: [], warTurns: [], truce: [], mission: null, missionWait: 0, missions: 0, armies: [], treaties: [], memory: {}, calls: [], towns: [] };
   for (let a = 0; a < NF; a++) {
     state.rel.push(FACTIONS.map((_, b) => (a === b ? 'self' : a === REBELS || b === REBELS ? 'war' : 'peace')));
     state.standing.push(FACTIONS.map(() => 0)); state.warTurns.push(FACTIONS.map(() => 0)); state.truce.push(FACTIONS.map(() => 0));
   }
+  if (level === 0) state.treasury[PLAYER] += 600;
   const war = (a, b) => { state.rel[a][b] = state.rel[b][a] = 'war'; state.standing[a][b] = state.standing[b][a] = -40; };
   war(0, 1); war(2, 3);
   for (const t of TOWNS) {
@@ -245,7 +247,9 @@ export function holdGames(state, i) {
 // ---------- start of a power's turn ----------
 export function beginTurn(state, f) {
   if (!state.alive[f]) return;
-  const mine = townsOf(state, f), { net, tribute } = ledger(state, f);
+  const mine = townsOf(state, f), { income, net, tribute } = ledger(state, f);
+  // the difficulty is in the rivals' purses, not in the rules or the dice
+  if (f !== REBELS && f !== PLAYER) state.treasury[f] += Math.round(income * [-0.12, 0, 0.18][state.level ?? 1]);
   if (f !== REBELS) { state.treasury[f] += net - tribute; payTribute(state, f); keepWord(state, f); if (f === PLAYER) forewarn(state); }
   // armies in the field are rested; a season in siege lines costs a few men to cold, fever and the garrison's arrows
   for (const a of state.armies) {

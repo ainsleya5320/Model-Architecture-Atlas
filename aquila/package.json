@@ -16,6 +16,7 @@
     "sim": "node tools/sim-test.mjs",
     "orders": "node tools/orders-test.mjs",
     "general": "node tools/general-test.mjs",
+    "levels": "node tools/levels-test.mjs",
     "duel": "node tools/duel-test.mjs",
     "storm": "node tools/storm-test.mjs",
     "treaty": "node tools/treaty-test.mjs",

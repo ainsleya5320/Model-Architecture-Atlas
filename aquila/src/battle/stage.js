@@ -1,4 +1,5 @@
 // The 3D battlefield as a reusable stage: loaded once, then handed one battle at a time.
+import { settings, openSettings } from '../settings.js';
 import * as THREE from 'three';
 import { Fire, Dust } from '../world/fire.js';
 import { Pins, poised } from './pins.js';
@@ -28,7 +29,7 @@ const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const AUTO = params.has('auto'); // test mode: no pointer lock, starts at once
 const STEP = 1 / 60;
-const LOW = params.get('q') === 'low';
+const LOW = (params.get('q') || settings.quality) === 'low';
 const DEFAULT_LOOK = [
   { cloth: [0x8a2a22, 0x92302a, 0x7e2620, 0x8d2c1e], accent: [0x7d2a22], bearer: 'aquilifer', faces: [0, 1, 2, 2, 3, 3, 5, 6, 7, 7] },
   { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x9a8a70, 0x5a6a5a, 0x7a4038], accent: [0x9a4a3a, 0x4a6a8a, 0xb09050, 0x5a7a4a, 0xa8a090, 0x70402c], bearer: 'standard_gaul', models: { cavalry: ['horseman', 'horseman_b'], lighthorse: ['horseman_b'], archer: ['archer_gaul', 'archer_gaul_b'] }, faces: [0, 1, 3, 4, 4, 4, 5, 6, 6] },
@@ -239,6 +240,7 @@ export async function createStage() {
     audio.unlock().then(() => { if (first) audio.begin(battle); });
     if (first && battle.player.mounted) hud.say('You are mounted. Hold W to let the horse out, S to rein in. E to get down.');
   });
+  $('options').addEventListener('click', openSettings);
   $('leave').addEventListener('click', () => {
     if (mode !== 'pause') return;
     battle.withdraw(); handleEvents(); resultTimer = 0;
@@ -324,6 +326,8 @@ export async function createStage() {
         case 'alight': { const what = e.kind === 'ram' ? 'ram' : 'tower'; hud.say(e.team === TEAM.ROME ? `Our ${what} is on fire! The crew have left it.` : `Their ${what} is burning!`, e.team === TEAM.ROME ? 'bad' : 'good'); break; }
         case 'shoved': if (e.mine) { shake = Math.min(1, shake + 0.3); hud.say('Over it goes.', 'good'); } else if (!shovedSaid) { shovedSaid = true; hud.say(e.team === TEAM.ROME ? 'Our men have thrown a ladder down.' : 'They have thrown down a ladder!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
         case 'shove': if (e.refused) hud.say('They are too near the top. Fight them off first.'); break;
+        case 'flanking': hud.say(`They are working round our ${e.side}!`, 'bad'); break;
+        case 'reserve': hud.say('The enemy sends in his reserve.', 'bad'); break;
         case 'gun': hud.say(e.up ? 'Look where you want the bolt to go, and loose with the left button. E takes you down again.' : 'Back on the wall.'); break;
         case 'bolt': if (e.mine) shake = Math.min(1, shake + 0.25); else if (e.team === TEAM.GAUL && !boltSaid) { boltSaid = true; hud.say('Bolt-throwers on the gate towers! Do not stand about in the open.', 'bad'); } break;
         case 'bridge': hud.say(e.team === TEAM.ROME ? 'The tower is at the wall. The bridge is down!' : 'Their tower is at the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); break;
@@ -561,6 +565,7 @@ export async function createStage() {
     const town = world.setField(field);
     battle = options.build({ seed: seed++, heightAt, timing, town });
     battle.setTown(town);
+    battle.setLevel(params.has('level') ? +params.get('level') : settings.battle);
     battle.sides ??= ['Rome', 'Gauls'];
     for (const [i, name] of ['--rome', '--gaul'].entries()) { if (battle.colours?.[i]) hud.el.style.setProperty(name, battle.colours[i]); else hud.el.style.removeProperty(name); }
     tints = battle.agents.map((a) => {

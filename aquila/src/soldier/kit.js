@@ -25,7 +25,12 @@ function ctx(mb) {
   }
   return mb._ctx;
 }
+const UPPER = /^(pelvis|spine_|clavicle|neck_01|upperarm|lowerarm)/;
+/** Everything worn above the waist bends by the same rule, so that a collar, a sleeve and the shirt between them move as one. */
+const upper = (mb) => { const r = mb.region('upper', UPPER); return (p) => mb.softWeights(p, r); };
 const nearest = (mb, prof) => (p) => mb.nearestWeights(p, prof.subset);
+/** How far a loose garment stands off at this height: it hangs from whatever is widest above it instead of clinging to the small of the back. */
+const drape = (r, t, th, top, slope = 0.3) => { let out = r(t, th); for (let y = t + 0.03; y <= top; y += 0.03) out = Math.max(out, r(y, th) - (y - t) * slope); return out; };
 
 // ---------------------------------------------------------------- cloth
 /** Knee-length tunic skirt hanging from the waist. */
@@ -42,7 +47,7 @@ export function tunicSkirt(mb, { top = 1.07, hem = 0.6, flare = 0.05, ease = 0.0
       return Math.max(body, lerp(body, hemR(th), smooth(fall, 0.25, 0.6))) + flare * fall * fall + folds;
     },
     weights: (p, t) => {
-      if (t > 0.98) return mb.nearestWeights(p, torso.subset);
+      if (t > 0.98) return upper(mb)(p);
       const leg = clamp((0.95 - t) / 0.3, 0, 0.82), l = smooth(p.x, -0.07, 0.07);
       return [[B.pelvis, 1 - leg], [B.thigh_l, leg * l], [B.thigh_r, leg * (1 - l)]];
     },
@@ -56,25 +61,25 @@ export function sleeves(mb, { from = 0.15, to = 0.33, ease = 0.016, tint = TINT.
     const axis = new V3(s, 0, 0), origin = new V3(0, 1.441, -0.062);
     const arm = bodyProfile(mb.rig, { origin, axis, ref: UP, bones: ['upperarm_' + L, 'clavicle_' + L], segs: 20, slab: 0.04 });
     loft(mb, {
-      origin, axis, ref: UP, t0: from, t1: to, rows: 4, segs: 18, tile, tint, uv: [2, 1],
+      origin, axis, ref: UP, t0: from, t1: to, rows: 6, segs: 18, tile, tint, uv: [2, 1],
       radius: (t, th) => Math.min(arm(t, th), 0.075) + ease + 0.012 * ((t - from) / (to - from)),
-      weights: nearest(mb, arm),
+      weights: upper(mb),
     });
   }
 }
 
 /** Neck scarf (focale): hides the join between head and body. */
 /** Smooth skin over the mannequin's elbow joints (the rig's ball-joint seams read as a toy otherwise). */
-export function elbows(mb, { from = 0.36, to = 0.6 } = {}) {
+export function elbows(mb, { from = 0.36, to = 0.6, thick = 0.052 } = {}) {
   for (const s of [1, -1]) {
     const L = s > 0 ? 'l' : 'r';
     const axis = new V3(s, 0, 0), origin = new V3(0, 1.441, -0.067);
     const arm = bodyProfile(mb.rig, { origin, axis, ref: UP, bones: ['upperarm_' + L, 'lowerarm_' + L], segs: 20, slab: 0.03 });
     const smooth = (t, th) => (arm(t - 0.05, th) + arm(t - 0.025, th) + arm(t, th) + arm(t + 0.025, th) + arm(t + 0.05, th)) / 5;
     loft(mb, {
-      origin, axis, ref: UP, t0: from, t1: to, rows: 8, segs: 16, tile: 'skin', tint: TINT.skin, uv: [1, 1],
-      radius: (t, th) => { const k = Math.sin(Math.PI * (t - from) / (to - from)); return Math.min(smooth(t, th), 0.052) + 0.005 * k - 0.004 * (1 - k); },
-      weights: nearest(mb, arm),
+      origin, axis, ref: UP, t0: from, t1: to, rows: Math.round((to - from) / 0.03), segs: 16, tile: 'skin', tint: TINT.skin, uv: [1, 1],
+      radius: (t, th) => { const k = Math.min(1, (t - from) / 0.05, (to - t) / 0.05); return Math.min(smooth(t, th), t < 0.36 ? thick : 0.052) + 0.004 * k - 0.005 * (1 - k); },
+      weights: upper(mb),
     });
   }
 }
@@ -128,13 +133,18 @@ export function breeches(mb, { to = 0.44, color = [0.36, 0.3, 0.24] } = {}) {
 }
 
 /** Sleeveless or long-sleeved tunic body over the torso (used on its own for unarmoured warriors). */
-export function tunicBody(mb, { top = 1.47, bottom = 1.05, ease = 0.016, tint = TINT.cloth, tile = 'cloth' } = {}) {
+export function tunicBody(mb, { top = 1.395, bottom = 1.05, ease = 0.016, tint = TINT.cloth, tile = 'cloth' } = {}) {
   const { chest, torso } = ctx(mb);
   loft(mb, {
     origin: ZERO, axis: UP, ref: FRONT, t0: top, t1: bottom, rows: 9, segs: 32, tile, tint, uv: [5, 3],
-    radius: (t, th) => (t > 1.36 ? Math.min(chest(t, th), torsoCap(t, th, torso)) : torso(t, th)) + ease + 0.004 * Math.sin(th * 9 + t * 20),
-    weights: (p) => mb.nearestWeights(p, chest.subset),
+    radius: (t, th) => shirt(t, th, chest, torso) + ease + 0.004 * Math.sin(th * 9 + t * 20) * smooth(1.4 - t, 0, 0.1),
+    weights: upper(mb),
   });
+}
+// A shirt: over the shoulders above the armpits, and below them hanging loose until the belt gathers it in.
+function shirt(t, th, chest, torso) {
+  if (t > 1.36) return Math.min(chest(t, th), torsoCap(t, th, torso));
+  return lerp(torso(t, th), drape(torso, t, th, 1.36), smooth(t, 1.05, 1.13));
 }
 // Above the armpits the chest profile runs out into the shoulders; limit how far a garment follows it.
 function torsoCap(t, th, torso) {
@@ -161,9 +171,18 @@ function shoulderTop(mb) {
   });
 }
 
+/** Bare skin over the trunk, in one piece: the body beneath is jointed like a doll at the waist and shoulders. */
+export function bareTrunk(mb) {
+  const { chest, torso } = ctx(mb), even = (t, th) => { let r = 0; for (const d of [-0.03, -0.015, 0, 0.015, 0.03]) r += t + d > 1.36 ? Math.min(chest(t + d, th), torsoCap(t + d, th, torso)) : torso(t + d, th); return r / 5; };
+  loft(mb, { origin: ZERO, axis: UP, ref: FRONT, t0: 1.415, t1: 0.99, rows: 20, segs: 40, tile: 'skin', tint: TINT.skin, uv: [2, 1.2], radius: (t, th) => even(t, th) + 0.003, weights: upper(mb) });
+  yoke(mb, { tile: 'skin', tint: TINT.skin, lift: 0.004, under: 0.005, uv: [2, 0.6] });
+}
+
 /** Collar piece spanning neck to shoulder tips, closing the gap between a garment's body and its sleeves. */
-export function yoke(mb, { tile = 'cloth', tint = TINT.none, lift = 0.014, color, uv = [3, 1] } = {}) {
-  const { chest } = ctx(mb), top = shoulderTop(mb), R = 6, S = 28;
+/** `under`: how far the shirt below stands off the body; the yoke's edge is then tucked in under it, where plate lies on top. */
+export function yoke(mb, { tile = 'cloth', tint = TINT.none, lift = 0.014, under = null, color, uv = [3, 1] } = {}) {
+  const { chest, torso } = ctx(mb), top = shoulderTop(mb), S = 28;
+  let R = 6;
   const shape = (u, v, out) => {
       const th = u * TAU, lat = Math.sin(th) ** 2;
       const r1 = lerp(chest(1.4, th) + 0.03, 0.215, lat), y1 = lerp(1.4, 1.44, lat);
@@ -185,8 +204,13 @@ export function yoke(mb, { tile = 'cloth', tint = TINT.none, lift = 0.014, color
       grid[j][i].y = Math.max(floor[j][i], (was[j][i] * 2 + round + along) / 4);
     }
   }
+  if (under !== null) { // one more ring, down on the shirt itself, so that there is neither a flap nor a gap
+    const ring = (y, off) => grid[R].map((_, i) => { const th = (i / S) * TAU, r = shirt(y, th, chest, torso) + under + off; return new V3(Math.sin(th) * r, y, Math.cos(th) * r); });
+    for (let i = 0; i < S; i++) { const back = Math.abs(Math.cos((i / S) * TAU)), at = ring(1.41, tile === 'skin' ? 0.003 : 0.008)[i]; grid[R][i].lerp(at, smooth(back, 0.35, 0.75)); }
+    grid.push(ring(1.375, -0.004)); R++;
+  }
   surface(mb, {
-    rows: R, segs: S, tile, tint, color, uv, weights: (p) => mb.nearestWeights(p, chest.subset),
+    rows: R, segs: S, tile, tint, color, uv, weights: upper(mb),
     point: (u, v, out) => {
       const a = (((u % 1) + 1) % 1) * S, b = Math.min(R, v * R), i = Math.min(S - 1, Math.floor(a)), j = Math.min(R - 1, Math.floor(b)), fu = a - i, fv = b - j, n = (i + 1) % S;
       return out.set(0, 0, 0).addScaledVector(grid[j][i], (1 - fu) * (1 - fv)).addScaledVector(grid[j][n], fu * (1 - fv)).addScaledVector(grid[j + 1][i], (1 - fu) * fv).addScaledVector(grid[j + 1][n], fu * fv);
@@ -203,7 +227,7 @@ export function segmentata(mb) {
     loft(mb, {
       origin: ZERO, axis: UP, ref: FRONT, t0: y0, t1: y1, rows: 1, segs: 32, tile: 'bands', uv: [3, 1 / 8], uvOffset: [0.13 * k, k / 8],
       radius: (t, th) => torso(t, th) + lerp(0.024, 0.036, (y0 - t) / (y0 - y1)),
-      weights: nearest(mb, torso),
+      weights: upper(mb),
     });
   }
   // Upper chest and back plates, closing in toward the neck.
@@ -212,7 +236,7 @@ export function segmentata(mb) {
     loft(mb, {
       origin: ZERO, axis: UP, ref: FRONT, t0: y0, t1: y1, rows: 2, segs: 32, tile: 'bands', uv: [3, 1 / 8], uvOffset: [0.31 * k, (k + 5) / 8],
       radius: (t, th) => Math.min(chest(t, th), torsoCap(t, th, torso)) + lerp(0.026, 0.037, (y0 - t) / (y0 - y1)),
-      weights: (p) => mb.nearestWeights(p, chest.subset),
+      weights: upper(mb),
     });
   }
   // Shoulder guards: curved lames over each shoulder.
@@ -227,7 +251,7 @@ export function segmentata(mb) {
       loft(mb, {
         origin, axis, ref: UP, t0: a, t1: b, rows: 1, segs: 12, arc: [-span, span], tile: 'bands', uv: [1.4, 1 / 8], uvOffset: [0.2 * k, k / 8],
         radius: (t, th) => clamp(arm(t, th), 0.062, 0.105) + lerp(0.03, 0.044, (t - a) / (b - a)) + 0.004 * (N - 1 - k),
-        weights: nearest(mb, arm),
+        weights: upper(mb),
       });
     }
   }
@@ -235,14 +259,14 @@ export function segmentata(mb) {
 
 /** Mail shirt (lorica hamata) to the upper thigh with short sleeves. */
 export function mail(mb) {
-  tunicBody(mb, { top: 1.47, bottom: 1.04, ease: 0.024, tint: TINT.none, tile: 'mail' });
+  tunicBody(mb, { bottom: 1.04, ease: 0.024, tint: TINT.none, tile: 'mail' });
   tunicSkirt(mb, { top: 1.06, hem: 0.8, flare: 0.012, ease: 0.026, tint: TINT.none, tile: 'mail' });
   sleeves(mb, { from: 0.14, to: 0.29, ease: 0.024, tint: TINT.none, tile: 'mail' });
 }
 
 /** Bronze cuirass over a tunic, with a skirt of leather strips. */
 export function cuirass(mb) {
-  tunicBody(mb, { top: 1.47, bottom: 1.04, ease: 0.026, tint: TINT.none, tile: 'bronze' });
+  tunicBody(mb, { bottom: 1.04, ease: 0.026, tint: TINT.none, tile: 'bronze' });
   tunicSkirt(mb, { top: 1.06, hem: 0.86, flare: 0.02, ease: 0.03, tint: TINT.none, tile: 'leather' });
 }
 
@@ -421,8 +445,8 @@ export function moustache(mb, { color = [0.2, 0.14, 0.09], droop = 0.03 } = {}) 
     rows: 3, segs: 14, weights: 'Head', tile: 'hair', color, uv: [1, 0.4],
     point: (u, v, out) => {
       const th = lerp(-0.46, 0.46, u), a = Math.abs(th) / 0.46;
-      const y = lerp(1.667 - 0.007 * a, 1.657 - droop * a ** 1.8, v);
-      const r = F.r(th * (1 - 0.12 * v * a), Math.max(y, LIP + 0.006)) + 0.001 + 0.004 * Math.sin(Math.PI * (0.15 + 0.85 * v)) * (1 - 0.35 * a);
+      const mid = lerp(1.663, 1.655 - droop, a ** 1.7), y = mid + (0.5 - v) * lerp(0.016, 0.0015, a ** 1.6); // full under the nose, drawn out to a point
+      const r = F.r(th * (1 - 0.12 * v * a), Math.max(y, LIP + 0.006)) + 0.001 + 0.007 * Math.sin(Math.PI * (0.1 + 0.8 * v)) * (1 - 0.7 * a);
       return out.set(Math.sin(th) * r, y, F.cz + Math.cos(th) * r);
     },
   });

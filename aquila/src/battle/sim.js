@@ -7,6 +7,7 @@
 // pulls out and comes again.
 
 import { rampartHeight, gapAt, ladderHeight, climbTime, wallTop, engineAt, RAM_BEAT } from './rampart.js';
+import { houseMap, outOf } from './houses.js';
 
 export const TEAM = { ROME: 0, GAUL: 1 };
 export const ORDERS = ['hold', 'follow', 'advance', 'charge', 'wall'];
@@ -93,6 +94,7 @@ export class Battle {
   setTown(town) {
     this.town = town || null;
     this.rampart = town?.rampart || null;
+    this.houses = town?.houses?.length ? houseMap(town.houses) : null;
     this.home = town ? (town.side > 0 ? TEAM.GAUL : TEAM.ROME) : -1;
     const R = this.rampart;
     if (!R) return;
@@ -270,6 +272,7 @@ export class Battle {
       if (a.isPlayer) this.updatePlayer(a, dt); else if (a.mounted) this.updateRider(a, dt); else this.updateSoldier(a, dt);
       if (a.aloft) { a.y = this.heightAt(a.aloft.x, a.aloft.z) + a.aloft.y; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.18); continue; }
       if (this.town) this.townEdge(a, dt);
+      if (this.houses) this.houseEdge(a, dt);
       a.y = a.climb > 0 ? this.heightAt(a.x, a.z) + a.climb : this.surface(a.x, a.z);
       if (a.drop > 0) { a.fallT = (a.fallT || 0) + dt; a.drop = Math.max(0, a.drop - (3 + 14 * a.fallT) * dt); a.y += a.drop; } // thrown off a ladder, and alive
       if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.18);
@@ -539,6 +542,25 @@ export class Battle {
       if (a.state === 'idle') { this.setAnim(a, 'sprint', a.animT); a.animT += dt * clamp(a.speed / this.T.sprint.speed, 0.5, 1.5); }
     }
     if (Math.abs(a.z) > 150 || Math.abs(a.x) > 150) a.gone = true;
+  }
+
+  /** Nobody walks through a house. A man who runs up against one goes along its wall, towards whichever end is nearer his way. */
+  houseEdge(a, dt = 0) {
+    if (a.climb > 0 || a.gone) return;
+    for (const b of this.houses.by(a.x, a.z)) {
+      const o = outOf(b, a.x, a.z, a.mounted || a.r === undefined ? 0.75 : a.r); if (!o) continue;
+      a.x = o.x; a.z = o.z;
+      const horse = a.mounted || a.r === undefined, vx = horse ? Math.sin(a.yaw) * a.speed : a.vx, vz = horse ? Math.cos(a.yaw) * a.speed : a.vz, vn = vx * o.nx + vz * o.nz;
+      if (vn >= 0) continue;
+      if (!horse) { a.vx -= vn * o.nx; a.vz -= vn * o.nz; }
+      if (a.isPlayer) { if (horse && -vn > Math.abs(a.speed) * 0.5) a.speed *= Math.max(0, 1 - 4 * dt); continue; }
+      // square on to a wall he would stand and tread the ground: he picks an end of it, and keeps to that until he is round
+      const tx = -o.nz, tz = o.nx, along = vx * tx + vz * tz;
+      if (a.skirt !== b) { a.skirt = b; const w = Math.abs(along) > 0.8 ? along : (a.x - b.x) * tx + (a.z - b.z) * tz; a.skirtDir = w >= 0 ? 1 : -1; }
+      if (horse) { a.yaw = wrap(a.yaw + clamp(wrap(Math.atan2(tx * a.skirtDir, tz * a.skirtDir) - a.yaw), -5 * dt, 5 * dt)); }
+      const more = Math.max(0, 2.6 - along * a.skirtDir) * dt;
+      a.x += tx * a.skirtDir * more; a.z += tz * a.skirtDir * more;
+    }
   }
 
   /** A town's wall stops everyone except at the gate; its own men are safe once they are inside. */
@@ -1093,6 +1115,16 @@ export class Battle {
     });
     if (!best) { if (a.isPlayer) { a.landed = 'miss'; this.events.push({ type: 'miss' }); } return; }
     const b = best;
+    if (a.isPlayer && !b.mounted && !['attack', 'chamber', 'hit', 'stagger'].includes(b.state)) {
+      // a man on his guard who sees it coming may set his feet, and one who has been barged before generally does; catch him in his swing and he cannot
+      const seen = Math.abs(wrap(Math.atan2(a.x - b.x, a.z - b.z) - b.yaw)) < 0.9, chance = seen && !b.routing ? Math.min(0.85, 0.25 + 0.3 * (b.barged || 0)) : 0;
+      b.barged = (b.barged || 0) + 1;
+      if (this.rand() < chance) {
+        a.landed = 'block'; this.events.push({ type: 'bash', a, b, held: true, braced: true });
+        this.shoveBack(b, a, BASH.shove * 0.4); this.shoveBack(a, b, BASH.shove * 0.4); b.stamina = Math.max(0, b.stamina - 25);
+        return;
+      }
+    }
     a.landed = 'wound';
     this.events.push({ type: 'bash', a, b, held: b.mounted });
     if (b.mounted) return; // a horse does not mind it
@@ -1332,6 +1364,14 @@ export class Battle {
       const m = list[i];
       m.t += dt; m.x += m.vx * dt; m.z += m.vz * dt; m.y += m.vy * dt; m.vy -= MISSILE.gravity * dt;
       const ground = this.surface(m.x, m.z);
+      if (this.houses && m.y < ground + 9) {
+        const b = this.houses.by(m.x, m.z).find((h) => m.y < h.y + h.h && outOf(h, m.x, m.z));
+        if (b) { // into a wall or a roof
+          list.splice(i, 1); if (m.pot) this.burst(m, null);
+          else if (!m.stone) { const k = 0.5 * dt; this.stuck.push({ x: m.x - m.vx * k, y: m.y - m.vy * k, z: m.z - m.vz * k, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow }); if (this.stuck.length > 600) this.stuck.shift(); }
+          continue;
+        }
+      }
       if (this.rampart) {
         // the wall stops what does not clear it (a shut gate too); it sticks where it strikes
         const R = this.rampart, d = this.depth(m.z), was = m.pd; m.pd = d;
@@ -1575,6 +1615,7 @@ export class Battle {
       h.x = clamp(h.x + (Math.sin(h.yaw) * h.speed + push.x * 1.3) * dt, -140, 140);
       h.z = clamp(h.z + (Math.cos(h.yaw) * h.speed + push.z * 1.3) * dt, -140, 140);
       if (this.town) this.townEdge(h);
+      if (this.houses) this.houseEdge(h, dt);
     }
     this.gait(h, dt);
   }

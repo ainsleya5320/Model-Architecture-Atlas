@@ -326,7 +326,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
       town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; } });
     }
-    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart };
+    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses };
   }
   setField();
 

@@ -152,6 +152,7 @@ function gable(w, d, rise, over = 0.4) {
   return [roof, ends];
 }
 
+/** Builds one house and returns the shape of its walls: { r } or { hw, hd }, and h, the height of the eaves. */
 function house(B, rnd, m, culture) {
   const at = (g, y = 0) => g.translate(0, y, 0);
   if (culture === 'barbarian') {
@@ -162,14 +163,15 @@ function house(B, rnd, m, culture) {
       B.add('wattle', new THREE.CylinderGeometry(r, r, wall, 14, 1, true).translate(0, wall / 2, 0), { matrix: m, mapping: 'round', su: r * 6.28, sv: wall, tint: [shade, shade, shade] });
       B.add('thatch', new THREE.ConeGeometry(r + 0.75, rise, 16, 1, true).translate(0, wall - 0.3 + rise / 2, 0), { matrix: m, mapping: 'round', su: (r + 0.75) * 6.28, sv: Math.hypot(rise, r), tint: thatch, grime: 0.5 });
       B.add('timber', box(0.12, 1.25, 0.95, r + 0.02, 0, 0), { matrix: m, tint: [0.3, 0.28, 0.26] });
+      return { r, h: wall + rise * 0.4 };
     } else {
       const w = 8 + rnd() * 6, d = 4.6 + rnd() * 1.6, wall = 1.7, rise = d * 0.52;
       B.add(rnd() < 0.5 ? 'wattle' : 'timber', box(w, wall, d), { matrix: m, tint: [shade, shade, shade] });
       const [roof, ends] = gable(w, d, rise, 0.55);
       B.add('thatch', at(roof, wall), { matrix: m, mapping: 'roof', tint: thatch, grime: 0 }); B.add('timber', at(ends, wall), { matrix: m, tint: [0.9, 0.9, 0.9], grime: 0 });
       B.add('timber', box(1.0, 1.4, 0.12, (rnd() - 0.5) * w * 0.5, 0, d / 2 + 0.02), { matrix: m, tint: [0.3, 0.28, 0.26] });
+      return { hw: w / 2, hd: d / 2, h: wall + rise * 0.4 };
     }
-    return;
   }
   // masonry house: plastered walls, low tiled roof, shuttered openings
   const storeys = rnd() < 0.3 ? 2 : 1, w = 7 + rnd() * 6, d = 5 + rnd() * 2.4, wall = storeys * 2.9 + 0.3, rise = d * 0.21;
@@ -184,6 +186,7 @@ function house(B, rnd, m, culture) {
     B.add('timber', box(0.6, 0.75, 0.1, k * w * (0.26 + rnd() * 0.1), 1.45 + s * 2.9, d / 2 + 0.02), { matrix: m, tint: dark, grime: 0 });
     B.add('timber', box(0.1, 0.75, 0.6, w / 2 + 0.02, 1.45 + s * 2.9, k * d * 0.22), { matrix: m, tint: dark, grime: 0 });
   }
+  return { hw: w / 2, hd: d / 2, h: wall };
 }
 
 /** The one public building: a small temple on a podium, its porch towards the field. */
@@ -210,9 +213,10 @@ export function makeTown(t) {
   const facing = side > 0 ? Math.PI / 2 : -Math.PI / 2; // turns local +x to face the field
 
   // houses, kept off the street that runs in from the gate
-  const spots = [];
+  const spots = [], houses = []; // houses: their footprints, for the rules (see battle/houses.js)
+  const stand = (x, d, yaw, shape) => { const z = front + side * d; houses.push({ x, z, y: heightAt(x, z), yaw, ...shape }); };
   const masonry = culture !== 'barbarian';
-  if (masonry) { spots.push([34 * (rnd() < 0.5 ? -1 : 1), 34, 11]); temple(B, place(spots[0][0], spots[0][1], facing, 0.1)); }
+  if (masonry) { spots.push([34 * (rnd() < 0.5 ? -1 : 1), 34, 11]); temple(B, place(spots[0][0], spots[0][1], facing, 0.1)); stand(spots[0][0], spots[0][1], facing, { hw: 8.5, hd: 4.75, h: 7.4 }); }
   const want = masonry ? 60 : 72, gapMin = masonry ? 10.5 : 8.5;
   for (let tries = 0; tries < 4000 && spots.length < want; tries++) {
     const d0 = R ? R.inside + 12 : walls ? 9 : 3; // (a stormed town keeps the ground behind its wall clear for the garrison)
@@ -221,7 +225,7 @@ export function makeTown(t) {
     if (spots.some((s) => Math.hypot(s[0] - x, s[1] - d) < (s[2] || gapMin))) continue;
     spots.push([x, d]);
     const yaw = masonry ? (rnd() < 0.5 ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.25 : rnd() * 6.28;
-    house(B, rnd, place(x, d, yaw), culture);
+    stand(x, d, yaw, house(B, rnd, place(x, d, yaw), culture));
   }
   const group = new THREE.Group();
 
@@ -412,5 +416,6 @@ export function makeTown(t) {
   }
 
   group.dispose = () => group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.own) o.userData.own[1].dispose(); } });
+  group.houses = houses;
   return group;
 }

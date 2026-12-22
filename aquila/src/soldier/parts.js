@@ -7,8 +7,11 @@ import { TINT } from './meshbuilder.js';
 const V3 = THREE.Vector3;
 const TAU = Math.PI * 2;
 
+const LIMBS = /^(pelvis|spine_|clavicle|upperarm|lowerarm|thigh|calf)/; // what bends smoothly: hands and feet keep their own weights
+
 /** Body skin. `hide(boneName, x, y, z)` drops vertices covered by clothing or replaced (head). */
 export function addBody(mb, hide = () => false) {
+  const limbs = mb.region('limbs', LIMBS), limb = new Set(limbs);
   const { position: P, normal: N, index, dominant, count } = mb.rig.body;
   const names = mb.rig.bones.map((b) => b.name);
   const map = new Int32Array(count).fill(-1), dead = new Uint8Array(count);
@@ -17,7 +20,7 @@ export function addBody(mb, hide = () => false) {
   const get = (i) => {
     if (map[i] < 0) {
       p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); n.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
-      map[i] = mb.vertex(p, n, tileUV('skin', p.x * 2.2 + p.z, p.y * 2.2, uv), mb.bodyWeights(i), TINT.skin);
+      map[i] = mb.vertex(p, n, tileUV('skin', p.x * 2.2 + p.z, p.y * 2.2, uv), limb.has(i) ? mb.softWeights(p, limbs) : mb.bodyWeights(i), TINT.skin);
     }
     return map[i];
   };
@@ -36,7 +39,7 @@ export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.0
   const p = new V3(), n = new V3(), uv = [0, 0];
   const y = (i) => P.getY(i) * scale + offset.y;
   // the scan's shoulders spread out below the jaw: keep only the column of the neck, or they poke through a collar when the body leans
-  const wide = (i) => y(i) < 1.57 && Math.hypot(P.getX(i) * scale, P.getZ(i) * scale + offset.z + 0.012) > 0.088;
+  const wide = (i) => y(i) < 1.57 && Math.hypot(P.getX(i) * scale * 1.13, P.getZ(i) * scale + offset.z + 0.012) > 0.086;
   const get = (i) => {
     if (map[i] < 0) {
       p.fromBufferAttribute(P, i).multiplyScalar(scale).add(offset);

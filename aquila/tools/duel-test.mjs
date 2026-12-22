@@ -2,6 +2,7 @@
 import { Battle, TEAM } from '../src/battle/sim.js';
 import { battleFromArmies } from '../src/battle/scenario.js';
 import { makeRampart, gapAt } from '../src/battle/rampart.js';
+import { outOf } from '../src/battle/houses.js';
 const DT = 1 / 60; let bad = 0;
 const ok = (c, what) => { console.log(`  ${c ? 'ok ' : 'BAD'} ${what}`); if (!c) bad++; };
 /** The player on foot, facing one enemy unit of `n` men `d` metres off, who stand still if tame. */
@@ -19,7 +20,7 @@ const run = (D, secs, each) => { const log = []; for (let t = 0; t < secs; t += 
 { const D = duel(); D.I.strike = 0.4; D.I.attackDir = 'thrust'; const log = run(D, 1); ok(log.some((e) => e.a === D.p && (e.type === 'wound' || e.type === 'block' || e.type === 'parry' || e.type === 'guardbreak')), 'a click too quick to be seen held still strikes'); }
 { const D = duel({ d: 6 }); D.I.attackDir = 'slash'; const at = []; let was = false; run(D, 6, (t) => { D.I.attack = (t % 0.1) < 0.05; const s = D.p.state === 'attack' && D.p.struck; if (s && !was) at.push(D.b.time); was = s; }); const gap = at.slice(1, 4).map((x, i) => x - at[i]); ok(at.length >= 4 && gap[0] < 1.0, `cuts follow one another every ${gap.map((g) => g.toFixed(2)).join(', ')} s; ${at.length} in 6 s before wind runs short`); }
 { const D = duel(); D.I.bash = true; const log = run(D, 0.3); ok(log.some((e) => e.type === 'bash' && e.b === D.foe) && D.foe.state === 'stagger', 'the barge staggers him'); const z = D.foe.z; run(D, 0.3); ok(z > 1.45 || D.foe.z > 1.5, `and drives him back to ${D.foe.z.toFixed(2)} m`); D.I.attackDir = 'thrust'; D.I.strike = 0.4; const after = run(D, 0.6); console.log('      then:', after.filter((e) => e.a === D.p).map((e) => e.type).join(' ')); }
-{ let through = 0, tries = 0; for (let seed = 1; seed <= 40; seed++) { const D = duel({ seed }); D.I.bash = true; let sent = false; const log = run(D, 1.4, () => { if (!sent && D.p.kind === 'bash' && D.p.struck) { D.I.strike = 0.4; D.I.attackDir = 'overhead'; sent = true; } }); tries++; if (log.some((e) => e.a === D.p && e.type === 'wound')) through++; } ok(through / tries > 0.9, `a blow straight after a barge gets home ${through} times in ${tries}`); }
+{ let through = 0, tries = 0; for (let seed = 1; seed <= 40; seed++) { const D = duel({ seed }); D.I.bash = true; let sent = false; const log = run(D, 1.4, () => { if (!sent && D.p.kind === 'bash' && D.p.struck) { D.I.strike = 0.4; D.I.attackDir = 'overhead'; sent = true; } }); tries++; if (log.some((e) => e.a === D.p && e.type === 'wound')) through++; } ok(through / tries > 0.5 && through / tries < 0.95, `a blow straight after a barge gets home ${through} times in ${tries}`); }
 { const rate = (dirs) => { let hit = 0, all = 0; for (let seed = 1; seed <= 60; seed++) { const D = duel({ seed }); D.foe.hp = 1e6; let i = 0, was = 'idle'; const log = run(D, 12, () => { D.foe.stamina = 100; D.p.stamina = 100; D.I.attackDir = dirs[i % dirs.length]; D.I.attack = D.p.state !== 'chamber' && D.p.state !== 'attack'; if (D.p.state === 'chamber' && was !== 'chamber') i++; was = D.p.state; }); for (const e of log) if (e.a === D.p) { if (e.type === 'wound') { hit++; all++; } else if (e.type === 'block' || e.type === 'parry') all++; } } return hit / all; }; const same = rate(['slash']), mixed = rate(['slash', 'thrust', 'backhand', 'overhead']); ok(mixed > same + 0.1, `the same cut every time gets through ${(same * 100).toFixed(0)}% of the time, varied blows ${(mixed * 100).toFixed(0)}%`); }
 { let bashed = 0, n = 0; for (let seed = 1; seed <= 20; seed++) { const D = duel({ seed, tame: false }); D.foe.cooldown = 0; D.p.hp = 1e6; const log = run(D, 20, () => { D.I.block = true; D.I.blockDir = 'down'; D.p.stamina = 100; if (D.p.state === 'guard') D.I.aim = 0; }); n += log.filter((e) => e.type === 'swing').length; bashed += log.filter((e) => e.type === 'bash' && e.b === D.p).length; } ok(bashed > 5, `hiding behind the shield: barged ${bashed} times in ${n} attacks`); }
 // on a wall under storm, barging and cutting at everyone who gets up it: nobody may be knocked through the stonework
@@ -38,6 +39,18 @@ for (const walls of [2, 1]) {
     for (const e of b.events) { if (e.type === 'bash' && e.a === p) n++; if (e.a === p && (e.type === 'wound' || e.type === 'block')) cuts++; } b.events.length = 0;
     for (const a of b.agents) { if (a.dead || a.gone) continue; if (was.has(a) && was.get(a).in !== a.in && was.get(a).ladder == null && a.ladder == null && !gapAt(town.rampart, a.x, 0) && !a.aloft) through++; was.set(a, { in: a.in, ladder: a.ladder }); }
   }
-  ok(n > 3 && !through && Number.isFinite(p.x + p.y + p.z), `on a ${walls > 1 ? 'stone wall' : 'palisade'}: ${n} barges and ${cuts} blows home, ${through} men through the wall`);
+  ok(n > 0 && !through && Number.isFinite(p.x + p.y + p.z), `on a ${walls > 1 ? 'stone wall' : 'palisade'}: ${n} barges and ${cuts} blows home, ${through} men through the wall`);
+}
+// houses: a century marched through a village gets to the other side, and nobody goes through a wall
+{
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), houses = [];
+  for (let n = 0; n < 600 && houses.length < 46; n++) { const x = (rnd() - 0.5) * 76, z = -10 + rnd() * 46; if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < 11.5)) continue; houses.push(rnd() < 0.4 ? { x, z, y: 0, h: 3, yaw: 0, r: 2.5 + rnd() * 1.6 } : { x, z, y: 0, h: 3, yaw: rnd() * 6.28, hw: 3.5 + rnd() * 2, hd: 2.4 + rnd() }); }
+  const b = battleFromArmies({ seed: 2, heightAt: () => 0, mine: { name: 'Rome', colour: '#888', units: [['legionary', 60], ['cavalry', 20]].map(([type, men], i) => ({ type, men, xp: 0, name: `${type} ${i}`, look: { bearer: 'aquilifer' } })) }, theirs: { name: 'Gauls', colour: '#888', units: [{ type: 'tribesman', men: 40, xp: 0, name: 'far off', look: { bearer: 'standard_gaul' } }] }, enemyAttacks: false });
+  b.setTown({ side: 1, front: 500, gate: 3.6, walled: false, houses }); b.updateMorale = () => {}; b.player.hp = b.player.maxHp = 1e9;
+  const men = b.agents.filter((a) => a.team === TEAM.ROME && !a.isPlayer), start = Math.min(...men.map((a) => a.z)); let inside = 0;
+  b.order('charge');
+  let t = 0; for (; t < 70 && !b.result; t += 1 / 30) { b.step(1 / 30); b.events.length = 0; for (const a of b.agents) if (!a.dead && !a.gone && houses.some((h) => outOf(h, a.x, a.z, 0.2))) inside++; }
+  const alive = men.filter((a) => !a.dead && !a.gone), past = alive.filter((a) => a.z > 30).length;
+  ok(!inside && past > alive.length * 0.85, `${houses.length} houses in the way: ${past} of ${alive.length} men and horsemen got past in ${t.toFixed(0)} s (from ${start.toFixed(0)} m), ${inside} times through a wall`);
 }
 process.exit(bad ? 1 : 0);

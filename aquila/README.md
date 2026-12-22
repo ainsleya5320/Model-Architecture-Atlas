@@ -40,7 +40,8 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   steadier, and beaten defenders run for it.
 - **Your own sword.** Blows chain: the next can follow about a third of a second after one lands, until your
   wind runs short, and a quick click is remembered. A blade that meets a shield springs back. On foot, Space
-  barges the man in front with your shield and staggers him. Men learn a cut you repeat, so varied blows get
+  barges the man in front with your shield and staggers him, unless he is on his guard and sets his feet; a man
+  barged before is likelier to. Men learn a cut you repeat, so varied blows get
   through more often, and an enemy will barge you if you stand behind your shield too long (a red ring round
   the reticle warns of it). If you fall, the view goes to one of your units: click for another, Space to
   run the battle at three times the pace.
@@ -272,10 +273,10 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - There is no music, and horses have no voice: only hooves.
 - A javelin appears in a man's fist as he starts his throw and the sword goes away in the same instant;
   there is no motion for either.
-- A town's wall and gate are solid, but its houses are scenery: nothing stops a man walking through one.
+- Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
-- Close up, clothing and hair can still show jagged edges, or skin through a collar, in some poses.
+- Close up, hair still ends in a ragged edge, and sleeves stand stiffly off the arm in some poses.
 
 See `CREDITS.md` for asset licences.

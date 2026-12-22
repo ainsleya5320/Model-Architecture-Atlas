@@ -10,7 +10,7 @@ const GRIP_R = { pos: [-0.03, 0.085, 0.0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0,
 const GRIP_L = { pos: [-0.06, 0.07, 0.0], x: [0, -1, 0], y: [0, 0, 1], z: [-1, 0, 0] }; // shield lies along the forearm, facing out past the back of the hand
 
 const BROWN = [0.2, 0.14, 0.09], BLACK = [0.07, 0.06, 0.055], FAIR = [0.5, 0.38, 0.2], RED = [0.36, 0.15, 0.07];
-const LONG = { length: 0.13, hang: 1, color: BROWN, fringe: 0.03 }, LIMED = { length: 0.07, hang: 0.6, lift: 0.012, spikes: 0.022, color: [0.66, 0.58, 0.4], fringe: 0.05 };
+const LONG = { length: 0.13, hang: 1, color: BROWN, fringe: 0.03 }, LIMED = { length: 0.07, hang: 0.6, lift: 0.012, spikes: 0.022, color: [0.74, 0.58, 0.36], fringe: 0.05 };
 
 export const TYPES = {
   legionary: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial' }, shield: 'scutum', sword: 'gladius' },
@@ -59,12 +59,16 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   const rome = def.faction === 'rome';
   const sleeve = rome ? 0.33 : def.armour === 'tunic' ? 0.36 : 0.29; // how far down the arm the sleeves reach
 
+  const arms = def.bare ? { from: 0.15, thick: 0.075 } : { from: sleeve - 0.05, thick: 0.062 };
   // Skin that is always hidden under clothing is dropped (saves overdraw and avoids poke-through).
   // That includes the shoulders under a garment's yoke and sleeve heads, which otherwise show through when the arms swing.
-  const covered = (bone, x, y) => bone === 'Head' || (!def.bare && ((/^(spine_0[123]|pelvis)$/.test(bone) && y > 0.9 && y < 1.44) || (/^(spine_03|clavicle)/.test(bone) && y > 1.3 && Math.abs(x) < 0.2) || (/^upperarm/.test(bone) && Math.abs(x) < sleeve - 0.035) || (bone === 'neck_01' && y < 1.5))) || (rome && /^(thigh|pelvis)/.test(bone) && y > 0.7);
+  // The arms have one smooth skin from sleeve to wrist (see elbows), and a bare trunk likewise, so what is beneath those goes too.
+  const covered = (bone, x, y) => bone === 'Head' || (/^(spine_0[123]|pelvis)$/.test(bone) && y > (def.bare ? 1.02 : 0.9) && y < 1.44) || (/^(spine_03|clavicle)/.test(bone) && y > 1.3 && Math.abs(x) < 0.2)
+    || (/^(upperarm|lowerarm)/.test(bone) && ((!def.bare && Math.abs(x) < sleeve - 0.035) || (Math.abs(x) > arms.from + 0.04 && Math.abs(x) < 0.53))) || bone === 'neck_01' || (rome && /^(thigh|pelvis)/.test(bone) && y > 0.7);
   addBody(mb, covered);
   addHead(mb, rig.head);
-  kit.elbows(mb);
+  kit.elbows(mb, arms);
+  if (def.bare) kit.bareTrunk(mb);
 
   if (rome) {
     // under mail only the ends of the tunic show; the rest is left out, or it pushes through when he moves
@@ -73,9 +77,9 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     kit.sleeves(mb, mailed ? { from: 0.25 } : {});
     kit.scarf(mb);
     if (def.armour === 'segmentata') kit.segmentata(mb);
-    else if (def.armour === 'cuirass') { kit.cuirass(mb); kit.yoke(mb, { tile: 'bronze', uv: [1.5, 0.6] }); }
-    else if (def.armour === 'tunic') { kit.tunicBody(mb); kit.yoke(mb, { tile: 'cloth', tint: TINT.cloth }); }
-    else { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2] }); }
+    else if (def.armour === 'cuirass') { kit.cuirass(mb); kit.yoke(mb, { tile: 'bronze', uv: [1.5, 0.6], under: 0.026 }); }
+    else if (def.armour === 'tunic') { kit.tunicBody(mb); kit.yoke(mb, { tile: 'cloth', tint: TINT.cloth, under: 0.016 }); }
+    else { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2], under: 0.024 }); }
     kit.belt(mb, { apron: !def.plain });
     kit.breeches(mb);
     kit.shoes(mb);
@@ -83,8 +87,8 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     kit.scabbard(mb, { side: -1, sword: def.sword });
   } else {
     kit.trousers(mb);
-    if (def.armour === 'mail') { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2] }); kit.scarf(mb); }
-    else if (def.armour === 'tunic') { kit.tunicBody(mb); kit.yoke(mb, { tile: 'cloth', tint: TINT.cloth }); kit.scarf(mb); kit.sleeves(mb, { from: 0.1, to: 0.36 }); kit.tunicSkirt(mb, { hem: 0.8, flare: 0.02 }); }
+    if (def.armour === 'mail') { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2], under: 0.024 }); kit.scarf(mb); }
+    else if (def.armour === 'tunic') { kit.tunicBody(mb); kit.yoke(mb, { tile: 'cloth', tint: TINT.cloth, under: 0.016 }); kit.scarf(mb); kit.sleeves(mb, { from: 0.1, to: 0.36 }); kit.tunicSkirt(mb, { hem: 0.8, flare: 0.02 }); }
     else kit.torc(mb);
     kit.belt(mb, { y: 1.03 });
     kit.shoes(mb, { height: 0.2 });

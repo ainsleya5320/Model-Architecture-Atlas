@@ -7,6 +7,7 @@ import { loadRig } from '../soldier/body.js';
 import { loadSoldierMaps } from '../soldier/material.js';
 import { FACES } from '../soldier/atlas.js';
 import { gapAt } from './rampart.js';
+import { outOf } from './houses.js';
 import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN } from '../soldier/anim.js';
 import { CARRY, STOW } from '../soldier/labour.js';
 import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '../soldier/horse.js';
@@ -83,7 +84,7 @@ export async function createStage() {
     world.scene.add(mesh);
     return mesh;
   })();
-  // arrows likewise; drawn a little stouter than life so that a volley can be seen at all
+  // arrows likewise; drawn stouter than life at a distance so that a volley can be seen at all
   const ARROWS = 1300;
   const arrows = (() => {
     const shade = { wood: [0.4, 0.29, 0.17], steel: [0.25, 0.25, 0.27], cloth: [0.5, 0.47, 0.41] }, parts = arrowParts().map((p) => ({ g: (p.tile === 'cloth' ? p.geometry.scale(0.6, 0.6, 1) : p.geometry.scale(2.2, 2.2, 1)).toNonIndexed(), c: shade[p.tile] })); // stout shaft, modest fletching
@@ -92,7 +93,12 @@ export async function createStage() {
     let o = 0;
     for (const { g, c } of parts) { pos.set(g.attributes.position.array, o); nor.set(g.attributes.normal.array, o); for (let i = 0; i < g.attributes.position.count; i++) col.set(c, o + i * 3); o += g.attributes.position.array.length; }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide }), ARROWS);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide });
+    mat.onBeforeCompile = (sh) => { // near to, the shafts and heads (all but the pale fletching) go down to their true thickness
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        if (color.r < 0.45) transformed.xy *= mix(0.42, 1.0, smoothstep(2.0, 24.0, distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz)));`);
+    };
+    const mesh = new THREE.InstancedMesh(geo, mat, ARROWS);
     mesh.frustumCulled = false; mesh.count = 0;
     world.scene.add(mesh);
     return mesh;
@@ -240,7 +246,7 @@ export async function createStage() {
     else if (e.type === 'death') { hud.landed(e.cause === 'impact' ? 'ridden down' : 'felled', 'felled'); shake = Math.min(1, shake + 0.1); }
     else if (e.type === 'guardbreak') hud.landed('guard beaten down');
     else if (e.type === 'parry') hud.landed('turned aside', 'stopped');
-    else if (e.type === 'bash') { hud.landed(e.held ? 'the horse stands firm' : 'staggered', e.held ? 'stopped' : ''); shake = Math.min(1, shake + 0.3); }
+    else if (e.type === 'bash') { hud.landed(e.braced ? 'he stood his ground' : e.held ? 'the horse stands firm' : 'staggered', e.held ? 'stopped' : ''); shake = Math.min(1, shake + 0.3); }
     else if (e.type === 'block') {
       hud.landed(e.missile ? 'pilum in his shield' : e.stale ? 'he was ready for that' : 'on his shield', 'stopped');
       if (e.missile) return;
@@ -334,7 +340,7 @@ export async function createStage() {
     return markAt;
   }
 
-  const focus = new THREE.Vector3(), look = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 };
+  const focus = new THREE.Vector3(), look = new THREE.Vector3(), tmpV = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 };
   /** Where a horse's saddle is just now (into `seat`), carried smoothly through a change of gait. */
   function saddle(h, yaw, k, riderScale) {
     const C = bake.clips;
@@ -416,6 +422,15 @@ export async function createStage() {
       // under a wall the camera stays on his side of it (it would otherwise be carried through the stonework and up onto the top)
       const R = battle.rampart, lim = R.face - 0.5, dp = battle.depth(fz), dc = battle.depth(camera.position.z);
       if (dp < lim && dc > lim && !gapAt(R, camera.position.x, -0.5)) { look.set(fx, fy + 1.9, fz); camera.position.sub(look).multiplyScalar(Math.max(0.1, (lim - dp) / (dc - dp))).add(look); }
+    }
+    if (battle && battle.houses && !testCam) {
+      // and among houses it comes in close behind him before it would pass through a wall or a roof
+      look.set(fx - cy * side * 0.4, fy + 1.9, fz + sy * side * 0.4); tmpV.copy(camera.position).sub(look);
+      const far = tmpV.length(), n = Math.ceil(far / 0.25);
+      for (let i = 1; i <= n; i++) {
+        const k = i / n, x = look.x + tmpV.x * k, y = look.y + tmpV.y * k, z = look.z + tmpV.z * k;
+        if (battle.houses.by(x, z).some((b) => y < b.y + b.h + 0.6 && outOf(b, x, z, 0.3))) { camera.position.copy(look).addScaledVector(tmpV, Math.max(0.12, (i - 1) / n)); break; }
+      }
     }
     camera.position.y = Math.max(camera.position.y, (battle ? battle.surface(camera.position.x, camera.position.z) : heightAt(camera.position.x, camera.position.z)) + 0.35);
     look.set(fx - cy * side + sy * 12, fy + 1.75 - sp * 12 * 0.9, fz + sy * side + cy * 12);

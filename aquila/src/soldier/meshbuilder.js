@@ -43,6 +43,29 @@ export class MeshBuilder {
     if (subset) for (const i of subset) test(i); else for (let i = 0; i < this.rig.body.count; i++) test(i);
     return this.bodyWeights(best);
   }
+  /**
+   * Weights averaged over the patch of body about a point. The body's own joints are all but rigid, and a sleeve
+   * that copied the single nearest point would tear where the shoulder ends and the arm begins.
+   */
+  softWeights(p, subset, reach = 0.04) {
+    const { position: P, skinIndex, skinWeight, count } = this.rig.body, n = subset ? subset.length : count, k2 = 1 / (2 * reach * reach);
+    let least = Infinity; const far = (this._d2 ??= new Float32Array(count));
+    for (let j = 0; j < n; j++) { const i = subset ? subset[j] : j, dx = P[i * 3] - p.x, dy = P[i * 3 + 1] - p.y, dz = P[i * 3 + 2] - p.z, d = dx * dx + dy * dy + dz * dz; far[j] = d; if (d < least) least = d; }
+    const sum = new Map(), limit = least + 9 * reach * reach;
+    for (let j = 0; j < n; j++) {
+      if (far[j] > limit) continue;
+      const i = subset ? subset[j] : j, w = Math.exp((least - far[j]) * k2);
+      for (let k = 0; k < 4; k++) { const s = skinWeight[i * 4 + k]; if (s > 0) { const b = skinIndex[i * 4 + k]; sum.set(b, (sum.get(b) || 0) + s * w); } }
+    }
+    return [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  }
+  /** The body's points that belong mostly to these bones. */
+  region(key, bones) {
+    const R = (this._regions ??= {}); if (R[key]) return R[key];
+    const { dominant, count } = this.rig.body, names = this.rig.bones.map((b) => b.name), out = [];
+    for (let i = 0; i < count; i++) if (bones.test(names[dominant[i]])) out.push(i);
+    return (R[key] = out);
+  }
   bone(name) { return [[this.rig.boneIndex[name], 1]]; }
 
   /**

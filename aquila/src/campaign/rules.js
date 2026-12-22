@@ -11,7 +11,7 @@ export function rand(state) {
   t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-const pick = (state, list) => list[Math.floor(rand(state) * list.length)];
+export const pick = (state, list) => list[Math.floor(rand(state) * list.length)];
 
 export function makeUnit(state, kind, men = UNITS[kind].men, xp = 0) { return { id: state.nextId++, kind, men, xp, mp: speedOf(kind) }; }
 

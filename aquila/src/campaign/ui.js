@@ -1,4 +1,5 @@
 // The campaign screen: map, town panel, diplomacy and the prompts around a battle. Plain DOM and SVG.
+import { describe, settle } from './affairs.js';
 import mapUrl from '../assets/campaign_map.jpg?url';
 import { the, verb, MAP, TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, LINKS, WAYPOINTS, NODE_COUNT, buildCost, buildTurns, routeBetween, isTown, waypoint, nodeXY, nodeName, ROUTES, PATHS, linkPath } from './data.js';
 import * as R from './rules.js';
@@ -535,6 +536,15 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
         <div class="btns"><button data-r="yes" class="primary">Accept</button><button data-r="talk">Bargain</button><button data-r="no">Send them away</button></div>`);
       if (r === 'talk') return (await treat(f, { a: PLAYER, b: f, both: [...offer.both], give: offer.ask.map((t) => ({ ...t })), ask: offer.give.map((t) => ({ ...t })) }, true)) ? 'dealt' : false;
       return r === 'yes';
+    },
+    /** Something has come up that wants a decision (see affairs.js). */
+    async decide(matter) {
+      const d = describe(state, matter);
+      render(); if (matter.x.i !== undefined) centreOn(matter.x.i);
+      const r = await ask(`<h2>${d.title}</h2><p class="sub">${d.text}</p><p class="hint">Treasury: ${Math.round(state.treasury[PLAYER])}</p>
+        <div class="btns">${d.options.map((o, k) => `<button data-r="${k}"${k ? '' : ' class="primary"'}${o.off ? ' disabled' : ''}>${o.label}${o.cost ? ` · ${o.cost}` : o.gain ? ` · +${o.gain}` : ''}<small>${o.off ? 'There is not enough in the treasury.' : o.small}</small></button>`).join('')}</div>`, d.options.length > 2);
+      const text = settle(state, matter, +r);
+      if (text) await ask(`<h2>${d.title}</h2><p class="sub">${text}</p><div class="btns"><button data-r="ok" class="primary">Continue</button></div>`);
     },
     /** An ally has been attacked. Resolves to whether Rome marches with them. */
     async call({ from, against }) {

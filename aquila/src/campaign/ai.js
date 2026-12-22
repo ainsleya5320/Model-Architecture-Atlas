@@ -1,4 +1,5 @@
 // The other powers' turns, and the round that runs after the player ends theirs.
+import { nextAffair } from './affairs.js';
 import { NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost, isTown, nodeName } from './data.js';
 import * as R from './rules.js';
 import * as T from './treaty.js';
@@ -264,6 +265,10 @@ export async function endTurn(state, hooks = NONE, { autoPlayer = false } = {}) 
     for (const c of R.liveCalls(state)) R.answerCall(state, c, autoPlayer || !hooks.call ? R.rand(state) < 0.7 : await hooks.call(c));
     state.calls = [];
     if (autoPlayer) await aiTurn(state, PLAYER, NONE);
-    else await continueMarches(state, PLAYER, hooks);
+    else {
+      await continueMarches(state, PLAYER, hooks);
+      const matter = hooks.decide && !state.over && nextAffair(state);
+      if (matter) await hooks.decide(matter);
+    }
   }
 }

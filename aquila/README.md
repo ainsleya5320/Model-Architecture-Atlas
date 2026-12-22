@@ -130,6 +130,7 @@ Then open the printed address. Other commands:
 | `npm run general` | Runs battles against the enemy general, by plan and by difficulty (`LEVEL=0`, `1` or `2`) |
 | `npm run levels` | Plays AI-only campaigns at each campaign difficulty and compares how Rome does |
 | `npm run spoils` | Checks battle honours and prisoners in the campaign rules |
+| `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
@@ -194,6 +195,10 @@ honour (a ✦ in the garrison list). Its men are steadier for it, up to two hono
 enemy surrendered you decide what becomes of them: sell them, ransom them back (more silver, but the men
 return to his ranks), or let them go, which he will remember when you want peace.
 
+**Affairs of state** come up every few seasons: veterans who want their land, men for hire, a clerk with an
+enemy's plans to sell, a rival general who feels unappreciated. Each gives two or three ways out with the price
+stated, though not always the consequences. Only the player gets them.
+
 **The commander's view** (V) lifts you above the field and slows time to about a fifth; Space stops it.
 Click a unit, its flag or its row in the list, or drag a box round several; Tab picks your troops by kind.
 Right-click a place and they march there and hold (twice, and they run); right-click an enemy unit and they
@@ -239,6 +244,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
 | `src/world/fire.js` | Flames, smoke, and the dust and blood of the field: pools of soft puffs. |
+| `src/campaign/affairs.js` | The affairs of state: when they come up, their options, and what each does. |
 | `src/battle/general.js` | The enemy's general: choosing a plan and seeing it through. |
 | `src/settings.js` | The player's settings and the panel that changes them. |
 | `src/battle/formation.js`, `src/game/command.js` | The commander's view: where units stand when sent somewhere or drawn up along a line, and the overhead camera, pointer, flags and markers. |

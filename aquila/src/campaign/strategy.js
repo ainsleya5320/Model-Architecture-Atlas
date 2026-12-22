@@ -57,6 +57,7 @@ export function plansOf(state, f) { state.plans ??= {}; return (state.plans[f] ?
 /** The strength an army needs to sit down before a town and stay there, or to lift the siege of one of its own. */
 function needFor(state, f, n) {
   const t = state.towns[n];
+  if (state.rel[f][t.owner] === 'ally') { const lines = R.besiegers(state, n); return lines ? Math.max(1, led(lines.units) * R.CAMP_BONUS * 1.2 - sum(t.units)) : 1; }
   if (t.owner === f) { const lines = R.besiegers(state, n); return lines ? Math.max(1, led(lines.units) * R.CAMP_BONUS * 1.2 - sum(t.units)) : 1; }
   const inside = led(t.units), camp = state.armies.filter((a) => a.at === n && R.atWar(state, f, a.f)).reduce((s, a) => s + led(a.units), 0);
   return Math.max(1, camp * 1.25, inside * (t.b.walls ? 1.2 : 1.35), (0.6 * inside + helpFor(state, t.owner, n)) / R.CAMP_BONUS);
@@ -74,19 +75,49 @@ export function weakSpot(state, f, b) {
   for (const n of R.townsOf(state, b)) if (NEIGHBOURS[n].some((m) => state.towns[m.to].owner === f)) best = Math.max(best, couldGather(state, f, n) / Math.max(1, led(state.towns[n].units) * 1.2));
   return best;
 }
-const fair = (state, f, owner) => !(owner === PLAYER && state.warTurns[f][PLAYER] < 2); // (a war on the player gives them two seasons' warning)
+const fair = (state, f, owner) => !(owner === PLAYER && R.atWar(state, f, PLAYER) && state.warTurns[f][PLAYER] < 2); // (a war on the player gives them two seasons' warning)
+
+/** How much better a target is for an ally being at the same enemy's throat, most of all in the next town. */
+function besideFriends(state, f, n) {
+  const foe = state.towns[n].owner; let k = 1;
+  for (let c = 0; c < REBELS; c++) {
+    if (c === f || state.rel[f][c] !== 'ally' || !R.atWar(state, c, foe)) continue;
+    k = Math.max(k, 1.15);
+    const at = [...plansOf(state, c).map((p) => p.target), ...state.armies.filter((a) => a.f === c && isTown(a.at) && state.towns[a.at].siege?.by === c).map((a) => a.at)];
+    if (at.some((m) => m !== n && state.towns[m].owner === foe && NEIGHBOURS[n].some((l) => l.to === m))) k = 1.45;
+  }
+  return k;
+}
+/** How able a power is to march on a place: what it could gather, over what it would need, or 0 if there is no way there. */
+export const reachFor = (state, f, n) => (musterFor(state, f, n) ? couldGather(state, f, n) / needFor(state, f, n) : 0);
+/** Where `b` would most like `a` to march, or -1: to its own town under siege, else the enemy town `a` could best take. */
+export function marchFor(state, a, b) {
+  let best = -1, v = 0;
+  for (let n = 0; n < TOWNS.length; n++) {
+    if (!R.worthMarching(state, a, b, n)) continue;
+    const r = reachFor(state, a, n); if (r < 1) continue;
+    const s = Math.min(2, r) * (state.towns[n].owner === b ? 5 : 1 + TOWNS[n].income / 100);
+    if (s > v) { v = s; best = n; }
+  }
+  return best;
+}
 
 /** What a place is worth going for, or 0. */
 function worth(state, f, n) {
   const t = state.towns[n];
   let value;
+  const ally = state.rel[f][t.owner] === 'ally', sworn = (state.treaties || []).some((x) => x.kind === 'march' && x.a === f && x.i === n);
   if (t.owner === f) { if (!t.siege) return 0; value = 260; }
+  else if (ally) { if (!t.siege || !R.atWar(state, f, t.siege.by)) return 0; value = 150; }
   else {
     if (!R.atWar(state, f, t.owner) || (t.siege && t.siege.by !== f)) return 0;
     value = TOWNS[n].income + (t.origin === f ? 40 : 0) + (FACTIONS[t.owner].capital === n ? 30 : 0) + (R.townsOf(state, t.owner).length === 1 ? 40 : 0);
   }
   const ratio = couldGather(state, f, n) / needFor(state, f, n);
-  if (ratio < 0.95) return 0;
+  if (ratio < (sworn ? 0.85 : 0.95)) return 0;
+  // a promise comes before a better prize, and a war shared with a friend is fought where the friend is fighting it
+  if (sworn) value *= 2.5;
+  else if (t.owner !== f && !ally) value *= besideFriends(state, f, n);
   return value * Math.min(2, ratio);
 }
 /** The town of its own from which a power would set out for a place: the nearest from which there is a way. */
@@ -103,7 +134,7 @@ function council(state, f) {
   for (const p of plans.slice()) {
     const army = R.armyById(state, p.army);
     if (!army) p.army = null;
-    const t = state.towns[p.target], done = t.owner === f ? !t.siege : !R.atWar(state, f, t.owner);
+    const t = state.towns[p.target], done = t.owner === f || state.rel[f][t.owner] === 'ally' ? !t.siege : !R.atWar(state, f, t.owner);
     // give up what is won, what is no longer to be fought for, and what has been waited on too long
     const lines = army && army.at === p.target;
     if (done || (!lines && (state.turn - p.since > 7 || !worth(state, f, p.target)))) plans.splice(plans.indexOf(p), 1);
@@ -140,7 +171,7 @@ function prospect(state, f, at, force, n, kind) {
     if (edge <= 1.25) return null;
     // beating an army camped before its own town leaves the victors in front of the garrison, with the beaten men inside
     const t = isTown(n) ? state.towns[n] : null;
-    if (t && t.owner !== f && t.units.length && mine * R.CAMP_BONUS < 1.15 * (sum(t.units) + 0.5 * sum(foe.units) + 0.45 * helpFor(state, t.owner, n, at))) return null;
+    if (t && t.owner !== f && state.rel[f][t.owner] !== 'ally' && t.units.length && mine * R.CAMP_BONUS < 1.15 * (sum(t.units) + 0.5 * sum(foe.units) + 0.45 * helpFor(state, t.owner, n, at))) return null;
     return { weight: 2 + Math.min(3, edge) };
   }
   if (!isTown(n)) return null;
@@ -178,7 +209,7 @@ async function towards(state, f, src, ids, at, force, goal, hooks, camp = false)
   const dist = marchesTo(goal);
   let best = null;
   for (const [n, way] of R.reach(state, f, at, R.marchesLeft(force), force.length)) {
-    if (way.kind !== 'move' && way.kind !== 'home') continue;
+    if (way.kind !== 'move' && way.kind !== 'home' && way.kind !== 'guest') continue;
     const d = (dist.get(n) ?? 99) + (exposed(state, f, n, force) ? 1.5 : 0);
     if (d < (dist.get(at) ?? 99) && (!best || d < best.d || (d === best.d && way.cost < best.cost))) best = { n, d, cost: way.cost };
   }
@@ -203,8 +234,9 @@ async function goHome(state, f, army, hooks) {
   const homes = R.townsOf(state, f).filter((i) => !state.towns[i].siege);
   if (!homes.length) return;
   const here = marchesTo(army.at), home = homes.sort((a, b) => here.get(a) - here.get(b))[0];
-  const way = R.reach(state, f, army.at, R.marchesLeft(army.units), army.units.length).get(home);
-  if (way && way.kind === 'home') await march(state, { army: army.id }, null, home, hooks);
+  // (the nearest may be full to the gates, with a camp outside it: then the next within a season's march)
+  const ways = R.reach(state, f, army.at, R.marchesLeft(army.units), army.units.length), open = homes.find((i) => ways.get(i)?.kind === 'home');
+  if (open !== undefined) await march(state, { army: army.id }, null, open, hooks);
   else await towards(state, f, { army: army.id }, null, army.at, army.units, home, hooks);
 }
 
@@ -262,7 +294,11 @@ async function campaign(state, f, plan, hooks) {
   const need = needFor(state, f, plan.target), have = led(army.units), way = R.reach(state, f, army.at, R.marchesLeft(army.units), army.units.length).get(plan.target);
   const owner = state.towns[plan.target].owner;
   // word of an army gathering against the player gets about: once for each place in a year, and one rumour a season from each power
-  if (owner === PLAYER && f !== PLAYER && have > 0.6 * need && army.units.length >= 4) {
+  if (f !== PLAYER && state.rel[f][PLAYER] === 'ally' && army.units.length >= 3 && have > 0.6 * need && !plan.told && R.atWar(state, PLAYER, owner === PLAYER ? state.towns[plan.target].siege?.by ?? f : owner)) {
+    plan.told = true;
+    R.note(state, owner === PLAYER ? `Your allies ${the(f)} ${verb(f, 'are')} gathering an army to relieve ${TOWNS[plan.target].name}.` : `Your allies ${the(f)} ${verb(f, 'are')} gathering an army near ${TOWNS[nearestTown(army.at)].name}, to march on ${TOWNS[plan.target].name}.`, 'good', plan.target);
+  }
+  if (owner === PLAYER && f !== PLAYER && R.atWar(state, f, PLAYER) && have > 0.6 * need && army.units.length >= 4) {
     const heard = (state.rumours ??= {}), key = `${f}:${plan.target}`;
     if (heard[f] !== state.turn && !(state.turn - heard[key] < 4)) {
       heard[f] = heard[key] = state.turn;

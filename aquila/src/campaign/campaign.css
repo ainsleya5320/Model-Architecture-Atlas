@@ -193,3 +193,4 @@ button { font: inherit; color: var(--ink); }
 #modal .btns.minor { margin-top: 10px; } #modal .btns.minor button { flex: 0 1 auto; font-size: 13px; padding: 5px 12px; color: var(--dim); }
 #modal .terms { margin: 10px 0; } #modal .terms dt { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--dim); margin-top: 10px; } #modal .terms dd { margin: 3px 0 0; } #modal .terms ul { margin: 0; padding-left: 18px; } #modal .terms small { display: block; font-style: italic; color: var(--dim); }
 .diplo .war { color: #f0a08c; } .diplo .ally { color: #a9c28a; }
+#modal .purse { margin: 12px 0 0; font-size: 13.5px; font-style: italic; color: var(--dim); } #modal .purse.bad { color: #f0a08c; }

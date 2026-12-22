@@ -19,9 +19,9 @@ const inSeasons = (n) => (n <= 1 ? 'this season' : n === 2 ? 'next season' : `in
 const placeName = (n) => (isTown(n) ? TOWNS[n].name : nodeName(n));
 const atPlace = (n) => (isTown(n) ? `before ${TOWNS[n].name}` : `on ${nodeName(n)}`);
 /** What a marching order to a place is called, by what entering it means; and which of them mean a fight. */
-const ORDER = { move: 'March', home: 'March', join: 'Reinforce', field: 'Attack', relief: 'Relieve', take: 'Take', assault: 'Attack', invest: 'Besiege', peace: 'War…' };
-const LONG = { move: 'March here', home: 'March here', join: 'Reinforce the siege', field: 'Attack this army', relief: 'Break the siege', take: 'Walk in', assault: 'Attack', invest: 'Lay siege', peace: 'Declare war and march' };
-const FRIENDLY = { move: true, home: true, join: true };
+const ORDER = { move: 'March', home: 'March', guest: 'March', join: 'Reinforce', field: 'Attack', relief: 'Relieve', take: 'Take', assault: 'Attack', invest: 'Besiege', peace: 'War…' };
+const LONG = { move: 'March here', home: 'March here', guest: 'Camp by your ally\'s walls', join: 'Reinforce the siege', field: 'Attack this army', relief: 'Break the siege', take: 'Walk in', assault: 'Attack', invest: 'Lay siege', peace: 'Declare war and march' };
+const FRIENDLY = { guest: true, move: true, home: true, join: true };
 /** How many marches a road or sea lane between two towns takes. */
 const stages = (a, b) => { const r = routeBetween(a, b); return r.sea ? 2 : 1 + WAYPOINTS.filter((w) => w.a === r.a && w.b === r.b).length; };
 
@@ -510,12 +510,14 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
         trade: 'Their merchants have been at them. They propose that each opens its markets to the other.',
         alliance: 'They propose an alliance.',
         pact: `They have been counting your legions. They ask that each side swear to leave the other alone.`,
+        march: offer.ask.some((t) => t.kind === 'march' && state.towns[t.i].owner === f) ? 'One of their towns is under siege, and they ask for your help.' : 'They are fighting the same enemy as you, and would like the blows to fall together.',
         tribute: 'They have been counting your legions, and were not impressed. They will keep the peace, they say, if they are paid to keep it.',
         war: state.rel[PLAYER][f] === 'ally' ? 'Your allies are at war, and ask you to join them.' : 'They are at war, and would make it worth your while to join them.',
       }[why] || 'They bring an offer.';
       const r = await ask(`<h2>Envoys from ${the(f)}</h2><p class="sub">${text}</p>
         <dl class="terms">${offer.both.length ? `<dt>Both sides swear</dt><dd><ul>${offer.both.map((k) => `<li>${T.BOTH[k].name}<small>${T.BOTH[k].text}</small></li>`).join('')}</ul></dd>` : ''}
         ${offer.give.length ? `<dt>They give</dt><dd><ul>${list(offer.give)}</ul></dd>` : ''}${offer.ask.length ? `<dt>They ask</dt><dd><ul>${list(offer.ask)}</ul></dd>` : ''}</dl>
+        ${money(offer)}
         <div class="btns"><button data-r="yes" class="primary">Accept</button><button data-r="talk">Bargain</button><button data-r="no">Send them away</button></div>`);
       if (r === 'talk') return (await treat(f, { a: PLAYER, b: f, both: [...offer.both], give: offer.ask.map((t) => ({ ...t })), ask: offer.give.map((t) => ({ ...t })) }, true)) ? 'dealt' : false;
       return r === 'yes';
@@ -659,12 +661,21 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
 
   // ---------- diplomacy ----------
   const capital = (t) => t[0].toUpperCase() + t.slice(1);
+  /** What a treaty would do to the player's purse, if it would do anything. */
+  function money(o) {
+    const p = T.purse(state, PLAYER, o), sign = (n) => (n < 0 ? '−' : '+') + Math.abs(Math.round(n));
+    if (!p.now && p.season === p.before) return '';
+    return `<p class="purse${p.short !== null ? ' bad' : ''}">Your treasury: ${Math.round(state.treasury[PLAYER] + p.now)}${p.season !== p.before ? `, and ${sign(p.season)} a season instead of ${sign(p.before)}` : ` after this, and ${sign(p.season)} a season`}.${p.short !== null ? ` You would run out of money ${p.short ? `in ${plural(p.short, 'season')}` : 'at once'}, and the treaty would break.` : ''}</p>`;
+  }
   /** What stands between a power and the player besides war or peace, in a few words each. */
   function dealings(i) {
     const out = [], own = state.treaties.filter((x) => x.kind === 'tribute');
     if (R.treatyOf(state, 'trade', PLAYER, i)) out.push('markets open');
     if (state.truce[PLAYER][i] > 0 && state.rel[PLAYER][i] === 'peace') out.push(`peace sworn for ${plural(state.truce[PLAYER][i], 'season')}`);
     for (const x of own) { if (x.a === i && x.b === PLAYER) out.push(`pays you ${x.n} a season, ${x.left} left`); if (x.a === PLAYER && x.b === i) out.push(`you pay ${x.n} a season, ${x.left} left`); }
+    for (const x of state.treaties) if (x.kind === 'march' && (x.a === i ? x.b === PLAYER : x.a === PLAYER && x.b === i)) out.push(`${x.a === PLAYER ? 'you have' : 'they have'} promised to march to ${TOWNS[x.i].name}, ${plural(x.left, 'season')} left`);
+    const plan = state.rel[PLAYER][i] === 'ally' && (state.plans?.[i] || []).find((p) => R.armyById(state, p.army));
+    if (plan) out.push(`their army is bound for ${TOWNS[plan.target].name}`);
     return out;
   }
   /** Who a power is at war with and allied to, leaving out the player. */
@@ -701,8 +712,8 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       const both = Object.keys(T.BOTH).filter((k) => open[k]).map((k) => tick(o.both.includes(k), `both:${k}`, T.BOTH[k].name, T.BOTH[k].text, ally && (k === 'pact' || k === 'trade'))).join('');
       const side = (key, who, other) => {
         const step = (kind, label, small, big) => { const n = sum(key, kind), paying = kind === 'tribute' && state.treaties.some((x) => x.kind === 'tribute' && x.a === who && x.b === other); return paying ? '' : `<div class="step"><span>${label}</span><button data-r="${key}:${kind}:-${big}" ${n ? '' : 'disabled'}>−${big}</button><button data-r="${key}:${kind}:-${small}" ${n ? '' : 'disabled'}>−${small}</button><b>${n}</b><button data-r="${key}:${kind}:${small}">+${small}</button><button data-r="${key}:${kind}:${big}">+${big}</button></div>`; };
-        const towns = T.townsToCede(state, who).map((i) => tick(has(key, 'town', 'i', i), `${key}:town:${i}`, TOWNS[i].name, `Worth about ${TOWNS[i].income} a season`)).join(''), wars = T.warsToJoin(state, who, other).map((c) => tick(has(key, 'war', 'c', c), `${key}:war:${c}`, `War on ${the(c)}`)).join('');
-        return `${step('gold', 'Silver, now', 10, 100)}${step('tribute', 'A season, 3 years', 10, 50)}${towns ? `<p class="lab">Towns</p><div class="picks">${towns}</div>` : ''}${wars ? `<p class="lab">Join a war</p><div class="picks">${wars}</div>` : ''}`;
+        const towns = T.townsToCede(state, who).map((i) => tick(has(key, 'town', 'i', i), `${key}:town:${i}`, TOWNS[i].name, `Worth about ${TOWNS[i].income} a season`)).join(''), marches = T.marchesToAsk(state, who, other).map((i) => tick(has(key, 'march', 'i', i), `${key}:march:${i}`, state.towns[i].owner === other ? `Relieve ${TOWNS[i].name}` : TOWNS[i].name, `${the(state.towns[i].owner, true)} ${verb(state.towns[i].owner, 'hold')} it. The army must be there within two years.`)).join(''), wars = T.warsToJoin(state, who, other).map((c) => tick(has(key, 'war', 'c', c), `${key}:war:${c}`, `War on ${the(c)}`)).join('');
+        return `${step('gold', 'Silver, now', 10, 100)}${step('tribute', 'A season, 3 years', 10, 50)}${towns ? `<p class="lab">Towns</p><div class="picks">${towns}</div>` : ''}${marches ? `<p class="lab">March on</p><div class="picks">${marches}</div>` : ''}${wars ? `<p class="lab">Join a war</p><div class="picks">${wars}</div>` : ''}`;
       };
       const verdict = nothing ? ['', 'Nothing is on the table yet.'] : yes ? ['good', 'They would sign this.'] : w.no ? ['bad', `They will not hear of it. ${w.no}.`] : ['bad', w.score > -80 ? 'They are close to signing, but want a little more.' : w.score > -400 ? 'They want a good deal more than this.' : 'They are a long way from signing this.'];
       const why = nothing ? '' : w.parts.slice(0, 5).map((p) => `<li class="${p.v > 0 ? 'good' : 'bad'}"><i>${p.v > 0 ? '+' : '−'}${Math.abs(p.v)}</i>${p.why}</li>`).join('');
@@ -712,6 +723,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
         <div class="regard"><span>Their regard for you: ${R.mood(state, PLAYER, b)}</span><div class="scale"><i style="left:${50 + st / 2}%"></i></div></div>${feel ? `<ul class="why">${feel}</ul>` : ''}
         ${both ? `<h3>Both sides swear</h3><div class="picks">${both}</div>` : ''}
         <div class="forces"><div><h3>You give</h3>${side('give', PLAYER, b)}</div><div><h3>You ask</h3>${side('ask', b, PLAYER)}</div></div>
+        ${money(o)}
         <h3>Their answer</h3><p class="verdict ${verdict[0]}">${verdict[1]}</p>${why ? `<ul class="why">${why}</ul>` : ''}${said ? `<p class="said">${said}</p>` : ''}
         <div class="btns"><button data-r="sign" class="primary" ${yes ? '' : 'disabled'}>Sign it</button><button data-r="price" ${nothing || yes || w.no ? 'disabled' : ''}>What would it take?</button><button data-r="back">${once ? 'Leave the table' : 'Back'}</button></div>
         ${once ? '' : `<div class="btns minor">${rel === 'ally' ? '<button data-r="end">End the alliance</button>' : ''}${rel === 'war' ? '' : '<button data-r="war">Declare war</button>'}</div>`}`, true, true);
@@ -727,7 +739,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
         if (t) { o = t; said = 'Your envoys come back with a figure.'; } else said = 'Your envoys come back shaking their heads. There is not enough silver in Rome for it.';
       } else if (act === 'both') { if (o.both.includes(kind)) o.both = o.both.filter((k) => k !== kind); else o.both.push(kind); }
       else if (act === 'give' || act === 'ask') {
-        const list = o[act], key = kind === 'town' ? 'i' : kind === 'war' ? 'c' : 'n', old = list.find((t) => t.kind === kind && (key === 'n' || t[key] === +v));
+        const list = o[act], key = kind === 'town' || kind === 'march' ? 'i' : kind === 'war' ? 'c' : 'n', old = list.find((t) => t.kind === kind && (key === 'n' || t[key] === +v));
         if (key !== 'n') { if (old) list.splice(list.indexOf(old), 1); else list.push({ kind, [key]: +v }); }
         else { const most = kind === 'gold' ? Math.floor(Math.max(0, state.treasury[act === 'give' ? PLAYER : b]) / 10) * 10 : 500, n = Math.max(0, Math.min(most, (old?.n || 0) + +v)); if (old) old.n = n; else if (n) list.push({ kind, n }); }
       } else if (act === 'end') {

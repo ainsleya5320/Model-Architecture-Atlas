@@ -97,7 +97,10 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   peace, an alliance; silver, tribute by the season, a town, a war fought together), see what they make
   of it and why, and ask what it would take. Envoys come to you with offers and demands of their own,
   which can be accepted, refused or bargained over. An ally that is attacked calls on you, and staying
-  at home ends the alliance. Allied armies may pass through each other's towns. Powers remember what
+  at home ends the alliance. Allied armies may pass through each other's towns, camp outside them, and
+  break the sieges of them with the garrison's help. Friends in the same war can ask each other to march
+  on a given town, and a promise to march is kept or held against whoever made it. The table shows what
+  a deal does to your income before you sign. Powers remember what
   you did: broken oaths, sacked towns, help in a war, gifts. The rivals bargain with each other by the
   same rules.
 
@@ -245,8 +248,8 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   be manned. Fire takes only on engines, never on the gate or a palisade. Only walled towns are
   stormed this way; an open town, an assault without a siege, a sally and a relief are still fought
   in front of the town. A siege by sea is treated like one by land.
-- The rival powers do not hold games. Allies join each other's wars but do not plan together: each
-  sends its armies where it likes. The rivals seldom trade towns by treaty. Only
+- The rival powers do not hold games. Allies lean towards fighting where a friend is fighting,
+  but do not share armies or time their marches to the season. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.
 - Money still piles up in a large empire; games and the governors' cut slow it, no more.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.

@@ -42,6 +42,7 @@ const check = (state, where) => {
     a.units.forEach(unit);
     if (isTown(a.at)) {
       const t = state.towns[a.at];
+      if (state.rel[a.f][t.owner] === 'ally') continue; // (a guest at an ally's gates)
       if (t.owner !== a.f && state.rel[a.f][t.owner] !== 'war') fail(`${where}: standing before a town it is not at war with`);
       if (t.owner !== a.f && t.units.length && !t.siege) fail(`${where}: before a garrisoned enemy town without besieging it`);
       if (t.owner !== a.f && !t.units.length) fail(`${where}: before an empty enemy town it has not walked into`);
@@ -53,6 +54,7 @@ const check = (state, where) => {
     if (!state.alive[x.a] || !state.alive[x.b]) fail(`${who}: one of them is dead`);
     if (state.rel[x.a][x.b] === 'war') fail(`${who}, who are at war`);
     if (x.kind === 'tribute' && !(x.n > 0 && x.left > 0)) fail(`${who}: ${JSON.stringify(x)}`);
+    if (x.kind === 'march' && !(TOWNS[x.i] && x.left > 0)) fail(`${who}: ${JSON.stringify(x)}`);
     if (state.treaties.some((y) => y !== x && y.kind === x.kind && y.a === x.a && y.b === x.b)) fail(`${who}: sworn twice`);
   }
   for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) if (a !== b && (state.rel[a][b] !== state.rel[b][a] || !(Math.abs(state.standing[a][b]) <= 100) || !(state.truce[a][b] >= 0) || (state.truce[a][b] > 0 && state.rel[a][b] === 'war'))) fail(`${FACTIONS[a].name} and ${FACTIONS[b].name}: ${state.rel[a][b]}/${state.rel[b][a]}, standing ${state.standing[a][b]}, truce ${state.truce[a][b]}`);

@@ -1,7 +1,7 @@
 // Checks on the treaty rules: every kind of term does what it says, and no round of deals makes money out of nothing. usage: node tools/treaty-test.mjs
 import * as R from '../src/campaign/rules.js';
 import * as T from '../src/campaign/treaty.js';
-import { FACTIONS, REBELS } from '../src/campaign/data.js';
+import { FACTIONS, NEIGHBOURS, REBELS } from '../src/campaign/data.js';
 import { aiTurn } from '../src/campaign/ai.js';
 let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('!! ' + m); } };
@@ -34,6 +34,49 @@ const peace = (s, a, b) => { if (R.atWar(s, a, b)) R.makePeace(s, a, b); };
   const t = structuredClone(s); R.answerCall(s, R.liveCalls(s)[0], true); ok(R.atWar(s, 0, 1) && s.rel[0][3] === 'ally', 'answering the call went wrong');
   R.answerCall(t, R.liveCalls(t)[0], false); ok(t.rel[0][3] === 'peace' && !R.atWar(t, 0, 1), 'refusing the call went wrong');
   R.declareWar(t, 0, 3); ok(!t.treaties.length, 'a treaty outlived the peace');
+}
+{ // an ally's town: camp at it, break the siege of it, be shown the door when the alliance ends
+  const s = R.newCampaign(4); for (const [a, b] of [[0, 1], [0, 3], [1, 3], [0, 2], [0, 4], [1, 4]]) peace(s, a, b);
+  const pair = R.townsOf(s, 0).flatMap((i) => NEIGHBOURS[i].map((n) => ({ i, n: n.to, o: s.towns[n.to].owner }))).find((x) => x.o !== 0 && x.o !== REBELS), { i, n, o } = pair, foe = [1, 2, 3, 4].find((c) => c !== o);
+  peace(s, o, foe); R.makeAlliance(s, 0, o);
+  ok(R.entering(s, 0, n) === 'guest', `an ally's town is '${R.entering(s, 0, n)}'`);
+  const men = s.towns[i].units.slice(); for (const u of men) { u.mp = 9; } while (men.length > 7) men.pop();
+  const army = R.detach(s, { town: i }, men.map((u) => u.id)); army.at = n; for (const u of army.units) u.men = 200;
+  R.beginTurn(s, 0); ok(R.armyById(s, army.id)?.at === n, 'the guest did not stay where it camped');
+  const t = structuredClone(s); R.endAlliance(t, 0, o); ok(!R.armyById(t, army.id) && R.unitsOfFaction(t, 0).length === R.unitsOfFaction(s, 0).length, 'a guest did not go home when the alliance ended');
+  const w = structuredClone(s); R.declareWar(w, 0, o); ok(!w.towns[n].siege && !R.armyById(w, army.id), 'betrayal began from inside the camp');
+  // the enemy sits down before it; Rome marches up from next door
+  army.at = i; s.towns[n].siege = { by: foe, turns: 1 }; R.declareWar(s, foe, o, { chain: false }); if (!R.atWar(s, 0, foe)) R.declareWar(s, 0, foe, { chain: false });
+  s.armies = s.armies.filter((a) => a.at !== n); s.armies.push({ id: s.nextId++, f: foe, at: n, from: n, units: [structuredClone(R.unitsOfFaction(s, foe)[0])] }); s.armies.at(-1).units[0].id = s.nextId++; delete s.armies.at(-1).units[0].gen;
+  ok(R.entering(s, 0, n) === 'relief', `a besieged ally's town is '${R.entering(s, 0, n)}'`); ok(R.worthMarching(s, 0, o, n), 'not worth relieving?');
+  T.strike(s, offer(0, o, [], [{ kind: 'march', i: n }])); const st = s.standing[o][0];
+  const theirs = new Set(s.towns[n].units.map((u) => u.id)), ctx = R.prepareRelief(s, army, n); R.applyBattle(s, ctx, R.autoResolve(s, ctx)); ok(s.towns[n].units.every((u) => theirs.has(u.id)) && army.units.every((u) => !theirs.has(u.id)), 'the garrison and the relief were mixed up');
+  ok(!s.towns[n].siege && s.towns[n].owner === o && army.at === n && s.standing[o][0] >= Math.min(100, st + 20), 'the siege was not broken as it should be');
+  const st2 = s.standing[o][0]; R.beginTurn(s, 0); ok(!s.treaties.some((x) => x.kind === 'march') && s.standing[o][0] > st2, 'a promise kept went unnoticed');
+}
+{ // a promise to march that is not kept
+  const s = R.newCampaign(5); for (const b of [1, 3]) peace(s, 0, b); peace(s, 1, 3); R.makeAlliance(s, 0, 3); for (const f of [0, 3]) R.declareWar(s, f, 1, { chain: false });
+  const i = R.townsOf(s, 1)[0]; T.strike(s, offer(0, 3, [], [{ kind: 'march', i }])); s.standing[3][0] = 50;
+  for (let k = 0; k < T.MARCH_SEASONS; k++) R.beginTurn(s, 0);
+  ok(!s.treaties.some((x) => x.kind === 'march') && s.standing[3][0] < 45, `a promise broken went unnoticed (${s.standing[3][0]})`);
+}
+{ // the purse: a tribute that cannot be met is seen coming
+  const s = R.newCampaign(6); peace(s, 0, 1); s.treasury[0] = 100; const net = R.ledger(s, 0).net, n = Math.round((net + 40) / 10) * 10;
+  const p = T.purse(s, 0, offer(0, 1, [], [{ kind: 'tribute', n }])); ok(p.short !== null && p.short <= 4, `no warning: ${JSON.stringify(p)}`);
+  ok(T.purse(s, 0, offer(0, 1, [], [{ kind: 'gold', n: 50 }])).short === null, 'a warning about nothing');
+}
+{ // a Rome with a mountain of silver cannot simply buy the map
+  const got = [];
+  for (let seed = 1; seed <= 8; seed++) {
+    const s = R.newCampaign(seed * 57); let n = 0;
+    for (let t = 0; t < 40 && !s.over; t++) {
+      s.turn++; s.treasury[0] = 40000;
+      for (let b = 1; b < REBELS; b++) { if (!s.alive[b]) continue; const both = R.atWar(s, 0, b) ? ['peace'] : []; for (const i of T.townsToCede(s, b)) { const p = T.sweeten(s, T.tidyOffer(s, offer(0, b, both, [], [{ kind: 'town', i }]))); if (p) { T.strike(s, p); n++; break; } } }
+      for (let p = 0; p < REBELS && !s.over; p++) R.beginTurn(s, p);
+    }
+    got.push(n);
+  }
+  console.log(`a Rome of 40,000 silver buys ${got.join(', ')} towns in ten years`); ok(got.reduce((a, b) => a + b) / got.length < 6, 'towns are for sale to anyone with the money');
 }
 { // whatever is asked, a price that is found is a price that is taken; and what is refused is refused for a reason
   let found = 0;

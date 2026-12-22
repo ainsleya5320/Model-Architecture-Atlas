@@ -2,7 +2,7 @@
 import { NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost, isTown, nodeName } from './data.js';
 import * as R from './rules.js';
 import * as T from './treaty.js';
-import { military, plansOf, danger, weakSpot } from './strategy.js';
+import { military, plansOf, danger, weakSpot, marchFor } from './strategy.js';
 
 const NONE = { move: async () => {}, battle: null, capture: null, proposal: null, call: null };
 
@@ -38,7 +38,7 @@ export async function march(state, src, ids, dest, hooks = NONE, how = {}) {
   if (!way || way.kind === 'peace') return null;
   let army = R.detach(state, src, body.map((u) => u.id));
   if (!army) return null;
-  const id = army.id, count = army.units.length, stands = way.kind === 'move' || way.kind === 'home' || way.kind === 'join';
+  const id = army.id, count = army.units.length, stands = way.kind === 'move' || way.kind === 'home' || way.kind === 'join' || way.kind === 'guest';
   const sits = way.kind === 'invest' || (way.kind === 'assault' && how.open === 'invest');
   const walk = stands || sits ? way.path : way.path.slice(0, -1);
   if (walk.length && hooks.move) await hooks.move({ faction: f, path: [start, ...walk], attack: sits, count });
@@ -180,7 +180,7 @@ async function diplomacy(state, f, hooks) {
   // tire of long or losing wars, and settle for what can be got or must be paid
   for (const b of wars) {
     const p = R.peaceScore(state, b, f), weary = state.warTurns[f][b] > 7 && chance(0.12), losing = p > 25 && chance(0.3), ahead = p < 0 && R.peaceScore(state, f, b) > 30 && state.warTurns[f][b] > 5 && chance(0.12);
-    if ((weary || losing || ahead) && R.atWar(state, f, b) && (b !== PLAYER || welcome(state, f, 'peace'))) await send(state, T.bargain(state, f, b, ['peace']), hooks, 'peace');
+    if ((weary || losing || ahead) && R.atWar(state, f, b) && (b !== PLAYER || welcome(state, f, 'peace'))) await send(state, T.peaceTerms(state, f, b), hooks, 'peace');
   }
   const free = !others.some((b) => R.atWar(state, f, b));
   // pick a fight with a weak neighbour when there is no war on
@@ -207,7 +207,18 @@ async function diplomacy(state, f, hooks) {
     if (state.rel[f][b] === 'war' || !state.alive[b]) continue;
     const ally = state.rel[f][b] === 'ally', knock = (why) => b !== PLAYER || welcome(state, f, why);
     // an alliance gone sour is ended before it is broken
-    if (ally) { if (state.standing[f][b] < -12 && chance(0.2)) R.endAlliance(state, f, b); continue; }
+    if (ally) {
+      if (state.standing[f][b] < -12 && chance(0.2)) { R.endAlliance(state, f, b); continue; }
+      // friends in the same war agree on where the other should march; one with a town under siege asks for help at once
+      const urgent = mine.some((i) => state.towns[i].siege && R.worthMarching(state, b, f, i));
+      if (chance(urgent ? 0.6 : 0.1) && !(state.treaties || []).some((x) => x.kind === 'march' && x.a === b && x.b === f) && knock('march')) {
+        const i = marchFor(state, b, f);
+        if (i >= 0) await send(state, b === PLAYER ? { a: f, b, both: [], give: gladly(state, f, urgent), ask: [{ kind: 'march', i }] } : T.bargain(state, f, b, [], { ask: [{ kind: 'march', i }], spare: 0.3 }), hooks, 'march');
+      }
+      continue;
+    }
+    // a town cut off from the rest, or one it lost long ago, can be bought and sold
+    if (b !== PLAYER && chance(0.1) && state.standing[f][b] > -10) { const o = T.townDeal(state, f, b); if (o && await send(state, o, hooks, 'town')) continue; }
     if (chance(0.08) && state.standing[f][b] > 25 && knock('alliance') && await send(state, T.bargain(state, f, b, ['alliance'], { spare: 0 }), hooks, 'alliance')) continue;
     if (chance(0.05) && state.standing[f][b] > -8 && !R.openMarkets(state, f, b) && mine.some((i) => NEIGHBOURS[i].some((n) => state.towns[n.to].owner === b)) && knock('trade')) { await send(state, T.bargain(state, f, b, ['trade'], { spare: 0 }), hooks, 'trade'); continue; }
     // the weaker party asks a dangerous neighbour to swear to the peace, and will pay a little for it
@@ -220,6 +231,8 @@ async function diplomacy(state, f, hooks) {
     }
   }
 }
+/** What a power would put down to have the player march for it. */
+const gladly = (state, f, urgent) => { const n = Math.floor(Math.min(urgent ? 300 : 150, state.treasury[f] * 0.3) / 10) * 10; return n >= 30 ? [{ kind: 'gold', n }] : []; };
 /** Call on friends to join a war: allies first, then anyone who might be talked or paid into it. */
 async function gather(state, f, foe, hooks) {
   for (let c = 0; c < REBELS; c++) {

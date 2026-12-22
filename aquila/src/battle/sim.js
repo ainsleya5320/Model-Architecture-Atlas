@@ -263,6 +263,13 @@ export class Battle {
     }
     this.events.push({ type: 'order', name, group });
   }
+  /** Tells men with something to throw or shoot to keep it (or, if they all are keeping it, to use it again). Returns how many units heard, and which it was. */
+  keepFire(units = null, group = 'all') {
+    const list = (units || this.units.filter((u) => u.team === TEAM.ROME && (group === 'all' || u.group === group))).filter((u) => !u.routed && u.agents.some((a) => !a.dead && !a.isPlayer && (a.arrows > 0 || a.ammo > 0)));
+    const on = list.some((u) => !u.kept);
+    for (const u of list) { u.kept = on; u.markWait = 0; if (!on && u.volleyWait > 1.5) u.volleyWait = 0.5 + this.rand(); }
+    return { n: list.length, on };
+  }
   /**
    * March units to the places given: plan = [{ u, x, z, facing, cols }] (see formation.js). They form up there and hold.
    * Men on a wall keep to it, and nobody is marched through one: a storming party goes no nearer than its foot.
@@ -711,7 +718,7 @@ export class Battle {
       else if (v > 3.7) this.setAnim(a, 'sprint', a.animT);
       else if (v > 1.9) this.setAnim(a, 'jog', a.animT);
       else if (v > 0.3) this.setAnim(a, 'walk', a.animT);
-      else this.setAnim(a, st.bow ? 'stand' : t || (u.enemyDist < 30 && a.slot < u.cols * 2) ? 'guard' : a.slot < u.cols ? 'ready' : 'stand', a.animT);
+      else this.setAnim(a, st.bow && !(t && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 14) ? 'stand' : t || (u.enemyDist < 30 && a.slot < u.cols * 2) ? 'guard' : a.slot < u.cols ? 'ready' : 'stand', a.animT);
       const info = this.T[a.anim];
       if (a.anim === 'climb') a.animT = a.climbT; // hand over hand: the stride follows the height
       else a.animT += dt * (info && info.speed ? clamp(v / info.speed, 0.5, 1.5) : 1);
@@ -1488,7 +1495,7 @@ export class Battle {
   /** A unit that comes within a cast of the enemy lets fly together, front to back over a second or so. */
   volley(u, enemy, dist, dt) {
     u.volleyWait = (u.volleyWait ?? 1 + this.rand() * 2) - dt;
-    if (u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || (u.order === 'go' && u.dest.run)) return;
+    if (u.kept || u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || (u.order === 'go' && u.dest.run)) return;
     // men standing to receive a charge hold their throw until it can hardly miss
     const rush = (u.order === 'hold' || u.order === 'wall') && enemy.order === 'charge';
     if (dist > (rush ? STAND.volley : MISSILE.range + 4) || dist < MISSILE.min + (rush ? 0 : 3)) return;
@@ -1535,7 +1542,7 @@ export class Battle {
     if (u.markWait > 0) return;
     u.markWait = 0.7;
     let best = null, bd = 1e9;
-    if (!u.engaged && u.order !== 'charge' && u.order !== 'follow' && u.order !== 'go') for (const e of this.units) {
+    if (!u.kept && !u.engaged && u.order !== 'charge' && u.order !== 'follow' && u.order !== 'go') for (const e of this.units) {
       if (e.team === u.team || e.routed || e.alive === 0) continue;
       const d = Math.hypot(e.cx - u.cx, e.cz - u.cz);
       if (d > this.bowRange || d < BOW.min) continue;

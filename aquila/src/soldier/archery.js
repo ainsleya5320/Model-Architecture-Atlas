@@ -17,6 +17,15 @@ export const SHOOT = { duration: 2.2, hit: 1.25 };
 
 const boneOf = (rig, n) => rig.bones[rig.boneIndex[n]];
 
+/** The same bow, strung, on his back beside the quiver. */
+export function slungBow(mb) {
+  const m = new M4().compose(new V3(-0.01, 1.24, -0.205), new Q().setFromEuler(new THREE.Euler(0.05, 0, -0.4)), new V3(1, 1, 1)), pts = [];
+  for (let i = 0; i <= 12; i++) { const s = i / 6 - 1, a = Math.abs(s); pts.push(new V3(0.09 - BRACE * 1.2 * a * a + 0.07 * a ** 6, HALF * s, 0)); }
+  mb.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 6).applyMatrix4(m), 'spine_03', 'wood', TINT.none, [0.2, 3], [0.9, 0.8, 0.62]);
+  mb.add(new THREE.CylinderGeometry(0.0145, 0.0145, 0.11, 6).translate(0.09, 0, 0).applyMatrix4(m), 'spine_03', 'leather', TINT.none, [0.3, 0.3]);
+  mb.add(new THREE.CylinderGeometry(0.0028, 0.0028, HALF * 2, 4).translate(pts[0].x, 0, 0).applyMatrix4(m), 'spine_03', 'leather', TINT.none, [0.2, 0.2], [0.85, 0.8, 0.7]);
+}
+
 /** Adds the bow (in the left hand), its string and the arrow that appears on it. */
 export function bow(mb) {
   const rig = mb.rig, hand = mb.bone('hand_l');

@@ -28,13 +28,15 @@ function ctx(mb) {
 const UPPER = /^(pelvis|spine_|clavicle|neck_01|upperarm|lowerarm)/;
 /** Everything worn above the waist bends by the same rule, so that a collar, a sleeve and the shirt between them move as one. */
 const upper = (mb) => { const r = mb.region('upper', UPPER); return (p) => mb.softWeights(p, r); };
+/** And below it: breeches and trousers bend at the knee and the hip as cloth does, not as the jointed body beneath. Each leg listens only to its own bones. */
+const legwear = (mb, L) => { const r = mb.region('leg_' + L, new RegExp(`^(thigh|calf)_${L}$`)); return (p) => mb.softWeights(p, r, 0.055); };
 const nearest = (mb, prof) => (p) => mb.nearestWeights(p, prof.subset);
 /** How far a loose garment stands off at this height: it hangs from whatever is widest above it instead of clinging to the small of the back. */
 const drape = (r, t, th, top, slope = 0.3) => { let out = r(t, th); for (let y = t + 0.03; y <= top; y += 0.03) out = Math.max(out, r(y, th) - (y - t) * slope); return out; };
 
 // ---------------------------------------------------------------- cloth
 /** Knee-length tunic skirt hanging from the waist. */
-export function tunicSkirt(mb, { top = 1.07, hem = 0.6, flare = 0.05, ease = 0.02, tint = TINT.cloth, tile = 'cloth' } = {}) {
+export function tunicSkirt(mb, { top = 1.07, hem = 0.67, flare = 0.05, ease = 0.02, tint = TINT.cloth, tile = 'cloth' } = {}) {
   const { hips, torso } = ctx(mb);
   const B = mb.rig.boneIndex;
   const hemR = (th) => hips(0.86, th) + ease; // widest girth, kept constant below the hips so the skirt hangs
@@ -44,7 +46,7 @@ export function tunicSkirt(mb, { top = 1.07, hem = 0.6, flare = 0.05, ease = 0.0
       const fall = clamp((top - t) / (top - hem), 0, 1);
       const body = t > 0.9 ? Math.max(hips(t, th), torso(t, th)) + ease : hemR(th);
       const folds = 0.006 * Math.sin(th * 11) * fall;
-      return Math.max(body, lerp(body, hemR(th), smooth(fall, 0.25, 0.6))) + flare * fall * fall + folds;
+      return Math.max(body, lerp(body, hemR(th), smooth(fall, 0.25, 0.6))) + flare * fall * fall * (1 - 0.35 * smooth(Math.cos(th), 0.3, 1)) + folds;
     },
     weights: (p, t) => {
       if (t > 0.98) return upper(mb)(p);
@@ -55,14 +57,14 @@ export function tunicSkirt(mb, { top = 1.07, hem = 0.6, flare = 0.05, ease = 0.0
 }
 
 /** Short sleeves over the upper arms. */
-export function sleeves(mb, { from = 0.15, to = 0.33, ease = 0.016, tint = TINT.cloth, tile = 'cloth' } = {}) {
+export function sleeves(mb, { from = 0.15, to = 0.33, ease = 0.013, tint = TINT.cloth, tile = 'cloth' } = {}) {
   for (const s of [1, -1]) {
     const L = s > 0 ? 'l' : 'r';
     const axis = new V3(s, 0, 0), origin = new V3(0, 1.441, -0.062);
     const arm = bodyProfile(mb.rig, { origin, axis, ref: UP, bones: ['upperarm_' + L, 'clavicle_' + L], segs: 20, slab: 0.04 });
     loft(mb, {
       origin, axis, ref: UP, t0: from, t1: to, rows: 6, segs: 18, tile, tint, uv: [2, 1],
-      radius: (t, th) => Math.min(arm(t, th), 0.075) + ease + 0.012 * ((t - from) / (to - from)),
+      radius: (t, th) => { const k = (t - from) / (to - from); return Math.min(arm(t, th), lerp(0.072, 0.062, k)) + ease + 0.007 * k + 0.0025 * Math.sin(th * 6 + t * 30) * k; },
       weights: upper(mb),
     });
   }
@@ -90,7 +92,7 @@ export function scarf(mb, { tint = TINT.cloth } = {}) {
     origin: new V3(0, 0, -0.012), axis: UP, ref: FRONT, t0: 1.452, t1: 1.552, rows: 4, segs: 20, tile: 'cloth', tint, uv: [2, 0.6],
     radius: (t, th) => {
       const k = (t - 1.452) / 0.1, bulge = Math.sin(k * Math.PI);
-      const rx = lerp(0.098, 0.068, k), rz = lerp(0.105, 0.078, k);
+      const rx = lerp(0.098, 0.068, k), rz = lerp(0.09, 0.078, k);
       return (rx * rz) / Math.hypot(rz * Math.sin(th), rx * Math.cos(th)) + 0.008 + 0.018 * bulge + 0.004 * Math.sin(th * 7 + k * 3);
     },
     weights: () => [[B.neck_01, 0.6], [B.spine_03, 0.4]],
@@ -101,33 +103,32 @@ export function scarf(mb, { tint = TINT.cloth } = {}) {
 export function trousers(mb, { tint = TINT.cloth, tile = 'plaid', ease = 0.014 } = {}) {
   const { hips } = ctx(mb);
   const B = mb.rig.boneIndex;
-  loft(mb, {
-    origin: ZERO, axis: UP, ref: FRONT, t0: 1.04, t1: 0.84, rows: 4, segs: 28, tile, tint, uv: [4, 1.2],
-    radius: (t, th) => hips(t, th) + ease + 0.004,
-    weights: (p, t) => { const leg = clamp((0.95 - t) / 0.25, 0, 0.7), l = smooth(p.x, -0.05, 0.05); return [[B.pelvis, 1 - leg], [B.thigh_l, leg * l], [B.thigh_r, leg * (1 - l)]]; },
-  });
+  // the seat: over the hips, and closed underneath between the legs (there is nothing beneath it to show through)
+  const seat = (p, t) => { const leg = clamp((0.95 - t) / 0.25, 0, 0.6), l = smooth(p.x, -0.06, 0.06); return [[B.pelvis, 1 - leg], [B.thigh_l, leg * l], [B.thigh_r, leg * (1 - l)]]; };
+  loft(mb, { origin: ZERO, axis: UP, ref: FRONT, t0: 1.04, t1: 0.78, rows: 8, segs: 28, tile, tint, uv: [4, 1.6], radius: (t, th) => (hips(Math.max(t, 0.86), th) + ease + 0.004) * Math.sqrt(Math.max(0.0004, 1 - smooth(0.88 - t, 0, 0.1) ** 2)), weights: seat });
   for (const s of [1, -1]) {
     const L = s > 0 ? 'l' : 'r';
-    const origin = new V3(0.089 * s, 0, -0.005);
+    const origin = new V3(0.089 * s, 0, -0.005), soft = legwear(mb, L);
     const leg = bodyProfile(mb.rig, { origin, axis: UP, ref: FRONT, bones: ['thigh_' + L, 'calf_' + L], segs: 20, slab: 0.04 });
+    const even = (t, th) => (leg(t - 0.04, th) + leg(t, th) + leg(t + 0.04, th)) / 3;
     loft(mb, {
-      origin, axis: UP, ref: FRONT, t0: 0.9, t1: 0.14, rows: 12, segs: 18, tile, tint, uv: [2.4, 4.5], uvOffset: [s * 0.37, 0],
-      radius: (t, th) => leg(t, th) + ease + 0.01 * Math.sin(clamp((t - 0.14) / 0.76, 0, 1) * Math.PI) + 0.003 * Math.sin(th * 5 + t * 40),
-      weights: nearest(mb, leg),
+      origin, axis: UP, ref: FRONT, t0: 0.9, t1: 0.14, rows: 18, segs: 18, tile, tint, uv: [2.4, 4.5], uvOffset: [s * 0.37, 0],
+      radius: (t, th) => even(t, th) + ease + 0.012 * Math.sin(clamp((t - 0.14) / 0.76, 0, 1) * Math.PI) + 0.004 * Math.sin(th * 4 + t * 34),
+      weights: (p, t) => { const hip = 0.5 * smooth(t, 0.78, 0.9); if (!hip) return soft(p); return [...soft(p).slice(0, 3).map(([b, w]) => [b, w * (1 - hip)]), [B.pelvis, hip]]; },
     });
   }
 }
 
 /** Knee breeches (feminalia) worn under the tunic. */
-export function breeches(mb, { to = 0.44, color = [0.36, 0.3, 0.24] } = {}) {
+export function breeches(mb, { to = 0.4, color = [0.36, 0.3, 0.24] } = {}) {
   for (const s of [1, -1]) {
     const L = s > 0 ? 'l' : 'r';
     const origin = new V3(0.089 * s, 0, -0.005);
     const leg = bodyProfile(mb.rig, { origin, axis: UP, ref: FRONT, bones: ['thigh_' + L, 'calf_' + L], segs: 20, slab: 0.04 });
     loft(mb, {
-      origin, axis: UP, ref: FRONT, t0: 0.69, t1: to, rows: 6, segs: 16, tile: 'cloth', color, uv: [2, 2], uvOffset: [s * 0.3, 0],
-      radius: (t, th) => leg(t, th) + 0.008 + 0.002 * Math.sin(th * 5 + t * 50),
-      weights: nearest(mb, leg),
+      origin, axis: UP, ref: FRONT, t0: 0.69, t1: to, rows: 8, segs: 16, tile: 'cloth', color, uv: [2, 2], uvOffset: [s * 0.3, 0],
+      radius: (t, th) => (leg(t - 0.03, th) + leg(t, th) + leg(t + 0.03, th)) / 3 + lerp(0.013, 0.002, smooth(t, 0.48, 0.6)) + 0.002 * Math.sin(th * 5 + t * 50), // (close where the skirt covers them, or they come through it)
+      weights: legwear(mb, L),
     });
   }
 }
@@ -137,7 +138,7 @@ export function tunicBody(mb, { top = 1.395, bottom = 1.05, ease = 0.016, tint =
   const { chest, torso } = ctx(mb);
   loft(mb, {
     origin: ZERO, axis: UP, ref: FRONT, t0: top, t1: bottom, rows: 9, segs: 32, tile, tint, uv: [5, 3],
-    radius: (t, th) => shirt(t, th, chest, torso) + ease + 0.004 * Math.sin(th * 9 + t * 20) * smooth(1.4 - t, 0, 0.1),
+    radius: (t, th) => lerp(shirt(t, th, chest, torso), hang(t, th, torso), smooth(1.38 - t, 0, 0.08)) + ease + (0.003 + 0.004 * smooth(1.3 - t, 0, 0.2)) * Math.sin(th * 9 + 1.5 * Math.sin(th * 2) + t * 3) * smooth(1.4 - t, 0, 0.1),
     weights: upper(mb),
   });
 }
@@ -145,6 +146,12 @@ export function tunicBody(mb, { top = 1.395, bottom = 1.05, ease = 0.016, tint =
 function shirt(t, th, chest, torso) {
   if (t > 1.36) return Math.min(chest(t, th), torsoCap(t, th, torso));
   return lerp(torso(t, th), drape(torso, t, th, 1.36), smooth(t, 1.05, 1.13));
+}
+// Loose cloth keeps to no muscle: it falls nearly straight from the chest, spans the hollows, and is drawn in at the belt.
+function hang(t, th, torso) {
+  let r = 0, n = 0;
+  for (let k = -3; k <= 3; k++) { const w = 4 - Math.abs(k); r += w * drape(torso, t, th + k * 0.2, 1.33, 0.16); n += w; }
+  return lerp(torso(t, th) + 0.004, r / n, smooth(t, 1.05, 1.12));
 }
 // Above the armpits the chest profile runs out into the shoulders; limit how far a garment follows it.
 function torsoCap(t, th, torso) {
@@ -605,16 +612,18 @@ function bladeGeometry(length, width, thick, tip) {
 }
 
 /** Sword built along local +Y with the grip centred on the origin. kind: 'gladius', 'long' (the Gauls' slashing sword) or 'spatha' (a trooper's). style: { hilt: tile, color: laid over it, grip: 'wood'|'ivory', eagle } */
+/** The long knife an archer keeps for when his bow is no use to him. */
+export const KNIFE = 0.36;
 export function sword(mb, matrix, bone, kind = 'gladius', style = {}) {
   const M = (pos, rot, scale) => new THREE.Matrix4().multiplyMatrices(matrix, place(pos, rot, scale));
-  const long = kind !== 'gladius', horse = kind === 'spatha';
-  const grip = 0.09, blade = horse ? 0.74 : long ? 0.78 : 0.52, width = horse ? 0.045 : long ? 0.048 : 0.058;
+  const long = kind !== 'gladius' && kind !== 'knife', horse = kind === 'spatha';
+  const grip = 0.09, blade = horse ? 0.74 : long ? 0.78 : kind === 'knife' ? KNIFE : 0.52, width = horse ? 0.045 : long ? 0.048 : 0.058;
   addProp(mb, bladeGeometry(blade, width, 0.009, horse ? 0.1 : long ? 0.07 : 0.13), M([0, grip / 2 + 0.018, 0]), bone, 'steel', { uvScale: [1, 1] });
   hilt(mb, M, bone, kind, style, grip);
 }
 /** Grip, guard and pommel, the middle of the grip at the origin. */
 function hilt(mb, M, bone, kind, style, grip = 0.09) {
-  const long = kind !== 'gladius', metal = style.hilt || (long ? (kind === 'spatha' ? 'wood' : 'bronze') : 'wood'), ivory = style.grip === 'ivory';
+  const long = kind !== 'gladius' && kind !== 'knife', metal = style.hilt || (long ? (kind === 'spatha' ? 'wood' : 'bronze') : 'wood'), ivory = style.grip === 'ivory';
   addProp(mb, new THREE.CylinderGeometry(0.0135, 0.015, grip, 8), M([0, 0, 0]), bone, ivory || style.grip ? 'wood' : long ? 'leather' : 'wood', { uvScale: [0.3, 0.3], color: ivory ? [1.9, 1.95, 2] : undefined });
   if (ivory) for (const y of [-0.022, 0, 0.022]) addProp(mb, new THREE.TorusGeometry(0.0145, 0.0022, 5, 10).rotateX(Math.PI / 2), M([0, y, 0]), bone, 'wood', { uvScale: [0.2, 0.2], color: [1.2, 1.1, 0.95] });
   mb.wash = style.color || null;

@@ -210,6 +210,7 @@ Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map
 | 1 – 5 | Orders: hold, follow me, advance, charge, shield wall |
 | Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
 | V | The commander's view: the field from above with time slowed (see below), and back |
+| T | Hold fire, or loose again: archers keep their arrows and foot their javelins. It goes to whoever Tab has chosen, or to the units picked out in the commander's view |
 | R | Rally nearby men (30 s cooldown) |
 | M | Sound on or off |
 | B | Blood shown or hidden (the choice is remembered) |
@@ -388,7 +389,8 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
   off beside his horse. The whistle is synthesised. No horse
   archers, slingers or elephants.
-- Archers fight hand to hand with bare fists if it comes to that (no knife is modelled).
+- Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee. On the run the change is instant.
+- In a dense melee men stand closer than bodies allow, and overlap.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes, forts or bridges. The roads and halts are traced from the painted map, but the sea
   lanes are shortest courses over water and do not follow the dashed lanes painted on it; where
@@ -421,12 +423,12 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - There is no music, and horses have no voice: only hooves.
 - A spearman draws his sword only when his spear is gone, not because the sword would serve him better.
 - A man draws his sword with a proper motion if he is standing or walking, but on the run it is simply in his hand; a second
-  javelin likewise appears in the fist once the first has gone. The player keeps his sword in hand until he readies a javelin, and then the one simply takes the place of the other.
+  javelin likewise appears in the fist once the first has gone. The player puts his sword away before the javelin comes up.
 - Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
 - Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and men do not leave footprints.
-- Close up, sleeves stand stiffly off the arm in some poses, and there is a crease at the wrist and at a bare shoulder.
+- Close up there is a crease at the wrist and at a bare shoulder, and a corner of the tunic can show through a shield held in the deepest crouch.
 
 See `CREDITS.md` for asset licences.

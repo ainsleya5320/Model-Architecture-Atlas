@@ -433,6 +433,11 @@ export async function createStage() {
         if (command.on && ['Space', 'KeyF', 'KeyE', 'KeyQ'].includes(code)) { if (code === 'Space' && !command.deploying) command.paused = !command.paused; continue; } // (E and Q turn the view up there)
         if (n >= 0) { if (command.on) command.order(ORDERS[n]); else battle.order(ORDERS[n], null, group); }
         if (code === 'Tab') nextGroup();
+        if (code === 'KeyT') {
+          const up = command.on && command.picked(), { n, on } = battle.keepFire(up && up.length ? up : null, command.on ? 'all' : group);
+          hud.fireT = 0;
+          hud.say(!n ? 'Nobody there has anything left to throw.' : on ? 'Hold! Keep your shafts for the word.' : 'Loose when you have a mark.');
+        }
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
         if (code === 'KeyF') battle.input.throw = true;
@@ -540,7 +545,7 @@ export async function createStage() {
             continue;
           }
         }
-      } else if (a.st.bow) { now = C[BOWMAN[a.anim] || a.anim]; was = C[BOWMAN[a.prevAnim] || a.prevAnim]; }
+      } else if (a.st.bow) { const free = (n) => C[(hand.knife && (n === 'ready' || n === 'guard') ? '' : BOWMAN[n]) || n]; now = free(a.anim); was = free(a.prevAnim); } // (on his guard with a knife, he stands like anybody else)
       let stow = a.dead ? hand.stow : STOW[a.anim] || hand.stow;
       if (a.st.spear && !a.bearer && !a.sword) {
         const up = C[UPRIGHT[a.anim]], lev = C[LEVEL[a.anim]] || C['l_' + a.anim];

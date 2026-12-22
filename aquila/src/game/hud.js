@@ -22,6 +22,9 @@ export class Hud {
     this.rally = document.createElement('div');
     this.rally.className = 'order'; this.rally.innerHTML = '<kbd>R</kbd>Rally';
     $('orders').appendChild(this.rally);
+    this.fire = document.createElement('div');
+    this.fire.className = 'order'; this.fire.innerHTML = '<kbd>T</kbd>Hold fire';
+    $('orders').appendChild(this.fire);
     this.pila = document.createElement('div');
     this.pila.className = 'order own'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
     $('orders').appendChild(this.pila);
@@ -128,6 +131,13 @@ export class Hud {
       if (this.mount.firstChild.textContent !== key) this.mount.firstChild.textContent = key;
       if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
       this.mount.classList.toggle('cool', !p.mounted && h.dead);
+    }
+    if ((this.fireT = (this.fireT || 0) - dt) <= 0) { // (counted now and then: it is a lot of men to ask)
+      this.fireT = 0.25;
+      const armed = battle.units.filter((u) => u.team === TEAM.ROME && !u.routed && (this.group === 'all' || u.group === this.group) && u.agents.some((a) => !a.dead && !a.isPlayer && (a.arrows > 0 || a.ammo > 0)));
+      const kept = armed.length > 0 && armed.every((u) => u.kept), text = kept ? 'Loose' : 'Hold fire';
+      this.fire.style.display = armed.length ? '' : 'none'; this.fire.classList.toggle('on', kept);
+      if (this.fire.lastChild.textContent !== text) this.fire.lastChild.textContent = text;
     }
     $('hp').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
     $('stamina').style.width = Math.max(0, p.stamina) + '%';

@@ -36,6 +36,7 @@ const gap = +(q.get('gap') || (q.get('zoom') === 'head' ? 0.55 : 0.9)), pose = q
 for (const [i, type] of types.entries()) {
   const [cloth, accent] = hero ? [hero[i].cloth, hero[i].accent] : looks[i % looks.length];
   const fig = await makeFigure(rig, type, { tints: { cloth, accent, skin: 0xffffff }, face: hero ? 3 : 0, def: hero ? hero[i].def : q.get('def') ? JSON.parse(q.get('def')) : undefined });
+  if (q.has('stow')) fig.userData.mesh.material.userData.uniforms.stow.value = +q.get('stow');
   fig.position.x = (i - (types.length - 1) / 2) * gap;
   scene.add(fig);
   const view = new PlayerView(fig, clips);

@@ -15,12 +15,21 @@ export class Hands {
   clear(agents) {
     this.jav = new Uint8Array(agents.map((a) => (a.ammo > 0 && !a.bearer && !a.st.bow ? 1 : 0)));
     this.t = new Float32Array(agents.length).fill(-1); this.low = new Float32Array(agents.length); this.calm = new Float32Array(agents.length).fill(9);
-    this.out = { stow: 0, draw: -1, pitch: null, carry: false, low: 0 };
+    this.out = { stow: 0, draw: -1, pitch: null, carry: false, low: 0, knife: false };
   }
   /** Moves one man on by dt and says how to draw him: what is put away, how far through a draw he is, and the pitch of the javelin in his fist (null: none). */
   step(a, dt) {
-    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0;
-    if (a.st.bow || a.bearer) return o;
+    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0; o.knife = false;
+    if (a.bearer) return o;
+    if (a.st.bow) { // the bow, until somebody is close enough to be past arguing with: then it goes over his shoulder and out comes the knife
+      if (a.dead) { o.stow = this.jav[i] ? 2 : 1; return o; }
+      const near = !a.routing && a.kind !== 'shoot' && a.target && (a.target.x - a.x) ** 2 + (a.target.z - a.z) ** 2 < 14, blow = a.state === 'attack' && a.kind !== 'shoot';
+      this.calm[i] = near || blow ? 0 : this.calm[i] + dt;
+      const want = !(a.state === 'attack' && a.kind === 'shoot') && !STOW[a.anim] && (near || blow || (this.jav[i] && this.calm[i] < 1.6)) ? 1 : 0;
+      if (want !== this.jav[i]) { this.jav[i] = want; this.t[i] = want && a.state === 'idle' && Math.abs(a.speed) < 1.6 ? 0 : -1; }
+      if (this.t[i] >= 0) { this.t[i] += dt / DRAW; if (this.t[i] >= 1 || a.state !== 'idle') this.t[i] = -1; else o.draw = this.t[i]; }
+      o.stow = !want ? 1 : o.draw >= 0 && o.draw < OUT ? 3 : 2; o.knife = !!want; return o;
+    }
     if (a.sword) { // the shaft is broken, or left at the foot of a ladder: out comes the sword
       if (this.low[i] > -1) { this.low[i] = -1; this.t[i] = a.climb > 0 || a.dead ? -1 : 0; }
       if (this.t[i] >= 0) { this.t[i] += dt / DRAW; if (this.t[i] >= 1 || a.state !== 'idle' || a.climb > 0) this.t[i] = -1; else o.draw = this.t[i]; }

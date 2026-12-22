@@ -14,6 +14,7 @@ const DOING = {
   go: svg('M3 1h1.500v14H3zM5 2h9l-3 3.500L14 9H5z'),
 };
 const SWORDS = svg('M2 1l8 8 1.500-1.500 1 1L11 10l3 3-1.200 1.200-3-3-1.500 1.500-1-1L8.800 10 1 2zM14 1l1 1-5.200 5.200-1-1zM5.500 8.500l1.800 1.800-1.100 1.100 1 1-1 1L4.700 12l-2.500 2.500L1 13.300l2.500-2.500L2.200 9.300l1-1 1.200 1.300z');
+const KEPT = svg('M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8zm1.600 0a4.400 4.400 0 0 0 7.100 3.500L4.500 5.300A4.400 4.400 0 0 0 3.600 8zm8.800 0a4.400 4.400 0 0 0-7.100-3.500l6.200 6.200a4.400 4.400 0 0 0 .9-2.700z'); // told to keep their shafts
 const FLAG = svg('M3 1h1.500v14H3zM5 2c3-1.500 5 1.500 9 0v7c-4 1.500-6-1.500-9 0z');
 const clamp = (v) => Math.max(0, Math.min(1, v));
 
@@ -53,7 +54,7 @@ export class Cards {
       if (!slow) continue;
       const set = (el, k, html) => { if (el.k !== k) { el.k = k; el.innerHTML = html; } };
       const n = Math.round(u.alive * (scale || 1)); if (P.n.k !== n) { P.n.k = n; P.n.textContent = gone ? '' : n; }
-      const s = u.routed || gone ? 'rout' : u.engaged ? 'fight' : ''; set(P.state, s, s === 'rout' ? FLAG : s ? SWORDS : '');
+      const s = u.routed || gone ? 'rout' : u.engaged ? 'fight' : u.kept ? 'kept' : ''; set(P.state, s, s === 'rout' ? FLAG : s === 'kept' ? KEPT : s ? SWORDS : '');
       set(P.doing, u.routed ? '' : u.order, u.routed ? '' : DOING[u.order] || '');
       const m = gone ? 0 : clamp(u.morale / 100); P.nerve.style.width = `${Math.round(m * 100)}%`; P.nerve.className = m < 0.3 ? 'low' : m < 0.5 ? 'mid' : '';
       if (d.shots) P.left.style.height = `${Math.round((100 * u.agents.reduce((k, a) => k + (a.dead || a.gone ? 0 : (a.arrows || 0) + (a.ammo || 0)), 0)) / d.shots)}%`;

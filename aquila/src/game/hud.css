@@ -119,3 +119,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #command .pointer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 #command .pointer::before { content: ''; position: absolute; left: 0; top: 0; width: 15px; height: 21px; background: var(--ink); clip-path: polygon(0 0, 0 82%, 27% 64%, 46% 100%, 64% 92%, 46% 58%, 82% 56%); filter: drop-shadow(0 0 1px #000); }
 #command .pointer.foe::before { background: #e8775e; }
+@media (max-width: 1180px) { #orders { gap: 4px; } .order { padding-left: 7px; padding-right: 7px; font-size: 12px; } .order kbd { margin-right: 3px; } }
+@media (max-width: 960px) { .order { padding-left: 5px; padding-right: 5px; font-size: 11px; } }

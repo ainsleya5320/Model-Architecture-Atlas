@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import sharp from 'sharp';
 import { SHEETS } from '../src/campaign/thumbs.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const base = process.argv[2] || 'http://localhost:5173', only = process.argv[3]?.split(',');
+const base = (process.argv[2] || 'http://localhost:5173').replace(/\/+$/, ''), only = process.argv[3]?.split(',');
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 400)));

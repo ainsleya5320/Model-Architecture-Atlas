@@ -143,7 +143,7 @@ async function quickBattle() {
       return showMenu();
     }
     const chief = NAMES[1], one = (l) => l[Math.floor(Math.random() * l.length)], lord = params.has('auto') ? params.get('chief') : `${one(chief.first)} ${one(chief.second)}`;
-    await s.run({ build: (o) => { const b = standardBattle(o); if (lord) b.crown(lord); return b; }, field: { terrain, snow: lying, weather }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, ${WEATHER[weather].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.${lord ? ` ${lord} leads them: look for the crest.` : ''}` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
+    await s.run({ hero: params.has('auto') ? undefined : store.load()?.hero, build: (o) => { const b = standardBattle(o); if (lord) b.crown(lord); return b; }, field: { terrain, snow: lying, weather }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, ${WEATHER[weather].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.${lord ? ` ${lord} leads them: look for the crest.` : ''}` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true;

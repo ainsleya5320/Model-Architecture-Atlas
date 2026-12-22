@@ -63,4 +63,14 @@ for (const walls of [1, 2]) {
   r = post(1, 5, 8); check(`${what}: it comes down into the street`, r.all && r.y < 0.2);
   r = post(0, 20, -9); check(`${what}: it will not go outside`, r.n === 0 && r.all);
 }
+{
+  // told to keep their arrows, bowmen keep them; told again, they shoot. The enemy is not bound by it
+  const make = () => { const army = (l) => ({ name: 'x', colour: 0, units: l.map(([type, men], i) => ({ type, men, xp: 0, name: `${type} ${i}`, look: null })) }); const b = battleFromArmies({ seed: 4, heightAt: () => 0, mine: army([['archer', 24], ['legionary', 40]]), theirs: army([['tribesman', 40], ['archer', 24]]), enemyAttacks: false }); b.general = null; for (const u of b.units) if (u.team === TEAM.GAUL) { u.wake = 1e9; u.led = false; } return b; };
+  const b = make(), mine = b.units.find((u) => u.bow && u.team === TEAM.ROME), foe = b.units.find((u) => u.team === TEAM.GAUL && !u.bow), left = (u) => u.agents.reduce((s, a) => s + a.arrows, 0), pila = () => b.units.find((u) => u.type === 'legionary' && u.team === TEAM.ROME).agents.reduce((s, a) => s + (a.isPlayer ? 0 : a.ammo), 0);
+  const at = b.bowRange * 0.6; for (const u of [mine]) { const dx = foe.cx - u.cx, dz = foe.cz - at - u.cz; u.anchor.x += dx; u.anchor.z += dz; for (const a of u.agents) { a.x += dx; a.z += dz; } }
+  const r = b.keepFire(), full = left(mine), spears = pila(); run(b, 15);
+  check('told to hold their fire, archers keep their arrows', r.on && r.n === 2 && left(mine) === full && pila() === spears, `${left(mine)} of ${full}`);
+  const r2 = b.keepFire(null, 'bows'); run(b, 15);
+  check('told again, they shoot', !r2.on && r2.n === 1 && left(mine) < full - 20, `${left(mine)} of ${full}`);
+}
 console.log(bad ? `${bad} BAD` : 'all well'); process.exit(bad ? 1 : 0);

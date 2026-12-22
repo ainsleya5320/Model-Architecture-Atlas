@@ -40,6 +40,14 @@ const off = (b, u) => { let s = 0, n = 0; for (const a of u.agents) if (!a.dead)
   const b = make(2, false), mine = b.units.filter((u) => u.team === TEAM.ROME); run(b, 50); const u = mine.find((v) => v.engaged && !v.routed);
   if (u) { b.send([{ u, x: u.cx, z: u.cz - 40, facing: 0, cols: u.cols }], true); run(b, 14); check('a unit can be pulled out of a fight', u.routed || u.anchor.z < -30, `at ${u.cz.toFixed(0)}, ${u.alive} left`); } else check('a unit can be pulled out of a fight', false, 'none was engaged');
 }
+{
+  // horse told to hold looks to the enemy's, and comes back
+  const b = make(4), h = b.units.find((u) => u.team === TEAM.ROME && u.mounted), e = b.units.find((u) => u.team === TEAM.GAUL && u.mounted), bows = b.units.find((u) => u.team === TEAM.ROME && u.bow);
+  b.order('hold'); b.general = null; const at = { x: h.anchor.x, z: h.anchor.z };
+  run(b, 3); check('horse told to hold stays where it is while nobody comes', h.order === 'hold' && !h.guard);
+  b.setOn([e], bows, true); let met = null, back = false; for (let t = 0; t < 90 && !back; t += 1 / 60) { b.step(1 / 60); for (const v of b.events) if (v.type === 'counter' && v.unit === h) met = v.target; b.events.length = 0; if (met && t > 5 && !e.routed && h.engaged) { for (const a of e.agents) if (!a.dead && b.rand() < 0.02) b.kill(a, h.agents[0], 'front'); } back = !!met && h.order === 'hold' && Math.hypot(h.cx - at.x, h.cz - at.z) < 6; }
+  check('it rides out when their horse comes for the line', met === e, met?.name); check('and goes back to its place when that is done', back, `${h.order} at ${h.cx.toFixed(0)},${h.cz.toFixed(0)}, from ${at.x.toFixed(0)},${at.z.toFixed(0)}`);
+}
 for (const walls of [1, 2]) {
   // the garrison of a wall sent about it
   const army = (l) => ({ name: 'x', colour: '#888', units: l.map(([type, men], i) => ({ type, men, xp: 0, name: type + i })) }), what = walls > 1 ? 'stone wall' : 'palisade';

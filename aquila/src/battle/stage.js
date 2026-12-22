@@ -39,7 +39,7 @@ const DEFAULT_LOOK = [
 ];
 const SKIN = [0xffffff, 0xf2dccb, 0xe6cbb5, 0xfff0e6];
 const ANY_FACE = Array.from({ length: FACES }, (_, i) => i); // a look may name its own mix of faces (see tools/build-faces.mjs for who is who)
-const LOOSE = 1; // a horse with nobody up: its reins lie on its neck instead of running to a hand
+const LOOSE = 1; // the reins lie knotted on the horse's neck. Always, so far: every rider has a sword in one hand and a shield in the other (0 would run them to his left hand)
 const GROUP_LABEL = { all: 'All troops', foot: 'Infantry', bows: 'Archers', horse: 'Cavalry' };
 const lin = (hex, v = 1) => { const c = new THREE.Color(hex); return [c.r * v, c.g * v, c.b * v]; };
 const MY_HORSE = { skin: lin(0xb4aea4), accent: lin(0x5a5652), cloth: lin(0x8f2a20), face: 0 }; // the commander rides a grey
@@ -268,7 +268,7 @@ export async function createStage() {
       hud.landed(e.missile ? 'pilum in his shield' : e.stale ? 'he was ready for that' : 'on his shield', 'stopped');
       if (e.missile) return;
       shake = Math.min(1, shake + 0.12);
-      if (++stops === 2 && !p.mounted) hud.say('His shield is in the way. Space barges it aside; or cut from another side.');
+      if (++stops === 2) hud.say(`His shield is in the way. Space ${p.mounted ? 'puts your horse at him' : 'barges it aside'}; or cut from another side.`);
     }
   }
   /** Reddens the edge of the view on the side the player has been hit from. */
@@ -302,6 +302,7 @@ export async function createStage() {
           if (e.arrows) { if (!arrowsAnnounced) { arrowsAnnounced = true; hud.say('Their archers are loosing. Shields up.', 'bad'); } }
           else if (!volleyAnnounced) { volleyAnnounced = true; hud.say('Javelins! Shields up.', 'bad'); }
           break;
+        case 'counter': horseSaid = battle.time; hud.say(`${e.unit.name} rides out to meet their horse.`); break;
         case 'cavcharge':
           if (battle.time - horseSaid < 9) break;
           horseSaid = battle.time;
@@ -489,7 +490,7 @@ export async function createStage() {
       if (a.mounted) {
         // the horse, and the man on its back (or coming off it)
         const coat = coats[a.id], k = HORSE_SCALE * coat.size, row = clipRow(C[a.hAnim], a.hT);
-        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, a.hAnim === 'hDeath' ? LOOSE : 0, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5);
+        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, LOOSE, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5);
         saddle(a, a.yaw, k, a.scale);
         was = C['m_' + a.prevAnim] || C.m_ready;
         if (a.dead) {
@@ -531,7 +532,7 @@ export async function createStage() {
     const ph = p.horse;
     if (ph) {
       const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.hAnim], ph.hT);
-      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE, p.mounted ? 0 : LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4);
+      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE, LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4);
       if (p.mounted) saddle(ph, ph.yaw, k, 1);
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z

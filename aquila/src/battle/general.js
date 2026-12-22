@@ -46,7 +46,7 @@ export class General {
       const hisHorse = this.foes.filter((u) => u.mounted).reduce((s, u) => s + Math.sign(S.across(u)), 0);
       if (line.length >= 5) this.wings = [{ u: line[0], side: -1 }, { u: line[line.length - 1], side: 1 }];
       else this.wings = [hisHorse > 0 ? { u: line[0], side: -1 } : { u: line[line.length - 1], side: 1 }];
-    } else if ((this.plan === 'reserve' || this.plan === 'stand') && line.length >= 3) {
+    } else if (this.plan === 'reserve' && line.length >= 3) { // (an army that stands to be attacked needs every man in the line)
       const mid = line.slice(1, -1).sort((a, b) => b.baseMorale - a.baseMorale); this.kept = mid.slice(0, line.length >= 6 ? 2 : 1);
     }
   }
@@ -79,9 +79,12 @@ export class General {
         const enough = b.melee || gap < 40 || left < had * 0.35 || b.time - this.t0 > 70 || !bows.length;
         if (enough) { this.plan = 'press'; for (const u of line) this.tell(u, 'advance'); } else for (const u of line) if (gap < 62 && u.order === 'advance') this.tell(u, 'hold');
       } else if (this.plan === 'stand') for (const u of line) {
-        // men who come on at the run are met with javelins from a standing line, and with a rush only at the last
+        // men who come on at the run are met with javelins from a standing line; then, all together, with a rush
         const e = this.nearest(u, foes), d = dist(u, e), rushed = e.group === 'foot' && (e.order === 'charge' || (e.order === 'go' && e.dest.run));
-        if (u.order === 'hold' && !u.engaged && d < (rushed ? 15 : 40)) this.tell(u, rushed ? 'charge' : 'advance');
+        if (u.volleyWait > 2 || !u.agents.some((a) => !a.dead && a.ammo > 0)) u.thrown = !u.agents.some((a) => !a.dead && a.throwAt !== undefined);
+        const together = u.thrown && line.every((v) => v.thrown || v.order !== 'hold' || dist(v, this.nearest(v, foes)) > 40);
+        if (u.order !== 'hold') continue;
+        if (rushed ? b.melee || d < 15 || together : !u.engaged && d < 40) this.tell(u, rushed ? 'charge' : 'advance');
       }
       for (const u of line) if (u.order === 'hold' && b.melee && !u.engaged && (this.plan !== 'stand' || dist(u, this.nearest(u, foes)) > 32)) this.tell(u, 'advance');
       this.goRound(S); this.useReserve(S, line);
@@ -151,10 +154,11 @@ export class General {
       const rider = foes.find((e) => e.mounted && (dist(e, u) < (b.melee ? 22 : 40) || bows.some((v) => dist(e, v) < 45) || (!b.melee && e.order === 'charge' && dist(e, u) < 80)));
       const alone = this.phase === 'on' && b.time - this.t0 > 10 ? foes.find((e) => e.bow && !e.engaged && dist(e, u) < 90 && !foes.some((f) => f.group === 'foot' && !f.engaged && dist(f, e) < 16)) : null;
       const prey = rider || alone || (dist(u, near) < 24 ? near : null);
-      if (prey) { this.at(u, prey); continue; }
+      if (prey && this.plan !== 'stand') { this.at(u, prey); continue; }
       if (b.melee || (this.phase === 'on' && !b.footStillFar(this.team, 34))) { if (u.order !== 'charge') { this.tell(u, 'charge'); b.events.push({ type: 'charge', team: u.team, unit: u, mounted: true }); } continue; } // his captain picks his own openings
       // until then he keeps level with the line, out on the side he started from
       if (this.phase !== 'on') continue;
+      if (this.plan === 'stand') { if (u.order === 'hold') this.tell(u, 'advance'); continue; } // (behind the line, till it is at grips: then for the attackers' flanks and backs)
       u.wing ||= Math.sign((u.cx - S.me.x) * S.fz - (u.cz - S.me.z) * S.fx) || 1;
       const x = S.me.x + S.fz * u.wing * 42 - S.fx * 6, z = S.me.z - S.fx * u.wing * 42 - S.fz * 6;
       if (Math.hypot(u.cx - x, u.cz - z) > 12 && (!u.dest || Math.hypot(u.dest.x - x, u.dest.z - z) > 9)) this.go(u, x, z, Math.atan2(S.fx, S.fz), false);

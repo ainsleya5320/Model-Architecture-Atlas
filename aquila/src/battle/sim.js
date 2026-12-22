@@ -62,12 +62,15 @@ const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.8 };
 // Standing orders in a fight. hold, wall: how far a man goes from his place to get at somebody; in a line at grips the rear
 // ranks step up. A shield wall stops a blow for a share of the usual effort (cost) and strikes from behind cover (cover:
-// how much of his guard a man keeps while he does). run: what a run at the enemy takes out of a man, a second.
-export const STAND = { hold: 2.6, holdEngaged: 5, wall: 1.7, wallEngaged: 2.6, cost: 0.85, cover: 0.5, run: 5, blown: 20, volley: 25 };
+// how much of his guard a man keeps while he does). steady: what keeping their ranks, holding or advancing, adds to men's guard to the front.
+// guard: how near the enemy's horse may come to our own, told to hold, before it goes out to meet them. run: what a run at the enemy takes out of a man, a second.
+export const STAND = { hold: 2.6, holdEngaged: 5, wall: 1.7, wallEngaged: 2.6, cost: 0.85, cover: 0.5, run: 5, blown: 20, volley: 25, steady: 0.06, guard: 60 };
 // The player's own blows: how soon after one lands (or is stopped, or meets nothing) the next blow or a guard can follow; how
 // long a click is remembered; and the barge with the shield.
 const FOLLOW = { wound: 0.3, block: 0.42, miss: 0.38 }, CLICK = 0.4;
 const BASH = { reach: 1.75, arc: 0.75, cost: 22, damage: 5, shove: 3.4, again: 0.5, patience: 2.2 /* seconds behind his shield before a foe barges the player */ };
+// The same from the saddle: the horse is put at whoever is in front, and its shoulder does the rest. (At speed it needs no asking: see rideDown.)
+const SURGE = { time: 0.5, pace: 4.1, gain: 24, reach: 1.9, arc: 0.7, men: 2, shove: 7, damage: 9, again: 1.6 };
 const KIND_GUARD_COST = { thrust: 13, slash: 18, overhead: 26, backhand: 18 };
 
 const CELL = 2, GRID = 160, HALF = (GRID * CELL) / 2;
@@ -230,7 +233,7 @@ export class Battle {
     for (const u of units || this.units.filter((u) => u.team === TEAM.ROME && (group === 'all' || u.group === group))) {
       if (u.routed) continue;
       let o = name;
-      u.prey = u.dest = null; u.posted = false;
+      u.prey = u.dest = u.guard = null; u.posted = false;
       if (o === 'wall' && u.group !== 'foot') o = 'hold'; // only infantry can lock shields
       // "Everyone charge" is not taken literally by those it would get killed: the archers close to
       // bowshot, and the horse keep pace with the foot until it is at grips, then go in.
@@ -258,7 +261,7 @@ export class Battle {
     for (const { u, x, z, facing, cols } of plan) {
       if (u.routed || u.alive === 0 || u.garrison) continue;
       if (u.order === 'charge' || Math.hypot(u.cx - u.anchor.x, u.cz - u.anchor.z) > 9) { u.anchor.x = u.cx; u.anchor.z = u.cz; this.frontToCentre(u); }
-      u.prey = null; u.cav = null; u.escort = false; u.auto = false;
+      u.prey = null; u.cav = null; u.guard = null; u.escort = false; u.auto = false;
       u.cols = Math.max(1, cols || u.cols); u.order = 'go';
       const d = u.dest = { x: clamp(x, -130, 130), z: clamp(z, -130, 130), facing, run };
       if (this.rampart) { const R = this.rampart, lim = R.face - 6; if (this.depth(d.z) > lim) d.z = this.town.front + this.town.side * lim; }
@@ -335,7 +338,7 @@ export class Battle {
     let n = 0;
     for (const u of units) {
       if (u.routed || u.alive === 0) continue;
-      u.dest = null; u.cav = null; u.escort = false; u.auto = false; u.prey = prey;
+      u.dest = null; u.cav = null; u.guard = null; u.escort = false; u.auto = false; u.prey = prey;
       if (u.garrison) { u.order = u.bow ? 'hold' : 'charge'; if (!u.bow) u.prey = null; }
       else u.order = u.mounted ? 'charge' : 'advance';
       n++;
@@ -386,7 +389,7 @@ export class Battle {
   setLevel(n) {
     const p = this.player, k = [1.5, 1, 0.8][n];
     if (p) p.hp = p.maxHp = Math.round(p.maxHp * k);
-    this.levelNerve = [-2, 5, 10][n];
+    this.levelNerve = [-12, 3, 10][n]; // (what the levels are worth in a fair fight: see fair-test.mjs)
     if (n > 0) this.lead();
   }
 
@@ -469,6 +472,7 @@ export class Battle {
       else if (u.order === 'advance' && dist < 38) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u }); }
     } else if (u.escort && u.order === 'advance' && (this.melee || !this.footStillFar(u.team, 34))) { u.escort = false; u.order = 'charge'; }
     else if (u.prey && !u.bow && !u.mounted && u.order === 'advance' && dist < 38) u.order = 'charge';
+    if (u.mounted && !u.led && !u.garrison && (u.guard || u.order === 'hold')) this.guardFlank(u);
     if (u.mounted && u.order === 'charge') return this.updateCavalry(u, dt);
     const p = this.player;
     if (u.order === 'follow' && p && !p.dead) {
@@ -491,6 +495,20 @@ export class Battle {
       // archers stop at a comfortable bowshot; horsemen waiting their moment keep behind the foot
       const stop = u.bow ? dist < this.bowRange - 16 : u.mounted && (u.team === TEAM.GAUL || u.escort) ? dist < 60 : u.engaged;
       if (!stop) this.moveAnchor(u, enemy.cx, enemy.cz, u.mounted && !u.escort ? 1.7 : 1.45, dt);
+    }
+  }
+  /** Horse told to hold keeps an eye on the enemy's: when he comes for our line it goes out to meet him, and then back to its place. */
+  guardFlank(u) {
+    const live = (e) => e && !e.routed && e.alive > 0, G = u.guard;
+    if (!G) {
+      if (u.team !== TEAM.ROME) return; // (the enemy's horse wait to be told: see general.js)
+      const e = this.units.find((e) => e.team !== u.team && e.mounted && live(e) && e.order === 'charge' && Math.hypot(e.cx - u.cx, e.cz - u.cz) < STAND.guard);
+      if (!e) return;
+      u.guard = { x: u.anchor.x, z: u.anchor.z, facing: u.facing }; u.prey = e; u.cav = null; u.order = 'charge';
+      this.events.push({ type: 'counter', unit: u, team: u.team, target: e });
+    } else if (!live(u.prey) || Math.hypot(u.prey.cx - G.x, u.prey.cz - G.z) > STAND.guard * 1.7) {
+      const at = { u, x: G.x, z: G.z, facing: G.facing, cols: u.cols };
+      this.send([at], true, true);
     }
   }
   /** True while this team has infantry in the field and none of it is yet within `gap` metres of the enemy. */
@@ -1384,7 +1402,7 @@ export class Battle {
       if (b.climb > 0 && !b.span) chance *= Math.min(1, TUNE.ladderGuard * this.rampart.guard); // a man on a ladder has only half a hand for his shield
       if (side === 'flank') chance *= 0.45; else if (side === 'rear') chance = 0;
       if (b.state === 'attack') chance *= b.unit?.order === 'wall' ? STAND.cover : 0.35; else if (b.state === 'hit') chance *= 0.5;
-      if (b.unit && b.unit.order === 'wall' && side === 'front') chance = Math.min(0.93, chance + 0.3);
+      if (b.unit && side === 'front') { const o = b.unit.order; if (o === 'wall') chance = Math.min(0.93, chance + 0.3); else if (!b.mounted && (o === 'hold' || o === 'advance')) chance = Math.min(0.9, chance + STAND.steady); }
       if (a.isPlayer) {
         // a man who has just met this blow is ready for the same again; one from another side finds him slower
         chance *= (0.62 / charge) * (b.read === a.kind ? 1.45 : b.read ? 0.85 : 1);
@@ -1831,6 +1849,7 @@ export class Battle {
     if (p.hitch > 0) p.hitch -= dt; else p.stateT += dt; // (the blade drags for an instant in whatever it met)
     p.harried -= dt; p.bashWait -= dt; I.strike = Math.max(0, I.strike - dt);
     const bash = I.bash; I.bash = false;
+    if (p.mounted && bash) this.spurAt(p);
     if (I.rally) { I.rally = false; this.rallyCall(); }
     if (p.aloft) {
       // up at a bolt-thrower: it follows his eye and is loosed by the attack button (see scorpionStep); E takes him down again
@@ -1936,6 +1955,33 @@ export class Battle {
 
   playerGuard(p) { p.state = 'guard'; p.stateT = 0; p.blockDir = this.input.blockDir; }
   playerDraw(p) { p.state = 'chamber'; p.stateT = 0; p.kind = this.input.attackDir; p.charge = 1; this.input.strike = 0; }
+  /** The player drives his horse at the man in front, from a halt or a walk. */
+  spurAt(p) {
+    if (p.bashWait > 0 || p.stamina < BASH.cost || p.speed > SURGE.pace || p.speed < -0.2 || p.state === 'hit' || p.state === 'stagger') return;
+    p.surge = SURGE.time; p.bashWait = SURGE.again; p.stamina -= BASH.cost; p.getDown = false;
+    this.events.push({ type: 'surge', a: p });
+  }
+  /** The horse's shoulder meets them: they are thrown aside, but for men with locked shields, who may stand. */
+  shoulder(p) {
+    const hit = [];
+    this.near(p.x, p.z, SURGE.reach + 0.6, (b, d2) => {
+      if (b.team === p.team || b.dead || b.aloft || Math.abs(b.y - p.y) > 1.2) return;
+      const off = Math.abs(wrap(Math.atan2(b.x - p.x, b.z - p.z) - p.yaw)), d = Math.sqrt(d2) - (b.mounted ? 0.6 : 0);
+      if (d < SURGE.reach && off < SURGE.arc) hit.push([d + off, b]);
+    });
+    if (!hit.length) return;
+    p.surge = 0; p.speed = 1.2;
+    hit.sort((a, b) => a[0] - b[0]);
+    for (const [, b] of hit.slice(0, SURGE.men)) {
+      const braced = !b.mounted && b.unit?.order === 'wall' && b.state !== 'stagger' && !b.routing && Math.abs(wrap(Math.atan2(p.x - b.x, p.z - b.z) - b.yaw)) < 0.9 && this.rand() < 0.5;
+      this.events.push({ type: 'bash', a: p, b, held: b.mounted || braced, braced });
+      if (b.mounted) continue; // a horse does not mind it
+      this.shoveBack(b, p, SURGE.shove * (braced ? 0.4 : 1)); b.stamina = Math.max(0, b.stamina - 25);
+      if (braced) continue;
+      b.hp -= SURGE.damage; b.lastHitBy = p;
+      if (b.hp <= 0) this.kill(b, p, 'front', 'impact'); else { b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0); }
+    }
+  }
   /** The player puts his shoulder behind his shield and goes in. On foot only, and not from a ladder. */
   playerBash(p) {
     if (p.mounted || p.climb > 0 || p.bashWait > 0 || p.stamina < BASH.cost) return false;
@@ -1983,6 +2029,7 @@ export class Battle {
     p.yaw = wrap(p.yaw - I.turn * turn * (p.speed < -0.1 ? -1 : 1));
     const acc = (want > p.speed ? (p.speed < 0 ? 6 : 4.6) : hard ? 8.5 : 6) * dt;
     p.speed += clamp(want - p.speed, -acc, acc);
+    if (p.surge > 0) { p.surge -= dt; p.speed = Math.max(p.speed, Math.min(SURGE.pace, p.speed + SURGE.gain * dt)); this.shoulder(p); }
     const push = this.crowding(p);
     p.vx = Math.sin(p.yaw) * p.speed + push.x * 2.6; p.vz = Math.cos(p.yaw) * p.speed + push.z * 2.6;
     p.x = clamp(p.x + p.vx * dt, -140, 140); p.z = clamp(p.z + p.vz * dt, -140, 140);

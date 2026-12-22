@@ -23,6 +23,19 @@ const run = (D, secs, each) => { const log = []; for (let t = 0; t < secs; t += 
 { let through = 0, tries = 0; for (let seed = 1; seed <= 40; seed++) { const D = duel({ seed }); D.I.bash = true; let sent = false; const log = run(D, 1.4, () => { if (!sent && D.p.kind === 'bash' && D.p.struck) { D.I.strike = 0.4; D.I.attackDir = 'overhead'; sent = true; } }); tries++; if (log.some((e) => e.a === D.p && e.type === 'wound')) through++; } ok(through / tries > 0.5 && through / tries < 0.95, `a blow straight after a barge gets home ${through} times in ${tries}`); }
 { const rate = (dirs) => { let hit = 0, all = 0; for (let seed = 1; seed <= 60; seed++) { const D = duel({ seed }); D.foe.hp = 1e6; let i = 0, was = 'idle'; const log = run(D, 12, () => { D.foe.stamina = 100; D.p.stamina = 100; D.I.attackDir = dirs[i % dirs.length]; D.I.attack = D.p.state !== 'chamber' && D.p.state !== 'attack'; if (D.p.state === 'chamber' && was !== 'chamber') i++; was = D.p.state; }); for (const e of log) if (e.a === D.p) { if (e.type === 'wound') { hit++; all++; } else if (e.type === 'block' || e.type === 'parry') all++; } } return hit / all; }; const same = rate(['slash']), mixed = rate(['slash', 'thrust', 'backhand', 'overhead']); ok(mixed > same + 0.1, `the same cut every time gets through ${(same * 100).toFixed(0)}% of the time, varied blows ${(mixed * 100).toFixed(0)}%`); }
 { let bashed = 0, n = 0; for (let seed = 1; seed <= 20; seed++) { const D = duel({ seed, tame: false }); D.foe.cooldown = 0; D.p.hp = 1e6; const log = run(D, 20, () => { D.I.block = true; D.I.blockDir = 'down'; D.p.stamina = 100; if (D.p.state === 'guard') D.I.aim = 0; }); n += log.filter((e) => e.type === 'swing').length; bashed += log.filter((e) => e.type === 'bash' && e.b === D.p).length; } ok(bashed > 5, `hiding behind the shield: barged ${bashed} times in ${n} attacks`); }
+// the same from the saddle: the horse is put at a man from a halt
+{
+  const ridden = (seed, order, d) => {
+    const D = duel({ seed, d }), { b, p, I, foe } = D; Object.assign(p.horse, { x: 0, z: 0, yaw: 0 }); I.mount = true; b.step(DT); b.events.length = 0;
+    p.x = p.z = p.yaw = p.speed = 0; foe.unit.order = order; I.bash = true; const log = run(D, 0.8), e = log.find((v) => v.type === 'bash' && v.b === foe);
+    return { mounted: p.mounted, got: !e ? 'missed' : e.braced ? 'stood' : 'thrown', back: foe.z - d, z: p.z };
+  };
+  const tally = (order, d) => { const c = { missed: 0, stood: 0, thrown: 0 }; let back = 0; for (let s = 1; s <= 40; s++) { const r = ridden(s, order, d); c[r.got]++; back += r.back / 40; if (!r.mounted) bad++; } return { ...c, back }; };
+  const hold = tally('hold', 2.4), wall = tally('wall', 2.4), far = tally('hold', 6);
+  ok(hold.thrown === 40 && hold.back > 0.6, `from the saddle: a man in front is thrown aside ${hold.thrown} times in 40, ${hold.back.toFixed(1)} m`);
+  ok(wall.stood > 8 && wall.thrown > 8, `from the saddle: one in a shield wall stands ${wall.stood} times in 40`);
+  ok(far.missed === 40, 'from the saddle: one out of reach is not touched');
+}
 // on a wall under storm, barging and cutting at everyone who gets up it: nobody may be knocked through the stonework
 for (const walls of [2, 1]) {
   const army = (name, list, bearer) => ({ name, colour: '#888', units: list.map(([type, men, fury], i) => ({ type, men, xp: 0, name: `${type} ${i}`, fury, look: { bearer } })) });

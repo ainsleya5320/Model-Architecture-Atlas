@@ -128,6 +128,7 @@ Then open the printed address. Other commands:
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run general` | Runs battles against the enemy general, by plan and by difficulty (`LEVEL=0`, `1` or `2`) |
+| `npm run fair` | Fights armies of equal campaign strength at a difficulty level, attacking or defending, and counts Rome's wins |
 | `npm run levels` | Plays AI-only campaigns at each campaign difficulty and compares how Rome does |
 | `npm run spoils` | Checks battle honours and prisoners in the campaign rules |
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
@@ -154,6 +155,7 @@ Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map
 | Mouse flick while pressing | Chooses the direction: right or left for a cut, up for an overhead blow, down for a thrust. The same flick aims a block. |
 | F | Throw a javelin (you carry two). Tap for a quick cast at whoever is ahead; hold to take aim, look at your man, and let go when the ring has closed. Right mouse lowers it |
 | Mounted: W | Hold to let the horse out: a tap gives a walk, longer a canter, longer still the gallop. It keeps the pace when you let go |
+| Mounted: Space | From a halt or a walk, puts the horse's shoulder into the man in front and staggers him; men with locked shields may stand |
 | Mounted: S, A D | Rein in (keep holding to back up); turn the horse. The view turns with it |
 | E | Get down from your horse (it is reined in first if it is moving), or back up when you are standing beside it |
 | Q | Whistle your horse to you |
@@ -200,6 +202,14 @@ campaign battle you led yourself, and the unit that killed most for its size tak
 honour (a ✦ in the garrison list). Its men are steadier for it, up to two honours' worth. If enough of the
 enemy surrendered you decide what becomes of them: sell them, ransom them back (more silver, but the men
 return to his ranks), or let them go, which he will remember when you want peace.
+
+**When they wait for you**, they throw their javelins from a standing line and then go in all together, with their
+horse behind the line until it is at grips. In a fair fight (equal campaign strength, the player standing idle,
+`npm run fair`) a plain charge won 28 of 30 on Easy, 14 on Normal and 8 on Hard; holding against their attack won
+27, 20 and 14. A waiting army of tribesmen of equal strength beat the plain charge every time on Normal and Hard.
+
+**Your cavalry, told to hold,** watches theirs: when it charges and comes within 60 m, yours rides out to meet it and goes
+back to its place afterwards.
 
 **The enemy's commander** is on the field when their army has a general: a crested man in the rear rank of his own
 unit, with his name over his head once you are near. Units close to him stand firmer, every unit loses heart if he
@@ -305,6 +315,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 
 ## Known limits
 
+- Reins lie knotted on the horse's neck: a rider with a sword and a shield has no hand for them.
 - Getting up and down is a quick vault, not a proper animation of a man climbing into the saddle.
   Your horse cannot jump, does not lean into its turns, and is not attacked while it stands
   riderless.

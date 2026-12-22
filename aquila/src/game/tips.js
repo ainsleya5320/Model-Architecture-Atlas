@@ -10,6 +10,7 @@ const TIPS = [
   { id: 'pilum', when: (b, p) => p.ammo > 0 && p.state === 'idle' && foes(b, p, 24) > 2 && foes(b, p, 7) === 0, text: 'Hold <kbd>F</kbd> to aim a javelin, look at your man, and let go when the ring closes.' },
   { id: 'chief', when: (b, p) => b.chief && !b.chief.dead && Math.hypot(b.chief.x - p.x, b.chief.z - p.z) < 45, text: 'The man with the crest and the name commands them. Kill him and his whole army loses heart.' },
   { id: 'fight', when: (b, p) => !p.mounted && foes(b, p, 5) > 0, text: 'Hold the left button to draw back, let go to strike. Flick the mouse as you press to choose the cut. The right button raises your shield.' },
+  { id: 'surge', when: (b, p, t, seen) => p.mounted && p.speed < 3 && seen.fight && foes(b, p, 4) > 0, text: '<kbd>Space</kbd> puts your horse at the man in front and knocks him aside. Strike while he staggers.' },
   { id: 'barge', when: (b, p, t, seen) => !p.mounted && seen.fight && foes(b, p, 3.5) > 0, text: '<kbd>Space</kbd> slams your shield into the man in front. Strike while he staggers.' },
   { id: 'rally', when: (b, p) => b.rallyCooldown <= 0 && b.units.some((u) => u.team === TEAM.ROME && u.wavering && !u.routed && u.alive > 4 && Math.hypot(u.cx - p.x, u.cz - p.z) < 25), text: 'The men near you are wavering. <kbd>R</kbd> rallies them.' },
   { id: 'loose', when: (b, p) => !p.mounted && p.horse && !p.horse.dead && Math.hypot(p.horse.x - p.x, p.horse.z - p.z) > 12 && foes(b, p, 10) === 0 && !b.rampart, text: '<kbd>Q</kbd> whistles for your horse, and <kbd>E</kbd> mounts it when it comes.' },

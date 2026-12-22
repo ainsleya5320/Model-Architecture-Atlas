@@ -131,6 +131,24 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
 
 The campaign saves in the browser (localStorage) at the end of every season.
 
+### The map
+
+The land is divided into 24 provinces, one to a town, with ground nobody holds beyond them. Borders
+follow mountains and rivers where they can. A click anywhere in a province opens its town.
+
+The small map in the corner shows who holds what, every town and army, and the part in view; click
+or drag on it to move. The buttons under it, or **M**, change how the large map is coloured:
+
+- **Land**: the painted country, with each power's colour along its borders.
+- **Powers**: whole provinces in the colour of whoever holds them, with the power's name across them.
+- **Relations**: yours in gold, allies green, enemies red, everyone else grey.
+
+A border between powers at war is drawn red. Towns are drawn in their own people's style and grow
+with their population and walls; an army is a foot soldier, or a horseman if a general leads it.
+Units are cards: tick them to march, and hold the pointer over one for its record.
+
+All the little pictures are photographs of the game's own soldiers, towns and buildings.
+
 ## Run it
 
 ```bash
@@ -158,6 +176,8 @@ Then open the printed address. Other commands:
 | `npm run generals` | Checks the commanders headless: what each trait is worth, how they are earned, service records, and old saves |
 | `npm run treaty` | Checks the treaty rules headless: tribute, ceded towns, calls to arms, prices, and that deals cannot be milked for money |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
+| `npm run provinces` | Divides the map into provinces again (`src/assets/provinces.png`, `src/campaign/borders.js`) and checks them and the miniatures. Needed if the map picture or the list of towns changes |
+| `npm run thumbs` | Photographs the unit cards, portraits, armies, towns and buildings again from the game's own models. Needs `npm run dev` running; pass its address if it is not port 5173 |
 | `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
 | `npm run audio` | Rebuilds the sound sprite (`src/assets/sounds.mp3` and its index) from the downloaded recordings |
@@ -364,6 +384,8 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - Late in a long campaign the powers still sit on a few thousand silver each. They hire freely when they are rich, and still end with more than they can use.
 - Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead; feet leave no prints in it, and it does not slow anyone down.
   Trees keep their leaves in winter. The campaign map loses its colour in winter but shows no snow.
+- The provinces are for show and for clicking: armies still move and fight from town to town and along the roads, and holding
+  a town is holding its province. The borders are the game's own, not a map of 280 BC.
 - A power's plans take a general's stars into account, not his traits.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Bodies are a neutral rig dressed in generated kit. There are eight faces (the scan and seven

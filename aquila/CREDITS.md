@@ -19,7 +19,7 @@ The code in this folder was written for this project. It uses the following thir
 | "Male Grunt/Yelling Sounds" | megaboots (OpenGameArt) | CC0 1.0 | Effort, shouts, war cries and grunts of pain |
 | "Grunts - Male Death and Pain" | Pompei2 (OpenGameArt) | CC0 1.0 | Death cries |
 | "Horse Gallop Loop" (`gallop_01`, from freesound.org/s/403026) | Alan McKinney (alanmcki); loop edit posted to OpenGameArt by AntumDeluge | Creative Commons Attribution 3.0 | Hooves. Changes: levelled and packed into `src/assets/sounds.mp3`. |
-| Campaign map painting (`src/assets/campaign_map.jpg`) | From the project owner's earlier prototype of this game, where it was embedded as generated art | Supplied by the project owner | Campaign map and menu backdrop. Resized. |
+| Campaign map painting (`src/assets/campaign_map.jpg`) | From the project owner's earlier prototype of this game, where it was embedded as generated art | Supplied by the project owner | Campaign map and menu backdrop. Resized; the borders painted into it were painted out (`tools/clean-map.py`). |
 | three.js | three.js authors | MIT | Rendering |
 | meshoptimizer | Arseny Kapoulkine | MIT | Mesh simplification |
 

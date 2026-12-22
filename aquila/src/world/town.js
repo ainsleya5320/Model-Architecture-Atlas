@@ -200,6 +200,9 @@ function temple(B, m) {
   B.add('tile', roof.translate(0, 7.4, 0), { matrix: m, mapping: 'roof', grime: 0 }); B.add('plaster', ends.translate(0, 7.4, 0), { matrix: m, tint: pale, grime: 0 });
 }
 
+/** The pieces a town is made of, for whoever wants to build a small one (see tools/thumbs.html). */
+export const PIECES = { Builder, box, house, temple, materials, mulberry };
+
 /**
  * Builds the town. t = { side, front, half, depth, gate, culture, walls, seed, heightAt }: `front` is the z of the wall line,
  * `side` the direction (±1) the town lies in from there. With t.rampart (see battle/rampart.js) the wall is one

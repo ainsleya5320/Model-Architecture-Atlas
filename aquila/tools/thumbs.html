@@ -1,0 +1,168 @@
+<!doctype html>
+<!-- The studio where the campaign's miniatures are photographed, from the same models as the battles. Driven by tools/build-thumbs.mjs through window.shoot(). -->
+<meta charset="utf-8">
+<title>Miniatures</title>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { ASSETS } from '/src/assets.js';
+import { loadRig } from '/src/soldier/body.js';
+import { loadSoldierMaps } from '/src/soldier/material.js';
+import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame } from '/src/soldier/anim.js';
+import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '/src/soldier/horse.js';
+import { TYPES, MODELS } from '/src/soldier/types.js';
+import { Crowd } from '/src/soldier/crowd.js';
+import { PIECES } from '/src/world/town.js';
+import { UNITS, LOOKS, FACTIONS } from '/src/campaign/data.js';
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const hdr = await new RGBELoader().setDataType(THREE.FloatType).loadAsync(ASSETS.skyHdr);
+hdr.mapping = THREE.EquirectangularReflectionMapping;
+scene.environment = new THREE.PMREMGenerator(renderer).fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.8;
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.4); scene.add(sun, sun.target);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+const rim = new THREE.DirectionalLight(0xbcd4ff, 0.9); rim.position.set(6, 5, -7); scene.add(rim);
+
+const [rig, maps, horse] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), Crowd.ready()]);
+const clips = buildActionClips(rig), bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]), C = bake.clips;
+const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 8, geometry: horse.geometry }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, 8])) });
+scene.add(crowd.group);
+const props = new THREE.Group(); scene.add(props);
+const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 900);
+const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+const SKIN = [0xffffff, 0xf3e4d6, 0xe8d2be, 0xfff4ea];
+
+/** One man for the picture: { type, x, z, yaw, pose, t, f: whose colours, i: which of them, ride, face, stow } */
+function man(m) {
+  const L = LOOKS[m.f], i = m.i || 0, faces = L.faces || [0], tint = { cloth: lin(L.cloth[i % L.cloth.length]), accent: lin(m.accent ?? L.accent[i % L.accent.length]), skin: lin(SKIN[i % SKIN.length]), face: m.face ?? faces[(i * 3 + 1) % faces.length] };
+  const y = m.y || 0, yaw = m.yaw || 0, o = {};
+  if (m.ride) {
+    const [coat, mane] = COATS[(m.coat ?? i * 3) % COATS.length], clip = m.ride, t = m.ht ?? 0.3, row = clipRow(C[clip], t);
+    crowd.add('horse', m.x, y, m.z, yaw, row, row, 0, HORSE_SCALE, { cloth: tint.accent, accent: lin(mane), skin: lin(coat) });
+    seatOffset(C, clip, clipFrame(C[clip], t), yaw, HORSE_SCALE, 1, o);
+    const r = clipRow(C['m_' + (m.pose || 'stand')], m.t || 0);
+    crowd.add(m.type, m.x + o.x, y + o.y, m.z + o.z, yaw, r, r, 0, 1, tint, m.stow || 0);
+  } else { const r = clipRow(C[m.pose || 'stand'], m.t || 0); crowd.add(m.type, m.x, y, m.z, yaw, r, r, 0, 1, tint, m.stow || 0); }
+}
+const modelsFor = (type, f) => LOOKS[f].models?.[type] || MODELS[type] || [type];
+const paint = (hex, rough = 0.9, metal = 0) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
+const put = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; props.add(m); return m; };
+/** Trodden earth that fades into whatever is beneath, and catches the shadows. */
+const fade = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), d = g.createImageData(256, 256); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const r = Math.hypot(x - 128, y - 128) / 128, a = Math.atan2(y - 128, x - 128), w = 0.05 * Math.sin(a * 5 + 1) + 0.04 * Math.sin(a * 9) + 0.03 * Math.sin(a * 17 + 2), k = Math.max(0, Math.min(1, (0.93 + w - r) / 0.24)), n = 232 + Math.random() * 23, i = (y * 256 + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = n; d.data[i + 3] = 235 * k * k * (3 - 2 * k); } g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+function turf(r, dry = false) { const m = paint(dry ? 0x9c8454 : 0x6b6240, 1); m.map = fade; m.transparent = true; const p = put(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), m); p.castShadow = false; }
+const ground = {}; for (const [k, url] of [['dry', ASSETS.dryCol], ['grass', ASSETS.grassCol]]) if (url) { const t = await new THREE.TextureLoader().loadAsync(url); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(60, 60); ground[k] = t; }
+
+const SHOTS = {
+  /** A troop kind in a power's colours: a man to the fore, two of his fellows behind. Drawn on a ground of its own. */
+  unit({ kind, f }) {
+    const u = UNITS[kind], pool = modelsFor(u.type, f), horseman = u.role === 'horse', bow = u.role === 'bows';
+    if (horseman) {
+      man({ type: pool[0], f, i: 0, x: 0, z: 0, yaw: -0.62, ride: 'hIdle', pose: 'ready', coat: f + 1 });
+      man({ type: pool[1 % pool.length], f, i: 1, x: 1.7, z: -2.3, yaw: -0.62, ride: 'hIdle', ht: 1.1, pose: 'stand', coat: f + 4 });
+      return { cam: [-0.05, 1.8, 5.9], look: [-0.16, 1.5, 0], fov: 25 };
+    }
+    const pose = bow ? 'shoot' : 'stand';
+    man({ type: pool[0], f, i: 0, x: 0, z: 0, yaw: bow ? -0.75 : kind === 'legion' ? 0.78 : 0.62, pose, t: bow ? 1.15 : 0.3 });
+    man({ type: pool[1 % pool.length], f, i: 1, x: -0.72, z: -1.15, yaw: -0.36, pose: bow ? 'b_stand' : 'stand', t: 0.8 });
+    man({ type: pool[2 % pool.length], f, i: 2, x: 0.8, z: -1.25, yaw: -0.36, pose: bow ? 'b_stand' : 'stand', t: 1.4 });
+    return { cam: [-0.1, 1.5, 3.7], look: [bow ? -0.04 : 0.1, bow ? 1.34 : 1.3, 0], fov: bow ? 18.5 : 17 };
+  },
+  /** A commander's head and shoulders. */
+  face({ f, i }) {
+    const c = FACTIONS[f].culture, type = c === 'roman' ? ['centurion', 'legionary_b', 'eques', 'centurion'][i % 4] : c === 'barbarian' ? ['chief_gaul', 'tribesman', 'tribesman_c', 'noble'][i % 4] : ['chief_civ', 'hoplite', 'levy_b', 'heavy_b'][i % 4];
+    man({ type, f, i, x: 0, z: 0, yaw: [-0.5, -0.3, 0.35, -0.42][i % 4], pose: 'b_stand', t: i * 0.7, face: LOOKS[f].faces[(i * 2 + 1) % LOOKS[f].faces.length], stow: 1 });
+    return { cam: [0, 1.68, 1.75], look: [0, 1.63, 0], fov: 19 };
+  },
+  /** An army as it stands on the map: its standard bearer, or its general in the saddle, on a turned base. */
+  army({ f, led }) {
+    put(new THREE.CylinderGeometry(led ? 1.42 : 0.86, led ? 1.52 : 0.94, 0.16, 48), paint(0x1c1712, 0.5), 0, -0.08, 0);
+    put(new THREE.CylinderGeometry(led ? 1.44 : 0.88, led ? 1.46 : 0.9, 0.07, 48), paint(FACTIONS[f].colour, 0.6), 0, -0.03, 0); put(new THREE.CylinderGeometry(led ? 1.22 : 0.7, led ? 1.26 : 0.74, 0.05, 48), paint(0x4a4028, 1), 0, 0.02, 0);
+    const c = FACTIONS[f].culture, y = 0.05;
+    if (led) man({ type: c === 'roman' ? 'centurion' : c === 'barbarian' ? 'chief_gaul' : 'chief_civ', f, x: 0, y, z: 0, yaw: -0.85, ride: 'hWalk', ht: 0.35, pose: 'ready', coat: [6, 1, 3, 6, 2, 4][f] });
+    else { man({ type: modelsFor(c === 'roman' ? 'legionary' : c === 'barbarian' ? 'tribesman' : 'heavy', f)[0], f, i: 1, x: 0.28, y, z: 0.2, yaw: -0.4, pose: 'ready', t: 0.3 }); man({ type: LOOKS[f].bearer, f, i: 0, x: -0.28, y, z: -0.25, yaw: -0.4, pose: 'stand' }); }
+    return led ? { cam: [0, 3.4, 8.2], look: [0, 1.28, 0], fov: 24.5 } : { cam: [0, 2.9, 6.6], look: [0, 1.28, 0], fov: 26 };
+  },
+  /** A small town: culture, size (0 to 2) and walls (0 to 2). */
+  town({ culture, walls, size }) {
+    const { Builder, box, house, temple, mulberry } = PIECES, B = new Builder(), rnd = mulberry(77 + size * 5 + (culture === 'barbarian' ? 100 : culture === 'roman' ? 0 : 50)), M = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+    const at = (x, z, yaw = 0, y = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new THREE.Vector3(s, s, s));
+    const R = [23, 29, 35][size], gate = 4, spots = [];
+    turf(R * 1.32, culture === 'civilised');
+    if (culture !== 'barbarian' && size > 0) { temple(B, at(-2, -R * 0.3, -Math.PI / 2 + 0.25, 0, 1.25)); spots.push([-2, -R * 0.3, 15]); }
+    for (let n = 0; n < 3000; n++) {
+      const a = rnd() * 6.283, r = Math.sqrt(rnd()) * (R - 6.5), x = Math.cos(a) * r, z = Math.sin(a) * r, gap = culture === 'barbarian' ? 9.4 : 10.8;
+      if (Math.abs(x) < 3.6 && z > 2) continue;
+      if (spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < (s[2] || gap))) continue;
+      spots.push([x, z]); house(B, rnd, at(x, z, culture === 'barbarian' ? rnd() * 6.28 : Math.round(rnd() * 2) * Math.PI / 2 + 0.15, 0, 1.12), culture);
+    }
+    const n = 14, pt = (k) => [Math.sin((k / n) * 6.2832 + Math.PI / n) * R, Math.cos((k / n) * 6.2832 + Math.PI / n) * R];
+    for (let k = 0; k < n && walls; k++) { // (the side with the gate is the last)
+      const [ax, az] = pt(k), [bx, bz] = pt(k + 1), len = Math.hypot(bx - ax, bz - az), yaw = -Math.atan2(bz - az, bx - ax), mx = (ax + bx) / 2, mz = (az + bz) / 2, open = k === n - 1;
+      if (walls === 2) {
+        const H = 6.4, m = at(mx, mz, yaw);
+        for (const [x, w] of open ? [[-(len / 2 + gate / 2) / 2, len / 2 - gate / 2], [(len / 2 + gate / 2) / 2, len / 2 - gate / 2]] : [[0, len]]) { B.add('stone', box(w, H, 2.4, x), { matrix: m, grime: 1 }); for (let c = 0; c < Math.floor(w / 2.2); c++) for (const z of [-0.9, 0.9]) B.add('stone', box(1.2, 1.1, 0.6, x - w / 2 + 1.1 + c * 2.2, H, z), { matrix: m, grime: 0 }); }
+        if (open) B.add('stone', box(gate + 0.4, 2.2, 3, 0, 4.6), { matrix: m, grime: 0 });
+        if (k % 2 === 0 || open || k === n - 2) { const t = at(ax, az, yaw), w = 5.6, h = 9; B.add('stone', box(w, h, w), { matrix: t, tint: [0.97, 0.97, 0.97] }); for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) B.add('stone', box(1.3, 1.1, 1.3, x * (w / 2 - 0.65), h, z * (w / 2 - 0.65)), { matrix: t, grime: 0 }); }
+      } else {
+        const logs = Math.round(len / 0.85);
+        for (let i = 0; i < logs; i++) { const f = (i + 0.5) / logs, x = ax + (bx - ax) * f, z = az + (bz - az) * f; if (open && Math.abs(f - 0.5) * len < gate / 2) continue; const v = 0.75 + rnd() * 0.35; B.add('timber', new THREE.CylinderGeometry(0.36, 0.42, 4.2 + rnd() * 0.6, 6).translate(0, 2.1, 0), { matrix: at(x, z), mapping: 'round', su: 2.4, sv: 4, tint: [v, v, v] }); B.add('timber', new THREE.ConeGeometry(0.36, 0.8, 6).translate(0, 4.7, 0), { matrix: at(x, z), mapping: 'round', su: 2, sv: 1, tint: [v * 1.2, v * 1.15, v], grime: 0 }); }
+        if (open) for (const s of [-1, 1]) { const t = at(mx + s * (gate / 2 + 1.6), mz, 0); B.add('timber', box(2.8, 7, 2.8), { matrix: t, tint: [0.8, 0.76, 0.7] }); B.add('thatch', new THREE.ConeGeometry(2.9, 2.4, 4, 1, true).rotateY(Math.PI / 4).translate(0, 8.1, 0), { matrix: t, mapping: 'round', su: 12, sv: 3, grime: 0 }); }
+      }
+    }
+    props.add(B.build());
+    return { cam: [0, 118, 128], look: [0, 1, 1], fov: 24, sun: [-70, 70, 40], span: 60, light: 0.62 };
+  },
+  /** What the builders put up: farms, a market, a drill ground, walls, a temple. */
+  building({ key, culture }) {
+    const { Builder, box, house, temple, mulberry } = PIECES, B = new Builder(), rnd = mulberry(5), UP = new THREE.Vector3(0, 1, 0), wild = culture === 'barbarian';
+    const at = (x, z, yaw = 0, y = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new THREE.Vector3(s, s, s));
+    const floor = paint(0xffffff, 1); floor.map = ground[culture === 'civilised' ? 'dry' : 'grass'] || null; if (!floor.map) floor.color.set(0x5e6438); put(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), floor).castShadow = false;
+    const post = (x, z, h, r = 0.14, m = null) => B.add('timber', new THREE.CylinderGeometry(r, r * 1.1, h, 7).translate(0, h / 2, 0), { matrix: m || at(x, z), mapping: 'round', su: 1.2, sv: h });
+    let view = { cam: [-13, 11, 24], look: [0, 1.6, 0], fov: 30, sun: [-20, 26, 16], span: 26 };
+    if (key === 'farms') {
+      house(B, rnd, at(-5, -5, 0.3, 0, 1), culture);
+      for (let r = 0; r < 13; r++) { const x = -4 + r * 1.15; const row = put(new THREE.CylinderGeometry(0.42, 0.55, 17, 7).rotateX(Math.PI / 2), paint(r % 2 ? 0xc9a548 : 0xb8943c, 1), x, 0.2, 7); row.rotation.z = r; }
+      for (let i = 0; i < 9; i++) { const t = put(new THREE.IcosahedronGeometry(1.25, 1), paint(0x55672f, 1), 5 + (i % 3) * 3.4, 1.9, -4 - Math.floor(i / 3) * 3.4); t.scale.y = 0.9; post(5 + (i % 3) * 3.4, -4 - Math.floor(i / 3) * 3.4, 1.4, 0.16); }
+    } else if (key === 'market') {
+      const cloths = [0x9a3a2a, 0xd8c49a, 0x4a6a8a, 0xb08a3a, 0x7a8a5a];
+      house(B, rnd, at(-7, -11, 0.05), culture); house(B, rnd, at(7, -11, -0.05), culture);
+      for (let i = 0; i < 5; i++) { const x = -8.4 + (i % 3) * 7.6 + (i > 2 ? 3.4 : 0), z = i > 2 ? 5 : -1.6, yaw = (rnd() - 0.5) * 0.3, m = at(x, z, yaw); for (const [a, b] of [[-2, -1.3], [2, -1.3], [-2, 1.3], [2, 1.3]]) B.add('timber', new THREE.CylinderGeometry(0.09, 0.1, b > 0 ? 2.3 : 2.9, 6).translate(a, b > 0 ? 1.15 : 1.45, b), { matrix: m, mapping: 'round', su: 1, sv: 2 }); const aw = put(new THREE.BoxGeometry(4.7, 0.08, 3.4), paint(cloths[i], 1), x, 2.62, z); aw.rotation.set(0.2, yaw, 0, 'YXZ'); B.add('timber', box(3.8, 0.95, 1.1, 0, 0, 0.6), { matrix: m }); for (let k = 0; k < 5; k++) put(new THREE.SphereGeometry(0.3, 8, 6), paint([0xb0502a, 0xd0a040, 0x6a7a34][k % 3], 1), x - 1.4 + k * 0.7, 1.12, z + 0.65); }
+      for (let i = 0; i < 5; i++) put(new THREE.LatheGeometry([[0, 0], [0.18, 0.05], [0.42, 0.7], [0.34, 1.1], [0.14, 1.3], [0.18, 1.5]].map((p) => new THREE.Vector2(...p)), 12), paint(0xb2643a, 0.9), -1 + i * 0.95, 0, 9.4);
+    } else if (key === 'barracks') {
+      house(B, rnd, at(-5, -9, 0, 0, 1.15), culture); house(B, rnd, at(9, -9, 0, 0, 1.05), culture);
+      for (const x of [-6, -2, 2, 6]) { post(x, 1, 2.6, 0.17); B.add('timber', box(1.5, 0.14, 0.14, x, 1.75, 1)); }
+      const f = culture === 'roman' ? 0 : wild ? 1 : 2, type = culture === 'roman' ? 'legionary' : wild ? 'tribesman' : 'heavy';
+      for (let i = 0; i < 4; i++) man({ type: modelsFor(type, f)[i % modelsFor(type, f).length], f, i, x: -6 + i * 4, z: 2.5, yaw: Math.PI + 0.1, pose: i % 2 ? 'slash' : 'guard', t: 0.3 + i * 0.1 });
+      view = { cam: [-8, 5.4, 14.5], look: [0, 1.5, -1.4], fov: 30, sun: [-14, 20, 12], span: 20 };
+    } else if (key === 'walls') {
+      if (wild) { for (let i = 0; i < 60; i++) { const x = -18 + i * 0.62, h = 4 + rnd() * 0.5; if (Math.abs(x) < 2.2) continue; const v = 0.75 + rnd() * 0.35; B.add('timber', new THREE.CylinderGeometry(0.29, 0.34, h, 7).translate(0, h / 2, 0), { matrix: at(x, 0), mapping: 'round', su: 1.8, sv: h, tint: [v, v, v] }); B.add('timber', new THREE.ConeGeometry(0.29, 0.75, 7).translate(0, h + 0.37, 0), { matrix: at(x, 0), mapping: 'round', su: 1, sv: 1 }); } for (const s of [-1, 1]) { const t = at(s * 3.6, 0); for (const [x, z] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) B.add('timber', new THREE.CylinderGeometry(0.2, 0.22, 7.6, 7).translate(x, 3.8, z), { matrix: t, mapping: 'round', su: 1.2, sv: 7 }); B.add('timber', box(3.4, 1.3, 3.4, 0, 4.6), { matrix: t }); B.add('thatch', new THREE.ConeGeometry(3.1, 2.3, 4, 1, true).rotateY(Math.PI / 4).translate(0, 8.6, 0), { matrix: t, mapping: 'round', su: 12, sv: 3 }); } }
+      else { for (const s of [-1, 1]) { B.add('stone', box(14, 6, 2.2, s * 12, 0, 0)); for (let i = 0; i < 7; i++) B.add('stone', box(1.1, 0.95, 0.6, s * 12 - 6 + i * 2, 6, 0.8)); B.add('stone', box(5.6, 9.6, 5.6, s * 4.6, 0, 0)); for (const x of [-2, 0, 2]) for (const z of [-2, 0, 2]) if (x || z) B.add('stone', box(1.2, 1, 1.2, s * 4.6 + x * 1.08, 9.6, z * 1.08)); } B.add('stone', box(4, 3.2, 3, 0, 4.6, 0)); B.add('timber', box(3.8, 4.6, 0.3, 0, 0, -0.6), { tint: [0.6, 0.56, 0.5] }); }
+      view = { cam: [-13, 7, 24], look: [0, 3.9, 0], fov: 32, sun: [-20, 26, 20], span: 26 };
+    } else {
+      if (wild) { for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.283; const s = put(new THREE.DodecahedronGeometry(1, 0), paint(0x8d8a80, 1), Math.cos(a) * 7.5, 1.3, Math.sin(a) * 7.5); s.scale.set(0.8, 1.9, 0.6); s.rotation.y = a * 3; } house(B, rnd, at(0, 0, 0.4, 0, 1.1), culture); for (let i = 0; i < 3; i++) post(-3.4 + i * 3.4, 6.4, 3.8, 0.2); view.look = [0, 2, 0]; }
+      else { temple(B, at(0, 0, -Math.PI / 2 + 0.35)); view = { cam: [-9, 9, 26], look: [0, 4, 0], fov: 32, sun: [-20, 26, 22], span: 26 }; }
+    }
+    props.add(B.build());
+    return view;
+  },
+};
+
+/** Takes one picture and hands it back as a PNG. s: { what, w, h, ...its own settings } */
+window.shoot = (s) => {
+  for (const m of [...props.children]) { props.remove(m); m.traverse((o) => o.geometry?.dispose()); }
+  renderer.setSize(s.w, s.h, false);
+  camera.position.set(0, 1.5, 4); camera.updateMatrixWorld(); crowd.begin(camera);
+  const v = SHOTS[s.what](s);
+  crowd.camPos.set(...v.cam); crowd.end();
+  camera.fov = v.fov; camera.aspect = s.w / s.h; camera.position.set(...v.cam); camera.lookAt(...v.look); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  sun.position.set(...(v.sun || [-3.4, 5.2, 4.6])); const S = v.span || 3.4, c = sun.shadow.camera; c.left = c.bottom = -S; c.right = c.top = S; c.near = 0.1; c.far = S * 6 + 20; c.updateProjectionMatrix();
+  renderer.toneMappingExposure = v.light || (s.what === 'building' ? 0.66 : 0.95);
+  renderer.setClearColor(0, 0); renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/png');
+};
+window.READY = true;
+</script>

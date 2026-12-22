@@ -32,6 +32,9 @@ const T = [
   ['Ancyra', 32.86, 39.93, 3, 98, 44, 'Galatia · High plateau'], ['Olbia', 31.91, 46.69, 4, 95, 52, 'Pontus · Black Sea port'],
   ['Lugdunum', 4.83, 45.76, 1, 87, 43, 'Gaul · Rhône valley'], ['Eboracum', -1.08, 53.96, 1, 66, 37, 'Britannia · Vale of York'],
 ];
+/** What each town's province is called (the ground it holds: see borders.js), and the number that stands for land nobody holds. */
+export const PROVINCES = ['Latium', 'Apulia', 'Cisalpine Gaul', 'Provence', 'Belgica', 'Aquitania', 'Britannia', 'Africa', 'Baetica', 'Hispania', 'Lusitania', 'Sicilia', 'Achaea', 'Thrace', 'Macedonia', 'Dalmatia', 'Dacia', 'Pannonia', 'Germania', 'Numidia', 'Galatia', 'Scythia', 'Gaul', 'Brigantia'];
+export const WILDS = 24;
 /** A power's name inside a sentence ("the Celtic Tribes"), and a verb that agrees with it. */
 export const the = (f, start = false) => (FACTIONS[f].plural ? (start ? 'The ' : 'the ') : '') + FACTIONS[f].name;
 export const verb = (f, v) => (FACTIONS[f].plural ? v : v === 'have' ? 'has' : v === 'are' ? 'is' : v + (/(ch|sh|s|x)$/.test(v) ? 'es' : 's'));

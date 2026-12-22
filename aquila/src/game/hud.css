@@ -19,6 +19,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #feed p.on { opacity: 1; }
 #feed p.bad { color: #e2a08f; } #feed p.good { color: #d6c58a; }
 
+#chief { position: absolute; left: 0; top: 0; padding: 1px 7px; font-size: 13px; font-variant: small-caps; letter-spacing: 0.05em; white-space: nowrap; color: #f0d9a8; background: rgba(60, 14, 10, 0.62); border-bottom: 1px solid #c2503c; }
+#chief[hidden] { display: none; }
 #reticle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 #reticle::before { content: ''; position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: rgba(233, 226, 208, 0.75); box-shadow: 0 0 2px #000; }
 #aimDir, #threat { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; opacity: 0; transition: opacity 0.12s; }

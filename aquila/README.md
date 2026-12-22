@@ -195,6 +195,10 @@ honour (a ✦ in the garrison list). Its men are steadier for it, up to two hono
 enemy surrendered you decide what becomes of them: sell them, ransom them back (more silver, but the men
 return to his ranks), or let them go, which he will remember when you want peace.
 
+**The enemy's commander** is on the field when their army has a general: a crested man in the rear rank of his own
+unit, with his name over his head once you are near. Units close to him stand firmer, every unit loses heart if he
+falls, and in the campaign a general killed in battle stays dead.
+
 **Weather** varies with the season: fair, evening, overcast, mist or rain. Mist cuts a bow's range by a fifth, which favours the attacker; in
 rain arrows stray and fire is slow to take. `src/world/weather.js` holds the numbers; `?weather=rain` picks one.
 

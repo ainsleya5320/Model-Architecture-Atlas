@@ -27,6 +27,9 @@ export const TYPES = {
   levy_b: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, shield: 'round', sword: 'gladius', plain: true },
   heavy_b: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BLACK, length: 0.02 }, shield: 'oval', sword: 'gladius', plain: true },
   hoplite: { faction: 'rome', armour: 'cuirass', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.82, 0.8, 0.74] }, beard: { color: BLACK, length: 0.016 }, shield: 'round', sword: 'gladius', greaves: true, plain: true },
+  // the enemy's commander, with a crest to be seen by (see Battle.crown)
+  chief_gaul: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze', crest: 'fore-aft', crestColor: [0.5, 0.06, 0.04] }, moustache: FAIR, shield: 'oval', sword: 'long' },
+  chief_civ: { faction: 'rome', armour: 'cuirass', helmet: { style: 'imperial', tile: 'bronze', crest: 'transverse', crestColor: [0.86, 0.83, 0.76] }, beard: { color: BLACK, length: 0.02 }, shield: 'round', sword: 'gladius', greaves: true, plain: true },
   // horsemen (the horse is drawn separately)
   eques: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'long' },
   horseman: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, shield: 'oval', sword: 'long' },

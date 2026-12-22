@@ -52,6 +52,8 @@ const CONTACT = new Set(['wound', 'death', 'block', 'parry', 'impact']);
 const groupOf = (type) => (STATS[type].mounted ? 'horse' : STATS[type].bow ? 'bows' : 'foot');
 // javelins each man carries (the legionary's are the heavy pilum)
 const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 1, tribesman: 1, levy: 1, heavy: 1, noble: 0, cavalry: 0, lighthorse: 3, archer: 0 };
+/** The enemy's commander: how much tougher than his men, how far they see him, what seeing him is worth, and what losing him costs. */
+const CHIEF = { hp: 1.8, near: 24, heart: 2, loss: 9 };
 const BOW = { speed: 42, range: 78, min: 12, arrows: 24 };
 const MISSILE = { speed: 21, range: 27, min: 8, gravity: 9.8 };
 const BOLT = 42, GUN_FOOT = 2.4; // how fast a bolt flies (m/s, level); how far behind the wall line the foot of the way up a gate tower is
@@ -327,6 +329,18 @@ export class Battle {
   /** How hard a fight the player asked for: 0 easy, 1 normal, 2 hard. Call before the first step. */
   /** The day's weather, as far as it matters to a fight: `range` and `spread` of bows, `fire`. See world/weather.js. */
   setWeather(w) { this.weather = w; this.bowRange = BOW.range * w.range; }
+  /**
+   * Put the enemy's commander on the field, in the rear rank of this unit (or of the best they have). He is harder to
+   * kill than the men about him; they stand the firmer for seeing him, and the whole army feels it if he falls.
+   */
+  crown(name, unit = null) {
+    const U = unit || this.units.filter((u) => u.team === TEAM.GAUL && !u.bow).sort((p, q) => q.start * q.baseMorale * (q.mounted ? 2.5 : 1) - p.start * p.baseMorale * (p.mounted ? 2.5 : 1))[0];
+    const rear = U && Math.floor((U.agents.length - 1) / U.cols) * U.cols, mid = rear + Math.floor((U?.agents.length - 1 - rear) / 2), a = U?.agents[mid]?.bearer ? U.agents[mid - 1] || U.agents[mid + 1] : U?.agents[mid];
+    if (!a) return null;
+    a.chief = true; a.name = name; a.ammo = 0; a.hp = a.maxHp = Math.round(a.maxHp * CHIEF.hp); a.scale = 1.05;
+    a.st = { ...a.st, guard: Math.min(0.85, a.st.guard + 0.06) };
+    return (this.chief = a);
+  }
   setLevel(n) {
     const p = this.player, k = [1.5, 1, 0.8][n];
     if (p) p.hp = p.maxHp = Math.round(p.maxHp * k);
@@ -471,6 +485,8 @@ export class Battle {
       if (p && p.dead) m -= 14; else if (p && (p.x - u.cx) ** 2 + (p.z - u.cz) ** 2 < 45 * 45) m += 7;
       if (u.order === 'wall') m += 6;
     }
+    const C = this.chief;
+    if (C && u.team === C.team) { if (C.dead) m -= CHIEF.loss; else if (!C.routing && !C.gone && (C.x - u.cx) ** 2 + (C.z - u.cz) ** 2 < CHIEF.near ** 2) m += CHIEF.heart; }
     if (u.fury && this.melee && this.time - this.meleeStart < 25) m += 10; // the fury of the first rush
     m += u.rally;
     u.morale = clamp(m, 0, 100);
@@ -1376,6 +1392,7 @@ export class Battle {
     if (by) { by.kills++; if (by.unit && by.team !== b.team) by.unit.kills = (by.unit.kills || 0) + 1; }
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; b.unit.alive--; }
     if (b.bearer && b.unit && !b.unit.routed) { b.unit.shock += TUNE.standardShock; this.events.push({ type: 'standard', unit: b.unit, team: b.team }); }
+    if (b.chief) this.events.push({ type: 'chief', a: b, by });
     this.events.push({ type: 'death', a: by, b, cause });
   }
 

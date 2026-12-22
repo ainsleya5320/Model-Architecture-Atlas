@@ -81,6 +81,16 @@ export class Hud {
     $('hurt').style.background = `radial-gradient(ellipse 80% 80% at ${x}% ${y}%, transparent 42%, rgba(140, 14, 8, 0.85) 105%)`;
   }
 
+  /** The enemy commander's name over his head, when he is near enough to make out or the field is seen from above. */
+  chief(a, camera, p, above) {
+    const el = $('chief');
+    let on = !!a && !a.dead && !a.gone && (above || Math.hypot(a.x - p.x, a.z - p.z) < 60);
+    if (on) { this.v ||= camera.position.clone(); this.v.set(a.x, a.y + (a.mounted ? 3.1 : 2.25), a.z).project(camera); on = this.v.z < 1 && Math.abs(this.v.x) < 1 && Math.abs(this.v.y) < 1; }
+    el.hidden = !on; if (!on) return;
+    if (el.textContent !== a.name) el.textContent = a.name;
+    el.style.transform = `translate(-50%, -100%) translate(${((this.v.x + 1) * innerWidth) / 2}px, ${((1 - this.v.y) * innerHeight) / 2}px)`;
+  }
+
   update(battle, input, dt) {
     const r = battle.count(TEAM.ROME), g = battle.count(TEAM.GAUL);
     $('romeCount').textContent = r.alive; $('gaulCount').textContent = g.alive;

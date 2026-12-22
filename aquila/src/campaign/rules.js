@@ -876,13 +876,16 @@ export function autoResolve(state, ctx) {
 }
 
 /** What a battle does to the generals on one side. `all` are the units that fought, `left` those that are still units. */
-function generalsAfter(state, f, foe, all, left, won, worthy, fell, place) {
+function generalsAfter(state, f, foe, all, left, won, worthy, outcome, place) {
+  // (in a battle the player led, whether the commanders fell was settled on the field)
+  const fell = !!outcome.playerFell, slain = f !== PLAYER && foe === PLAYER && !!outcome.chiefFell;
   const leader = generalIn(all), name = isTown(place) ? TOWNS[place].name : nodeName(place).replace(/^the road/, 'the fight on the road'), where = nearestTown(place), mine = f === PLAYER;
   for (const u of all) {
     const g = u.gen;
     if (!g) continue;
     let dead = false;
-    if (!left.includes(u)) {
+    if (slain && u === leader) dead = true;
+    else if (!left.includes(u)) {
       // his unit is destroyed: he may cut his way out to another
       delete u.gen;
       const heir = strongest(left);
@@ -953,9 +956,9 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   if (best) { (best.honours ||= []).push(isTown(to) ? TOWNS[to].name : `${TOWNS[nearestTown(to)].name} road`); note(state, `The ${UNITS[best.kind].name.toLowerCase()} won the day ${isTown(to) ? `at ${name}` : name}, and will carry its name.`, 'good', nearestTown(to)); }
   // (in the relief of an ally's town each power's generals are its own affair)
   const friend = ctx.kind === 'relief' && town.owner !== ctx.attacker, came = (us) => (friend ? us.filter((u) => ctx.relief.includes(u.id)) : us);
-  generalsAfter(state, ctx.attacker, ctx.defender, came(ctx.att), came(att), won, sd >= 0.4 * sa, !!outcome.playerFell, to);
-  if (friend) generalsAfter(state, town.owner, ctx.defender, ctx.att.filter((u) => !ctx.relief.includes(u.id)), att.filter((u) => !ctx.relief.includes(u.id)), won, sd >= 0.4 * sa, false, to);
-  generalsAfter(state, ctx.defender, ctx.attacker, ctx.def, def, !won, sa >= 0.4 * sd, !!outcome.playerFell, to);
+  generalsAfter(state, ctx.attacker, ctx.defender, came(ctx.att), came(att), won, sd >= 0.4 * sa, outcome, to);
+  if (friend) generalsAfter(state, town.owner, ctx.defender, ctx.att.filter((u) => !ctx.relief.includes(u.id)), att.filter((u) => !ctx.relief.includes(u.id)), won, sd >= 0.4 * sa, {}, to);
+  generalsAfter(state, ctx.defender, ctx.attacker, ctx.def, def, !won, sa >= 0.4 * sd, outcome, to);
   const res = { kind: ctx.kind, attackerWon: won, attLost: attBefore - before(att), defLost: defBefore - before(def), captured: false, lifted: false, fell: false, loot: 0, sack, retreat: -1, routed: false, town: to, attacker: ctx.attacker, defender: ctx.defender };
   // men who threw down their arms, when it is the player who has to feed them
   const beaten = won ? ctx.defender : ctx.attacker, victor = won ? ctx.attacker : ctx.defender, taken = Math.round((won ? res.defLost : res.attLost) * 0.3);

@@ -73,7 +73,7 @@ export async function createStage() {
   status('Drilling…', 0.6); await nextFrame();
   const bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]);
   status('Issuing arms…', 0.75); await nextFrame();
-  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' ? 8 : TYPES[t].standard ? 24 : 420])) });
+  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' || t.startsWith('chief') ? 8 : TYPES[t].standard ? 24 : 420])) });
   world.scene.add(crowd.group);
   const figure = await makeFigure(rig, 'centurion', { tints: { cloth: 0x8f2a20, accent: 0xffffff, skin: 0xffffff }, face: 3 });
   world.scene.add(figure);
@@ -312,6 +312,7 @@ export async function createStage() {
         case 'unhorsed': shake = 1; hud.say('Your horse is killed under you.', 'bad'); break;
         case 'mount': if (e.reining) hud.say('You rein in to get down.'); else if (e.refused === 'far') hud.say('Your horse is too far off. Q to call it.'); break;
         case 'call': hud.say(e.refused ? 'Your horse is dead.' : 'You whistle for your horse.'); break;
+        case 'chief': gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
@@ -550,6 +551,7 @@ export async function createStage() {
     if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((watch ? watch.x : p.x) + sy * 16, 0, (watch ? watch.z : p.z) + cy * 16);
     world.update(camera, focus);
     if (mode === 'play') hud.update(battle, input, dt);
+    hud.chief(mode === 'play' && !testCam ? battle.chief : null, camera, p, command.on);
     if (!params.has('norender')) renderer.render(world.scene, camera); // test: run the battle at full speed without drawing it
 
     // If the machine is struggling, give up resolution before anything else.
@@ -577,11 +579,12 @@ export async function createStage() {
     for (const [i, name] of ['--rome', '--gaul'].entries()) { if (battle.colours?.[i]) hud.el.style.setProperty(name, battle.colours[i]); else hud.el.style.removeProperty(name); }
     tints = battle.agents.map((a) => {
       const h = (n) => Math.floor(((a.seed * 9973 * n) % 1) * 1000), lk = a.unit?.look || DEFAULT_LOOK[a.team];
-      return { cloth: lin(lk.cloth[h(1) % lk.cloth.length], 0.82 + (h(2) % 32) / 100), accent: lin(lk.accent[h(4) % lk.accent.length]), skin: lin(SKIN[h(3) % SKIN.length]), face: (lk.faces || ANY_FACE)[h(5) % (lk.faces || ANY_FACE).length] };
+      return { cloth: a.chief ? lin(lk.bearer && lk.bearer !== 'standard_gaul' ? 0xe4dcc6 : 0xb5852e) : lin(lk.cloth[h(1) % lk.cloth.length], 0.82 + (h(2) % 32) / 100), accent: lin(lk.accent[h(4) % lk.accent.length]), skin: lin(SKIN[h(3) % SKIN.length]), face: (lk.faces || ANY_FACE)[h(5) % (lk.faces || ANY_FACE).length] };
     });
     // which model each man wears: the unit's standard bearer, or one of the variants of his troop type
     models = battle.agents.map((a) => {
       const lk = a.unit?.look || DEFAULT_LOOK[a.team];
+      if (a.chief && !a.st.bow) return (lk.bearer || DEFAULT_LOOK[a.team].bearer) === 'standard_gaul' ? 'chief_gaul' : 'chief_civ';
       if (a.bearer) return lk.bearer || DEFAULT_LOOK[a.team].bearer;
       const list = lk.models?.[a.type] || MODELS[a.type];
       return list ? list[Math.floor(a.seed * 9973) % list.length] : a.type;

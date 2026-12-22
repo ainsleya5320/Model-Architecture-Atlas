@@ -29,6 +29,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     const add = (u, n, cols, x, z, extra, wake) => {
       const unit = b.addUnit({ team, name: u.name, type: u.type, count: n, cols, x: x * right, z, facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
       unit.wake = wake; unit.baseMorale += 3 * Math.min(2, u.honours || 0);
+      if (u.leader && team === TEAM.GAUL) b.crown(u.leader, unit);
     };
     /** Draws a row of units up side by side, centred on x = 0. Returns its width. */
     const row = (units, z, size, wake) => {
@@ -64,6 +65,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     const add = (u, cols, x, d, extra) => {
       const unit = b.addUnit({ team, name: u.name, type: u.type, count: size(u), cols, x, z: Z(d), facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
       unit.baseMorale += 3 * Math.min(2, u.honours || 0);
+      if (u.leader && team === TEAM.GAUL) b.crown(u.leader, unit);
       unit.garrison = true; unit.awake = true; unit.auto = true; // (auto: turns on men who get in without being told; an order from the player ends that)
       return unit;
     };
@@ -121,5 +123,5 @@ export function battleOutcome(b) {
     const kept = winner ? standing + fallen * 0.3 : standing * (b.withdrawn ? 0.85 : 0.65);
     return { ref: u.ref, men: Math.max(0, Math.round(kept * b.scale)), start: Math.round(u.start * b.scale) };
   });
-  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
+  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
 }

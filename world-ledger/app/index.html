@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>World ledger</title>
+<meta name="claude:search" content="An interactive atlas of the world economy. Point at a country on the map to see threads of trade run to its biggest partners; open it for goods, shop prices, GDP by spending and sector balances, or follow one of 1,217 goods from sellers to buyers. Looks like an engraved banknote. Like a CIA World Factbook crossed with Numbeo and an atlas of economic complexity.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..750&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <header>
+    <h1>World ledger</h1>
+    <nav id="modes" aria-label="Views">
+      <button data-mode="trade">Trade partners</button><button data-mode="goods">Follow a good</button><button data-mode="prices">Shop prices</button>
+    </nav>
+    <div id="find">
+      <input id="q" type="search" placeholder="Find a country, good or price" aria-label="Find a country, good or price" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
+      <ul id="hits" role="listbox" hidden></ul>
+    </div>
+  </header>
+  <div id="map" aria-label="World map. Every country on it can also be reached from the search box.">
+    <canvas id="sea"></canvas><canvas id="land"></canvas><canvas id="threads"></canvas><canvas id="motes"></canvas>
+    <p id="wait">Unrolling the map… <span id="pct"></span></p>
+    <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zhome">World</button></div>
+    <div id="legend"></div>
+  </div>
+  <div id="strip">
+    <button id="play">Play</button><output id="year" for="yr"></output>
+    <div id="track"><svg id="spark" aria-hidden="true"></svg><input id="yr" type="range" min="0" max="29" value="29" aria-label="Year"></div>
+    <div id="ctl">
+      <span id="kind" role="group" aria-label="What is traded"><button data-kind="goods">Goods</button><button data-kind="services">Services</button></span>
+      <span id="dir" role="group" aria-label="Direction"><button data-dir="both">Both</button><button data-dir="x"><i class="sw x"></i>Sells to</button><button data-dir="m"><i class="sw m"></i>Buys from</button></span>
+      <label>Colour by <select id="lens"></select></label>
+    </div>
+  </div>
+</main>
+<aside id="panel" tabindex="-1"></aside>
+<div id="tip" hidden></div>
+<script src="vendor/d3.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

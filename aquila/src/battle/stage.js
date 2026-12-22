@@ -34,6 +34,7 @@ const DEFAULT_LOOK = [
 ];
 const SKIN = [0xffffff, 0xf2dccb, 0xe6cbb5, 0xfff0e6];
 const ANY_FACE = Array.from({ length: FACES }, (_, i) => i); // a look may name its own mix of faces (see tools/build-faces.mjs for who is who)
+const LOOSE = 1; // a horse with nobody up: its reins lie on its neck instead of running to a hand
 const GROUP_LABEL = { all: 'All troops', foot: 'Infantry', bows: 'Archers', horse: 'Cavalry' };
 const lin = (hex, v = 1) => { const c = new THREE.Color(hex); return [c.r * v, c.g * v, c.b * v]; };
 const MY_HORSE = { skin: lin(0xb4aea4), accent: lin(0x5a5652), cloth: lin(0x8f2a20), face: 0 }; // the commander rides a grey
@@ -389,11 +390,11 @@ export async function createStage() {
       }
       if (params.has('bot')) bot();
       else {
-        input.move(battle.input);
+        input.move(battle.input); battle.input.poise = input.keys.has('KeyF');
         Object.assign(battle.input, { aim: input.yaw, attack: input.attack, attackDir: input.attackDir, block: input.block, blockDir: input.blockDir });
         if (input.strike) { input.strike = false; if (p.dead) { if (downT > 1.5) watchNext(); } else battle.input.strike = 0.4; }
       }
-      battle.input.mark = p.aloft ? groundMark() : null;
+      battle.input.mark = p.aloft || (p.state === 'chamber' && p.kind === 'throw') ? groundMark() : null;
       if (p.dead && (downT += dt) > 6 && !watch) watchNext(); // first he sees where he fell
       if (watch && (watch.u.alive <= 0 || watch.u.routed)) watchNext();
       hud.watching = p.dead && downT > 1.5 ? `${watch ? `with ${watch.u.name}` : 'you have fallen'} · click for another unit · Space ${hurry ? 'for the usual pace' : 'to hurry on'}` : null;
@@ -450,7 +451,7 @@ export async function createStage() {
     look.set(fx - cy * side + sy * 12, fy + 1.75 - sp * 12 * 0.9, fz + sy * side + cy * 12);
     camera.lookAt(look);
     // the field of view opens a little at the gallop
-    fovNow += (58 + (p.mounted ? 7 * Math.max(0, Math.min(1, (Math.abs(p.speed) - 4) / 5)) : 0) - fovNow) * Math.min(1, (dt || 0.016) * 3);
+    fovNow += (58 - (p.state === 'chamber' && p.kind === 'throw' ? 13 : 0) + (p.mounted ? 7 * Math.max(0, Math.min(1, (Math.abs(p.speed) - 4) / 5)) : 0) - fovNow) * Math.min(1, (dt || 0.016) * 3);
     if (Math.abs(camera.fov - fovNow) > 0.05) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
 
     let enemyNear = false, hand = null;
@@ -465,7 +466,7 @@ export async function createStage() {
       if (a.mounted) {
         // the horse, and the man on its back (or coming off it)
         const coat = coats[a.id], k = HORSE_SCALE * coat.size, row = clipRow(C[a.hAnim], a.hT);
-        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, 0, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5);
+        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, a.hAnim === 'hDeath' ? LOOSE : 0, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5);
         saddle(a, a.yaw, k, a.scale);
         was = C['m_' + a.prevAnim] || C.m_ready;
         if (a.dead) {
@@ -507,7 +508,7 @@ export async function createStage() {
     const ph = p.horse;
     if (ph) {
       const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.hAnim], ph.hT);
-      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE, 0, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4);
+      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE, p.mounted ? 0 : LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4);
       if (p.mounted) saddle(ph, ph.yaw, k, 1);
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z

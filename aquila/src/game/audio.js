@@ -140,7 +140,7 @@ export class BattleAudio {
     const p = battle.player, mine = (a) => a === p;
     switch (e.type) {
       case 'swing': if (!mine(e.a)) { this.play('swing', e.a.x, e.a.z, 0.5, { gapMs: 60 }); if (Math.random() < 0.14) this.play('effort', e.a.x, e.a.z, 0.5, { gapMs: 160 }); } break;
-      case 'throw': if (mine(e.a)) { this.play('swing', undefined, undefined, 0.7, { rate: 0.8, delay: 0.45, must: true }); this.play('effort', undefined, undefined, 0.5, { delay: 0.4, must: true }); } else this.play('swing', e.a.x, e.a.z, 0.6, { rate: 0.8, delay: 0.5, gapMs: 25 }); break;
+      case 'throw': if (mine(e.a)) { this.play('swing', undefined, undefined, 0.7, { rate: 0.8, delay: 0.45 - (e.lead || 0), must: true }); this.play('effort', undefined, undefined, 0.5, { delay: 0.4 - (e.lead || 0), must: true }); } else this.play('swing', e.a.x, e.a.z, 0.6, { rate: 0.8, delay: 0.5, gapMs: 25 }); break;
       case 'loose': this.play('swing', e.a.x, e.a.z, 0.45, { rate: 1.7, gapMs: 45 }); break;
       case 'impact':
         this.play('block', e.b.x, e.b.z, 0.7 + e.power * 0.5, { rate: 0.5, gapMs: 70, must: mine(e.b) });
@@ -221,7 +221,7 @@ export class BattleAudio {
     // horses at speed: one loop, as loud as the nearest of them makes it
     let hoof = 0, fast = 0, riders = 0;
     if (playing && battle.hasMounted) for (const a of battle.agents) {
-      if (!a.mounted || a.dead || a.gone || a.speed < 3) continue;
+      if (!a.mounted || a.dead || a.gone || a.speed < (a === p ? 4.6 : 3)) continue;
       const dh = Math.hypot(a.x - this.lx, a.z - this.lz);
       hoof += (a.speed / 9) * (12 / (12 + dh)) ** 2; fast += a.speed; riders++;
     }
@@ -242,9 +242,10 @@ export class BattleAudio {
     }
     // the player's own feet, kit and sword arm
     if (!p.dead) {
-      // at a walk the horse's feet fall one at a time; faster than that the gallop loop above takes over
-      this.hoofDist = (this.hoofDist || 0) + (p.mounted && Math.abs(p.speed) < 3.2 ? Math.abs(p.speed) * dt : 0);
-      if (this.hoofDist > 0.62) { this.hoofDist = 0; this.play('step', undefined, undefined, 0.24, { rate: 0.72, must: true }); }
+      // at a walk the horse's feet fall one at a time, at a trot two by two; faster than that the gallop loop above takes over
+      const v = Math.abs(p.speed), trots = p.hAnim === 'hTrot';
+      this.hoofDist = (this.hoofDist || 0) + (p.mounted && v < 4.6 ? v * dt : 0);
+      if (this.hoofDist > (trots ? 1.33 : 0.62)) { this.hoofDist = 0; this.play('step', undefined, undefined, trots ? 0.36 : 0.24, { rate: 0.72, must: true }); }
       this.stepDist += p.mounted ? 0 : p.speed * dt;
       const stride = p.speed > 3.5 ? 1.25 : 0.78;
       if (this.stepDist > stride) { this.stepDist = 0; this.play('step', undefined, undefined, 0.32, { must: true }); if (Math.random() < 0.5) this.play('armour', undefined, undefined, 0.14, { must: true }); }

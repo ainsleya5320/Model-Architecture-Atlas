@@ -138,8 +138,12 @@ export class Hud {
       aim.className = '';
       if (p.aloft) { const s = p.aloft; stance = s.bolts <= 0 ? 'no bolts left' : (s.t > 0 ? `winding back, ${Math.ceil(s.t)}` : 'ready to loose') + ` · ${s.bolts} bolts`; }
       else if (p.state === 'stagger') stance = 'guard broken';
-      else if (p.mounted) { const v = p.speed; stance = v < -0.2 ? 'backing' : v < 0.3 ? (p.rein > 0.3 ? 'moving off' : 'halted') : p.hAnim === 'hWalk' ? 'at a walk' : v < 7.6 ? 'at a canter' : 'at the gallop'; }
+      else if (p.mounted) { const v = p.speed; stance = v < -0.2 ? 'backing' : v < 0.3 ? (p.rein > 0.3 ? 'moving off' : 'halted') : p.hAnim === 'hWalk' ? 'at a walk' : p.hAnim === 'hTrot' ? 'at a trot' : v < 7.6 ? 'at a canter' : 'at the gallop'; }
     }
+    // a javelin at the ready: the ring closes as his aim steadies, and goes red on a man within reach
+    const ring = $('cast'), c = !p.dead && p.state === 'chamber' && p.kind === 'throw' ? p.cast : null;
+    ring.className = c ? (c.foe ? 'on foe' : c.far ? 'on far' : 'on') : '';
+    if (c) { const r = 12 + p.steady * 42; ring.style.width = ring.style.height = `${r.toFixed(1)}px`; stance = c.far ? 'out of reach' : `${Math.round(c.d)} m · let go to throw`; }
     $('stance').textContent = p.dead ? this.watching || 'you have fallen' : stance;
     let incoming = null;
     if (!p.dead) battle.near(p.x, p.z, 3, (a) => { if (a.team !== p.team && a.state === 'attack' && a.victim === p && !a.struck) incoming = a; });

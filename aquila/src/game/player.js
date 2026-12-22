@@ -94,12 +94,12 @@ export class PlayerView {
       else if (p.shove) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.shoveYaw; }
     }
     // the javelin gone, he draws his sword; and with the enemy running and nothing else to do, he raises it
-    const threw = p.state === 'attack' && p.kind === 'throw';
+    const threw = (p.state === 'attack' || p.state === 'chamber') && p.kind === 'throw';
     if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || upper === 'serve' || upper === 'heave' || upper === 'climb') this.drawT = 9;
     const drawing = this.drawT < DRAW && !threw;
     if (drawing) { upper = 'drawR'; upperT = this.drawT; this.drawT += dt; }
     else if (this.glad && !p.dead && p.state === 'idle' && Math.abs(p.speed) < 0.5 && (upper === 'stand' || upper === 'guard')) { upper = 'cheer'; upperT = this.cheerT = (this.cheerT || 0) + dt; }
-    const stow = p.dead ? 0 : drawing && this.drawT < DRAW * OUT ? 1 : STOW[upper] || (p.state === 'attack' && p.kind === 'throw' ? 1 : 0);
+    const stow = p.dead ? 0 : drawing && this.drawT < DRAW * OUT ? 1 : STOW[upper] || (threw ? 1 : 0);
     this.root.userData.mesh.material.userData.uniforms.stow.value = stow;
     this.set('lower', lower, lowerT, dt);
     this.set('upper', upper, upperT, dt);

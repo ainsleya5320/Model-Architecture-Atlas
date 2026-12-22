@@ -147,7 +147,7 @@ Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map
 | Left mouse | Hold to draw the sword back, release to strike. Holding longer hits harder. |
 | Right mouse | Raise the shield |
 | Mouse flick while pressing | Chooses the direction: right or left for a cut, up for an overhead blow, down for a thrust. The same flick aims a block. |
-| F | Throw a pilum at whoever you are looking at (you carry two) |
+| F | Throw a javelin (you carry two). Tap for a quick cast at whoever is ahead; hold to take aim, look at your man, and let go when the ring has closed. Right mouse lowers it |
 | Mounted: W | Hold to let the horse out: a tap gives a walk, longer a canter, longer still the gallop. It keeps the pace when you let go |
 | Mounted: S, A D | Rein in (keep holding to back up); turn the horse. The view turns with it |
 | E | Get down from your horse (it is reined in first if it is moving), or back up when you are standing beside it |
@@ -245,7 +245,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - Getting up and down is a quick vault, not a proper animation of a man climbing into the saddle.
   Your horse cannot jump, does not lean into its turns, and is not attacked while it stands
   riderless.
-- Horses have no trot or canter (a slow gallop stands in) and back up by playing the walk in
+- Horses have no canter (a slow gallop stands in; the trot is made out of the walk, in `horse.js`) and back up by playing the walk in
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
   off beside his horse. The whistle is synthesised. No horse
   archers, slingers or elephants.
@@ -276,7 +276,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   upgrade.
 - There is no music, and horses have no voice: only hooves.
 - A man draws his sword with a proper motion if he is standing or walking, but on the run it is simply in his hand; a second
-  javelin likewise appears in the fist once the first has gone. The player keeps his sword in hand until he throws.
+  javelin likewise appears in the fist once the first has gone. The player keeps his sword in hand until he readies a javelin, and then the one simply takes the place of the other.
 - Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and

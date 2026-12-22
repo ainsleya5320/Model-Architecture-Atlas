@@ -77,3 +77,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #begin:not(:disabled):hover { background: rgba(150, 56, 42, 0.95); }
 .fine { margin: 16px 0 0; font-size: 13px; font-style: italic; color: var(--dim); }
 .tally { margin: 0 auto 18px; font-size: 15px; line-height: 1.6; }
+#cast { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border: 2px solid var(--ink); border-radius: 50%; opacity: 0; box-shadow: 0 0 2px #000, inset 0 0 2px #000; box-sizing: border-box; transition: opacity 0.12s, border-color 0.12s; }
+#cast.on { opacity: 0.75; } #cast.foe { opacity: 1; border-color: #e8775e; } #cast.far { opacity: 0.4; border-style: dashed; }

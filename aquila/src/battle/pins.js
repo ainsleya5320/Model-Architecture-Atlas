@@ -8,7 +8,7 @@ const TIP = { arrow: 0.74, javelin: 1.2 }; // from the model's origin to where i
 const V = () => new THREE.Vector3(), rnd = (a, b) => a + Math.random() * (b - a);
 
 /** Whether a man is about to throw a javelin, and so has one in his hand and his sword put away. */
-export const poised = (a) => a.state === 'attack' && a.kind === 'throw' && !a.struck && !!a.aim && !a.aim.pot;
+export const poised = (a) => a.kind === 'throw' && (a.state === 'chamber' || (a.state === 'attack' && !a.struck && !!a.aim && !a.aim.pot));
 
 export class Pins {
   constructor(rig, bake) {

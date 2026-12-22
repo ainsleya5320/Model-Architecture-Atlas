@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS } from '../assets.js';
-import { MeshBuilder, TINT } from './meshbuilder.js';
+import { MeshBuilder, TINT, HELD } from './meshbuilder.js';
 import { tileUV } from './atlas.js';
 
 const V3 = THREE.Vector3;
@@ -16,6 +16,7 @@ export const SEAT = { y: 3.5, z: 0.22, bone: 'Torso2' };
 export const HORSE_ACTIONS = {
   hIdle: { src: 'Idle', loop: true, follow: SEAT.bone },
   hWalk: { src: 'Walk', loop: true, speed: 1.7, follow: SEAT.bone },
+  hTrot: { src: 'Trot', loop: true, speed: 3.7, follow: SEAT.bone }, // (see trot below)
   hGallop: { src: 'Gallop', loop: true, speed: 8.2, follow: SEAT.bone },
   hDeath: { src: 'Death', follow: SEAT.bone },
   hHit: { src: 'Idle_HitReact1', follow: SEAT.bone },
@@ -75,6 +76,7 @@ export async function loadHorse(url = ASSETS.horse) {
   }
   for (const v of normals.values()) v.normalize();
 
+  gltf.animations.push(trot(gltf.scene, bones, gltf.animations.find((c) => c.name === 'Walk')));
   const rig = { scene: gltf.scene, skeleton, bones, boneIndex, clips: gltf.animations, body: { position, skinIndex, skinWeight, count: n } };
   const mb = new MeshBuilder(rig), uv = [0, 0];
   const put = (p, nn, weights, kind) => {
@@ -114,6 +116,54 @@ export async function loadHorse(url = ASSETS.horse) {
   const rest = bones[boneIndex[SEAT.bone]].getWorldPosition(new V3()).toArray();
   for (const a of Object.values(HORSE_ACTIONS)) a.rest = rest; // the seat bone's place when the horse stands square
   return { ...rig, geometry };
+}
+
+/**
+ * A trot, which the model lacks, made out of its walk. The hind legs are moved on half a stride, so that each
+ * swings with the foreleg across from it; all four reach further; and the whole animal springs from one pair to the other.
+ */
+function trot(scene, bones, walk) {
+  const N = 28, TIME = 0.72, REACH = 1.36, SPRING = 0.2, mixer = new THREE.AnimationMixer(scene), kept = bones.map((b) => [b.position.clone(), b.quaternion.clone()]);
+  mixer.clipAction(walk).play();
+  const by = Object.fromEntries(bones.map((b) => [b.name, b])), M4 = THREE.Matrix4;
+  const poses = []; // the walk, frame by frame: every bone in its own frame and in the world
+  for (let i = 0; i < N; i++) { mixer.setTime((walk.duration * i) / N); scene.updateMatrixWorld(true); poses.push(new Map(bones.map((b) => [b, { p: b.position.clone(), q: b.quaternion.clone(), m: b.matrixWorld.clone() }]))); }
+  const mean = (b) => { const q = new THREE.Quaternion(0, 0, 0, 0), r = poses[0].get(b).q; for (const f of poses) { const o = f.get(b).q, s = r.dot(o) < 0 ? -1 : 1; q.x += o.x * s; q.y += o.y * s; q.z += o.z * s; q.w += o.w * s; } return q.normalize(); };
+  const means = new Map(bones.map((b) => [b, mean(b)])), way = new V3();
+  const scaled = (b, q, k) => { const m = means.get(b), d = m.clone().invert().multiply(q); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const a = 2 * Math.acos(Math.min(1, d.w)), s = Math.sqrt(Math.max(0, 1 - d.w * d.w)); if (s < 1e-4) return q.clone(); return m.clone().multiply(d.setFromAxisAngle(way.set(d.x / s, d.y / s, d.z / s), a * k)); };
+  const LEGS = [['FrontLowerLegL', 'IKFrontLegL', 'FFL', 0], ['FrontLowerLegR', 'IKFrontLegR', 'FFR', 0], ['BackLowerLegL', 'IKBackLegL', 'FFBL', 1], ['BackLowerLegR', 'IKBackLegR', 'FFBR', 1]];
+  const root = by.Body.parent, frames = [], feet = [], tmp = new M4(), one = new V3();
+  const ground = Math.min(...poses.map((f) => Math.min(...LEGS.map((l) => f.get(by[l[2]]).m.elements[13]))));
+  for (let i = 0; i < N; i++) {
+    const at = (hind) => poses[(i + (hind ? N / 2 : 0)) % N];
+    for (const b of bones) {
+      const hind = /^Back(Shoulder|Leg|UpperLeg|LowerLeg)/.test(b.name), leg = hind || /^Front/.test(b.name), s = at(hind).get(b);
+      b.position.copy(s.p); b.quaternion.copy(leg ? scaled(b, s.q, REACH) : /^(Neck|Head)/.test(b.name) ? scaled(b, s.q, 0.45) : s.q);
+    }
+    scene.updateMatrixWorld(true);
+    // each foot keeps the hold on its leg that it had in the walk
+    for (const [low, ik, , hind] of LEGS) {
+      const s = at(hind); tmp.copy(s.get(by[low]).m).invert().multiply(s.get(by[ik]).m).premultiply(by[low].matrixWorld).premultiply(by[ik].parent.matrixWorld.clone().invert());
+      tmp.decompose(by[ik].position, by[ik].quaternion, one);
+    }
+    scene.updateMatrixWorld(true);
+    feet.push(LEGS.map((l) => by[l[2]].matrixWorld.elements.slice(12, 15)));
+    frames.push(new Map(bones.map((b) => [b, { p: b.position.clone(), q: b.quaternion.clone(), m: b.matrixWorld.clone() }])));
+  }
+  // the pair on the ground carries him; between the two he is clear of it
+  const apart = feet.map((f) => f[0][2] - f[1][2]), top = apart.indexOf(Math.max(...apart)), low = feet.map((f) => Math.min(...f.map((q) => q[1])));
+  const drop = low.map((_, i) => { let s = 0; for (let k = -2; k <= 2; k++) s += low[(i + k + N) % N]; return s / 5; });
+  const inv = root.matrixWorld.clone().invert(), up = new V3();
+  const values = new Map(bones.map((b) => [b, { p: [], q: [] }]));
+  for (let j = 0; j <= N; j++) {
+    const i = j % N, lift = ground - drop[i] + SPRING * (0.5 + 0.5 * Math.cos(((i - top) / N) * Math.PI * 4)) ;
+    up.set(0, lift, 0).transformDirection(inv).multiplyScalar(lift * new V3().setFromMatrixScale(inv).x * Math.sign(lift || 1));
+    for (const b of bones) { const f = frames[i].get(b), v = values.get(b), p = b.parent === root ? f.p.clone().add(up) : f.p; v.p.push(p.x, p.y, p.z); v.q.push(f.q.x, f.q.y, f.q.z, f.q.w); }
+  }
+  mixer.stopAllAction(); mixer.uncacheRoot(scene); bones.forEach((b, i) => { b.position.copy(kept[i][0]); b.quaternion.copy(kept[i][1]); }); scene.updateMatrixWorld(true);
+  const times = Array.from({ length: N + 1 }, (_, i) => (i / N) * TIME), tracks = [];
+  for (const [b, v] of values) tracks.push(new THREE.VectorKeyframeTrack(b.name + '.position', times, v.p), new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, v.q));
+  return new THREE.AnimationClip('Trot', TIME, tracks);
 }
 
 /** What `make` adds to the mesh, as a list of its own. */
@@ -197,15 +247,20 @@ function bridle(mb, cast) {
     if (brow) boss(mb, brow, 0.05);
     if (!bit) continue;
     mb.add(new THREE.TorusGeometry(0.06, 0.014, 5, 12).rotateY(Math.PI / 2).translate(bit.p.x + s * 0.02, bit.p.y, bit.p.z), () => bit.w, 'steel', TINT.none, [0.3, 0.3]);
-    // the reins lie along the neck and come together over the withers
+    // the reins run along the neck to the rider's left hand, or with nobody up lie over the withers: see LOOSE in stage.js
+    for (const [hold, ey, ez, sag] of [[HELD.sword, 3.94, 0.98, 0.12], [HELD.hilt, 3.98, 0.86, 0.14]]) {
     const rein = [];
-    for (let i = 0; i <= 18; i++) {
-      const t = i / 18, y = bit.p.y + (4.02 - bit.p.y) * t - Math.sin(t * Math.PI) * 0.14, z = bit.p.z + (0.72 - bit.p.z) * t;
+    const held = hold === HELD.sword, N = held ? 22 : 18;
+    for (let i = 0; i <= N; i++) {
+      // held, they keep low along the neck until they are under the rim of the shield, and only then come up to the fist behind it
+      if (i > 18) { const u = (i - 18) / 4; rein.push({ p: new V3(s * (0.24 - 0.2 * u), 3.94 + 0.36 * u, 0.98 - 0.06 * u), n: new V3(s, 0.15, 0).normalize(), w: mb.bone(SEAT.bone) }); continue; }
+      const t = i / 18, y = bit.p.y + (ey - bit.p.y) * t - Math.sin(t * Math.PI) * sag, z = bit.p.z + (ez - bit.p.z) * t;
       const h = cast(new V3(0, y, z), new V3(s, 0, 0), { reach: 0.9 }), x = Math.max(Math.abs(bit.p.x) * (1 - t) + 0.05 * t + 0.02, h ? h.r + 0.03 : 0);
-      rein.push({ p: new V3(s * x, y, z), n: new V3(s, 0.15, 0).normalize(), w: h ? h.w : t < 0.3 ? bit.w : mb.softWeights(new V3(s * x, y, z), null, 0.25) });
+      rein.push({ p: new V3(s * x, y, z), n: new V3(s, 0.15, 0).normalize(), w: h ? h.w : t < 0.3 ? bit.w : held && t > 0.85 ? mb.bone(SEAT.bone) : mb.softWeights(new V3(s * x, y, z), null, 0.25) });
     }
-    for (let k = 0; k < 2; k++) for (let i = 1; i < 18; i++) { rein[i].p.x = Math.max(Math.abs(rein[i].p.x), (Math.abs(rein[i - 1].p.x) + Math.abs(rein[i + 1].p.x)) / 2) * s; rein[i].w = blend([[rein[i - 1].w, 0.25], [rein[i].w, 0.5], [rein[i + 1].w, 0.25]]); }
-    strap(mb, rein, 0.05, { thick: 0.012 });
+    for (let k = 0; k < 2; k++) for (let i = 1; i < N; i++) { rein[i].p.x = Math.max(Math.abs(rein[i].p.x), (Math.abs(rein[i - 1].p.x) + Math.abs(rein[i + 1].p.x)) / 2) * s; rein[i].w = blend([[rein[i - 1].w, 0.25], [rein[i].w, 0.5], [rein[i + 1].w, 0.25]]); }
+    mb.hold = hold; strap(mb, rein, 0.05, { thick: 0.012 }); mb.hold = 0;
+    }
   }
 }
 
@@ -248,7 +303,7 @@ function locks(mb, cast) {
   const names = ['Tail1', 'Tail2', 'Tail3', 'Tail4', 'Tail5', 'Tail6', 'Tail7'], J = names.map((k) => mb.rig.bones[mb.rig.boneIndex[k]].getWorldPosition(new V3()));
   const curve = new THREE.CatmullRomCurve3(J), end = J[6].clone(), tail = (y, z) => Math.max(...z) < -1.35;
   for (let i = 0; i < 40; i++) {
-    const f = (i / 40) * 6.283 + rnd() * 0.2, t0 = 0.2 + rnd() * 0.36, run = 0.4 + rnd() * 0.32, line = [], flare = 0.04 + rnd() * 0.06;
+const f = (i / 39 - 0.5) * 3.5 + rnd() * 0.1, t0 = 0.16 + rnd() * 0.44, run = 0.4 + rnd() * 0.32, line = [], flare = 0.04 + rnd() * 0.06; // over the top and sides: strands beneath would bunch at the dock when the tail flies
     for (let k = 0; k <= 6; k++) {
       const g = k / 6, t = t0 + run * g, over = Math.max(0, t - 1), c = curve.getPoint(Math.min(1, t)); if (over) c.copy(end).add(new V3(0, -over * 2.2, 0));
       const T = curve.getTangent(Math.min(1, t)), dir = new V3().crossVectors(X, T).normalize().multiplyScalar(Math.cos(f)).addScaledVector(X, Math.sin(f)), h = cast(c, dir, { test: tail, reach: 0.45 }), r = h && !over ? h.r + 0.015 + flare * g : line.length ? line[k - 1].r * 0.93 : 0.12;

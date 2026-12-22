@@ -21,11 +21,11 @@ export const TIMING = {
   slash: { duration: 1.53, chamber: 0.3, hit: 0.42 },
   overhead: { duration: 1.07, chamber: 0.2, hit: 0.27 },
   backhand: { duration: 1.13, chamber: 0.2, hit: 0.27 },
-  throw: { duration: 1.3, hit: 0.55 }, shoot: { duration: 2.2, hit: 1.25 },
+  throw: { duration: 1.3, chamber: 0.3, hit: 0.55 }, shoot: { duration: 2.2, hit: 1.25 },
   bash: { duration: 1.1, hit: 0.13 }, block: { duration: 0.83 }, hit: { duration: 0.33 }, hitHead: { duration: 0.43 }, stagger: { duration: 1.07 },
   death: { duration: 2.4 }, deathBack: { duration: 0.83 },
   walk: { speed: 1.25 }, jog: { speed: 2.9 }, sprint: { speed: 4.6 }, creep: { speed: 0.8 },
-  hWalk: { speed: 1.7 }, hGallop: { speed: 8.2 }, hDeath: { duration: 1.0 }, hHit: { duration: 0.8 },
+  hWalk: { speed: 1.7 }, hTrot: { speed: 3.7 }, hGallop: { speed: 8.2 }, hDeath: { duration: 1.0 }, hHit: { duration: 0.8 },
 };
 
 export const STATS = {
@@ -1321,7 +1321,7 @@ export class Battle {
       return;
     }
     const d0 = Math.hypot(tx - a.x, tz - a.z), T = arrow ? Math.max(0.5, d0 / BOW.speed + 0.25 + d0 * 0.008) : Math.max(0.45, d0 / MISSILE.speed + 0.2);
-    const spread = arrow ? 0.5 + d0 * 0.028 : a.isPlayer ? 0.5 : 1.6;
+    const spread = arrow ? 0.5 + d0 * 0.028 : a.isPlayer ? (0.4 + d0 * 0.055) * (a.steady ?? 1) : 1.6;
     tx += (t.vx || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread; tz += (t.vz || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread;
     const y0 = a.y + 1.85, y1 = this.surface(tx, tz) + (t.fire ? 1.9 : 1.0);
     this.missiles.push({ fire: !!t.fire, out: !a.in, x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, heavy: a.type === 'legionary' || a.type === 'centurion', arrow });
@@ -1410,7 +1410,8 @@ export class Battle {
         // coming down at body height: does it find anyone?
         let hit = null, hd = 1e9;
         this.near(m.x, m.z, 1.3, (b, d2) => { const r = b.mounted ? 1.1 : 0.75; if (b.team !== m.team && !b.dead && d2 < r * r && d2 < hd && Math.abs(b.y + 1 - m.y) < 2.6) { hd = d2; hit = b; } });
-        m.spent = true;
+        // (a volley is judged once, a pace short of its mark, and its deadliness is set with that in mind; the player's own cast is followed all the way in)
+        m.spent = !(m.by && m.by.isPlayer) || m.t > m.T + 0.09;
         if (hit) { this.missileHit(m, hit); list.splice(i, 1); continue; }
       }
       if (m.y <= ground + 0.25) {
@@ -1588,10 +1589,10 @@ export class Battle {
   /** The horse's own animation: its gait follows its speed. */
   gait(a, dt, dir = 1) {
     const T = this.T, v = a.speed, was = a.hAnim;
-    const rate = (g) => (g === 'hGallop' ? clamp(v / T.hGallop.speed, 0.55, 1.35) : g === 'hWalk' ? clamp(v / T.hWalk.speed, 0.6, 1.7) : 1);
+    const rate = (g) => (g === 'hGallop' ? clamp(v / T.hGallop.speed, 0.55, 1.35) : g === 'hTrot' ? clamp(v / T.hTrot.speed, 0.7, 1.35) : g === 'hWalk' ? clamp(v / T.hWalk.speed, 0.6, 1.7) : 1);
     // standing or walking, a horse that is struck throws its head and flinches
     if (a.hFlinch > 0) a.hFlinch -= dt;
-    const next = a.hFlinch > 0 && v < 1.2 ? 'hHit' : v > (was === 'hGallop' ? 2.8 : 3.4) ? 'hGallop' : v > 0.3 ? 'hWalk' : 'hIdle';
+    const next = a.hFlinch > 0 && v < 1.2 ? 'hHit' : v > (was === 'hGallop' ? 4.3 : 5) ? 'hGallop' : v > (was === 'hWalk' || was === 'hIdle' ? 2.6 : 2.2) && dir > 0 ? 'hTrot' : v > 0.3 ? 'hWalk' : 'hIdle';
     if (next !== was) {
       // one stride is blended into the next; a change of mind half way goes back the way it came
       if (a.hBlend > 0 && next === a.hPrev) { const t = a.hT; a.hT = a.hPrevT; a.hPrevT = t; a.hBlend = 1 - a.hBlend; }
@@ -1682,6 +1683,16 @@ export class Battle {
       if (p.state === 'attack' && p.struck && p.kind !== 'throw' && (p.stateT - T[p.kind].hit) * p.rate > (FOLLOW[p.landed] ?? 0.4)) {
         if (I.block) this.playerGuard(p); else if ((I.attack || I.strike > 0) && p.stamina > 8) this.playerDraw(p); else if (p.stopped) p.state = 'idle';
       }
+    } else if (p.state === 'chamber' && p.kind === 'throw') {
+      // a javelin up and ready: the longer he looks along it, the truer it goes. It leaves when the key is let go
+      const back = T.throw.chamber;
+      p.animT = Math.min(p.stateT, back); p.steady = 1 - 0.85 * clamp((p.stateT - back) / 0.9, 0, 1); // (how much of a hasty throw's waywardness is left)
+      p.cast = this.castAt(p);
+      if (I.block) this.playerGuard(p); // thought better of it
+      else if (!I.poise && p.stateT >= back) {
+        p.aim = p.cast.at; p.state = 'attack'; p.rate = 1; p.struck = p.stopped = false; p.victim = null; p.stateT = back; p.ammo--; p.stamina = Math.max(0, p.stamina - 10);
+        this.events.push({ type: 'throw', a: p, lead: back });
+      }
     } else if (p.state === 'chamber') {
       // weapon drawn back; holding longer adds weight to the blow, up to a point
       const info = T[p.kind];
@@ -1701,16 +1712,7 @@ export class Battle {
       else if (I.block) this.playerGuard(p);
       else if (I.throw && this.potMark(p, I.aim)) this.throwPot(p, this.potMark(p, I.aim));
       else if (I.throw && p.ammo > 0) {
-        // a pilum goes where you are looking: at the nearest enemy in that direction, or else a fair cast ahead
-        let best = null, bs = 1e9;
-        for (const b of this.agents) {
-          if (b.team === p.team || b.dead || b.gone) continue;
-          const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz), off = Math.abs(wrap(Math.atan2(dx, dz) - I.aim));
-          if (d > 5 && d < MISSILE.range + 4 && off < 0.3 && d + off * 60 < bs) { bs = d + off * 60; best = b; }
-        }
-        p.aim = best || { x: p.x + Math.sin(I.aim) * 20, z: p.z + Math.cos(I.aim) * 20, vx: 0, vz: 0, y: null };
-        p.state = 'attack'; p.kind = 'throw'; p.stateT = 0; p.rate = 1; p.struck = p.stopped = false; p.victim = null; p.ammo--; p.stamina = Math.max(0, p.stamina - 10);
-        this.events.push({ type: 'throw', a: p });
+        p.state = 'chamber'; p.kind = 'throw'; p.stateT = 0; p.charge = 1; p.cast = null;
       }
       else if ((I.attack || I.strike > 0) && p.stamina > 8) this.playerDraw(p);
       I.throw = false;
@@ -1745,6 +1747,27 @@ export class Battle {
     this.move(p, moving ? gx : p.x, moving ? gz : p.z, max, moving || fighting ? face : p.yaw, dt, 0.01);
     if (fighting) p.yaw = wrap(p.yaw + clamp(wrap(I.aim - p.yaw), -10 * dt, 10 * dt));
     p.x = clamp(p.x, -140, 140); p.z = clamp(p.z, -140, 140);
+  }
+
+  /**
+   * What a javelin the player has ready would be thrown at: the man under his eye, or failing him the ground there. Before
+   * he has taken aim (a quick tap of the key) it is the nearest enemy anywhere in that direction. { at, d, foe, far }
+   */
+  castAt(p) {
+    const I = this.input, most = MISSILE.range + 4, quick = !I.mark || p.stateT < 0.45, reach = I.mark ? Math.hypot(I.mark.x - p.x, I.mark.z - p.z) : 20;
+    let best = null, bs = 1e9, bd = 0, past = false;
+    for (const b of this.agents) {
+      if (b.team === p.team || b.dead || b.gone) continue;
+      const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz), off = Math.abs(wrap(Math.atan2(dx, dz) - I.aim));
+      if (d <= 5 || off > 0.3) continue;
+      const under = d * Math.sin(off) < (b.mounted ? 1.3 : 0.9) && d < reach + 3;
+      if (d >= most) { past ||= under; continue; }
+      const score = under ? Math.abs(reach - d) - 1000 : quick ? d + off * 60 : 1e9;
+      if (score < bs) { bs = score; best = b; bd = d; }
+    }
+    if (best) return { at: best, d: bd, foe: best, far: false };
+    const d = clamp(I.mark ? reach : 20, 6, most);
+    return { at: { x: p.x + Math.sin(I.aim) * d, z: p.z + Math.cos(I.aim) * d, vx: 0, vz: 0, y: null }, d, foe: null, far: past || reach > most };
   }
 
   playerGuard(p) { p.state = 'guard'; p.stateT = 0; p.blockDir = this.input.blockDir; }

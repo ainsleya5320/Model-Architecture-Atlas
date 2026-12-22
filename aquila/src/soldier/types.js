@@ -64,7 +64,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   // That includes the shoulders under a garment's yoke and sleeve heads, which otherwise show through when the arms swing.
   // The arms have one smooth skin from sleeve to wrist (see elbows), and a bare trunk likewise, so what is beneath those goes too.
   const covered = (bone, x, y) => bone === 'Head' || (/^(spine_0[123]|pelvis)$/.test(bone) && y > (def.bare ? 1.02 : 0.9) && y < 1.44) || (/^(spine_03|clavicle)/.test(bone) && y > 1.3 && Math.abs(x) < 0.2)
-    || (/^(upperarm|lowerarm)/.test(bone) && ((!def.bare && Math.abs(x) < sleeve - 0.035) || (Math.abs(x) > arms.from + 0.04 && Math.abs(x) < 0.53))) || bone === 'neck_01' || (rome && /^(thigh|pelvis)/.test(bone) && y > 0.7);
+    || (/^(upperarm|lowerarm)/.test(bone) && ((!def.bare && Math.abs(x) < sleeve - 0.035) || (Math.abs(x) > arms.from + 0.04 && Math.abs(x) < 0.53))) || bone === 'neck_01' || (rome && /^(thigh|pelvis|calf)/.test(bone) && y > 0.475); // (the last: down to the hem of the breeches)
   addBody(mb, covered);
   addHead(mb, rig.head);
   kit.elbows(mb, arms);

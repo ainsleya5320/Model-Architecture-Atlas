@@ -15,7 +15,7 @@ export const CARRY = { stand: 'c_stand', ready: 'c_stand', guard: 'c_stand', wal
 /** Clips that need the sword put away (1), or the shield slung as well (3). */
 export const STOW = { climb: 1, c_stand: 1, c_walk: 1, c_jog: 1, push: 3, swing: 3, heave: 3, serve: 3 };
 
-export function labourClips(rig, { stand, walk, jog, free, freeWalk }) {
+export function labourClips(rig, { guard, stand, walk, jog, free, freeWalk }) {
   const { B, worldQ, worldP, setWorld, limb, borrow } = poser(rig);
   const out = {};
 
@@ -88,6 +88,32 @@ export function labourClips(rig, { stand, walk, jog, free, freeWalk }) {
     setWorld(B('hand_r'), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)));
   };
   for (const [name, src] of [['cheer', stand], ['b_cheer', free]]) over(name, src, ['spine_01', 'neck_01', ...arm('r')], cheer, { duration: 1.3 });
+  /** Turns the right hand so that what it grips (it lies along the hand's own z) points along `z`. */
+  const aim = (z) => {
+    const y = worldP(B('hand_r')).sub(worldP(B('lowerarm_r'))).normalize(); y.addScaledVector(z, -y.dot(z)).normalize();
+    setWorld(B('hand_r'), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)));
+  };
+  // a javelin carried upright: the fist before the hip, elbow bent
+  for (const [name, src] of [['j_stand', stand], ['j_walk', walk], ['j_jog', jog]]) {
+    over(name, src, arm('r'), (u, o) => {
+      const bob = src === stand ? 0 : 0.025 * Math.sin(u * Math.PI * 4);
+      limb(...arm('r'), new V3(o.x - 0.31, o.y + 1.06 + bob, o.z + 0.24), new V3(-0.55, -1, -0.5)); aim(new V3(0, 1, 0.14).normalize());
+    }, { data: { speed: src.userData.speed } });
+  }
+  // drawing the sword: hand to the hilt, up and out, and round to the guard. From the right hip (Romans) or the left.
+  for (const [name, side] of [['drawR', -1], ['drawL', 1]]) {
+    const P0 = new V3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), P = new V3(), ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    over(name, guard, ['spine_01', 'neck_01', ...arm('r')], (u, o) => {
+      P0.copy(worldP(B('hand_r'))); Q0.copy(worldQ(B('hand_r')));
+      const to = ease(u / 0.34), up = ease((u - 0.4) / 0.24), on = ease((u - 0.6) / 0.4);
+      const hilt = new V3(o.x + side * 0.19, o.y + 1.06, o.z + (side < 0 ? 0.03 : 0.1)), clear = hilt.clone().add(new V3(side < 0 ? -0.1 : -0.12, 0.42, 0.16));
+      lean('spine_01', 0.07 * to * (1 - on));
+      P.copy(P0).lerp(hilt, to).lerp(clear, up).lerp(P0, on);
+      limb(...arm('r'), P, side < 0 ? new V3(-1, -0.2, -0.9) : new V3(-1, 0.1, 0.2));
+      const q = worldQ(B('hand_r')); aim(new V3(-side * 0.05, -1, side < 0 ? 0.1 : -0.1).normalize()); Q1.copy(worldQ(B('hand_r')));
+      setWorld(B('hand_r'), q.copy(Q0).slerp(Q1, to).slerp(Q0, on));
+    }, { duration: 0.62, fps: 30, data: { loop: false, speed: undefined } });
+  }
   // a ladder at the hip: the right hand has the near rail, the shield stays on the other arm
   const grip = (u, o) => limb(...arm('r'), new V3(o.x - 0.36, o.y + 1.0, o.z + 0.08), new V3(-0.5, -0.3, -1));
   for (const [name, src] of [['c_stand', stand], ['c_walk', walk], ['c_jog', jog]]) over(name, src, arm('r'), grip, { data: { speed: src.userData.speed } });

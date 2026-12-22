@@ -46,10 +46,13 @@ export class Pins {
     if (list.length > MOST) list.shift();
   }
   /** The javelin in the fist of a man about to throw: held at its balance, point towards the enemy. m: his hand, bind to world. */
-  hold(m, yaw, pitch) {
+  hold(m, yaw, pitch, floor = -1e9) {
     const list = this.out.javelin, o = list[this.used.javelin] ||= new THREE.Matrix4();
-    this.p.copy(this.fist).applyMatrix4(m);
-    o.compose(this.p, this.q.setFromEuler(this.e.set(pitch, yaw, 0)), this.s.setScalar(1)); this.used.javelin++;
+    this.p.copy(this.fist).applyMatrix4(m); this.p.y = Math.max(this.p.y, floor + 0.03);
+    this.q.setFromEuler(this.e.set(pitch, yaw, 0));
+    // carried upright it is held well down the shaft, so that the points stand clear of the helmets
+    const slide = 0.34 * Math.max(0, Math.min(1, (-pitch - 0.5) * 2)); if (slide) this.p.add(this.s.set(0, 0, slide).applyQuaternion(this.q));
+    o.compose(this.p, this.q, this.s.setScalar(1)); this.used.javelin++;
   }
   has(id) { return this.by.has(id); }
 
@@ -62,8 +65,8 @@ export class Pins {
     this.used[k]++;
   }
   /** One of the crowd, posed as crowd.js poses him. */
-  crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, poised = false) {
-    if ((x - camera.x) ** 2 + (z - camera.z) ** 2 > FAR) return;
+  crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, pitch = null) {
+    if ((x - camera.x) ** 2 + (z - camera.z) ** 2 > (pitch === null ? FAR : FAR * 4)) return;
     const { image: { data } } = this.bake.texture, w = this.bake.width * 4;
     this.inst.compose(this.p.set(x, y, z), this.q.setFromAxisAngle(this.up, yaw), this.s.setScalar(scale));
     const pose = (bone) => {
@@ -73,7 +76,7 @@ export class Pins {
       return this.pose.premultiply(this.inst);
     };
     for (const pin of this.by.get(id) || []) if (!(pin.shield && stow > 1)) this.put(pin, pose(pin.bone), y);
-    if (poised) this.hold(pose(this.bone.hand_r), yaw, -0.22);
+    if (pitch !== null) this.hold(pose(this.bone.hand_r), yaw, pitch, y);
   }
   /** The player, whose figure has a skeleton of its own. */
   figure(id, figure, y, stow, yaw = null) {

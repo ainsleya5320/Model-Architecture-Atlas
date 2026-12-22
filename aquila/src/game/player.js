@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { splitClip, RIDE_LEAN } from '../soldier/anim.js';
 import { STOW } from '../soldier/labour.js';
+import { DRAW, OUT } from '../battle/hands.js';
 
 const FADE = 0.14, VAULT = 0.42; // seconds: blending between clips; getting into or out of the saddle
 const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3();
@@ -23,6 +24,7 @@ export class PlayerView {
         this.layers[layer][name] = { action, weight: 0 };
       }
     }
+    this.drawT = 9; this.glad = false;
     this.legT = 0; this.twist = 0; this.lean = 0;
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => figure.getObjectByName(n)).filter(Boolean);
     this.neck = figure.getObjectByName('neck_01');
@@ -91,7 +93,13 @@ export class PlayerView {
       if (p.aloft) { lower = upper = 'serve'; this.workT = p.aloft.t > 0.3 && p.aloft.bolts > 0 ? (this.workT || 0) + dt : 0; lowerT = upperT = this.workT; this.root.rotation.y = p.aloft.yaw; }
       else if (p.shove) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.shoveYaw; }
     }
-    const stow = p.dead ? 0 : STOW[upper] || (p.state === 'attack' && p.kind === 'throw' ? 1 : 0);
+    // the javelin gone, he draws his sword; and with the enemy running and nothing else to do, he raises it
+    const threw = p.state === 'attack' && p.kind === 'throw';
+    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || upper === 'serve' || upper === 'heave' || upper === 'climb') this.drawT = 9;
+    const drawing = this.drawT < DRAW && !threw;
+    if (drawing) { upper = 'drawR'; upperT = this.drawT; this.drawT += dt; }
+    else if (this.glad && !p.dead && p.state === 'idle' && Math.abs(p.speed) < 0.5 && (upper === 'stand' || upper === 'guard')) { upper = 'cheer'; upperT = this.cheerT = (this.cheerT || 0) + dt; }
+    const stow = p.dead ? 0 : drawing && this.drawT < DRAW * OUT ? 1 : STOW[upper] || (p.state === 'attack' && p.kind === 'throw' ? 1 : 0);
     this.root.userData.mesh.material.userData.uniforms.stow.value = stow;
     this.set('lower', lower, lowerT, dt);
     this.set('upper', upper, upperT, dt);

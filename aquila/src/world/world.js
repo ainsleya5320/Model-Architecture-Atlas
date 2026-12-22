@@ -192,6 +192,7 @@ function makeSky(tex) {
       void main(){
         vec3 d = normalize(vDir);
         float u = atan(d.z, d.x) / 6.2831853 + 0.5;
+        float turned = fract(u + 0.5) - 0.5; if (fwidth(turned) < fwidth(u) - 1e-5) u = turned; // where the picture's two ends meet, or a line shows there
         float v = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963;
         vec3 c = texture2D(map, vec2(u, clamp(v, 0.004, 0.999))).rgb * gain;
         c = mix(c, haze, smoothstep(0.1, -0.02, d.y) * 0.9);

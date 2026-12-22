@@ -204,6 +204,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/world/fire.js` | Flames, smoke, and the dust and blood of the field: pools of soft puffs. |
 | `src/battle/pins.js` | Arrows and javelins that stay in the men and shields they hit, and the javelin in a thrower's hand. |
 | `src/battle/marks.js` | What a battle leaves behind: churned ground and trampled grass, stains where men fell, dirt and blood on the men. Only for show (`B` hides the blood). |
+| `src/battle/hands.js` | What a man has in his right hand: a javelin carried upright until he throws or meets the enemy, then the sword, drawn. Only for show. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
 | `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up; `tools/cavalry.html` shows horses and riders. |
@@ -273,13 +274,13 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   of proper body meshes on the same rig (Quaternius "Universal Base Characters") would be a drop-in
   upgrade.
 - There is no music, and horses have no voice: only hooves.
-- A javelin appears in a man's fist as he starts his throw and the sword goes away in the same instant;
-  there is no motion for either.
+- A man draws his sword with a proper motion if he is standing or walking, but on the run it is simply in his hand; a second
+  javelin likewise appears in the fist once the first has gone. The player keeps his sword in hand until he throws.
 - Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
 - Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and men do not leave footprints.
-- Close up, hair still ends in a ragged edge, and sleeves stand stiffly off the arm in some poses.
+- Close up, sleeves stand stiffly off the arm in some poses, and there is a crease at the wrist and at a bare shoulder.
 
 See `CREDITS.md` for asset licences.

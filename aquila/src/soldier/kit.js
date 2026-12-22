@@ -386,19 +386,36 @@ export function hair(mb, { length = 0.03, color = [0.2, 0.14, 0.09], hang = 0, l
   const line = (th) => {
     const back = (1 - Math.cos(th)) / 2;
     // the hairline climbs at the temples and is ragged all round
-    return lerp(m.cy + fringe + 0.012 * Math.sin(th * 2) ** 2, m.cy - 0.05 - length, smooth(back, 0.12, 0.55)) + 0.006 * Math.sin(th * 7) + 0.004 * Math.sin(th * 17 + 1) + 0.003 * Math.sin(th * 29 + 2);
+    return lerp(m.cy + fringe + 0.012 * Math.sin(th * 2) ** 2, m.cy - 0.05 - length, smooth(back, 0.12, 0.55)) + 0.005 * Math.sin(th * 7) + 0.003 * Math.sin(th * 17 + 1);
   };
-  surface(mb, {
-    rows: length > 0.08 ? 12 : 9, segs: 28, weights: length > 0.08 ? (p) => (p.y < 1.53 ? [[mb.rig.boneIndex.Head, 0.55], [mb.rig.boneIndex.neck_01, 0.45]] : [[mb.rig.boneIndex.Head, 1]]) : 'Head', tile: 'hair', color, uv: [3, 1 + length * 6],
-    point: (u, v, out) => {
+  const head = [[mb.rig.boneIndex.Head, 1]], nape = [[mb.rig.boneIndex.Head, 0.55], [mb.rig.boneIndex.neck_01, 0.45]];
+  const weights = length > 0.08 ? (p) => (p.y < 1.53 ? nape : head) : () => head;
+  const cap = (u, v, out) => {
       const th = u * TAU, y = lerp(c.y + ry * 0.999, line(th), v), k = clamp((y - c.y) / ry, -1, 1);
       const ring = Math.sqrt(Math.max(0, 1 - Math.max(0, k) ** 2));
       const below = y < c.y ? clamp((c.y - y) / 0.12, 0, 1) : 0, back = (1 - Math.cos(th)) / 2;
       const locks = spikes * (0.5 + 0.5 * Math.sin(th * 9 + v * 4)) * smooth(v, 0.1, 0.5) * (0.4 + 0.6 * back);
       const r = ((rx * rz) / Math.hypot(rz * Math.sin(th), rx * Math.cos(th))) * ring * (1 - 0.25 * (1 - hang) * below) + 0.004 * Math.sin(th * 13 + v * 5) + locks + hang * 0.012 * below * Math.sin(th * 5 + 1) ** 2;
       return out.set(Math.sin(th) * r, y + locks * 0.5, c.z + Math.cos(th) * r - (y < c.y ? 0.01 : 0) - locks * 0.8 * back);
-    },
-  });
+  };
+  surface(mb, { rows: length > 0.08 ? 12 : 9, segs: 28, weights, tile: 'hair', color, uv: [3, 1 + length * 6], point: cap });
+  // The cap by itself ends like a cut mat. Locks of uneven length lie over its edge and run out to points.
+  const N = 34, A = new V3(), Z = new V3(), D = new V3(), OUT = new V3(), SIDE = new V3();
+  const chance = (i, k) => { const s = Math.sin(i * 57.3 + k * 91.1 + length * 700) * 4373.1; return s - Math.floor(s); };
+  for (let i = 0; i < N; i++) {
+    const u = (i + 0.7 * chance(i, 1)) / N, back = (1 - Math.cos(u * TAU)) / 2, from = 0.68 + 0.12 * chance(i, 2);
+    cap(u, from, A); cap(u, 1, Z); D.subVectors(Z, A);
+    const run = D.length() + 0.007 + chance(i, 3) * lerp(0.012, 0.022 + length * 0.12, back), w = lerp(0.009, 0.0135, chance(i, 4));
+    D.normalize(); OUT.set(Math.sin(u * TAU), 0, Math.cos(u * TAU)); SIDE.crossVectors(D, OUT).normalize(); OUT.crossVectors(SIDE, D).normalize();
+    const sway = (chance(i, 5) - 0.5) * 0.022, tone = 0.8 + 0.4 * chance(i, 6);
+    surface(mb, {
+      rows: 3, segs: 2, weights, tile: 'hair', color: color.map((x) => x * tone), uv: [0.25, 0.6], uvOffset: [chance(i, 7), 0],
+      point: (a, b, out) => {
+        const half = w * (1 - 0.94 * b ** 2.2), s = (a - 0.5) * 2, lift = 0.0015 + 0.0045 * Math.sin(Math.PI * Math.min(1, 0.12 + b * 0.8)) * (1 - 0.8 * s * s);
+        return out.copy(A).addScaledVector(D, run * b).addScaledVector(SIDE, s * half + sway * b * b).addScaledVector(OUT, lift);
+      },
+    });
+  }
 }
 
 /** How far the face stands from the head's vertical axis, by bearing (0 = straight ahead) and height: read from the scan and smoothed. */

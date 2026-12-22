@@ -38,12 +38,16 @@ export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.0
   const map = new Int32Array(P.count).fill(-1);
   const p = new V3(), n = new V3(), uv = [0, 0];
   const y = (i) => P.getY(i) * scale + offset.y;
-  // the scan's shoulders spread out below the jaw: keep only the column of the neck, or they poke through a collar when the body leans
-  const wide = (i) => y(i) < 1.57 && Math.hypot(P.getX(i) * scale * 1.13, P.getZ(i) * scale + offset.z + 0.012) > 0.086;
+  // The scan's shoulders spread out below the jaw. What lies outside the column of the neck is drawn in to it, so that
+  // the neck runs down inside the collar with no edge to be seen; what lies wholly outside is left out.
+  const COLUMN = 0.081, LOW = cutY - 0.04, reach = (i) => (y(i) < 1.57 ? Math.hypot(P.getX(i) * scale * 1.13, P.getZ(i) * scale + offset.z + 0.012) : 0);
+  const spare = (a, b, c) => Math.max(y(a), y(b), y(c)) < LOW || Math.min(reach(a), reach(b), reach(c)) > COLUMN + 0.004;
   const get = (i) => {
     if (map[i] < 0) {
       p.fromBufferAttribute(P, i).multiplyScalar(scale).add(offset);
       n.fromBufferAttribute(N, i);
+      const r = reach(i);
+      if (r > COLUMN) { p.x *= COLUMN / r; p.z = (p.z + 0.012) * (COLUMN / r) - 0.012; n.set(p.x, 0, p.z + 0.012).normalize(); p.y -= (r - COLUMN) * 0.8; }
       // lower neck follows the neck bone so the collar doesn't tear when the head turns
       const k = THREE.MathUtils.clamp((p.y - cutY) / neckBlend, 0, 1);
       map[i] = mb.vertex(p, n, headUV(U.getX(i), U.getY(i), uv), [[iHead, k], [iNeck, 1 - k]], TINT.skin);
@@ -52,7 +56,7 @@ export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.0
   };
   for (let t = 0; t < I.count; t += 3) {
     const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2);
-    if (y(a) < cutY || y(b) < cutY || y(c) < cutY || wide(a) || wide(b) || wide(c)) continue;
+    if (spare(a, b, c)) continue;
     mb.tri(get(a), get(b), get(c));
   }
 }
@@ -123,6 +127,11 @@ export function bodyProfile(rig, { origin, axis, ref, bones, segs = 36, slab = 0
  */
 export function surface(mb, { point, rows = 8, segs = 16, weights, tile, uv = [1, 1], uvOffset = [0, 0], tint = TINT.none, flip = false, color }) {
   const fixed = typeof weights === 'string' ? mb.bone(weights) : null;
+  // The pattern turns back on itself at the edge of its tile. That must fall on a line of the mesh, or the strip it falls in is smeared.
+  const fit = (n, k, off) => (k > 1 && off === 0 ? n / Math.max(1, Math.round(n / k)) : k);
+  const wide = uv[0] > 1 && uvOffset[0] === 0, tall = uv[1] > 1 && uvOffset[1] === 0;
+  uv = [fit(segs, uv[0], uvOffset[0]), fit(rows, uv[1], uvOffset[1])];
+  const within = (x) => 0.06 + 0.88 * Math.abs(x - 2 * Math.round(x / 2)); // and turns a little short of the edge, where the next tile would show through
   const p = new V3(), pa = new V3(), pb = new V3(), du = new V3(), dv = new V3(), n = new V3(), tuv = [0, 0];
   const e = 0.004, grid = [];
   for (let j = 0; j <= rows; j++) {
@@ -136,7 +145,7 @@ export function surface(mb, { point, rows = 8, segs = 16, weights, tile, uv = [1
       n.crossVectors(du, dv);
       if (n.lengthSq() < 1e-16) n.set(0, 1, 0); else n.normalize();
       if (flip) n.negate();
-      row.push(mb.vertex(p, n, tileUV(tile, uvOffset[0] + u * uv[0], uvOffset[1] + v * uv[1], tuv), fixed || weights(p, u, v), tint, color));
+      row.push(mb.vertex(p, n, tileUV(tile, wide ? within(u * uv[0]) : uvOffset[0] + u * uv[0], tall ? within(v * uv[1]) : uvOffset[1] + v * uv[1], tuv), fixed || weights(p, u, v), tint, color));
     }
     grid.push(row);
   }

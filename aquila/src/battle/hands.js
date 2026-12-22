@@ -1,0 +1,41 @@
+// What a man has in his right hand. Until he comes to blows he carries his javelin, point up, with the sword in its
+// scabbard; once it is thrown, or the enemy is on him, he draws. Only for show: the rules know nothing of it, and a
+// blow that comes in the middle of a draw simply finds the sword already out.
+import { STOW } from '../soldier/labour.js';
+import { poised } from './pins.js';
+
+export const DRAW = 0.62, OUT = 0.4; // seconds to draw; how far through it the blade leaves the scabbard
+const CALM = 3.5; // seconds without an enemy near before he takes up a javelin again
+/** What a man with a javelin at the upright does in place of the ordinary gaits. */
+export const UPRIGHT = { stand: 'j_stand', ready: 'j_stand', guard: 'j_stand', walk: 'j_walk', jog: 'j_jog', sprint: 'j_jog' };
+
+export class Hands {
+  clear(agents) {
+    this.jav = new Uint8Array(agents.map((a) => (a.ammo > 0 && !a.bearer && !a.st.bow ? 1 : 0)));
+    this.t = new Float32Array(agents.length).fill(-1); this.calm = new Float32Array(agents.length);
+    this.out = { stow: 0, draw: -1, pitch: null, carry: false };
+  }
+  /** Moves one man on by dt and says how to draw him: what is put away, how far through a draw he is, and the pitch of the javelin in his fist (null: none). */
+  step(a, dt) {
+    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false;
+    if (a.st.bow || a.bearer) return o;
+    const pitch = -1.42 + 0.09 * Math.min(5, Math.abs(a.speed || 0));
+    if (a.dead) { if (this.jav[i] && a.ammo > 0) { o.stow = 1; o.pitch = pitch * Math.max(0, 1 - a.stateT * 1.6); } return o; }
+    if (a.state === 'attack' && a.kind === 'throw') {
+      this.jav[i] = 1; this.t[i] = -1; this.calm[i] = 0;
+      o.stow = 1; if (poised(a)) o.pitch = -0.22;
+      return o;
+    }
+    const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.climb > 0;
+    const quiet = a.ammo > 0 && !a.target && !a.routing && !busy && a.state !== 'attack';
+    if (this.jav[i] && !quiet) { this.jav[i] = 0; this.calm[i] = 0; if (a.state === 'idle' && Math.abs(a.speed) < 1.6 && !busy && !a.routing) this.t[i] = 0; }
+    else if (!this.jav[i] && quiet) { if ((this.calm[i] += dt) > CALM) { this.jav[i] = 1; this.t[i] = -1; } } else this.calm[i] = 0;
+    if (this.t[i] >= 0) {
+      this.t[i] += dt / DRAW;
+      if (this.t[i] >= 1 || a.state !== 'idle' || Math.abs(a.speed) > 2.4 || busy) this.t[i] = -1;
+      else { o.draw = this.t[i]; o.stow = o.draw < OUT ? 1 : 0; }
+    }
+    if (this.jav[i]) { o.stow = 1; o.pitch = pitch; o.carry = true; }
+    return o;
+  }
+}

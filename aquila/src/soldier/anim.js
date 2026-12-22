@@ -47,7 +47,7 @@ export const ACTIONS = {
 export const BOWMAN = { stand: 'b_stand', ready: 'b_stand', guard: 'b_stand', walk: 'b_walk', jog: 'b_jog', sprint: 'b_sprint' };
 
 // Actions a rider can perform from the saddle: the same clips above the hips, a fixed seat below.
-export const MOUNTED = ['stand', 'ready', 'guard', 'thrust', 'slash', 'overhead', 'backhand', 'block', 'hit', 'hitHead', 'stagger', 'throw', 'cheer'];
+export const MOUNTED = ['stand', 'ready', 'guard', 'thrust', 'slash', 'overhead', 'backhand', 'block', 'hit', 'hitHead', 'stagger', 'throw', 'cheer', 'j_stand', 'drawR', 'drawL'];
 export const RIDE_LEAN = 0.3; // how far a rider leans forward at the gallop (radians)
 const SEAT_BONES = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
 
@@ -127,7 +127,7 @@ export function buildActionClips(rig) {
   }
   out.shoot = shootClip(rig, out.b_stand);
   out.climb = climbClip(rig, out.stand);
-  Object.assign(out, labourClips(rig, { stand: out.stand, walk: out.walk, jog: out.jog, free: out.b_stand, freeWalk: out.b_walk }));
+  Object.assign(out, labourClips(rig, { guard: out.guard, stand: out.stand, walk: out.walk, jog: out.jog, free: out.b_stand, freeWalk: out.b_walk }));
   out.deathL = mirrored(rig, out.death, 'deathL'); out.deathBackL = mirrored(rig, out.deathBack, 'deathBackL');
   // the same again for men on horseback
   const seat = seatedPose(rig, byName.Idle_Loop), hip = byName.Idle_Loop.tracks.find((t) => t.name === 'pelvis.position').values.slice(0, 3);

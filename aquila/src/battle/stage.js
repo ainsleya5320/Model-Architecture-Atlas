@@ -230,10 +230,41 @@ export async function createStage() {
   });
   input.onLockChange = (locked) => { if (!locked && mode === 'play' && !AUTO) { mode = 'pause'; showOverlay('pause'); } };
 
+  /** Tells the player what his own blow came to. */
+  const WHERE = { front: '', flank: ' in the side', rear: ' in the back' };
+  let stops = 0;
+  function mine(e) {
+    const p = battle.player;
+    if (skipping || p.dead || e.a !== p || e.b === p) return;
+    if (e.type === 'wound') { if (e.b.hp > 0) hud.landed((e.missile ? 'pilum home' : 'wounded') + (WHERE[e.side] || '')); if (!e.missile) shake = Math.min(1, shake + 0.12); }
+    else if (e.type === 'death') { hud.landed(e.cause === 'impact' ? 'ridden down' : 'felled', 'felled'); shake = Math.min(1, shake + 0.1); }
+    else if (e.type === 'guardbreak') hud.landed('guard beaten down');
+    else if (e.type === 'parry') hud.landed('turned aside', 'stopped');
+    else if (e.type === 'bash') { hud.landed(e.held ? 'the horse stands firm' : 'staggered', e.held ? 'stopped' : ''); shake = Math.min(1, shake + 0.3); }
+    else if (e.type === 'block') {
+      hud.landed(e.missile ? 'pilum in his shield' : e.stale ? 'he was ready for that' : 'on his shield', 'stopped');
+      if (e.missile) return;
+      shake = Math.min(1, shake + 0.12);
+      if (++stops === 2 && !p.mounted) hud.say('His shield is in the way. Space barges it aside; or cut from another side.');
+    }
+  }
+  /** Reddens the edge of the view on the side the player has been hit from. */
+  function hurtFrom(e) { if (!skipping) hud.hurt(Math.atan2(e.a.x - e.b.x, e.a.z - e.b.z) * -1 + input.yaw, e.dmg / 60); }
+
+  // Once the player is down: the unit whose fight he watches, and whether the battle is being hurried on.
+  let watch = null, hurry = false, downT = 0;
+  function watchNext() {
+    const live = battle.units.filter((u) => u.team === TEAM.ROME && u.alive > 0 && !u.routed);
+    const u = live.length ? live[(live.indexOf(watch?.u) + 1) % live.length] : null;
+    watch = u && { u, x: watch?.x ?? battle.player.x, y: watch?.y ?? battle.player.y, z: watch?.z ?? battle.player.z };
+    input.yaw = u ? u.facing : input.yaw; input.pitch = 0.3;
+  }
+
   function handleEvents() {
     const p = battle.player;
     for (const e of battle.events) {
       if (!skipping) audio.event(e, battle);
+      mine(e);
       switch (e.type) {
         case 'volley':
           if (e.team !== TEAM.GAUL) break;
@@ -256,7 +287,8 @@ export async function createStage() {
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
         case 'charge': if (!chargeAnnounced) { chargeAnnounced = true; hud.say('The enemy breaks into a charge.'); } break;
         case 'rally': hud.say('The men take heart at your call.', 'good'); break;
-        case 'wound': mark(e); if (e.b === p) shake = Math.min(1, shake + 0.25 + e.dmg / 60); break;
+        case 'wound': mark(e); if (e.b === p) { shake = Math.min(1, shake + 0.25 + e.dmg / 60); hurtFrom(e); } break;
+        case 'bash': if (e.b === p) { shake = 1; hud.say('He has barged you off your guard. Keep moving, or strike first.', 'bad'); } break;
         case 'block': mark(e); if (e.b === p) shake = Math.min(1, shake + 0.08); break;
         case 'parry': if (e.b === p) hud.say('Turned aside — strike now.', 'good'); break;
         case 'guardbreak': if (e.b === p) hud.say('Your guard is beaten down.', 'bad'); break;
@@ -329,6 +361,7 @@ export async function createStage() {
         if (n >= 0) battle.order(ORDERS[n], null, group);
         if (code === 'Tab' && groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); }
         if (code === 'KeyR') battle.input.rally = true;
+        if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
         if (code === 'KeyF') battle.input.throw = true;
         if (code === 'KeyE') battle.input.mount = true;
         if (code === 'KeyQ') battle.input.call = true;
@@ -338,11 +371,16 @@ export async function createStage() {
       else {
         input.move(battle.input);
         Object.assign(battle.input, { aim: input.yaw, attack: input.attack, attackDir: input.attackDir, block: input.block, blockDir: input.blockDir });
+        if (input.strike) { input.strike = false; if (p.dead) { if (downT > 1.5) watchNext(); } else battle.input.strike = 0.4; }
       }
       battle.input.mark = p.aloft ? groundMark() : null;
-      acc += dt;
+      if (p.dead && (downT += dt) > 6 && !watch) watchNext(); // first he sees where he fell
+      if (watch && (watch.u.alive <= 0 || watch.u.routed)) watchNext();
+      hud.watching = p.dead && downT > 1.5 ? `${watch ? `with ${watch.u.name}` : 'you have fallen'} · click for another unit · Space ${hurry ? 'for the usual pace' : 'to hurry on'}` : null;
+      const pace = p.dead && hurry && !battle.result ? 3 : 1;
+      acc += dt * pace;
       const rode = p.mounted, yaw0 = p.yaw;
-      for (let i = 0; i < 4 && acc >= STEP; i++) { battle.step(STEP); acc -= STEP; }
+      for (let i = 0; i < 4 * pace && acc >= STEP; i++) { battle.step(STEP); acc -= STEP; }
       if (acc > STEP) acc = 0;
       // the view turns with the horse, so the rider keeps looking the same way over its ears
       if (rode && p.mounted && !params.has('bot')) input.yaw += Math.atan2(Math.sin(p.yaw - yaw0), Math.cos(p.yaw - yaw0));
@@ -357,13 +395,19 @@ export async function createStage() {
     // camera: over the right shoulder, or circling the body once the player is down
     camLift += ((p.mounted ? 1 : p.aloft ? 0.55 : 0) - camLift) * Math.min(1, (dt || 0.016) * 5); // higher and further back in the saddle
     let yaw = input.yaw, pitch = input.pitch, dist = 3.5 + camLift * 1.6 + (fovNow - 58) * 0.12, side = 0.5 + camLift * 0.25; // and it falls back a little more at the gallop
-    if (p.dead) { orbit += dt * 0.12; yaw += orbit; pitch = 0.42; dist = 9; side = 0; }
+    if (p.dead && !watch) { orbit += dt * 0.12; yaw += orbit; pitch = 0.42; dist = 9; side = 0; }
+    else if (watch) {
+      // over the heads of the unit he is watching, wherever its men have got to
+      const k = Math.min(1, dt * 1.6), near = watch.u.agents.filter((a) => !a.dead && !a.gone && (a.x - watch.u.cx) ** 2 + (a.z - watch.u.cz) ** 2 < 900);
+      if (near.length) { let y = 0; for (const a of near) y += a.y; watch.x += (watch.u.cx - watch.x) * k; watch.z += (watch.u.cz - watch.z) * k; watch.y += (y / near.length - watch.y) * k; }
+      dist = 13; side = 0; pitch = Math.max(0.12, pitch);
+    }
     const testCam = params.get('cam') ? params.get('cam').split(',').map(Number) : null;
     if (testCam) { yaw = testCam[0]; pitch = testCam[1]; dist = testCam[2]; side = testCam[3] ?? side; }
     const sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     shake = Math.max(0, shake - dt * 2.5);
     const jx = (Math.random() - 0.5) * shake * 0.12, jy = (Math.random() - 0.5) * shake * 0.12;
-    let fx = p.x, fy = p.y, fz = p.z;
+    let fx = watch ? watch.x : p.x, fy = watch ? watch.y : p.y, fz = watch ? watch.z : p.z;
     if (testCam && testCam.length > 5) { fx = testCam[4]; fz = testCam[5]; fy = heightAt(fx, fz); } // test: look from somewhere other than the player
     if (testCam && params.get('follow')) { const u = battle.units.find((v) => v.name.toLowerCase().includes(params.get('follow'))), m = u?.agents.filter((x) => !x.gone); if (m?.length) { fx = m.reduce((t, x) => t + x.x, 0) / m.length; fz = m.reduce((t, x) => t + x.z, 0) / m.length; fy = heightAt(fx, fz); } } // test: look at a unit
     if (!testCam || testCam.length < 6) fy += camLift * 0.9;
@@ -432,7 +476,7 @@ export async function createStage() {
     drawJavelins();
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
 
-    focus.set(p.x + sy * 16, 0, p.z + cy * 16);
+    focus.set((watch ? watch.x : p.x) + sy * 16, 0, (watch ? watch.z : p.z) + cy * 16);
     world.update(camera, focus);
     if (mode === 'play') hud.update(battle, input, dt);
     if (!params.has('norender')) renderer.render(world.scene, camera); // test: run the battle at full speed without drawing it
@@ -481,6 +525,7 @@ export async function createStage() {
     input.yaw = 0; input.pitch = 0.2;
     hud.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
+    watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
     resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); pins.clear(); dust.clear(world.field.tint); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace

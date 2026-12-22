@@ -14,6 +14,7 @@
     "faces": "node tools/build-faces.mjs",
     "horse": "node tools/build-horse.mjs",
     "sim": "node tools/sim-test.mjs",
+    "duel": "node tools/duel-test.mjs",
     "storm": "node tools/storm-test.mjs",
     "treaty": "node tools/treaty-test.mjs",
     "campaign": "node tools/campaign-test.mjs",

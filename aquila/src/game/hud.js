@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const ORDER_LABEL = { hold: 'Hold', follow: 'Follow me', advance: 'Advance', charge: 'Charge', wall: 'Shield wall' };
 const ROTATE = { up: 0, right: 90, down: 180, left: 270 };
 const ATTACK_ARROW = { overhead: 'up', slash: 'right', backhand: 'left', thrust: 'down' };
-const ATTACK_NAME = { overhead: 'overhead blow', slash: 'cut from the right', backhand: 'cut from the left', thrust: 'thrust' };
+const ATTACK_NAME = { bash: 'shoulder to the shield', throw: 'casting', overhead: 'overhead blow', slash: 'cut from the right', backhand: 'cut from the left', thrust: 'thrust' };
 
 export class Hud {
   constructor() {
@@ -52,6 +52,7 @@ export class Hud {
       $('units').appendChild(row); this.unitRows.set(u, row);
     }
     $('feed').innerHTML = ''; this.feed = [];
+    this.markT = this.blowT = this.hurtT = 0; this.watching = null; $('hurt').style.opacity = $('hitmark').style.opacity = $('blow').style.opacity = 0;
     $('nameA').textContent = battle.sides?.[0] || 'Rome'; $('nameB').textContent = battle.sides?.[1] || 'Gauls';
   }
 
@@ -63,6 +64,21 @@ export class Hud {
     const item = { p, t: 5.5 };
     this.feed.push(item);
     while (this.feed.length > 4) this.feed.shift().p.remove();
+  }
+
+  /** What the player's own blow has just done: '' (a wound), 'stopped' (on a shield) or 'felled'. */
+  landed(text, tone = '') {
+    // a man killed is the end of the matter: nothing said in the same breath overwrites it
+    if (tone !== 'felled' && this.markTone === 'felled' && this.markT > 0.45) return;
+    this.markTone = tone; this.markT = 0.6; $('hitmark').className = $('blow').className = tone;
+    $('blow').textContent = text; this.blowT = 1.3;
+  }
+
+  /** The player has been hurt from this side (radians from straight ahead, clockwise), so badly (0 to 1). */
+  hurt(side, much) {
+    this.hurtT = Math.min(1, 0.45 + much);
+    const x = 50 - Math.sin(side) * 30, y = 50 + Math.cos(side) * 30; // the clear part of the view lies away from the blow
+    $('hurt').style.background = `radial-gradient(ellipse 80% 80% at ${x}% ${y}%, transparent 42%, rgba(140, 14, 8, 0.85) 105%)`;
   }
 
   update(battle, input, dt) {
@@ -84,6 +100,7 @@ export class Hud {
     this.rally.lastChild.textContent = battle.rallyCooldown > 0 ? `Rally ${Math.ceil(battle.rallyCooldown)}` : 'Rally';
 
     const p = battle.player;
+    this.el.classList.toggle('fallen', p.dead);
     const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), gun = p.dead ? null : p.aloft || battle.gunBy(p);
     this.pila.lastChild.textContent = mark ? `Fire pot × ${battle.rampart.pots}` : `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', !mark && p.ammo === 0);
     // the horse: how it is, and what E would do just now
@@ -116,17 +133,25 @@ export class Hud {
     const aim = $('aimDir'), threat = $('threat');
     let stance = '';
     if (p.state === 'guard') { aim.className = 'on block'; this.arrow(aim, p.blockDir, 26); stance = 'shield up'; }
-    else if (p.state === 'chamber' || p.state === 'attack') { aim.className = 'on'; this.arrow(aim, ATTACK_ARROW[p.kind], 26); stance = ATTACK_NAME[p.kind]; }
+    else if (p.state === 'chamber' || p.state === 'attack') { const way = ATTACK_ARROW[p.kind]; aim.className = way ? 'on' : ''; if (way) this.arrow(aim, way, 26); stance = ATTACK_NAME[p.kind]; }
     else {
       aim.className = '';
       if (p.aloft) { const s = p.aloft; stance = s.bolts <= 0 ? 'no bolts left' : (s.t > 0 ? `winding back, ${Math.ceil(s.t)}` : 'ready to loose') + ` · ${s.bolts} bolts`; }
       else if (p.state === 'stagger') stance = 'guard broken';
       else if (p.mounted) { const v = p.speed; stance = v < -0.2 ? 'backing' : v < 0.3 ? (p.rein > 0.3 ? 'moving off' : 'halted') : p.hAnim === 'hWalk' ? 'at a walk' : v < 7.6 ? 'at a canter' : 'at the gallop'; }
     }
-    $('stance').textContent = p.dead ? 'you have fallen' : stance;
+    $('stance').textContent = p.dead ? this.watching || 'you have fallen' : stance;
     let incoming = null;
     if (!p.dead) battle.near(p.x, p.z, 3, (a) => { if (a.team !== p.team && a.state === 'attack' && a.victim === p && !a.struck) incoming = a; });
-    if (incoming) { threat.className = 'on'; this.arrow(threat, BLOCK_FOR[incoming.kind], 44); } else threat.className = '';
+    if (incoming && incoming.kind === 'bash') { threat.className = 'on barge'; threat.style.transform = ''; } else if (incoming) { threat.className = 'on'; this.arrow(threat, BLOCK_FOR[incoming.kind], 44); } else threat.className = '';
+
+    // the marks of blows given and taken, fading
+    this.markT = Math.max(0, this.markT - dt); this.blowT = Math.max(0, this.blowT - dt); this.hurtT = Math.max(0, this.hurtT - dt * 1.1);
+    const k = this.markT / 0.6; $('hitmark').style.opacity = Math.min(1, k * 1.6); $('hitmark').style.transform = `rotate(45deg) scale(${(0.8 + k * 0.45).toFixed(3)})`;
+    $('blow').style.opacity = Math.min(1, this.blowT * 2);
+    const low = p.dead ? 0 : (Math.max(0, 0.35 - p.hp / p.maxHp) / 0.35) * 0.7;
+    if (this.hurtT < low) $('hurt').style.background = 'radial-gradient(ellipse 80% 80% at 50% 50%, transparent 48%, rgba(70, 8, 5, 0.9) 118%)';
+    $('hurt').style.opacity = Math.max(this.hurtT, low);
 
     for (const f of this.feed) { f.t -= dt; if (f.t < 0) f.p.classList.remove('on'); }
   }

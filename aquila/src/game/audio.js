@@ -168,6 +168,7 @@ export class BattleAudio {
       case 'horsehit': this.play('block', undefined, undefined, 0.6, { rate: 0.62, gapMs: 80 }); break;
       case 'cavcharge': for (let i = 0; i < 3; i++) this.play('cry', e.unit.cx + (Math.random() - 0.5) * 10, e.unit.cz, 0.9, { delay: i * 0.2 + Math.random() * 0.1, must: true }); break;
       case 'volley': if (!e.arrows) for (let i = 0; i < 3; i++) this.play('effort', e.unit.cx + (Math.random() - 0.5) * 9, e.unit.cz, 0.9, { delay: 0.3 + i * 0.25, must: true }); break;
+      case 'bash': this.play('block', e.b.x, e.b.z, 1.25, { rate: 0.55, must: true }); this.play('armour', e.b.x, e.b.z, 0.7, { delay: 0.04, must: true }); this.play('effort', e.a.x, e.a.z, 0.7, { must: true }); if (!e.held) this.play('hurt', e.b.x, e.b.z, 0.6, { delay: 0.12, gapMs: 150 }); break;
       case 'block':
         if (e.arrow) { this.play('block', e.b.x, e.b.z, mine(e.b) ? 0.9 : 0.5, { rate: 1.35, gapMs: 40, must: mine(e.b) }); break; } // an arrow in a shield: a short knock
         this.play('block', e.b.x, e.b.z, mine(e.b) || mine(e.a) ? 1.1 : 0.8, { must: mine(e.b) || mine(e.a) }); if (Math.random() < 0.4) this.play('clash', e.b.x, e.b.z, 0.6, { delay: 0.02 }); break;

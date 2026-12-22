@@ -9,7 +9,7 @@ export class Input {
     this.keys = new Set();
     this.yaw = 0; this.pitch = 0.2;
     this.sensitivity = 0.0023;
-    this.attack = false; this.block = false;
+    this.attack = false; this.block = false; this.strike = false; // strike: the attack button has gone down since this was last cleared
     this.attackDir = 'slash'; this.blockDir = 'down';
     this.recentX = 0; this.recentY = 0;
     this.locked = false;
@@ -37,7 +37,7 @@ export class Input {
     canvas.addEventListener('mousedown', (e) => {
       if (!this.locked) return;
       const d = this.direction();
-      if (e.button === 0) { this.attack = true; if (d) this.attackDir = { left: 'backhand', right: 'slash', up: 'overhead', down: 'thrust' }[d]; }
+      if (e.button === 0) { this.attack = this.strike = true; if (d) this.attackDir = { left: 'backhand', right: 'slash', up: 'overhead', down: 'thrust' }[d]; }
       if (e.button === 2) { this.block = true; this.blockDir = d || 'down'; }
     });
     document.addEventListener('mouseup', (e) => { if (e.button === 0) this.attack = false; if (e.button === 2) this.block = false; });

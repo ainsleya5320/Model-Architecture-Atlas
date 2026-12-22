@@ -29,6 +29,7 @@ export const ACTIONS = {
   overhead: { src: ['Melee_Hook', 'Melee_Hook_Rec'], shield: true, chamber: 0.2, hit: 0.27, pin: true },
   backhand: { src: ['Sword_Regular_B', 'Sword_Regular_B_Rec'], shield: true, chamber: 0.2, hit: 0.27, pin: true },
   block: { src: 'Shield_OneShot' },
+  bash: { src: 'Shield_Dash_RM', hit: 0.13, pin: true }, // a lunge behind the shield
   hit: { src: 'Hit_Chest', shield: true },
   hitHead: { src: 'Hit_Head', shield: true },
   stagger: { src: 'Idle_Shield_Break' },

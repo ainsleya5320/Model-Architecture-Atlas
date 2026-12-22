@@ -21,7 +21,7 @@ export const TIMING = {
   overhead: { duration: 1.07, chamber: 0.2, hit: 0.27 },
   backhand: { duration: 1.13, chamber: 0.2, hit: 0.27 },
   throw: { duration: 1.3, hit: 0.55 }, shoot: { duration: 2.2, hit: 1.25 },
-  block: { duration: 0.83 }, hit: { duration: 0.33 }, hitHead: { duration: 0.43 }, stagger: { duration: 1.07 },
+  bash: { duration: 1.1, hit: 0.13 }, block: { duration: 0.83 }, hit: { duration: 0.33 }, hitHead: { duration: 0.43 }, stagger: { duration: 1.07 },
   death: { duration: 2.4 }, deathBack: { duration: 0.83 },
   walk: { speed: 1.25 }, jog: { speed: 2.9 }, sprint: { speed: 4.6 }, creep: { speed: 0.8 },
   hWalk: { speed: 1.7 }, hGallop: { speed: 8.2 }, hDeath: { duration: 1.0 }, hHit: { duration: 0.8 },
@@ -55,6 +55,10 @@ const BOLT = 42, GUN_FOOT = 2.4; // how fast a bolt flies (m/s, level); how far 
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 // Overall deadliness of a landed blow; lower means longer battles.
 export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.8 };
+// The player's own blows: how soon after one lands (or is stopped, or meets nothing) the next blow or a guard can follow; how
+// long a click is remembered; and the barge with the shield.
+const FOLLOW = { wound: 0.3, block: 0.42, miss: 0.38 }, CLICK = 0.4;
+const BASH = { reach: 1.75, arc: 0.75, cost: 22, damage: 5, shove: 3.4, again: 0.5, patience: 2.2 /* seconds behind his shield before a foe barges the player */ };
 const KIND_GUARD_COST = { thrust: 13, slash: 18, overhead: 26, backhand: 18 };
 
 const CELL = 2, GRID = 160, HALF = (GRID * CELL) / 2;
@@ -79,7 +83,7 @@ export class Battle {
     this.home = -1; // the team whose town it is
     this.result = null; // 'victory' | 'defeat'
     this.melee = false; // set once the lines first meet
-    this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false, call: false };
+    this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false, call: false, strike: 0 /* seconds a click is still remembered for */, bash: false };
     this.rallyCooldown = 0;
     this.missiles = []; // javelins in the air
     this.stuck = []; // and those that found only the ground
@@ -145,7 +149,7 @@ export class Battle {
     this.player = p;
     // the commander's horse: ridden at the start. It keeps its own place, pace and stride, so that it can be left, called and ridden again
     p.horse = { x, z, yaw, speed: 0, hp: HORSE.hp, maxHp: HORSE.hp, dead: false, called: false, hAnim: 'hIdle', hT: 0, hPrev: 'hIdle', hPrevT: 0, hBlend: 0, seed: 0.37, r: 0.8, mounted: true, team: p.team };
-    p.rein = 0; p.getDown = false;
+    p.rein = 0; p.getDown = false; p.hitch = 0; p.bashWait = 0; p.landed = null;
     p.mounted = true; p.r = 0.8; p.mountWait = 0;
     this.hasMounted = true;
     // afoot = { x, z }: he starts on his feet, with the horse waiting there
@@ -850,7 +854,7 @@ export class Battle {
     const R = this.rampart, t = this.town, miss = 0.8;
     R.pots--;
     a.aim = { pot: E, x: E.x + (this.rand() - 0.5) * 2 * (E.hw + miss), z: t.front + t.side * (E.d + (this.rand() - 0.5) * 2 * (E.hl + miss)), vx: 0, vz: 0 };
-    a.state = 'attack'; a.kind = 'throw'; a.stateT = 0; a.struck = false; a.rate = 1; a.victim = null;
+    a.state = 'attack'; a.kind = 'throw'; a.stateT = 0; a.struck = a.stopped = false; a.rate = 1; a.victim = null;
     this.setAnim(a, 'throw', 0);
   }
   /** Fire takes hold on an engine a little at a time; past a point nothing will put it out. */
@@ -1071,16 +1075,55 @@ export class Battle {
     // Against the player blows come one at a time and a little slower, so each can be read and answered.
     if (target.isPlayer) { a.rate = 0.6; target.harried = 1.5 + this.rand() * 0.6; } else a.rate = 0.9 + this.rand() * 0.2;
     a.stamina = Math.max(0, a.stamina - 9);
+    // a man who only ever hides behind his shield gets barged out of it
+    if (target.isPlayer && target.state === 'guard' && !target.mounted && !a.mounted && !a.st.bow && target.stateT > BASH.patience && this.rand() < 0.45) { a.kind = 'bash'; a.rate = 0.25; }
+    a.stopped = false;
     this.setAnim(a, a.kind, 0);
     this.events.push({ type: 'swing', a });
+  }
+
+  /** The shield goes home: whoever is in front is knocked back off his guard. */
+  resolveBash(a) {
+    a.stateT = this.T.bash.hit; a.rate = 1; // (a foe winds up slowly, so that it can be seen coming)
+    let best = null, bs = 1e9;
+    this.near(a.x, a.z, BASH.reach + 0.4, (b, d2) => {
+      if (b.team === a.team || b.dead || b.aloft || Math.abs(b.y - a.y) > 1.2) return;
+      const off = Math.abs(wrap(Math.atan2(b.x - a.x, b.z - a.z) - a.yaw)), d = Math.sqrt(d2) - (b.mounted ? 0.45 : 0);
+      if (d < BASH.reach && off < BASH.arc && d + off < bs) { bs = d + off; best = b; }
+    });
+    if (!best) { if (a.isPlayer) { a.landed = 'miss'; this.events.push({ type: 'miss' }); } return; }
+    const b = best;
+    a.landed = 'wound';
+    this.events.push({ type: 'bash', a, b, held: b.mounted });
+    if (b.mounted) return; // a horse does not mind it
+    this.shoveBack(b, a, BASH.shove);
+    b.hp -= BASH.damage; b.lastHitBy = a; b.stamina = Math.max(0, b.stamina - 25);
+    if (b.hp <= 0) return this.kill(b, a, 'front');
+    b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0);
+  }
+
+  /** Knocks a man on his feet back from `by`, at so many metres a second (his footing takes it up again at once). */
+  shoveBack(b, by, v) {
+    if (b.mounted || b.climb > 0 || b.aloft || b.crew || b.dead) return;
+    const dx = b.x - by.x, dz = b.z - by.z, d = Math.hypot(dx, dz) || 1;
+    b.vx += (dx / d) * v; b.vz += (dz / d) * v;
   }
 
   advanceState(a, dt) {
     const T = this.T;
     if (a.state === 'attack') {
       const t = a.stateT * a.rate, info = T[a.kind];
-      a.animT = t;
-      if (!a.struck && t >= info.hit) { a.struck = true; if (a.kind === 'throw' || a.kind === 'shoot') this.release(a); else this.resolveStrike(a); }
+      if (!a.stopped) a.animT = t;
+      else if (a.isPlayer || a.anim === a.kind) {
+        // the blade springs back off the shield it met, and he comes on guard again
+        a.animT = Math.max(info.hit - (t - info.hit) * 0.7, info.chamber ?? 0);
+        if (t > info.hit + 0.2 && !a.isPlayer) this.setAnim(a, 'guard', 0);
+      } else a.animT += dt;
+      if (!a.struck && t >= info.hit) {
+        a.struck = true;
+        if (a.kind === 'throw' || a.kind === 'shoot') this.release(a); else if (a.kind === 'bash') this.resolveBash(a); else this.resolveStrike(a);
+        if (a.state !== 'attack') return;
+      }
       if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : a.kind === 'shoot' ? 0.4 + this.rand() * 1.6 : (2.2 + this.rand() * 4.5) * TUNE.pace; }
     } else if (a.state === 'block') {
       a.animT = Math.min(a.stateT + 0.12, T.block.duration);
@@ -1115,7 +1158,7 @@ export class Battle {
       hits.push([b, off + d * 0.3 + (b === a.victim ? -1 : 0)]);
     });
     hits.sort((p, q) => p[1] - q[1]);
-    if (!hits.length) { if (a.isPlayer) this.events.push({ type: 'miss' }); return; }
+    if (!hits.length) { if (a.isPlayer) { a.landed = 'miss'; this.events.push({ type: 'miss' }); } return; }
     for (let i = 0; i < Math.min(max, hits.length); i++) this.strike(a, hits[i][0], i > 0 ? 0.7 : 1);
   }
 
@@ -1143,13 +1186,19 @@ export class Battle {
       if (side === 'flank') chance *= 0.45; else if (side === 'rear') chance = 0;
       if (b.state === 'attack') chance *= 0.35; else if (b.state === 'hit') chance *= 0.5;
       if (b.unit && b.unit.order === 'wall' && side === 'front') chance = Math.min(0.93, chance + 0.3);
-      if (a.isPlayer) chance *= 0.62 / charge;
+      if (a.isPlayer) {
+        // a man who has just met this blow is ready for the same again; one from another side finds him slower
+        chance *= (0.62 / charge) * (b.read === a.kind ? 1.45 : b.read ? 0.85 : 1);
+        a.stale = b.read === a.kind; b.read = a.kind;
+      }
       if (a.kind === 'overhead') chance *= 0.9;
       blocked = this.rand() < chance;
       if (blocked && this.rand() < 0.1) parried = true;
     }
 
+    if (a.isPlayer) { a.landed = blocked ? 'block' : 'wound'; a.hitch = blocked ? 0.05 : 0.07; }
     if (blocked) {
+      a.stopped = true;
       if (parried) {
         a.state = 'stagger'; a.stateT = 0; this.setAnim(a, 'stagger', 0);
         this.events.push({ type: 'parry', a, b });
@@ -1162,7 +1211,7 @@ export class Battle {
         this.events.push({ type: 'guardbreak', a, b });
       } else {
         if (!b.isPlayer) { b.state = 'block'; b.stateT = 0; this.setAnim(b, 'block', 0); }
-        this.events.push({ type: 'block', a, b });
+        this.events.push({ type: 'block', a, b, stale: a.isPlayer && a.stale });
       }
       return;
     }
@@ -1179,6 +1228,7 @@ export class Battle {
     if (side !== 'front' && b.unit) { b.flanked = 4; b.unit.shock += 0.25; }
     this.events.push({ type: 'wound', a, b, dmg, side, kind: a.kind });
     if (b.hp <= 0) return this.kill(b, a, side);
+    if (a.isPlayer) this.shoveBack(b, a, 1.6); else if (b.isPlayer) this.shoveBack(b, a, 1.1);
     if (b.state !== 'attack' || dmg > 18 || b.isPlayer) {
       b.state = 'hit'; b.stateT = 0;
       this.setAnim(b, a.kind === 'overhead' ? 'hitHead' : 'hit', 0);
@@ -1216,7 +1266,7 @@ export class Battle {
     for (let i = 0; i < 4; i++) { const b = foe.agents[Math.floor(this.rand() * foe.agents.length)]; if (b.dead || b.gone) continue; const d = (b.x - a.x) ** 2 + (b.z - a.z) ** 2; if (d < bd) { bd = d; aim = b; } }
     if (!aim || bd > (MISSILE.range + 2) ** 2 || bd < MISSILE.min ** 2) return;
     a.aim = aim; a.ammo--;
-    a.state = 'attack'; a.kind = 'throw'; a.stateT = 0; a.struck = false; a.rate = 0.95 + this.rand() * 0.15; a.victim = null;
+    a.state = 'attack'; a.kind = 'throw'; a.stateT = 0; a.struck = a.stopped = false; a.rate = 0.95 + this.rand() * 0.15; a.victim = null;
     this.setAnim(a, 'throw', 0);
     this.events.push({ type: 'throw', a });
   }
@@ -1272,7 +1322,7 @@ export class Battle {
     const d2 = (aim.x - a.x) ** 2 + (aim.z - a.z) ** 2;
     if (d2 > (BOW.range + 6) ** 2 || d2 < BOW.min ** 2) { a.cooldown = 0.5; return; }
     a.aim = aim; a.arrows--;
-    a.state = 'attack'; a.kind = 'shoot'; a.stateT = 0; a.struck = false; a.rate = 0.9 + this.rand() * 0.25; a.victim = null;
+    a.state = 'attack'; a.kind = 'shoot'; a.stateT = 0; a.struck = a.stopped = false; a.rate = 0.9 + this.rand() * 0.25; a.victim = null;
     this.setAnim(a, 'shoot', 0);
   }
 
@@ -1564,7 +1614,9 @@ export class Battle {
   // ---------- player ----------
   updatePlayer(p, dt) {
     const I = this.input, T = this.T;
-    p.stateT += dt; p.harried -= dt;
+    if (p.hitch > 0) p.hitch -= dt; else p.stateT += dt; // (the blade drags for an instant in whatever it met)
+    p.harried -= dt; p.bashWait -= dt; I.strike = Math.max(0, I.strike - dt);
+    const bash = I.bash; I.bash = false;
     if (I.rally) { I.rally = false; this.rallyCall(); }
     if (p.aloft) {
       // up at a bolt-thrower: it follows his eye and is loosed by the attack button (see scorpionStep); E takes him down again
@@ -1577,22 +1629,27 @@ export class Battle {
 
     if (p.state === 'attack' || p.state === 'hit' || p.state === 'stagger') {
       this.advanceState(p, dt);
+      // once a blow has done its work the next can follow, or the shield come up, without waiting out the swing
+      if (p.state === 'attack' && p.struck && p.kind !== 'throw' && (p.stateT - T[p.kind].hit) * p.rate > (FOLLOW[p.landed] ?? 0.4)) {
+        if (I.block) this.playerGuard(p); else if ((I.attack || I.strike > 0) && p.stamina > 8) this.playerDraw(p); else if (p.stopped) p.state = 'idle';
+      }
     } else if (p.state === 'chamber') {
       // weapon drawn back; holding longer adds weight to the blow, up to a point
       const info = T[p.kind];
       p.animT = Math.min(p.stateT, info.chamber);
       p.charge = 0.85 + 0.45 * clamp((p.stateT - info.chamber) / 0.7, 0, 1);
-      if (I.block) { p.state = 'guard'; p.stateT = 0; p.blockDir = I.blockDir; }
+      if (I.block) this.playerGuard(p);
       else if (!I.attack && p.stateT >= info.chamber) {
-        p.state = 'attack'; p.rate = 1; p.struck = false; p.victim = null;
+        p.state = 'attack'; p.rate = 1; p.struck = p.stopped = false; p.landed = null; p.victim = null;
         p.stateT = info.chamber; p.stamina = Math.max(0, p.stamina - 12);
       } else if (p.stateT > 3.5) p.state = 'idle';
     } else if (p.state === 'guard') {
       p.stamina = Math.min(100, p.stamina + 5 * dt);
-      if (!I.block) p.state = 'idle';
+      if (bash) this.playerBash(p); else if (!I.block) p.state = 'idle';
     } else {
       p.stamina = Math.min(100, p.stamina + (I.sprint && p.speed > 3 ? -9 : 11) * dt);
-      if (I.block) { p.state = 'guard'; p.stateT = 0; p.blockDir = I.blockDir; }
+      if (bash && this.playerBash(p)) { /* (he is on his way) */ }
+      else if (I.block) this.playerGuard(p);
       else if (I.throw && this.potMark(p, I.aim)) this.throwPot(p, this.potMark(p, I.aim));
       else if (I.throw && p.ammo > 0) {
         // a pilum goes where you are looking: at the nearest enemy in that direction, or else a fair cast ahead
@@ -1603,10 +1660,10 @@ export class Battle {
           if (d > 5 && d < MISSILE.range + 4 && off < 0.3 && d + off * 60 < bs) { bs = d + off * 60; best = b; }
         }
         p.aim = best || { x: p.x + Math.sin(I.aim) * 20, z: p.z + Math.cos(I.aim) * 20, vx: 0, vz: 0, y: null };
-        p.state = 'attack'; p.kind = 'throw'; p.stateT = 0; p.rate = 1; p.struck = false; p.victim = null; p.ammo--; p.stamina = Math.max(0, p.stamina - 10);
+        p.state = 'attack'; p.kind = 'throw'; p.stateT = 0; p.rate = 1; p.struck = p.stopped = false; p.victim = null; p.ammo--; p.stamina = Math.max(0, p.stamina - 10);
         this.events.push({ type: 'throw', a: p });
       }
-      else if (I.attack && p.stamina > 8) { p.state = 'chamber'; p.stateT = 0; p.kind = I.attackDir; p.charge = 1; }
+      else if ((I.attack || I.strike > 0) && p.stamina > 8) this.playerDraw(p);
       I.throw = false;
     }
 
@@ -1630,7 +1687,7 @@ export class Battle {
 
     const moving = Math.hypot(I.mx, I.mz) > 0.05;
     let max = I.sprint && p.stamina > 5 && p.state === 'idle' ? 5.0 : 3.1;
-    if (p.state === 'guard' || p.state === 'chamber') max = 1.8; else if (p.state === 'attack') max = 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5;
+    if (p.state === 'guard' || p.state === 'chamber') max = 1.8; else if (p.state === 'attack') max = p.kind === 'bash' && !p.struck ? 4.2 : 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5;
     const gx = p.x + I.mx * 4, gz = p.z + I.mz * 4;
     const fighting = p.state !== 'idle';
     const face = fighting || !moving ? I.aim : Math.atan2(I.mx, I.mz);
@@ -1639,6 +1696,17 @@ export class Battle {
     this.move(p, moving ? gx : p.x, moving ? gz : p.z, max, moving || fighting ? face : p.yaw, dt, 0.01);
     if (fighting) p.yaw = wrap(p.yaw + clamp(wrap(I.aim - p.yaw), -10 * dt, 10 * dt));
     p.x = clamp(p.x, -140, 140); p.z = clamp(p.z, -140, 140);
+  }
+
+  playerGuard(p) { p.state = 'guard'; p.stateT = 0; p.blockDir = this.input.blockDir; }
+  playerDraw(p) { p.state = 'chamber'; p.stateT = 0; p.kind = this.input.attackDir; p.charge = 1; this.input.strike = 0; }
+  /** The player puts his shoulder behind his shield and goes in. On foot only, and not from a ladder. */
+  playerBash(p) {
+    if (p.mounted || p.climb > 0 || p.bashWait > 0 || p.stamina < BASH.cost) return false;
+    p.state = 'attack'; p.kind = 'bash'; p.stateT = 0; p.rate = 1; p.struck = p.stopped = false; p.landed = null; p.victim = null;
+    p.stamina -= BASH.cost; p.bashWait = BASH.again + this.T.bash.hit;
+    p.vx += Math.sin(p.yaw) * 2.5; p.vz += Math.cos(p.yaw) * 2.5;
+    return true;
   }
 
   /** The ladder whose head the player, holding the wall, could heave away from where he stands. */

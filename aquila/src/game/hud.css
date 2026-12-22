@@ -27,6 +27,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #aimDir.on, #threat.on { opacity: 0.9; }
 #aimDir.block::before { border-bottom-color: var(--gold); }
 
+#threat.barge::before { left: -13px; top: -13px; width: 44px; height: 44px; border: 2px solid #d2573f; border-radius: 50%; box-sizing: border-box; }
+/* what your own blow did: four ticks round the reticle, and a word under it */
+#hitmark { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; opacity: 0; color: var(--ink); filter: drop-shadow(0 0 1px #000);
+  background: linear-gradient(currentColor, currentColor) 50% 0 / 2px 8px no-repeat, linear-gradient(currentColor, currentColor) 50% 100% / 2px 8px no-repeat, linear-gradient(currentColor, currentColor) 0 50% / 8px 2px no-repeat, linear-gradient(currentColor, currentColor) 100% 50% / 8px 2px no-repeat; }
+#hitmark.stopped, #blow.stopped { color: #a9b0b8; } #hitmark.felled, #blow.felled { color: #e8775e; }
+#blow { position: absolute; left: -110px; top: 50px; width: 220px; text-align: center; font-size: 14px; font-style: italic; opacity: 0; }
+/* a blow taken: the edge of the view reddens on the side it came from; badly hurt, the whole edge stays dark */
+#hurt { position: absolute; inset: 0; opacity: 0; }
+
 #units { position: absolute; left: 16px; bottom: 60px; display: flex; flex-direction: column; gap: 5px; }
 .unit { display: grid; grid-template-columns: 118px 34px 78px; gap: 8px; align-items: baseline; padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--rome); }
 .unit .n { font-variant: small-caps; letter-spacing: 0.05em; }
@@ -40,6 +49,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 .meter.health i { background: #9c3a2e; } .meter.stamina i { background: #b9a468; }
 .meter.horse { height: 4px; opacity: 0.85; } .meter.horse i { background: #8a8f96; }
 #stance { margin-top: 5px; text-align: center; font-size: 13px; font-style: italic; color: var(--dim); min-height: 16px; }
+
+#hud.fallen .meter, #hud.fallen #reticle { display: none !important; }
+#hud.fallen #self { width: 620px; } #hud.fallen #stance { font-size: 15px; color: var(--ink); }
 
 #orders { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 5px; }
 .order { padding: 5px 11px; background: var(--panel); border: 1px solid var(--line); font-variant: small-caps; letter-spacing: 0.05em; color: var(--dim); white-space: nowrap; }

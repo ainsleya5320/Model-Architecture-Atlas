@@ -76,6 +76,7 @@ export class PlayerView {
       lower = upper = p.anim; lowerT = upperT = p.dead ? p.stateT : p.animT;
     } else if (p.state === 'chamber' || p.state === 'attack') {
       upper = p.kind; upperT = p.animT;
+      if (p.kind === 'bash' && !seat) { lower = 'bash'; lowerT = p.animT; }
     } else if (p.state === 'guard') {
       upper = 'block'; upperT = Math.min(0.3, p.stateT * 1.6);
     } else {

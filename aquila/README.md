@@ -38,6 +38,12 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   clearing or heath) and the town stands behind its defenders: an open village, a palisade or a stone
   wall, according to what has been built. The fight is before the gate: walls make the defenders
   steadier, and beaten defenders run for it.
+- **Your own sword.** Blows chain: the next can follow about a third of a second after one lands, until your
+  wind runs short, and a quick click is remembered. A blade that meets a shield springs back. On foot, Space
+  barges the man in front with your shield and staggers him. Men learn a cut you repeat, so varied blows get
+  through more often, and an enemy will barge you if you stand behind your shield too long (a red ring round
+  the reticle warns of it). If you fall, the view goes to one of your units: click for another, Space to
+  run the battle at three times the pace.
 - **Sieges.** An army that arrives before an open town can assault it at once or camp before it. A
   walled town must be besieged: the army sits down outside, and after a season's work on ladders
   and engines it may storm. Each season the garrison thins and the walls count for less, and when the
@@ -120,6 +126,7 @@ Then open the printed address. Other commands:
 | `npm run build` | Static site in `dist/` |
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
+| `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run treaty` | Checks the treaty rules headless: tribute, ceded towns, calls to arms, prices, and that deals cannot be milked for money |
@@ -267,8 +274,8 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   there is no motion for either.
 - A town's wall and gate are solid, but its houses are scenery: nothing stops a man walking through one.
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.
-- Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you, do
-  not sway, and look thin if you ride right up to one.
+- Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
+  look thin if you ride right up to one.
 - Close up, clothing and hair can still show jagged edges, or skin through a collar, in some poses.
 
 See `CREDITS.md` for asset licences.

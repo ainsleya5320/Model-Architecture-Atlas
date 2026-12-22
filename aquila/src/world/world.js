@@ -209,6 +209,9 @@ function sunDirection(hdr) {
   return new THREE.Vector3(Math.cos(theta) * Math.cos(phi), Math.sin(theta), Math.cos(theta) * Math.sin(phi)).normalize();
 }
 
+/** Seconds, for whatever moves in the wind. */
+const WIND = { value: 0 };
+
 function grassTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d');
@@ -247,11 +250,15 @@ function makeGrass(count, radius) {
   const N = geo.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); // lit like the ground it stands on
   const mat = new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.5 });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = WIND;
     // fade tufts into the ground texture with distance instead of popping
-    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace('#include <project_vertex>', `
       vec4 wp = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       float gd = distance(wp.xyz, cameraPosition);
       transformed.y *= 1.0 - smoothstep(55.0, 95.0, gd);
+      // gusts run across the field: the tops of the blades bend, their feet stay
+      float gust = uWind * 1.9 - wp.x * 0.35 - wp.z * 0.26, bend = (sin(gust) + 0.5 * sin(gust * 2.3 + wp.x * 1.7) + 0.6) * 0.045 * uv.y;
+      transformed.x += bend * dot(vec2(0.8, 0.6), normalize(instanceMatrix[0].xz)); transformed.z += bend * dot(vec2(0.8, 0.6), normalize(instanceMatrix[2].xz));
       #include <project_vertex>`);
     // Blades are lit as if they were the ground (straight up), whichever way a card faces.
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
@@ -295,7 +302,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   const sky = makeSky(tex); scene.add(sky);
   const terrain = makeTerrain(tex); scene.add(terrain);
   const grassMesh = makeGrass(grass, 110); scene.add(grassMesh);
-  const trees = makeTrees(treeMaps, LOWTREES(grass), { F, heightAt, rng: mulberry }); scene.add(trees);
+  const trees = makeTrees(treeMaps, LOWTREES(grass), { F, heightAt, rng: mulberry, wind: WIND }); scene.add(trees);
   let town = null;
   /**
    * Lays out the ground for a battle. field = { terrain, seed, defender: +1 (the enemy holds the far side) | -1,
@@ -339,6 +346,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   const tmp = new THREE.Vector3();
   /** Keeps the shadowed area centred ahead of the camera, snapped to shadow texels so edges do not shimmer. */
   function update(camera, focus) {
+    WIND.value = (performance.now() / 1000) % 3600;
     if (town) town.tick();
     sky.position.copy(camera.position);
     tmp.copy(focus);

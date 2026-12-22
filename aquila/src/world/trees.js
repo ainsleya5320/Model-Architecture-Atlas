@@ -15,18 +15,22 @@ export async function loadTreeMaps() {
   return { col, nor };
 }
 
-function material(maps) {
+function material(maps, wind) {
   const mat = new THREE.MeshStandardMaterial({ map: maps.col, normalMap: maps.nor, roughness: 0.9, metalness: 0, envMapIntensity: 0.75, alphaTest: 0.42, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = wind;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 iTree; attribute float iKind; varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam;`)
+        attribute vec4 iTree; attribute float iKind; varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind;`)
       .replace('#include <project_vertex>', `
         // iTree: where its foot is, and which way it faces; the instance's scale is the size of its card
         vec3 to = cameraPosition - iTree.xyz; to.y = 0.0; to = normalize(to + vec3(1e-4, 0.0, 0.0));
         vec3 rt = vec3(to.z, 0.0, -to.x);
         float size = instanceMatrix[0][0];
         vec3 wpos = iTree.xyz + rt * position.x * size + vec3(0.0, position.y * size, 0.0);
+        // the crown leans and comes back in the wind, each tree in its own time, the foot staying put
+        float gust = uWind * 1.15 + iTree.x * 0.11 + iTree.z * 0.07;
+        wpos.xz += vec2(0.8, 0.6) * (sin(gust) + 0.4 * sin(gust * 2.7 + 1.3) + 0.5) * 0.011 * size * position.y * position.y;
         float turn = fract((atan(to.x, to.z) - iTree.w) / 6.2831853 + 2.0) * ${V}.0;
         float a = floor(turn), k = smoothstep(0.4, 0.6, turn - a);
         vPick = vec4(a, mod(a + 1.0, ${V}.0), k, iKind); vCard = vec2(position.x + 0.5, position.y); vRight = rt; vToCam = to;
@@ -35,8 +39,8 @@ function material(maps) {
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(wpos, 1.0);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam;
-        vec2 cell(float v) { return vec2((v + clamp(vCard.x, 0.004, 0.996)) / ${V}.0, (${ROWS - 1}.0 - floor(vPick.w + 0.5) + clamp(vCard.y, 0.004, 0.996)) / ${ROWS}.0); }`)
+        varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind;
+        vec2 cell(float v) { return vec2((v + clamp(vCard.x + sin(uWind * 2.3 + vCard.y * 21.0 + vCard.x * 9.0) * 0.0022 * vCard.y, 0.004, 0.996)) / ${V}.0, (${ROWS - 1}.0 - floor(vPick.w + 0.5) + clamp(vCard.y, 0.004, 0.996)) / ${ROWS}.0); }`)
       .replace('#include <map_fragment>', `
         vec2 px = vCard * 384.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
         lod = clamp(lod - 0.9, 0.0, 5.0);
@@ -66,12 +70,12 @@ function shade() {
  * count: how many trees at most; F: the field's settings (see world.js); rng(seed) gives a random function.
  * The group's rebuild() plants them afresh for the field in use.
  */
-export function makeTrees(maps, count, { F, heightAt, rng }) {
+export function makeTrees(maps, count, { F, heightAt, rng, wind }) {
   const bushes = Math.round(count * 0.75), total = count + bushes;
   const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const where = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), kind = new THREE.InstancedBufferAttribute(new Float32Array(total), 1);
   card.setAttribute('iTree', where); card.setAttribute('iKind', kind);
-  const mesh = new THREE.InstancedMesh(card, material(maps), total); mesh.frustumCulled = false;
+  const mesh = new THREE.InstancedMesh(card, material(maps, wind), total); mesh.frustumCulled = false;
   const patch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade(), total); patch.frustumCulled = false; patch.renderOrder = 1;
   const group = new THREE.Group(); group.add(patch, mesh);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), n3 = new THREE.Vector3(), col = new THREE.Color();

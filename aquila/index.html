@@ -30,7 +30,8 @@
     <div class="side gaul"><span class="count" id="gaulCount"></span><span class="name" id="nameB">Gauls</span></div>
   </div>
   <div id="feed"></div>
-  <div id="reticle"><i id="aimDir"></i><i id="threat"></i></div>
+  <div id="hurt"></div>
+  <div id="reticle"><i id="aimDir"></i><i id="threat"></i><b id="hitmark"></b><span id="blow"></span></div>
   <div id="units"></div>
   <div id="self">
     <div class="meter health"><i id="hp"></i></div>
@@ -51,6 +52,7 @@
       <tr><th>W A S D</th><td>move</td><th>Shift</th><td>run</td></tr>
       <tr><th>Left mouse</th><td>hold to draw back, release to strike</td><th>Right mouse</th><td>raise shield</td></tr>
       <tr><th>Mouse flick</th><td colspan="3">as you press: right or left for a cut, up for an overhead blow, down for a thrust. The same flick aims a block; meet a blow from the right direction, at the last moment, to turn it and stagger the man.</td></tr>
+      <tr><th>Space</th><td colspan="3">on foot: barge the man in front with your shield. It staggers him, so follow it with a blow. Men learn: the same cut twice running is easier for them to stop. They will barge you too, if you stand behind your shield too long</td></tr>
       <tr><th>1 – 5</th><td colspan="3">orders: hold · follow me · advance · charge · shield wall</td></tr>
       <tr><th>Tab</th><td colspan="3">choose who the orders go to: all troops · infantry · archers · cavalry. Cavalry told to charge pick their own mark, ride through it and come round again</td></tr>
       <tr><th>F</th><td colspan="3">throw a pilum at whoever you are looking at (you carry two)</td></tr>
@@ -58,7 +60,7 @@
       <tr><th>Mounted</th><td colspan="3">hold W to let the horse out: a tap for a walk, longer for a canter, longer still for the gallop. It keeps that pace when you let go. S reins in, then backs. A and D turn it, and your view turns with it; you cut and guard towards wherever you look</td></tr>
       <tr><th>E · Q</th><td colspan="3">E gets you down (the horse is reined in first if need be) and back up when you stand by it. Q whistles the horse to you</td></tr>
       <tr><th>R</th><td>rally nearby men</td><th>Esc</th><td>pause</td></tr>
-      <tr><th>M</th><td colspan="3">sound on or off</td></tr>
+      <tr><th>M</th><td>sound on or off</td><th>If you fall</th><td>click to watch another unit, Space to hurry the battle on</td></tr>
     </table>
     <button id="begin" disabled>Take the field</button>
     <button id="leave" class="minor" style="display:none">Quit the field</button>

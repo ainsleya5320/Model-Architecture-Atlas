@@ -47,6 +47,11 @@ export const STATS = {
 // Spears. close: nearer than this (m) the point is past his man, and the blow is worth `cramped` of itself. horse: what it is worth against a
 // horse or its rider. A horse ridden at the front of a formed body of them runs on to the points: how often, how hard, and what is left of its own blow.
 export const SPEAR = { sword: 1.55, side: 0.9, crack: 0.045, shiver: 0.6, close: 1.15, cramped: 0.5, horse: 1.5, set: 0.8, wound: 3.6, blunt: 0.5 };
+// The room a man on foot takes up, from his middle: more before and behind than to the side, for he fights with one foot forward. foe: how much
+// more he keeps from an enemy, for the two shields between them. queue: how far behind a comrade he waits when there is no getting past him.
+export const BODY = { deep: 0.42, wide: 0.34, foe: 1.15, queue: 1.05, firm: 9 };
+/** How far a man's body reaches from his middle in the direction (ux, uz). */
+const girth = (a, ux, uz) => { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); return Math.hypot(BODY.deep * (s * ux + c * uz), BODY.wide * (c * ux - s * uz)); };
 export const GROUPS = ['all', 'foot', 'bows', 'horse'];
 /** How each arm is drawn up: files across, and room per man (or horse). */
 export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 } };
@@ -63,7 +68,7 @@ const MISSILE = { speed: 21, range: 27, min: 8, gravity: 9.8 };
 const BOLT = 42, GUN_FOOT = 2.4; // how fast a bolt flies (m/s, level); how far behind the wall line the foot of the way up a gate tower is
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 // Overall deadliness of a landed blow; lower means longer battles.
-export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.8 };
+export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, melee: 0.5 /* the same between men on foot, of whom only the front rank can reach; at a wall it is few against few, and the old one */, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.8 };
 // Standing orders in a fight. hold, wall: how far a man goes from his place to get at somebody; in a line at grips the rear
 // ranks step up. A shield wall stops a blow for a share of the usual effort (cost) and strikes from behind cover (cover:
 // how much of his guard a man keeps while he does). steady: what keeping their ranks, holding or advancing, adds to men's guard to the front.
@@ -221,11 +226,13 @@ export class Battle {
     this.cellHead.fill(-1);
     for (let i = 0; i < n; i++) {
       const a = this.agents[i];
+      a.claims = 0;
       if (a.dead || a.gone) continue;
       const cx = clamp(Math.floor((a.x + HALF) / CELL), 0, GRID - 1), cz = clamp(Math.floor((a.z + HALF) / CELL), 0, GRID - 1);
       const k = cz * GRID + cx;
       this.next[i] = this.cellHead[k]; this.cellHead[k] = i;
     }
+    for (const a of this.agents) if (!a.dead && !a.gone && a.target && !a.mounted) a.target.claims++; // how many have marked each man
   }
   /** Calls fn(agent, dist2) for living agents within r of (x, z). */
   near(x, z, r, fn) {
@@ -616,7 +623,7 @@ export class Battle {
         if (b.team === a.team || Math.abs(b.y - a.y) > 1.9) return; // a man up on the wall is out of reach of one at its foot
         if (b.routing && u.enemyDist < 90 && (b.x - u.cx) ** 2 + (b.z - u.cz) ** 2 > 400) return; // runaways are not chased off the field while there are others still to beat
         if (u.prey && b.unit !== u.prey && d2 > 5) return; // set on somebody else: only a man in his way will do
-        const score = d2 + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0);
+        const score = d2 + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0) + (this.rampart ? 0 : Math.max(0, b.claims - (b === a.target ? 2 : 1)) * 1.6); // (rather a man nobody is seeing to; but at a wall he takes whom he can reach)
         if (score < bd) { bd = score; best = b; }
       });
       if (!best && range > 14 && u.awake) {
@@ -646,6 +653,7 @@ export class Battle {
         // in formation, do not step further from the slot than the leash allows
         if (u.order !== 'charge') { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
         maxSpeed = u.order === 'charge' ? (d > 5 ? st.speed : 2.6) : 2.2;
+        if (d < 6 && d > stand + 0.3 && !this.rampart) { const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
       }
     }
     if (!engaging) {
@@ -1271,23 +1279,42 @@ export class Battle {
     const acc = 9 * dt;
     a.vx += clamp(wantX - a.vx, -acc, acc); a.vz += clamp(wantZ - a.vz, -acc, acc);
     a.x += a.vx * dt; a.z += a.vz * dt;
+    // bodies are solid: whatever the crowd wants, two men are not left standing in the same place
+    if (!(a.climb > 0) && !a.crew && a.bear == null) { const k = Math.min(0.5, dt * BODY.firm); a.x += clamp(push.cx * k, -0.06, 0.06); a.z += clamp(push.cz * k, -0.06, 0.06); }
     a.speed = Math.hypot(a.vx, a.vz);
     const turn = (a.state === 'attack' ? 2.5 : 7) * dt;
     a.yaw = wrap(a.yaw + clamp(wrap(face - a.yaw), -turn, turn));
   }
 
   /** How hard the neighbours are shouldering this one aside (each body has a radius; a horse's is larger). */
-  crowding(a, out = this._push || (this._push = { x: 0, z: 0 })) {
-    let px = 0, pz = 0;
+  crowding(a, out = this._push || (this._push = { x: 0, z: 0, cx: 0, cz: 0 })) {
+    let px = 0, pz = 0, cx = 0, cz = 0;
     this.near(a.x, a.z, a.r + (this.hasMounted ? 0.95 : 0.64), (b, d2) => {
       if (b === a || Math.abs(b.y - a.y) > 1.5) return; // (on a ladder, or on the wall above)
-      const min = (a.r + b.r) * (b.team === a.team ? 1 : 1.18), dd = Math.sqrt(d2);
+      const dd = Math.sqrt(d2), afoot = !a.mounted && !b.mounted && b.yaw !== undefined && dd > 1e-3, ux = afoot ? (a.x - b.x) / dd : 0, uz = afoot ? (a.z - b.z) / dd : 0;
+      const min = afoot && !this.rampart ? (girth(a, ux, uz) + girth(b, ux, uz)) * (b.team === a.team ? 1 : BODY.foe) : (a.r + b.r) * (b.team === a.team ? 1 : 1.18);
       if (dd >= min) return;
+      if (afoot) { const m = (min - dd) * (b.isPlayer ? 0.8 : a.isPlayer ? 0.2 : 0.5); cx += ux * m; cz += uz * m; }
       const k = ((min - dd) / min) * (b.mounted && !a.mounted ? 1.8 : 1); // a man gives way to a horse
       if (dd < 1e-3) { px += a.seed - 0.5; pz += 0.5 - a.seed; } else { px += ((a.x - b.x) / dd) * k; pz += ((a.z - b.z) / dd) * k; }
     });
-    out.x = px; out.z = pz;
+    out.x = px; out.z = pz; out.cx = cx; out.cz = cz;
     return out;
+  }
+
+  /** Where a man stands whose way to his enemy is barred by his own side: behind whoever is in front, or at a gap beside him if there is one. */
+  waitBehind(a, t, ux, uz) {
+    let first = null, fd = 1e9, left = 0, right = 0;
+    this.near(a.x, a.z, 1.7, (b) => {
+      if (b === a || b.team !== a.team || b.mounted || Math.abs(b.y - a.y) > 1.2) return;
+      const rx = b.x - a.x, rz = b.z - a.z, on = rx * ux + rz * uz, side = rx * uz - rz * ux;
+      if (on < 0.2) return;
+      if (Math.abs(side) < 0.5) { if (on < fd) { fd = on; first = b; } } else if (side > 0 && side < 1.25) right++; else if (side < 0 && side > -1.25) left++;
+    });
+    if (!first || fd > BODY.queue + 0.5) return null;
+    const w = this._wait || (this._wait = { x: 0, z: 0 }), go = !right && (left || a.seed > 0.5) ? 1 : !left ? -1 : 0, back = fd - BODY.queue;
+    w.x = a.x + ux * back + uz * go * 0.9; w.z = a.z + uz * back - ux * go * 0.9;
+    return w;
   }
 
   pressing(t) {
@@ -1364,7 +1391,7 @@ export class Battle {
         if (a.kind === 'throw' || a.kind === 'shoot') this.release(a); else if (a.kind === 'bash') this.resolveBash(a); else this.resolveStrike(a);
         if (a.state !== 'attack') return;
       }
-      if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : a.kind === 'shoot' ? 0.4 + this.rand() * 1.6 : (2.2 + this.rand() * 4.5) * TUNE.pace; }
+      if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : a.kind === 'shoot' ? 0.4 + this.rand() * 1.6 : (2.2 + this.rand() * 4.5) * (a.mounted || a.victim?.isPlayer || this.rampart ? TUNE.pace : TUNE.melee); }
     } else if (a.state === 'block') {
       a.animT = Math.min(a.stateT + 0.12, T.block.duration);
       if (a.stateT > 0.5) a.state = 'idle';

@@ -390,7 +390,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   off beside his horse. The whistle is synthesised. No horse
   archers, slingers or elephants.
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee. On the run the change is instant.
-- In a dense melee men stand closer than bodies allow, and overlap.
+- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. On and around a wall the older, rounder spacing is used, and it is tighter there.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes, forts or bridges. The roads and halts are traced from the painted map, but the sea
   lanes are shortest courses over water and do not follow the dashed lanes painted on it; where

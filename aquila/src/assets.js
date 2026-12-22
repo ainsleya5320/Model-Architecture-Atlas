@@ -15,8 +15,9 @@ import dirtCol from './assets/terrain_dirt_col.jpg?url';
 import dirtNor from './assets/terrain_dirt_nor.jpg?url';
 import dryCol from './assets/terrain_dry_col.jpg?url';
 import dryNor from './assets/terrain_dry_nor.jpg?url';
+import groundRough from './assets/terrain_rough.jpg?url';
 import treesCol from './assets/trees_col.webp?url';
 import treesNor from './assets/trees_nor.webp?url';
 import sounds from './assets/sounds.mp3?url';
 
-export const ASSETS = { soldier, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, treesCol, treesNor, sounds };
+export const ASSETS = { soldier, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, sounds };

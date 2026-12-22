@@ -1,6 +1,6 @@
 // Builds the game's textures from CC0/CC-BY sources + procedural tiles.
 //   src/assets/atlas_col.jpg, atlas_nor.jpg, atlas_orm.jpg  (2048², 512px tiles; the head scan takes the top-left 1024²)
-//   src/assets/sky.jpg, src/assets/terrain_*.jpg
+//   src/assets/sky.jpg, src/assets/terrain_*.jpg (terrain_rough.jpg: how rough each kind of ground is)
 import sharp from 'sharp';
 import fs from 'node:fs';
 import { eyesSvg } from './eyes.mjs';
@@ -192,4 +192,8 @@ for (const [out, name] of [['grass', 'forrest_ground_01'], ['dirt', 'brown_mud_d
   await sharp(`${PH}${name}_Diffuse_1k.jpg`).jpeg({ quality: 82 }).toFile(`src/assets/terrain_${out}_col.jpg`);
   await sharp(`${PH}${name}_nor_gl_1k.jpg`).jpeg({ quality: 84 }).toFile(`src/assets/terrain_${out}_nor.jpg`);
 }
+// how rough each sort of ground is, packed into one picture: red the grass, green the dirt, blue the dry grass
+const rough = await Promise.all(['forrest_ground_01', 'brown_mud_dry', 'grass_path_2'].map((n) => sharp(`${PH}${n}_arm_1k.jpg`).extractChannel(1).resize(512).raw().toBuffer()));
+const packed = Buffer.alloc(512 * 512 * 3); for (let i = 0; i < 512 * 512; i++) for (let c = 0; c < 3; c++) packed[i * 3 + c] = rough[c][i];
+await sharp(packed, { raw: { width: 512, height: 512, channels: 3 } }).jpeg({ quality: 84, chromaSubsampling: '4:4:4' }).toFile('src/assets/terrain_rough.jpg');
 for (const f of fs.readdirSync('src/assets')) console.log(f.padEnd(26), (fs.statSync('src/assets/' + f).size / 1e6).toFixed(2) + ' MB');

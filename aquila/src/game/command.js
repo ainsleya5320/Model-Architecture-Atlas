@@ -1,6 +1,7 @@
 // The commander's view: the field from above, with time slowed, where units are picked out one by one and sent about.
 // The mouse stays locked to the game, so the pointer here is our own.
 import * as THREE from 'three';
+import { HDR } from '../render/chunks.js';
 import { TEAM, BLOCK_FOR } from '../battle/sim.js';
 import { gather, line } from '../battle/formation.js';
 
@@ -28,7 +29,7 @@ export class Command {
     const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, opacity: 0.8, toneMapped: false });
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float dim; varying float vDim;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDim = dim;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDim;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vDim;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDim;\n#include <display_pars_fragment>').replace('#include <tonemapping_fragment>', HDR ? '#include <display_fragment>' : '').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vDim;');
     };
     this.discs = new THREE.InstancedMesh(both, mat, DISCS);
     this.discs.setColorAt(0, GOLD); this.discs.count = 0; this.discs.frustumCulled = false; this.discs.renderOrder = 2;

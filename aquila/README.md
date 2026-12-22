@@ -191,7 +191,7 @@ Then open the printed address. Other commands:
 | `npm run audio` | Rebuilds the sound sprite (`src/assets/sounds.mp3` and its index) from the downloaded recordings |
 | `npm run horse` | Rebuilds `src/assets/horse.glb` from the downloaded horse model |
 
-Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map, no supersampling).
+Add `?q=low` to the address on a weak GPU, or choose Lighter under Settings (fewer grass tufts, smaller shadow map, and none of the picture work described under [The picture](#the-picture)).
 
 ## Battle controls
 
@@ -328,6 +328,8 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
 | `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
+| `src/render/chunks.js` | What all materials share: the second output (movement, share of sunlight), haze, the filmic curve and its inverse. |
+| `src/render/post.js` | From light to picture: shade, contact shadows, temporal anti-aliasing, motion blur, bloom, tone mapping. |
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
 | `src/soldier/labour.js`, `ik.js` | Work poses made in code: pushing an engine, swinging the ram, carrying a ladder, heaving one off, serving a bolt-thrower. |
 | `src/soldier/mirror.js` | Turns a clip left for right, so that two recorded falls make four. |
@@ -377,7 +379,30 @@ those in the new edit, add a line to `FACES` there, and raise `FACES` in `src/so
 the sheet grows. Which faces a people draws on is the `faces` list of its entry in `LOOKS`
 (`src/campaign/data.js`).
 
+## The picture
+
+With Full graphics the battlefield is drawn in linear light into a half-float picture and finished in steps (`src/render/post.js`):
+
+- **Shade in corners and contact shadows**, both worked out at half size from the depth picture. The first dims only light from the
+  sky, the second only light from the sun; every material says which of its light is which.
+- **Temporal anti-aliasing.** Men, horses, the player, arrows, javelins and stones all report how far each point has moved on the
+  screen since the last frame, so what moves is followed instead of smeared. Trees and grass in the wind do not.
+- **Motion blur** along that movement. It follows what crosses the screen (a blade, the turf under a gallop) and takes only a fifth
+  of the camera's own turning. It can be switched off under Settings.
+- **Bloom** from the brightest light only, the ACES filmic curve, light sharpening, a slight fall-off to the corners, and fine grain.
+
+Light from all round and reflections come from an HDRI of the sky, made greyer under a grey sky. Haze lies low, thins with height and
+glows towards the sun. The ground has scanned roughness maps, and in the rain everything is wetter and smoother and puddles stand in
+the hollows. `src/render/chunks.js` puts what all materials share into three.js's own shader pieces, so new materials get it for nothing;
+a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or the browser refuses to draw it.
+
+On a slow machine the game steps down by itself: cheaper shade, then lower resolution, then no shade or blur. `?settle=0` (with
+`auto` and `freeze`) shows a test frame as it was in motion; otherwise a still picture is left to settle first.
+
 ## Known limits
+
+- Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
+  shining through a blade. The campaign map is a painted map and has none of the picture work above.
 
 - The player's character has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
   change, and the finer swords differ mostly at the hilt.

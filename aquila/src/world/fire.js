@@ -1,5 +1,6 @@
 // Fire and smoke: two pools of soft camera-facing puffs, flames that glow and smoke that does not.
 import * as THREE from 'three';
+import { AUX } from '../render/chunks.js';
 
 /** A soft, slightly ragged puff. */
 function puff() {
@@ -25,11 +26,13 @@ class Pool {
       // flames cover part of what is behind them as well as adding light, or they would turn green over grass
       ...(flame ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : { blending }),
       vertexShader: 'attribute vec4 dat; varying vec3 vDat; uniform float scale; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vDat = dat.yzw; gl_Position = projectionMatrix * mv; gl_PointSize = dat.x * scale / max(0.3, -mv.z); }',
-      fragmentShader: `uniform sampler2D map; uniform vec3 tone; varying vec3 vDat; void main() {
+      fragmentShader: `${AUX}#include <display_pars_fragment>
+      uniform sampler2D map; uniform vec3 tone; varying vec3 vDat; void main() {
         vec2 c = gl_PointCoord - 0.5; float s = sin(vDat.z), k = cos(vDat.z); float a = texture2D(map, vec2(c.x * k - c.y * s, c.x * s + c.y * k) + 0.5).a * vDat.x; float t = vDat.y;
         ${flame ? 'vec3 col = mix(vec3(1.0, 0.62, 0.2), vec3(0.8, 0.16, 0.02), smoothstep(0.0, 0.7, t)) * 1.7;' : tone ? 'vec3 col = tone;' : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
         gl_FragColor = vec4(col, a);
-        #include <colorspace_fragment>
+        #include <display_fragment>
+        outAux = vec4(0.0);
         ${flame ? 'gl_FragColor = vec4(gl_FragColor.rgb * a, a * 0.6);' : ''}
       }`,
     });

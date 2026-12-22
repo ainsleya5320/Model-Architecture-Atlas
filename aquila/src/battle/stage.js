@@ -1,10 +1,13 @@
 // The 3D battlefield as a reusable stage: loaded once, then handed one battle at a time.
 import { bestUnit } from './scenario.js';
-import { settings, openSettings } from '../settings.js';
+import { settings, onSettings, openSettings } from '../settings.js';
 import * as THREE from 'three';
 import { Fire, Dust } from '../world/fire.js';
 import { WEATHER } from '../world/weather.js';
 import { Pins, poised } from './pins.js';
+import { HDR, EXPOSURE, tracked } from '../render/chunks.js';
+import { Post } from '../render/post.js';
+import { FRONT } from '../world/rain.js';
 import { createWorld, heightAt, coverAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
 import { loadSoldierMaps } from '../soldier/material.js';
@@ -53,15 +56,16 @@ export async function createStage() {
   $('progress').style.display = ''; $('status').style.display = ''; $('help').style.display = 'none'; $('begin').style.display = 'none'; $('leave').style.display = 'none';
   $('overlaySub').textContent = 'Marching to the field'; $('fine').textContent = ''; $('tally')?.remove();
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: AUTO });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !HDR, powerPreference: 'high-performance', preserveDrawingBuffer: AUTO });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.82;
+  renderer.toneMappingExposure = EXPOSURE;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const MOST = 3.7e6; // the full pipeline keeps several copies of the picture: no more than this many pixels, however big the screen
   let pixelRatio = Math.min(window.devicePixelRatio || 1, LOW ? 1 : 1.5);
   const camera = new THREE.PerspectiveCamera(58, 1, 0.15, 1600);
   function resize() {
-    renderer.setPixelRatio(pixelRatio);
+    renderer.setPixelRatio(HDR ? Math.min(pixelRatio, Math.max(0.75, Math.sqrt(MOST / (window.innerWidth * window.innerHeight)))) : pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   }
@@ -69,6 +73,8 @@ export async function createStage() {
 
   status('Surveying the ground…', 0.1); await nextFrame();
   const world = await createWorld(renderer, { grass: LOW ? 30000 : 70000, shadowSize: LOW ? 1024 : 2048 });
+  const post = HDR ? new Post(renderer, { sun: world.sunDir }) : null; // from light to picture; without it the scene is drawn straight to the screen
+  if (post) { FRONT.tDepth.value = post.depth.value; FRONT.uFar.value = 1; onSettings((s) => { post.blur = s.blur; }); }
   status('Mustering the cohorts…', 0.45); await nextFrame();
   const [rig, maps, horse] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), Crowd.ready()]);
   const clips = buildActionClips(rig);
@@ -99,7 +105,7 @@ export async function createStage() {
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 }), JAVELINS);
     mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0;
     world.scene.add(mesh);
-    return mesh;
+    return tracked(mesh);
   })();
   // arrows likewise; drawn stouter than life at a distance so that a volley can be seen at all
   const ARROWS = 1300;
@@ -118,7 +124,7 @@ export async function createStage() {
     const mesh = new THREE.InstancedMesh(geo, mat, ARROWS);
     mesh.frustumCulled = false; mesh.count = 0;
     world.scene.add(mesh);
-    return mesh;
+    return tracked(mesh);
   })();
   // stones pitched down from the gatehouse
   const stones = (() => {
@@ -128,7 +134,7 @@ export async function createStage() {
     const mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x8d877a, roughness: 1, flatShading: true }), 40);
     mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0;
     world.scene.add(mesh);
-    return mesh;
+    return tracked(mesh);
   })();
   const fire = new Fire(), dust = new Dust(), pins = new Pins(rig, bake), marks = new Marks(), hands = new Hands();
   const onGround = (a) => a.y < heightAt(a.x, a.z) + 0.6; // and not up on a wall
@@ -139,13 +145,15 @@ export async function createStage() {
   const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1), heavy = new THREE.Vector3(2.6, 2.6, 1.7);
   function drawJavelins() {
     let n = 0, k = 0;
-    const put = (x, y, z, yaw, pitch) => { if (n >= JAVELINS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, js); javelins.setMatrixAt(n++, jm); };
-    const arrow = (x, y, z, yaw, pitch, scale) => { if (k >= ARROWS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, scale); arrows.setMatrixAt(k++, jm); };
+    // how far a missile has come since it was last drawn
+    const flown = (mesh, i, m) => { const w = m.drawn; if (w) { mesh.moved(i, m.x - w[0], m.y - w[1], m.z - w[2]); w[0] = m.x; w[1] = m.y; w[2] = m.z; } else { mesh.moved(i, m.vx / 60, m.vy / 60, m.vz / 60); m.drawn = [m.x, m.y, m.z]; } };
+    const put = (x, y, z, yaw, pitch) => { if (n >= JAVELINS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, js); javelins.setMatrixAt(n, jm); javelins.moved(n++); };
+    const arrow = (x, y, z, yaw, pitch, scale) => { if (k >= ARROWS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, scale); arrows.setMatrixAt(k, jm); arrows.moved(k++); };
     let r = 0;
     for (const m of battle.missiles) {
-      if (m.stone || m.pot) { if (r < 40) { je.set(m.t * 5 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r++, jm); } continue; }
+      if (m.stone || m.pot) { if (r < 40) { je.set(m.t * 5 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r, jm); flown(stones, r++, m); } continue; }
       const yaw = Math.atan2(m.vx, m.vz), pitch = Math.atan2(-m.vy, Math.hypot(m.vx, m.vz));
-      if (m.arrow || m.bolt) arrow(m.x, m.y, m.z, yaw, pitch, m.bolt ? heavy : flying); else put(m.x, m.y, m.z, yaw, pitch);
+      if (m.arrow || m.bolt) { arrow(m.x, m.y, m.z, yaw, pitch, m.bolt ? heavy : flying); flown(arrows, k - 1, m); } else { put(m.x, m.y, m.z, yaw, pitch); flown(javelins, n - 1, m); }
     }
     for (const s of battle.stuck) {
       if (!s.arrow) { put(s.x, s.y + 0.55, s.z, s.yaw, Math.max(0.5, s.pitch)); continue; }
@@ -153,8 +161,8 @@ export async function createStage() {
       const pitch = Math.max(0.45, s.pitch), back = 0.74, c = Math.cos(pitch);
       arrow(s.x - Math.sin(s.yaw) * c * back, s.y + Math.sin(pitch) * back, s.z - Math.cos(s.yaw) * c * back, s.yaw, pitch, fast);
     }
-    for (let i = 0; i < pins.used.arrow && k < ARROWS; i++) arrows.setMatrixAt(k++, pins.out.arrow[i]);
-    for (let i = 0; i < pins.used.javelin && n < JAVELINS; i++) javelins.setMatrixAt(n++, pins.out.javelin[i]);
+    for (let i = 0; i < pins.used.arrow && k < ARROWS; i++) { arrows.setMatrixAt(k, pins.out.arrow[i]); arrows.moved(k++); }
+    for (let i = 0; i < pins.used.javelin && n < JAVELINS; i++) { javelins.setMatrixAt(n, pins.out.javelin[i]); javelins.moved(n++); }
     stones.count = r; stones.instanceMatrix.needsUpdate = true;
     javelins.count = n; javelins.instanceMatrix.needsUpdate = true;
     arrows.count = k; arrows.instanceMatrix.needsUpdate = true;
@@ -518,7 +526,7 @@ export async function createStage() {
 
     let enemyNear = false, hand = null, rider = false;
     crowd.begin(camera); pins.begin();
-    const show = (a, x, y, z, rowA, rowB, blend, stow) => { const yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : 0, rider ? tilt.pitch : 0); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
+    const show = (a, x, y, z, rowA, rowB, blend, stow) => { const yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw; crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : 0, rider ? tilt.pitch : 0); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
     const C = bake.clips;
     for (const a of battle.agents) {
       if (a.gone || a === p) continue;
@@ -529,7 +537,7 @@ export async function createStage() {
         // the horse, and the man on its back (or coming off it)
         lie(a, coats[a.id].tilt ||= { roll: 0, pitch: 0 }, mode === 'play' ? dt : 0, 0.24);
         const coat = coats[a.id], k = HORSE_SCALE * coat.size, row = clipRow(C[a.hAnim], a.hT);
-        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, LOOSE, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5, tilt.roll, tilt.pitch);
+        crowd.who = 2048 + a.id; crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, LOOSE, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5, tilt.roll, tilt.pitch);
         saddle(a, a.yaw, k, a.scale); sway(a.yaw);
         was = C['m_' + a.prevAnim] || C.m_ready;
         if (a.dead) {
@@ -578,11 +586,11 @@ export async function createStage() {
     if (ph) {
       lie(ph, ph.tilt ||= { roll: 0, pitch: 0 }, mode === 'play' ? dt : 0, 0.3);
       const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.hAnim], ph.hT);
-      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, myHorse, LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4, tilt.roll, tilt.pitch);
+      crowd.who = 4095; crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, myHorse, LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4, tilt.roll, tilt.pitch);
       if (p.mounted) { saddle(ph, ph.yaw, k, 1); sway(ph.yaw); }
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
-      const [type, lx, lz] = params.get('lineup').split(','), row = clipRow(type.startsWith('archer') ? C.b_stand : C.stand, 0.5);
+      const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const row = clipRow(type.startsWith('archer') ? C.b_stand : C.stand, 0.5);
       for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * 0.62; crowd.add(type, x, heightAt(x, +lz), +lz, Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
     }
     crowd.end(); marks.send(performance.now() / 1000);
@@ -600,12 +608,19 @@ export async function createStage() {
     world.update(camera, focus);
     if (mode === 'play') { hud.radar.draw(battle, command.k > 0.5 ? command : { x: (watch || p).x, z: (watch || p).z, yaw }, command.on ? command.selected : null, dt || 0.016); hud.update(battle, input, dt); if (!AUTO || params.has('tips')) tips.update(battle, dt, command.on); }
     hud.chief(mode === 'play' && !testCam ? battle.chief : null, camera, p, command.on);
-    if (!params.has('norender')) renderer.render(world.scene, camera); // test: run the battle at full speed without drawing it
+    if (!params.has('norender')) { // test: run the battle at full speed without drawing it
+      if (post) post.render(world.scene, camera, world.front, dt, mode !== 'play'); else renderer.render(world.scene, camera);
+      if (post && AUTO && frames + 1 === (FREEZE || 3) && params.get('settle') !== '0') for (let i = 0; i < 9; i++) post.render(world.scene, camera, world.front, 0, true); // test: let a still picture settle
+      figure.userData.keep();
+    }
 
-    // If the machine is struggling, give up resolution before anything else.
+    // If the machine is struggling: cheaper shade first, then resolution, then no shade or blur at all, then resolution again.
     if (mode === 'play' && !AUTO) {
       slow = dt > 0.03 ? slow + dt : Math.max(0, slow - dt * 2);
-      if (slow > 3 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); resize(); slow = 0; }
+      if (slow > 3) {
+        slow = 0; const least = post && post.level > 1 ? 0.75 : 1;
+        if (post && post.level === 0) post.ease(); else if (pixelRatio > least) { pixelRatio = Math.max(least, pixelRatio - 0.25); resize(); } else post?.ease();
+      }
     }
     if (++frames === (FREEZE || 3)) window.DONE = true;
   }
@@ -664,7 +679,7 @@ export async function createStage() {
     if (skip || until) for (let k = 0; k < 30; k++) for (const a of battle.agents) if (!a.gone) hands.step(a, 1 / 30); // (their hands as they would be by now)
     skipping = false;
     canvas.hidden = false; resize();
-    window.__game = { get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
+    window.__game = { post, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
     if (AUTO) { mode = 'play'; overlay.hidden = true; hud.show(!params.has('nohud')); if (params.has('sound')) audio.unlock().then(() => audio.begin(battle)); }
     else { mode = 'ready'; showOverlay('start'); }
     running = true; last = performance.now();

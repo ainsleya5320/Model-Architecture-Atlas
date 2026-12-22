@@ -1,7 +1,8 @@
 // The battlefield: rolling terrain with blended ground textures, photographic sky, sun with shadows,
 // haze, grass and a distant tree line.
 import { WEATHER } from './weather.js';
-import { BOUNCE, SNOW } from './bounce.js';
+import { BOUNCE, SNOW, WET } from './bounce.js';
+import { ATMO, AUX, HDR, SUNGLOW, unfilmic } from '../render/chunks.js';
 import { makeRain, makeSnow } from './rain.js';
 import { loadTreeMaps, makeTrees } from './trees.js';
 import * as THREE from 'three';
@@ -118,7 +119,7 @@ export function coverAt(x, z) {
 
 async function loadTextures(urls) {
   const L = new THREE.TextureLoader();
-  const files = { terrain_grass_col: urls.grassCol, terrain_grass_nor: urls.grassNor, terrain_dirt_col: urls.dirtCol, terrain_dirt_nor: urls.dirtNor, terrain_dry_col: urls.dryCol, terrain_dry_nor: urls.dryNor, sky: urls.sky };
+  const files = { terrain_grass_col: urls.grassCol, terrain_grass_nor: urls.grassNor, terrain_dirt_col: urls.dirtCol, terrain_dirt_nor: urls.dirtNor, terrain_dry_col: urls.dryCol, terrain_dry_nor: urls.dryNor, terrain_rough: urls.groundRough, sky: urls.sky };
   const names = Object.keys(files);
   const tex = await Promise.all(names.map((n) => L.loadAsync(files[n])));
   const out = {};
@@ -145,11 +146,11 @@ function makeTerrain(tex) {
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true; NOISE.value = noise;
   const mat = new THREE.MeshStandardMaterial({ map: tex.terrain_grass_col, normalMap: tex.terrain_grass_nor, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
   mat.normalScale.set(0.9, 0.9);
-  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
+  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tRough: { value: tex.terrain_rough }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms); sh.uniforms.uSnow = SNOW;
+    Object.assign(sh.uniforms, uniforms); sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET; sh.uniforms.uWind = WIND;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise; uniform vec2 uBias; uniform vec3 uTint; uniform vec4 uTown; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias; uniform vec3 uTint; uniform vec4 uTown; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT)
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
@@ -178,7 +179,23 @@ function makeTerrain(tex) {
         if (uTown.y != 0.0) lying *= 1.0 - wDirt * 0.55;
         ground = mix(ground, vec3(0.37, 0.4, 0.45) * (0.62 + 0.4 * fine + 0.34 * n2), lying * 0.95);
         ground = mix(ground, ground * vec3(0.42, 0.16, 0.13) + vec3(0.006, 0.0, 0.0), wet * 0.85);
+        // rain stands in the hollows, and more where the ground has been churned up
+        float pool = 0.0;
+        if (uWet > 0.0) {
+          float low = texture2D(tNoise, tuv * 0.31 + 0.7).b * 0.62 + texture2D(tNoise, tuv * 0.083 + 0.2).r * 0.38 + wDirt * 0.05 + mk.r * 0.1;
+          pool = smoothstep(0.635, 0.675, low) * uWet; ground *= mix(1.0 - 0.38 * uWet, 0.4, pool);
+        }
         diffuseColor.rgb *= ground;`)
+      .replace('#include <roughnessmap_fragment>', `
+        float roughnessFactor = mix(mix(texture2D(tRough, tuv).r, texture2D(tRough, tuv * 0.8).b, wDry), texture2D(tRough, tuv * 0.7).g, wDirt);
+        roughnessFactor = mix(clamp(roughnessFactor * 1.1, 0.76, 1.0), 0.62, max(lying * 0.7, wet * 0.6));
+        roughnessFactor = mix(roughnessFactor * (1.0 - 0.1 * uWet), 1.0, smoothstep(50.0, 160.0, length(vViewPosition))); // far off, bare earth would gleam like a lake
+        roughnessFactor = mix(roughnessFactor, 0.06, pool);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (pool > 0.0) { // still water, but for the drops falling in it
+          vec2 rip = (texture2D(tNoise, tuv * 2.3 + vec2(uWind * 0.31, uWind * 0.17)).rg + texture2D(tNoise, tuv * 3.1 - vec2(uWind * 0.23, uWind * 0.37)).gb - 1.0) * 0.16;
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(rip.x, 1.0, rip.y, 0.0)).xyz), pool * 0.96));
+        }`)
       .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', '(mix(mix(texture2D(normalMap, tuv).xyz, texture2D(tDryN, tuv * 0.8).xyz, wDry), texture2D(tDirtN, tuv * 0.7).xyz, wDirt) * 2.0 - 1.0) * vec3(vec2(1.0 - lying * 0.65), 1.0)');
   };
   const mesh = new THREE.Mesh(g, mat);
@@ -195,9 +212,11 @@ function makeTerrain(tex) {
 
 function makeSky(tex) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, gain: { value: new THREE.Vector3(1, 1, 1) }, grey: { value: 0 }, veil: { value: 0 } },
+    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, uAtmo: ATMO, gain: { value: new THREE.Vector3(1, 1, 1) }, grey: { value: 0 }, veil: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `uniform sampler2D map; uniform vec3 haze, gain; uniform float grey, veil; varying vec3 vDir;
+    fragmentShader: `${AUX}#include <display_pars_fragment>
+      ${SUNGLOW}
+      uniform sampler2D map; uniform vec3 haze, gain; uniform vec4 uAtmo[2]; uniform float grey, veil; varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir);
         float u = atan(d.z, d.x) / 6.2831853 + 0.5;
@@ -205,9 +224,11 @@ function makeSky(tex) {
         float v = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963;
         vec3 c = texture2D(map, vec2(u, clamp(v, 0.004, 0.999))).rgb;
         c = mix(c, vec3(mix(dot(c, vec3(0.3, 0.55, 0.15)), 0.42, 0.55)), grey) * gain;
-        c = mix(c, haze, max(smoothstep(0.1 + veil * 0.5, -0.02, d.y) * mix(0.9, 1.0, veil), veil * veil * 0.8));
-        gl_FragColor = vec4(c, 1.0);
-        #include <colorspace_fragment>
+        float lost = max(smoothstep(0.1 + veil * 0.5, -0.02, d.y) * mix(0.9, 1.0, veil), veil * veil * 0.8);
+        gl_FragColor = vec4(mix(c, haze, lost), 1.0);
+        #include <display_fragment>
+        gl_FragColor.rgb += uAtmo[1].rgb * sunGlow(d, uAtmo[0].xyz) * lost;
+        outAux = vec4(0.0);
       }`,
     side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
   });
@@ -297,8 +318,9 @@ function makeGrass(count, radius) {
       transformed.x += dot(splay, normalize(instanceMatrix[0].xz)); transformed.z += dot(splay, normalize(instanceMatrix[2].xz));
       #include <project_vertex>`);
     // Blades are lit as if they were the ground (straight up), whichever way a card faces.
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep, vTop, vCold; uniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), max(vCold * 0.85, uSnow * 0.45));')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep, vTop, vCold; uniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), max(vCold * 0.85, uSnow * 0.45));\ndiffuseColor.rgb *= mix(0.88, 1.08, smoothstep(0.0, 0.55, vTop + vSteep * 0.4));' /* little light gets down to the roots */)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);')
+      .replace('#include <fog_fragment>', 'auxOut.z = -auxOut.z;\n#include <fog_fragment>'); // (less than nothing: takes no part in the short shadows, see render/post.js)
   };
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
@@ -324,12 +346,13 @@ function makeGrass(count, radius) {
   return mesh;
 }
 
-/** Has a material whiten where it faces the sky, by as much snow as there is about. */
-function snowed(m) {
-  if (m.userData.snowed) return; m.userData.snowed = true;
+/** Has a building material whiten where it faces the sky, by as much snow as there is about, and shine in the rain; what is pale in its picture is smoother than what is dark. */
+function weathered(m) {
+  if (m.userData.weathered) return; m.userData.weathered = true;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uSnow = SNOW;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;')
+    sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow, uWet;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * (1.06 - 0.32 * dot(diffuseColor.rgb, vec3(0.33))) * (1.0 - 0.45 * uWet), 0.0, 1.0); diffuseColor.rgb *= 1.0 - 0.25 * uWet;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float up = (vec4(normal, 0.0) * viewMatrix).y;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.56, 0.62), smoothstep(0.25, 0.6, up) * smoothstep(0.1, 0.6, uSnow) * 0.92);`);
@@ -375,7 +398,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     if (town) { scene.remove(town); town.dispose(); town = null; }
     if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt, rampart }); scene.add(town);
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
-      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; snowed(m); } });
+      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; weathered(m); } });
     }
     return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses };
   }
@@ -392,8 +415,10 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   scene.add(sun, sun.target);
 
   const texel = (R * 2) / shadowSize;
-  const right = new THREE.Vector3(), upv = new THREE.Vector3();
-  const rain = makeRain(WIND), flakes = makeSnow(WIND); scene.add(rain, flakes);
+  const tint = new THREE.Color(), right = new THREE.Vector3(), upv = new THREE.Vector3();
+  const rain = makeRain(WIND), flakes = makeSnow(WIND); 
+  // with the full pipeline whatever falls is drawn over the finished picture (see render/post.js)
+  const front = new THREE.Scene(); (HDR ? front : scene).add(rain, flakes);
   /** The kind of day: where the sun stands and how strong it is, the sky, the haze and the rain (see weather.js). */
   function setWeather(kind) {
     const w = WEATHER[kind] || WEATHER.fair, u = sky.material.uniforms;
@@ -403,7 +428,8 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     right.set(0, 1, 0).cross(sunDir).normalize(); upv.copy(sunDir).cross(right).normalize();
     sun.intensity = w.sun; sun.color.set(w.sunCol);
     scene.environmentIntensity = w.sky; BOUNCE.value = w.bounce * (1 + 0.35 * SNOW.value);
-    scene.fog.color.set(w.haze); scene.fog.density = F.fog * w.fog;
+    scene.fog.color.set(w.haze); if (HDR) unfilmic(scene.fog.color); scene.fog.density = F.fog * w.fog; WET.value = w.rain;
+    const glow = HDR ? w.glow || 0.05 : 0, A = ATMO.value; tint.set(w.sunCol); A.set([sunDir.x, sunDir.y, sunDir.z, w.low_lying || 0.012, tint.r * glow, tint.g * glow, tint.b * glow, w.grey]);
     u.haze.value.set(w.haze); u.gain.value.set(...w.tint); u.grey.value = w.grey; u.veil.value = w.veil;
     rain.visible = w.rain > 0; flakes.visible = !!w.snow;
     // wet earth and grass are darker
@@ -423,5 +449,5 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     sun.target.updateMatrixWorld();
   }
   setField();
-  return { scene, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE, setField, field: F };
+  return { scene, front, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE, setField, field: F };
 }

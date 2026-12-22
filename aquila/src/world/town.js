@@ -100,11 +100,12 @@ function mottle2(g, S, rnd, tone, n, alpha) {
   g.globalAlpha = 1;
 }
 const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4, earth: 3, hide: 2.2 }; // world size of one texture repeat
+const BUMP = { thatch: 3, wattle: 3, plaster: 1, tile: 4, timber: 2.5, stone: 4, earth: 2, hide: 1 }; // how far the painted relief stands out in the light
 let mats = null;
 function materials() {
   if (mats) return mats;
   mats = {};
-  for (const k of Object.keys(PAINTERS)) mats[k] = new THREE.MeshStandardMaterial({ map: paint(256, PAINTERS[k]), vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 1.25, side: k === 'thatch' || k === 'tile' ? THREE.DoubleSide : THREE.FrontSide });
+  for (const k of Object.keys(PAINTERS)) { const map = paint(256, PAINTERS[k]); mats[k] = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: BUMP[k] ?? 2, vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 1.25, side: k === 'thatch' || k === 'tile' ? THREE.DoubleSide : THREE.FrontSide }); }
   return mats;
 }
 

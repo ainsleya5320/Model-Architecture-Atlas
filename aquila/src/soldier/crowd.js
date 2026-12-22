@@ -14,7 +14,10 @@ const SKIN_PARS = `
   attribute vec4 skinIndex; attribute vec4 skinWeight;
   attribute vec4 iPosYaw;   // x, y, z, yaw
   attribute vec4 iAnim;     // row A, row B, blend, height scale + 4 x what he has put away (see STOWED)
-  attribute vec2 iTilt;     // roll and pitch about his feet, in radians: a horse leaning into a turn or standing on a slope
+  attribute vec4 iWear;       // dirt, blood, then roll and pitch about his feet, in radians: a horse leaning into a turn or standing on a slope
+  #ifndef CROWD_DEPTH
+    attribute vec4 iWas, iWasAnim; // place and pose a frame ago (row A, row B, blend, and whether the pose is worth working out)
+  #endif
   attribute float held;
   mat4 boneMat(float bone, float row) {
     int x = int(bone) * 3, y = int(row);
@@ -28,19 +31,33 @@ const SKIN_PARS = `
       return boneMat(skinIndex.x, row) * skinWeight.x + boneMat(skinIndex.y, row) * skinWeight.y + boneMat(skinIndex.z, row) * skinWeight.z + boneMat(skinIndex.w, row) * skinWeight.w;
     #endif
   }
+  mat4 standing(vec4 at, float k) {
+    float c = cos(at.w), s = sin(at.w);
+    mat4 inst = mat4(c * k, 0.0, -s * k, 0.0, 0.0, k, 0.0, 0.0, s * k, 0.0, c * k, 0.0, at.x, at.y, at.z, 1.0);
+    if (iWear.z != 0.0 || iWear.w != 0.0) {
+      float cr = cos(iWear.z), sr = sin(iWear.z), cp = cos(iWear.w), sp = sin(iWear.w);
+      inst = inst * mat4(cr, cp * sr, sp * sr, 0.0, -sr, cp * cr, sp * cr, 0.0, 0.0, -sp, cp, 0.0, 0.0, 0.0, 0.0, 1.0);
+    }
+    return inst;
+  }
+  mat4 crowdPose;
   mat4 crowdMat() {
     mat4 m = poseMat(iAnim.x);
     #ifndef CROWD_FAR
       if (iAnim.z > 0.003) { mat4 n = poseMat(iAnim.y); m = m * (1.0 - iAnim.z) + n * iAnim.z; }
     #endif
-    float c = cos(iPosYaw.w), s = sin(iPosYaw.w), k = mod(iAnim.w, 4.0);
-    mat4 inst = mat4(c * k, 0.0, -s * k, 0.0, 0.0, k, 0.0, 0.0, s * k, 0.0, c * k, 0.0, iPosYaw.x, iPosYaw.y, iPosYaw.z, 1.0);
-    if (iTilt.x != 0.0 || iTilt.y != 0.0) {
-      float cr = cos(iTilt.x), sr = sin(iTilt.x), cp = cos(iTilt.y), sp = sin(iTilt.y);
-      inst = inst * mat4(cr, cp * sr, sp * sr, 0.0, -sr, cp * cr, sp * cr, 0.0, 0.0, -sp, cp, 0.0, 0.0, 0.0, 0.0, 1.0);
-    }
-    return inst * m;
+    crowdPose = m; return standing(iPosYaw, mod(iAnim.w, 4.0)) * m;
   }
+  #ifndef CROWD_DEPTH
+  /** Where the same point of him was a frame ago. */
+  vec4 crowdWas(vec3 p) {
+    mat4 m = crowdPose;
+    #ifndef CROWD_FAR
+      if (iWasAnim.w > 0.5) { m = poseMat(iWasAnim.x); if (iWasAnim.z > 0.003) m = m * (1.0 - iWasAnim.z) + poseMat(iWasAnim.y) * iWasAnim.z; }
+    #endif
+    return standing(iWas, mod(iAnim.w, 4.0)) * m * vec4(p, 1.0);
+  }
+  #endif
 `;
 
 function patchSkinning(mat, uniforms, far, depth = false) {
@@ -49,8 +66,8 @@ function patchSkinning(mat, uniforms, far, depth = false) {
     prev?.(sh, renderer);
     sh.uniforms.animTex = uniforms.animTex;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n' + (far ? '#define CROWD_FAR\n' : '') + SKIN_PARS)
-      .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat();\n' : '') + '#include <begin_vertex>\ntransformed = (crowdM * vec4(transformed, 1.0)).xyz * ' + STOWED('floor(iAnim.w * 0.25)') + ';');
+      .replace('#include <common>', '#include <common>\n' + (far ? '#define CROWD_FAR\n' : '') + (depth ? '#define CROWD_DEPTH\n' : '') + SKIN_PARS)
+      .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat();\n' : '') + '#include <begin_vertex>\n{ float worn = ' + STOWED('floor(iAnim.w * 0.25)') + '; ' + (depth ? '' : 'wasAt = vec4(crowdWas(position).xyz * worn, 1.0); ') + 'transformed = (crowdM * vec4(transformed, 1.0)).xyz * worn; }');
     if (!depth) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 crowdM = crowdMat();\nobjectNormal = normalize(mat3(crowdM) * objectNormal);');
   };
   const key = mat.customProgramCacheKey?.() ?? mat.type;
@@ -82,6 +99,7 @@ export class Crowd {
     this.sets = {};
     this.camPos = new THREE.Vector3();
     this.queue = []; this.n = 0;
+    this.who = -1; this.turn = 0; this.past = new Float32Array(4096 * 7); this.seen = new Int32Array(4096).fill(-9); // place and pose of each man and horse a frame ago
     const depthNear = patchSkinning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.uniforms, false, true);
     const depthFar = patchSkinning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.uniforms, true, true);
     const matNear = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, false);
@@ -96,7 +114,7 @@ export class Crowd {
         for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'tintMask', 'color', 'held']) g.setAttribute(k, base.attributes[k]);
         g.setIndex(base.userData.lods?.[li] || simplified(base, ratio));
         const attr = (name, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
-        const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 4), wear: attr('iWear', 2), tilt: attr('iTilt', 2) }; // skin colour, and which face
+        const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 4), wear: attr('iWear', 4), was: attr('iWas', 4), wasAnim: attr('iWasAnim', 4) }; // skin colour, and which face
         g.instanceCount = 0;
         const far = li === 2;
         const mesh = new THREE.Mesh(g, spec.hide ? hide[+far] : far ? matFar : matNear);
@@ -114,17 +132,17 @@ export class Crowd {
 
   begin(camera) {
     camera.getWorldPosition(this.camPos);
-    this.n = 0;
+    this.n = 0; this.turn++; this.who = -1;
   }
 
-  /** Queues one soldier for this frame. tint: { cloth, accent, skin } as [r,g,b] linear, and face: which of the faces (0 if left out). stow: what he has put away. */
+  /** Queues one soldier for this frame. Set `who` first to a number of his own (0 to 4095), by which he is known from one frame to the next. tint: { cloth, accent, skin } as [r,g,b] linear, and face: which of the faces (0 if left out). stow: what he has put away. */
   add(type, x, y, z, yaw, rowA, rowB, blend, scale, tint, stow = 0, dirt = 0, blood = 0, roll = 0, pitch = 0) {
     const dx = x - this.camPos.x, dz = z - this.camPos.z, d2 = dx * dx + dz * dz;
     if (d2 < 0.8 && Math.abs(y + 1 - this.camPos.y) < 1.6 && scale > 0.6) return; // a man the camera is standing inside would only block the view
     const i = this.n++;
     if (i >= this.queue.length) this.queue.push({});
     const q = this.queue[i];
-    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch;
+    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who;
   }
 
   /** Sorts the queue by distance and hands out detail levels: a budget for each level as well as a range. */
@@ -142,7 +160,10 @@ export class Crowd {
       let o = i * 4;
       a.posYaw.array[o] = q.x; a.posYaw.array[o + 1] = q.y; a.posYaw.array[o + 2] = q.z; a.posYaw.array[o + 3] = q.yaw;
       a.anim.array[o] = q.rowA; a.anim.array[o + 1] = q.rowB; a.anim.array[o + 2] = q.blend; a.anim.array[o + 3] = q.scale + q.stow * 4;
-      a.wear.array[i * 2] = q.dirt; a.wear.array[i * 2 + 1] = q.blood; a.tilt.array[i * 2] = q.roll; a.tilt.array[i * 2 + 1] = q.pitch;
+      a.wear.array[o] = q.dirt; a.wear.array[o + 1] = q.blood; a.wear.array[o + 2] = q.roll; a.wear.array[o + 3] = q.pitch;
+      const h = q.who * 7, known = q.who >= 0 && this.seen[q.who] === this.turn - 1, P = this.past, w = a.was.array, wa = a.wasAnim.array;
+      if (known) { w[o] = P[h]; w[o + 1] = P[h + 1]; w[o + 2] = P[h + 2]; w[o + 3] = P[h + 3]; wa[o] = P[h + 4]; wa[o + 1] = P[h + 5]; wa[o + 2] = P[h + 6]; wa[o + 3] = li === 0 ? 1 : 0; }
+      else { w[o] = q.x; w[o + 1] = q.y; w[o + 2] = q.z; w[o + 3] = q.yaw; wa[o + 3] = 0; }
       o = i * 3;
       a.cloth.array[o] = t.cloth[0]; a.cloth.array[o + 1] = t.cloth[1]; a.cloth.array[o + 2] = t.cloth[2];
       a.accent.array[o] = t.accent[0]; a.accent.array[o + 1] = t.accent[1]; a.accent.array[o + 2] = t.accent[2];
@@ -150,6 +171,7 @@ export class Crowd {
       a.skin.array[o] = t.skin[0]; a.skin.array[o + 1] = t.skin[1]; a.skin.array[o + 2] = t.skin[2]; a.skin.array[o + 3] = t.face || 0;
       tris += set.tris[li];
     }
+    for (const q of list) if (q.who >= 0) { const h = q.who * 7, P = this.past; P[h] = q.x; P[h + 1] = q.y; P[h + 2] = q.z; P[h + 3] = q.yaw; P[h + 4] = q.rowA; P[h + 5] = q.rowB; P[h + 6] = q.blend; this.seen[q.who] = this.turn; }
     for (const s of Object.values(this.sets)) for (const l of s.lods) {
       l.g.instanceCount = l.n; l.mesh.visible = l.n > 0;
       for (const k in l.a) { const at = l.a[k]; at.clearUpdateRanges?.(); at.addUpdateRange?.(0, l.n * at.itemSize); at.needsUpdate = true; }

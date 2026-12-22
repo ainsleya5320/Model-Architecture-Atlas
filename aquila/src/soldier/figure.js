@@ -17,6 +17,11 @@ export async function makeFigure(rig, type = 'legionary', opts = {}) {
   mesh.frustumCulled = false;
   old[0].parent.add(mesh);
   for (const o of old) o.parent.remove(o);
+  // his pose and place a frame ago, for the movement on the screen: call keep() once a frame, after he has been drawn
+  if (!skeleton.boneTexture) skeleton.computeBoneTexture();
+  const u = mesh.material.userData.uniforms, size = skeleton.boneTexture.image.width, was = new THREE.DataTexture(new Float32Array(skeleton.boneMatrices), size, size, THREE.RGBAFormat, THREE.FloatType); was.needsUpdate = true;
+  u.wasBones.value = was;
+  root.userData.keep = () => { was.image.data.set(skeleton.boneMatrices); was.needsUpdate = true; };
   root.userData.mesh = mesh;
   root.userData.skeleton = skeleton;
   return root;

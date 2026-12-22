@@ -24,6 +24,7 @@ import { TEAM, ORDERS, GROUPS } from './sim.js';
 import { Input } from '../game/input.js';
 import { PlayerView } from '../game/player.js';
 import { Hud } from '../game/hud.js';
+import { Tips } from '../game/tips.js';
 import { Command } from '../game/command.js';
 import { BattleAudio } from '../game/audio.js';
 
@@ -180,7 +181,7 @@ export async function createStage() {
   status('', 1);
 
   const hud = new Hud();
-  const audio = new BattleAudio();
+  const audio = new BattleAudio(), tips = new Tips();
   const input = new Input(canvas);
   const command = new Command({ camera, scene: world.scene, input, hud, heightAt });
   command.onChip = (chip) => { const o = ORDERS.find((k) => hud.orders[k] === chip); if (o) command.order(o); else if (chip === hud.rally) battle.input.rally = true; else if (chip === hud.groupEl) nextGroup(); };
@@ -550,7 +551,7 @@ export async function createStage() {
     command.draw();
     if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((watch ? watch.x : p.x) + sy * 16, 0, (watch ? watch.z : p.z) + cy * 16);
     world.update(camera, focus);
-    if (mode === 'play') hud.update(battle, input, dt);
+    if (mode === 'play') { hud.update(battle, input, dt); if (!AUTO || params.has('tips')) tips.update(battle, dt, command.on); }
     hud.chief(mode === 'play' && !testCam ? battle.chief : null, camera, p, command.on);
     if (!params.has('norender')) renderer.render(world.scene, camera); // test: run the battle at full speed without drawing it
 
@@ -598,7 +599,7 @@ export async function createStage() {
     groups = GROUPS.filter((g) => g === 'all' || battle.units.some((u) => u.team === TEAM.ROME && u.group === g));
     group = 'all';
     input.yaw = 0; input.pitch = 0.2;
-    hud.reset(battle); command.reset(battle);
+    hud.reset(battle); tips.reset(); command.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
     watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
     resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); pins.clear(); dust.clear(world.field.tint); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); hands.clear(battle.agents);

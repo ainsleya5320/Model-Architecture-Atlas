@@ -1,0 +1,33 @@
+// Tips for a player's first battles. Each comes up beside the action the first time it would be of use, stays a few
+// seconds, and is not shown again in this browser (Settings can bring them back or turn them off).
+import { settings, change } from '../settings.js';
+import { TEAM } from '../battle/sim.js';
+
+const foes = (b, p, r) => { let n = 0; b.near(p.x, p.z, r, (a) => { if (a.team !== p.team && !a.routing && !a.dead) n++; }); return n; };
+const TIPS = [
+  { id: 'orders', when: (b, p, t) => t > 9 && !b.melee, text: '<kbd>1</kbd> to <kbd>5</kbd> give orders to your men, and <kbd>Tab</kbd> picks which of them listen.' },
+  { id: 'view', when: (b, p, t) => t > 22 && !b.rampart && foes(b, p, 9) === 0, text: '<kbd>V</kbd> lifts you above the field and slows time. Click a unit, then right-click where it should go.' },
+  { id: 'pilum', when: (b, p) => p.ammo > 0 && p.state === 'idle' && foes(b, p, 24) > 2 && foes(b, p, 7) === 0, text: 'Hold <kbd>F</kbd> to aim a javelin, look at your man, and let go when the ring closes.' },
+  { id: 'chief', when: (b, p) => b.chief && !b.chief.dead && Math.hypot(b.chief.x - p.x, b.chief.z - p.z) < 45, text: 'The man with the crest and the name commands them. Kill him and his whole army loses heart.' },
+  { id: 'fight', when: (b, p) => !p.mounted && foes(b, p, 5) > 0, text: 'Hold the left button to draw back, let go to strike. Flick the mouse as you press to choose the cut. The right button raises your shield.' },
+  { id: 'barge', when: (b, p, t, seen) => !p.mounted && seen.fight && foes(b, p, 3.5) > 0, text: '<kbd>Space</kbd> slams your shield into the man in front. Strike while he staggers.' },
+  { id: 'rally', when: (b, p) => b.rallyCooldown <= 0 && b.units.some((u) => u.team === TEAM.ROME && u.wavering && !u.routed && u.alive > 4 && Math.hypot(u.cx - p.x, u.cz - p.z) < 25), text: 'The men near you are wavering. <kbd>R</kbd> rallies them.' },
+  { id: 'loose', when: (b, p) => !p.mounted && p.horse && !p.horse.dead && Math.hypot(p.horse.x - p.x, p.horse.z - p.z) > 12 && foes(b, p, 10) === 0 && !b.rampart, text: '<kbd>Q</kbd> whistles for your horse, and <kbd>E</kbd> mounts it when it comes.' },
+];
+const SHOW = 8, REST = 5;
+
+export class Tips {
+  constructor() { this.el = document.getElementById('tip'); this.left = 0; this.rest = 0; this.wait = 0; }
+  reset() { this.left = 0; this.rest = 3; this.el.classList.remove('on'); }
+  /** `busy`: something else has the player's attention (the commander's view, the end of the battle). */
+  update(battle, dt, busy) {
+    const p = battle.player;
+    if (this.left > 0) { this.left -= dt; if (this.left <= 0 || busy || p.dead || !settings.tips) { this.left = 0; this.rest = REST; this.el.classList.remove('on'); } return; }
+    if (busy || p.dead || !settings.tips || battle.result || (this.rest -= dt) > 0 || (this.wait -= dt) > 0) return;
+    this.wait = 0.4;
+    const seen = Object.fromEntries(settings.tipsSeen.split(' ').map((k) => [k, 1])), tip = TIPS.find((t) => !seen[t.id] && t.when(battle, p, battle.time, seen));
+    if (!tip) return;
+    this.el.innerHTML = tip.text; this.el.classList.add('on'); this.left = SHOW;
+    change({ tipsSeen: `${settings.tipsSeen} ${tip.id}`.trim() });
+  }
+}

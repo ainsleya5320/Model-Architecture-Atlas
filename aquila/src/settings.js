@@ -4,7 +4,7 @@ export const LEVELS = ['Easy', 'Normal', 'Hard'];
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
 export const settings = {
-  battle: 1, mouse: 1, invert: false, volume: 0.8, muted: read('aquila.mute') === '1', blood: read('aquila.blood') !== '0', quality: 'high',
+  battle: 1, mouse: 1, invert: false, volume: 0.8, muted: read('aquila.mute') === '1', blood: read('aquila.blood') !== '0', quality: 'high', tips: true, tipsSeen: '',
 };
 try { const kept = JSON.parse(read(KEY)); for (const k in settings) if (typeof kept?.[k] === typeof settings[k]) settings[k] = kept[k]; } catch { /* start from the defaults */ }
 
@@ -19,6 +19,7 @@ export function change(values) {
 
 const ROWS = [
   { key: 'battle', name: 'Battles', options: LEVELS.map((label, i) => [i, label]), say: (s) => ['The enemy comes straight at you, his nerve is weaker, and you can take half as much punishment again.', 'The enemy has a general, who will go round you, hold men back or stand off and shoot as he thinks best.', 'As normal, but his men are steadier and you are easier to kill.'][s.battle] + ' Takes effect from the next battle.' },
+  { key: 'tips', name: 'Tips in battle', options: [[true, 'On'], [false, 'Off']], say: () => 'Each is shown once. Press On to see them all again.' },
   { key: 'mouse', name: 'Mouse speed', range: [0.3, 2.5, 0.1], show: (v) => `${Math.round(v * 100)}%` },
   { key: 'invert', name: 'Look up and down', options: [[false, 'As usual'], [true, 'Inverted']] },
   { key: 'volume', name: 'Volume', range: [0, 1, 0.05], show: (v) => `${Math.round(v * 100)}%` },
@@ -43,7 +44,7 @@ export function openSettings() {
   el.addEventListener('click', (e) => {
     if (e.target === el || e.target.classList.contains('done')) return close();
     const r = ROWS.find((x) => x.key === e.target.closest('.row')?.dataset.key), i = e.target.dataset.i;
-    if (r && i !== undefined) { change({ [r.key]: r.options[i][0] }); draw(); }
+    if (r && i !== undefined) { change({ [r.key]: r.options[i][0], ...(r.key === 'tips' ? { tipsSeen: '' } : {}) }); draw(); }
   });
   document.addEventListener('keydown', key, true);
   document.body.append(el); draw(); el.querySelector('.done').focus();

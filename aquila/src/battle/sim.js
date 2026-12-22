@@ -6,6 +6,7 @@
 // rear), directional attacks and blocks, javelins, archers, and cavalry that charges home, fights,
 // pulls out and comes again.
 
+import { General } from './general.js';
 import { rampartHeight, gapAt, ladderHeight, climbTime, wallTop, engineAt, RAM_BEAT } from './rampart.js';
 import { houseMap, outOf } from './houses.js';
 
@@ -244,7 +245,7 @@ export class Battle {
    * March units to the places given: plan = [{ u, x, z, facing, cols }] (see formation.js). They form up there and hold.
    * Men on a wall keep to it, and nobody is marched through one: a storming party goes no nearer than its foot.
    */
-  send(plan, run = false) {
+  send(plan, run = false, quiet = false) {
     let n = 0;
     for (const { u, x, z, facing, cols } of plan) {
       if (u.routed || u.alive === 0 || u.garrison) continue;
@@ -255,11 +256,11 @@ export class Battle {
       if (this.rampart) { const R = this.rampart, lim = R.face - 6; if (this.depth(d.z) > lim) d.z = this.town.front + this.town.side * lim; }
       n++;
     }
-    if (n) this.events.push({ type: 'order', name: 'go', group: 'all' });
+    if (n && !quiet) this.events.push({ type: 'order', name: 'go', group: 'all' });
     return n;
   }
   /** Set units on one body of the enemy and no other. When it is broken they halt, unless there is more fighting at hand. */
-  setOn(units, prey) {
+  setOn(units, prey, quiet = false) {
     let n = 0;
     for (const u of units) {
       if (u.routed || u.alive === 0) continue;
@@ -268,7 +269,7 @@ export class Battle {
       else u.order = u.mounted ? 'charge' : 'advance';
       n++;
     }
-    if (n) this.events.push({ type: 'order', name: 'charge', group: 'all' });
+    if (n && !quiet) this.events.push({ type: 'order', name: 'charge', group: 'all' });
     return n;
   }
   /** The anchor is the front-rank centre; after a halt, put it ahead of the unit's centre of mass. */
@@ -289,9 +290,13 @@ export class Battle {
 
   preyGone(u) {
     u.prey = null; u.cav = null;
+    if (u.led && !u.mounted) { u.order = 'advance'; return; }
     const e = this.nearestEnemyUnit(u);
     if (!e || Math.hypot(e.cx - u.cx, e.cz - u.cz) > 22) { u.order = 'hold'; u.anchor.x = u.cx; u.anchor.z = u.cz; if (e) u.facing = Math.atan2(e.cx - u.cx, e.cz - u.cz); this.frontToCentre(u); }
   }
+
+  /** Give the enemy a general with a mind of his own (not in a storm: a wall leaves him little to decide). skill: 1 or 2. */
+  lead(skill = 1) { if (!this.rampart && skill > 0) this.general = new General(this, TEAM.GAUL, skill); }
 
   // ---------- main step ----------
   step(dt) {
@@ -299,6 +304,7 @@ export class Battle {
     this.time += dt;
     this.rebuildGrid();
     if (this.rampart) this.stormStep(dt);
+    if (this.general) this.general.step(dt);
     for (const u of this.units) this.updateUnit(u, dt);
     const ph = this.player && this.player.horse;
     if (ph) { const p = this.player; if (p.mounted) { ph.x = p.x; ph.z = p.z; ph.yaw = p.yaw; ph.speed = Math.abs(p.speed); ph.hAnim = p.hAnim; ph.hT = p.hT; ph.hPrev = p.hPrev; ph.hPrevT = p.hPrevT; ph.hBlend = p.hBlend; } else this.looseHorse(p, ph, dt); }
@@ -362,7 +368,8 @@ export class Battle {
       // The enemy waits, comes on at a walk, then breaks into a charge. A defending enemy stands
       // its ground until the player's line comes close (or patience runs out).
       const wake = this.enemyDefends ? (dist < 48 || this.time > 80 ? 0 : 1e9) : (u.wake ?? 6);
-      if (!u.awake) { if (this.time > wake) { u.awake = true; u.order = 'advance'; u.wokeAt = this.time; } }
+      if (u.led) { if (u.order === 'advance' && dist < 38 && !u.bow && !u.mounted) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u }); } } // (see general.js)
+      else if (!u.awake) { if (this.time > wake) { u.awake = true; u.order = 'advance'; u.wokeAt = this.time; } }
       else if (u.mounted) {
         // horsemen hang back until the foot are nearly at grips, then go for a flank
         if (u.order === 'advance' && (this.melee || this.time > u.wokeAt + 28 || !this.footStillFar(u.team, 34))) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u, mounted: true }); }
@@ -472,6 +479,7 @@ export class Battle {
       let best = null, bd = Infinity;
       this.near(a.x, a.z, Math.min(range, 14), (b, d2) => {
         if (b.team === a.team || Math.abs(b.y - a.y) > 1.9) return; // a man up on the wall is out of reach of one at its foot
+        if (b.routing && u.enemyDist < 90 && (b.x - u.cx) ** 2 + (b.z - u.cz) ** 2 > 400) return; // runaways are not chased off the field while there are others still to beat
         if (u.prey && b.unit !== u.prey && d2 > 5) return; // set on somebody else: only a man in his way will do
         const score = d2 + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0);
         if (score < bd) { bd = score; best = b; }

@@ -156,6 +156,7 @@ Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map
 | Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
 | R | Rally nearby men (30 s cooldown) |
 | M | Sound on or off |
+| B | Blood shown or hidden (the choice is remembered) |
 | Esc | Pause |
 
 A shield stops a blow from any side in front of you, at a cost in stamina. Meeting the blow from the
@@ -197,10 +198,12 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
 | `src/soldier/labour.js`, `ik.js` | Work poses made in code: pushing an engine, swinging the ram, carrying a ladder, heaving one off, serving a bolt-thrower. |
+| `src/soldier/mirror.js` | Turns a clip left for right, so that two recorded falls make four. |
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
 | `src/world/fire.js` | Flames, smoke, and the dust and blood of the field: pools of soft puffs. |
 | `src/battle/pins.js` | Arrows and javelins that stay in the men and shields they hit, and the javelin in a thrower's hand. |
+| `src/battle/marks.js` | What a battle leaves behind: churned ground and trampled grass, stains where men fell, dirt and blood on the men. Only for show (`B` hides the blood). |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
 | `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up; `tools/cavalry.html` shows horses and riders. |
@@ -244,8 +247,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
   off beside his horse. The whistle is synthesised. No horse
   archers, slingers or elephants.
-- Archers fight hand to hand with bare fists if it comes to that (no knife is modelled), and arrows
-  that strike a man or a shield vanish; only misses stay standing in the turf.
+- Archers fight hand to hand with bare fists if it comes to that (no knife is modelled).
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes, forts or bridges. The roads and halts are traced from the painted map, but the sea
   lanes are shortest courses over water and do not follow the dashed lanes painted on it; where
@@ -277,6 +279,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
+- Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and men do not leave footprints.
 - Close up, hair still ends in a ragged edge, and sleeves stand stiffly off the arm in some poses.
 
 See `CREDITS.md` for asset licences.

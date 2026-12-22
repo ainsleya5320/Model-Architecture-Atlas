@@ -76,6 +76,18 @@ export function labourClips(rig, { stand, walk, jog, free, freeWalk }) {
     const a = u * Math.PI * 2;
     brace(o, 0.06, -0.04, ankle, 0.2, 0.24); lean('spine_01', 0.24 + 0.05 * Math.sin(a)); lean('neck_01', -0.14); hands(o, 1.0 + 0.1 * Math.cos(a), 0.45 + 0.1 * Math.sin(a), 0.17);
   }, { duration: 1.1 });
+  // the enemy is running: blade (or fist) thrown up, twice to the breath, chest out and head back
+  const cheer = (u, o) => {
+    const s = 0.5 - 0.5 * Math.cos(u * Math.PI * 4), side = Math.sin(u * Math.PI * 2);
+    lean('spine_01', -0.1 - 0.05 * s); lean('neck_01', -0.16);
+    const at = new V3(o.x - 0.36 - 0.05 * side, o.y + 1.76 + 0.2 * s, o.z + 0.12);
+    limb(...arm('r'), at, new V3(-1, -0.25, 0.1));
+    // the wrist is cocked so that what he holds (it lies along the hand's own z) points at the sky, not at his helmet
+    const z = new V3(-0.1 + 0.12 * side, 1, 0.32).normalize(), y = at.clone().sub(worldP(B('lowerarm_r'))).normalize();
+    y.addScaledVector(z, -y.dot(z)).normalize();
+    setWorld(B('hand_r'), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)));
+  };
+  for (const [name, src] of [['cheer', stand], ['b_cheer', free]]) over(name, src, ['spine_01', 'neck_01', ...arm('r')], cheer, { duration: 1.3 });
   // a ladder at the hip: the right hand has the near rail, the shield stays on the other arm
   const grip = (u, o) => limb(...arm('r'), new V3(o.x - 0.36, o.y + 1.0, o.z + 0.08), new V3(-0.5, -0.3, -1));
   for (const [name, src] of [['c_stand', stand], ['c_walk', walk], ['c_jog', jog]]) over(name, src, arm('r'), grip, { data: { speed: src.userData.speed } });

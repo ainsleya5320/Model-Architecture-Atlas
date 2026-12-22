@@ -88,7 +88,7 @@ export class Crowd {
         for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'tintMask', 'color', 'held']) g.setAttribute(k, base.attributes[k]);
         g.setIndex(simplified(base, ratio));
         const attr = (name, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
-        const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 4) }; // skin colour, and which face
+        const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 4), wear: attr('iWear', 2) }; // skin colour, and which face
         g.instanceCount = 0;
         const far = li === 2;
         const mesh = new THREE.Mesh(g, far ? matFar : matNear);
@@ -110,13 +110,13 @@ export class Crowd {
   }
 
   /** Queues one soldier for this frame. tint: { cloth, accent, skin } as [r,g,b] linear, and face: which of the faces (0 if left out). stow: what he has put away. */
-  add(type, x, y, z, yaw, rowA, rowB, blend, scale, tint, stow = 0) {
+  add(type, x, y, z, yaw, rowA, rowB, blend, scale, tint, stow = 0, dirt = 0, blood = 0) {
     const dx = x - this.camPos.x, dz = z - this.camPos.z, d2 = dx * dx + dz * dz;
     if (d2 < 0.8 && Math.abs(y + 1 - this.camPos.y) < 1.6 && scale > 0.6) return; // a man the camera is standing inside would only block the view
     const i = this.n++;
     if (i >= this.queue.length) this.queue.push({});
     const q = this.queue[i];
-    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2;
+    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2; q.dirt = dirt; q.blood = blood;
   }
 
   /** Sorts the queue by distance and hands out detail levels: a budget for each level as well as a range. */
@@ -134,6 +134,7 @@ export class Crowd {
       let o = i * 4;
       a.posYaw.array[o] = q.x; a.posYaw.array[o + 1] = q.y; a.posYaw.array[o + 2] = q.z; a.posYaw.array[o + 3] = q.yaw;
       a.anim.array[o] = q.rowA; a.anim.array[o + 1] = q.rowB; a.anim.array[o + 2] = q.blend; a.anim.array[o + 3] = q.scale + q.stow * 4;
+      a.wear.array[i * 2] = q.dirt; a.wear.array[i * 2 + 1] = q.blood;
       o = i * 3;
       a.cloth.array[o] = t.cloth[0]; a.cloth.array[o + 1] = t.cloth[1]; a.cloth.array[o + 2] = t.cloth[2];
       a.accent.array[o] = t.accent[0]; a.accent.array[o + 1] = t.accent[1]; a.accent.array[o + 2] = t.accent[2];

@@ -83,6 +83,7 @@ export class Battle {
     this.rampart = null; // and its wall, when the town is being stormed (see rampart.js)
     this.home = -1; // the team whose town it is
     this.result = null; // 'victory' | 'defeat'
+    this.endedAt = 0;
     this.melee = false; // set once the lines first meet
     this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false, call: false, strike: 0 /* seconds a click is still remembered for */, bash: false };
     this.rallyCooldown = 0;
@@ -405,6 +406,9 @@ export class Battle {
   }
 
   // ---------- soldiers ----------
+  /** The day is won and this man has seen it: he lets the beaten run and stands where he is. */
+  content(a) { return !!this.result && !this.withdrawn && !(a.climb > 0) && a.team === (this.result === 'victory' ? TEAM.ROME : TEAM.GAUL) && this.time > this.endedAt + 0.5 + a.seed * 1.3; }
+
   updateSoldier(a, dt) {
     const u = a.unit, st = a.st;
     a.stateT += dt; a.cooldown -= dt; a.think -= dt; a.flanked = Math.max(0, a.flanked - dt);
@@ -431,7 +435,8 @@ export class Battle {
       a.target = best;
     }
     let t = a.target;
-    if (t && (t.dead || t.gone)) t = a.target = null;
+    const content = this.content(a);
+    if (t && (t.dead || t.gone || content)) t = a.target = null;
 
     // --- where to stand ---
     let gx, gz, face = u.facing, maxSpeed = 1.5, engaging = false;
@@ -461,6 +466,7 @@ export class Battle {
       }
     }
 
+    if (content) { gx = a.x; gz = a.z; face = a.yaw; }
     if (a.state === 'attack' && (a.kind === 'throw' || a.kind === 'shoot') && a.aim) face = Math.atan2(a.aim.x - a.x, a.aim.z - a.z);
     else if (!engaging && u.mark && a.arrows > 0 && a.speed < 0.8) face = Math.atan2(u.mark.cx - a.x, u.mark.cz - a.z);
 
@@ -1529,7 +1535,8 @@ export class Battle {
       a.target = best;
     }
     let t = a.target;
-    if (t && (t.dead || t.gone)) t = a.target = null;
+    const content = this.content(a);
+    if (t && (t.dead || t.gone || content)) t = a.target = null;
 
     const slot = this.slotPos(u, a.slot, a._s || (a._s = {}));
     let gx = slot.x, gz = slot.z, max, face = u.facing, arrive = 0.5;
@@ -1542,6 +1549,7 @@ export class Battle {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3, stand = st.reach * 0.8 + (t.mounted ? 0.5 : 0);
       gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand; max = d > 6 ? st.speed * 0.7 : 3.4; arrive = 0.35; face = Math.atan2(dx, dz);
     } else max = u.order === 'follow' ? (ds > 4 ? 7 : 3) : ds > 9 ? st.speed * 0.8 : ds > 2.5 ? 4 : 1.7;
+    if (content) { gx = a.x; gz = a.z; max = 0; face = a.yaw; }
 
     const busy = a.state !== 'idle';
     if (busy) this.advanceState(a, dt);
@@ -1830,8 +1838,8 @@ export class Battle {
     }
     let rome = 0, gaul = 0;
     for (const u of this.units) if (!u.routed && u.alive > 0) { if (u.team === TEAM.ROME) rome++; else gaul++; }
-    if (gaul === 0) { this.result = 'victory'; this.events.push({ type: 'result', result: 'victory' }); }
-    else if (rome === 0) { this.result = 'defeat'; this.events.push({ type: 'result', result: 'defeat' }); }
+    if (gaul === 0) { this.endedAt = this.time; this.result = 'victory'; this.events.push({ type: 'result', result: 'victory' }); }
+    else if (rome === 0) { this.endedAt = this.time; this.result = 'defeat'; this.events.push({ type: 'result', result: 'defeat' }); }
   }
 
   count(team) {

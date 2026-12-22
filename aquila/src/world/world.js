@@ -37,6 +37,12 @@ export const TERRAINS = {
   heath: { label: 'a dry, open heath', roll: 2.4, fine: 0.8, slope: 0, dry: 0.3, dirt: 0.07, tint: [1.12, 1.0, 0.84], copses: 0, fog: 0.0021 },
 };
 // The field in use. `town` (when a battle is fought before one) = { side, front, half, depth, level, rise, walled, gate }.
+/** What the battle has done to the ground (see battle/marks.js): red, how far it is churned up; green, how far it is stained. */
+export const MARKS = (() => {
+  const size = 512, data = new Uint8Array(size * size * 2), texture = new THREE.DataTexture(data, size, size, THREE.RGFormat);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.unpackAlignment = 1; texture.needsUpdate = true;
+  return { size, span: 284, data, texture }; // span: metres from edge to edge
+})();
 const F = { ...TERRAINS.meadow, kind: 'meadow', ox: 0, oz: 0, uphill: 1, town: null };
 const TOWN = { half: 108, depth: 74, rise: 0.075, gate: 3.6 };
 
@@ -136,11 +142,11 @@ function makeTerrain(tex) {
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true;
   const mat = new THREE.MeshStandardMaterial({ map: tex.terrain_grass_col, normalMap: tex.terrain_grass_nor, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
   mat.normalScale.set(0.9, 0.9);
-  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
+  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise; uniform vec2 uBias; uniform vec3 uTint; uniform vec4 uTown;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise; uniform vec2 uBias; uniform vec3 uTint; uniform vec4 uTown; uniform sampler2D tMarks;')
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
@@ -153,12 +159,16 @@ function makeTerrain(tex) {
           float road = (1.0 - smoothstep(1.4, 3.4, abs(wp.x + (n1 - 0.5) * 9.0))) * smoothstep(-78.0, -50.0, td) * step(td, 4.0);
           wDirt = max(wDirt, min(1.0, max(tIn, road) * (0.5 + n2 * 0.75)));
         }
+        vec2 mk = texture2D(tMarks, tuv * ${(TILE / MARKS.span).toFixed(6)} + 0.5).rg;
+        wDirt = max(wDirt, smoothstep(0.12, 0.85, mk.r * (0.5 + n2 * 1.1)) * 0.92);
+        float wet = smoothstep(0.18, 0.7, mk.g * (0.55 + texture2D(tNoise, tuv * 0.9 + 0.2).r * 1.0));
         // each layer is sampled at two scales so the repeat does not show from a distance
         vec3 cGrass = mix(texture2D(map, tuv).rgb, texture2D(map, tuv * 0.19 + 0.3).rgb, 0.45);
         vec3 cDry = mix(texture2D(tDry, tuv * 0.8).rgb, texture2D(tDry, tuv * 0.17 + 0.6).rgb, 0.45);
         vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
         vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * vec3(0.6, 0.56, 0.5), wDirt);
         ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r) * uTint;
+        ground = mix(ground, ground * vec3(0.42, 0.16, 0.13) + vec3(0.006, 0.0, 0.0), wet * 0.85);
         diffuseColor.rgb *= ground;`)
       .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', '(mix(mix(texture2D(normalMap, tuv).xyz, texture2D(tDryN, tuv * 0.8).xyz, wDry), texture2D(tDirtN, tuv * 0.7).xyz, wDirt) * 2.0 - 1.0)');
   };
@@ -250,12 +260,15 @@ function makeGrass(count, radius) {
   const N = geo.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); // lit like the ground it stands on
   const mat = new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.5 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = WIND;
+    sh.uniforms.uWind = WIND; sh.uniforms.tMarks = { value: MARKS.texture };
     // fade tufts into the ground texture with distance instead of popping
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace('#include <project_vertex>', `
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind; uniform sampler2D tMarks;').replace('#include <project_vertex>', `
       vec4 wp = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       float gd = distance(wp.xyz, cameraPosition);
       transformed.y *= 1.0 - smoothstep(55.0, 95.0, gd);
+      vec2 mk = texture2D(tMarks, wp.xz / ${MARKS.span.toFixed(1)} + 0.5).rg;
+      float trod = max(smoothstep(0.06, 0.6, mk.r), smoothstep(0.1, 0.6, mk.g) * 0.7); // trampled flat, and thinned out
+      transformed.y *= 1.0 - 0.86 * trod; transformed.xz *= 1.0 - 0.4 * trod;
       // gusts run across the field: the tops of the blades bend, their feet stay
       float gust = uWind * 1.9 - wp.x * 0.35 - wp.z * 0.26, bend = (sin(gust) + 0.5 * sin(gust * 2.3 + wp.x * 1.7) + 0.6) * 0.045 * uv.y;
       transformed.x += bend * dot(vec2(0.8, 0.6), normalize(instanceMatrix[0].xz)); transformed.z += bend * dot(vec2(0.8, 0.6), normalize(instanceMatrix[2].xz));

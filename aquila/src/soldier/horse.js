@@ -17,6 +17,7 @@ export const HORSE_ACTIONS = {
   hIdle: { src: 'Idle', loop: true, follow: SEAT.bone },
   hWalk: { src: 'Walk', loop: true, speed: 1.7, follow: SEAT.bone },
   hTrot: { src: 'Trot', loop: true, speed: 3.7, follow: SEAT.bone }, // (see trot below)
+  hCanter: { src: 'Canter', loop: true, speed: 5.6, follow: SEAT.bone },
   hGallop: { src: 'Gallop', loop: true, speed: 8.2, follow: SEAT.bone },
   hDeath: { src: 'Death', follow: SEAT.bone },
   hHit: { src: 'Idle_HitReact1', follow: SEAT.bone },
@@ -76,7 +77,8 @@ export async function loadHorse(url = ASSETS.horse) {
   }
   for (const v of normals.values()) v.normalize();
 
-  gltf.animations.push(trot(gltf.scene, bones, gltf.animations.find((c) => c.name === 'Walk')));
+  const clip = (name) => gltf.animations.find((c) => c.name === name);
+  gltf.animations.push(regait(gltf.scene, bones, clip('Walk'), TROT), regait(gltf.scene, bones, clip('Gallop'), CANTER));
   const rig = { scene: gltf.scene, skeleton, bones, boneIndex, clips: gltf.animations, body: { position, skinIndex, skinWeight, count: n } };
   const mb = new MeshBuilder(rig), uv = [0, 0];
   const put = (p, nn, weights, kind) => {
@@ -119,11 +121,16 @@ export async function loadHorse(url = ASSETS.horse) {
 }
 
 /**
- * A trot, which the model lacks, made out of its walk. The hind legs are moved on half a stride, so that each
- * swings with the foreleg across from it; all four reach further; and the whole animal springs from one pair to the other.
+ * Two gaits the model lacks, made out of ones it has by moving its legs on or back within the stride.
+ * The trot comes from the walk: the hind legs go half a stride on, so that each swings with the foreleg across from it, all
+ * four reach further, and the animal springs from one pair to the other. The canter comes from the gallop, gathered in:
+ * one hind foot, then the other with the foreleg across from it, then the leading foreleg, and a moment with none.
+ * shift: how far each kind of leg is moved on; or beats: when in the stride each foot (FL, FR, BL, BR) is to be furthest forward.
  */
-function trot(scene, bones, walk) {
-  const N = 28, TIME = 0.72, REACH = 1.36, SPRING = 0.2, mixer = new THREE.AnimationMixer(scene), kept = bones.map((b) => [b.position.clone(), b.quaternion.clone()]);
+const TROT = { name: 'Trot', time: 0.72, reach: 1.36, spring: 0.2, springs: 2, neck: 0.45, body: 1, shift: [0, 0, 0.5, 0.5] };
+const CANTER = { name: 'Canter', time: 0.62, reach: 0.8, spring: 0.16, springs: 1, neck: 0.6, body: 0.55, beats: [0.58, 0.32, 0.32, 0] };
+function regait(scene, bones, walk, { name, time: TIME, reach: REACH, spring: SPRING, springs, neck, body, shift, beats }) {
+  const N = 28, mixer = new THREE.AnimationMixer(scene), kept = bones.map((b) => [b.position.clone(), b.quaternion.clone()]);
   mixer.clipAction(walk).play();
   const by = Object.fromEntries(bones.map((b) => [b.name, b])), M4 = THREE.Matrix4;
   const poses = []; // the walk, frame by frame: every bone in its own frame and in the world
@@ -131,19 +138,24 @@ function trot(scene, bones, walk) {
   const mean = (b) => { const q = new THREE.Quaternion(0, 0, 0, 0), r = poses[0].get(b).q; for (const f of poses) { const o = f.get(b).q, s = r.dot(o) < 0 ? -1 : 1; q.x += o.x * s; q.y += o.y * s; q.z += o.z * s; q.w += o.w * s; } return q.normalize(); };
   const means = new Map(bones.map((b) => [b, mean(b)])), way = new V3();
   const scaled = (b, q, k) => { const m = means.get(b), d = m.clone().invert().multiply(q); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const a = 2 * Math.acos(Math.min(1, d.w)), s = Math.sqrt(Math.max(0, 1 - d.w * d.w)); if (s < 1e-4) return q.clone(); return m.clone().multiply(d.setFromAxisAngle(way.set(d.x / s, d.y / s, d.z / s), a * k)); };
-  const LEGS = [['FrontLowerLegL', 'IKFrontLegL', 'FFL', 0], ['FrontLowerLegR', 'IKFrontLegR', 'FFR', 0], ['BackLowerLegL', 'IKBackLegL', 'FFBL', 1], ['BackLowerLegR', 'IKBackLegR', 'FFBR', 1]];
+  const LEGS = [['FrontLowerLegL', 'IKFrontLegL', 'FFL'], ['FrontLowerLegR', 'IKFrontLegR', 'FFR'], ['BackLowerLegL', 'IKBackLegL', 'FFBL'], ['BackLowerLegR', 'IKBackLegR', 'FFBR']];
   const root = by.Body.parent, frames = [], feet = [], tmp = new M4(), one = new V3();
   const ground = Math.min(...poses.map((f) => Math.min(...LEGS.map((l) => f.get(by[l[2]]).m.elements[13]))));
+  if (beats) {
+    const front = LEGS.map((l) => { let k = 0; poses.forEach((f, i) => { if (f.get(by[l[2]]).m.elements[14] > poses[k].get(by[l[2]]).m.elements[14]) k = i; }); return k / N; });
+    shift = front.map((f, k) => f - beats[k]);
+  }
+  const trunk = beats ? (shift[2] + shift[3]) / 2 : 0; // the back goes with the hind legs
   for (let i = 0; i < N; i++) {
-    const at = (hind) => poses[(i + (hind ? N / 2 : 0)) % N];
+    const at = (k) => poses[(((i + Math.round((k < 0 ? trunk : shift[k]) * N)) % N) + N) % N];
     for (const b of bones) {
-      const hind = /^Back(Shoulder|Leg|UpperLeg|LowerLeg)/.test(b.name), leg = hind || /^Front/.test(b.name), s = at(hind).get(b);
-      b.position.copy(s.p); b.quaternion.copy(leg ? scaled(b, s.q, REACH) : /^(Neck|Head)/.test(b.name) ? scaled(b, s.q, 0.45) : s.q);
+      const hind = /^Back(Shoulder|Leg|UpperLeg|LowerLeg)/.test(b.name), leg = hind || /^Front/.test(b.name), s = at(leg ? (hind ? 2 : 0) + (/R$/.test(b.name) ? 1 : 0) : -1).get(b);
+      b.position.copy(s.p); b.quaternion.copy(leg ? scaled(b, s.q, REACH) : /^(Neck|Head)/.test(b.name) ? scaled(b, s.q, neck) : body < 1 ? scaled(b, s.q, body) : s.q);
     }
     scene.updateMatrixWorld(true);
     // each foot keeps the hold on its leg that it had in the walk
-    for (const [low, ik, , hind] of LEGS) {
-      const s = at(hind); tmp.copy(s.get(by[low]).m).invert().multiply(s.get(by[ik]).m).premultiply(by[low].matrixWorld).premultiply(by[ik].parent.matrixWorld.clone().invert());
+    for (const [k, [low, ik]] of LEGS.entries()) {
+      const s = at(k); tmp.copy(s.get(by[low]).m).invert().multiply(s.get(by[ik]).m).premultiply(by[low].matrixWorld).premultiply(by[ik].parent.matrixWorld.clone().invert());
       tmp.decompose(by[ik].position, by[ik].quaternion, one);
     }
     scene.updateMatrixWorld(true);
@@ -151,19 +163,19 @@ function trot(scene, bones, walk) {
     frames.push(new Map(bones.map((b) => [b, { p: b.position.clone(), q: b.quaternion.clone(), m: b.matrixWorld.clone() }])));
   }
   // the pair on the ground carries him; between the two he is clear of it
-  const apart = feet.map((f) => f[0][2] - f[1][2]), top = apart.indexOf(Math.max(...apart)), low = feet.map((f) => Math.min(...f.map((q) => q[1])));
+  const apart = feet.map((f) => f[0][2] - f[1][2]), top = beats ? Math.round(0.95 * N) : apart.indexOf(Math.max(...apart)), low = feet.map((f) => Math.min(...f.map((q) => q[1])));
   const drop = low.map((_, i) => { let s = 0; for (let k = -2; k <= 2; k++) s += low[(i + k + N) % N]; return s / 5; });
   const inv = root.matrixWorld.clone().invert(), up = new V3();
   const values = new Map(bones.map((b) => [b, { p: [], q: [] }]));
   for (let j = 0; j <= N; j++) {
-    const i = j % N, lift = ground - drop[i] + SPRING * (0.5 + 0.5 * Math.cos(((i - top) / N) * Math.PI * 4)) ;
+    const i = j % N, lift = ground - drop[i] + SPRING * (0.5 + 0.5 * Math.cos(((i - top) / N) * Math.PI * 2 * springs)) ** (beats ? 4 : 1) ;
     up.set(0, lift, 0).transformDirection(inv).multiplyScalar(lift * new V3().setFromMatrixScale(inv).x * Math.sign(lift || 1));
     for (const b of bones) { const f = frames[i].get(b), v = values.get(b), p = b.parent === root ? f.p.clone().add(up) : f.p; v.p.push(p.x, p.y, p.z); v.q.push(f.q.x, f.q.y, f.q.z, f.q.w); }
   }
   mixer.stopAllAction(); mixer.uncacheRoot(scene); bones.forEach((b, i) => { b.position.copy(kept[i][0]); b.quaternion.copy(kept[i][1]); }); scene.updateMatrixWorld(true);
   const times = Array.from({ length: N + 1 }, (_, i) => (i / N) * TIME), tracks = [];
   for (const [b, v] of values) tracks.push(new THREE.VectorKeyframeTrack(b.name + '.position', times, v.p), new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, v.q));
-  return new THREE.AnimationClip('Trot', TIME, tracks);
+  return new THREE.AnimationClip(name, TIME, tracks);
 }
 
 /** What `make` adds to the mesh, as a list of its own. */

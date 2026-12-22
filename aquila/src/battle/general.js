@@ -78,8 +78,12 @@ export class General {
         const bows = this.of('bows'), left = bows.reduce((s, u) => s + u.agents.reduce((t, a) => t + (a.dead ? 0 : a.arrows), 0), 0), had = this.arrows ||= left || 1;
         const enough = b.melee || gap < 40 || left < had * 0.35 || b.time - this.t0 > 70 || !bows.length;
         if (enough) { this.plan = 'press'; for (const u of line) this.tell(u, 'advance'); } else for (const u of line) if (gap < 62 && u.order === 'advance') this.tell(u, 'hold');
-      } else if (this.plan === 'stand' && gap < 40) for (const u of line) if (u.order === 'hold' && dist(u, this.nearest(u, foes)) < 40) this.tell(u, 'advance');
-      for (const u of line) if (u.order === 'hold' && b.melee && !u.engaged) this.tell(u, 'advance');
+      } else if (this.plan === 'stand') for (const u of line) {
+        // men who come on at the run are met with javelins from a standing line, and with a rush only at the last
+        const e = this.nearest(u, foes), d = dist(u, e), rushed = e.group === 'foot' && (e.order === 'charge' || (e.order === 'go' && e.dest.run));
+        if (u.order === 'hold' && !u.engaged && d < (rushed ? 15 : 40)) this.tell(u, rushed ? 'charge' : 'advance');
+      }
+      for (const u of line) if (u.order === 'hold' && b.melee && !u.engaged && (this.plan !== 'stand' || dist(u, this.nearest(u, foes)) > 32)) this.tell(u, 'advance');
       this.goRound(S); this.useReserve(S, line);
     }
     this.bowmen(foes, S); this.horsemen(foes, S);
@@ -87,7 +91,8 @@ export class General {
   begin() {
     this.phase = 'on'; this.t0 = this.b.time;
     const kept = new Set([...this.kept, ...this.wings.map((w) => w.u)]);
-    for (const u of this.of('foot')) if (!kept.has(u)) this.tell(u, 'advance');
+    const rushed = this.plan === 'stand' && this.foes.some((e) => e.group === 'foot' && (e.order === 'charge' || (e.order === 'go' && e.dest.run)));
+    for (const u of this.of('foot')) if (!kept.has(u)) { if (rushed) u.awake = true; else this.tell(u, 'advance'); }
     for (const u of this.of('bows')) this.tell(u, 'advance');
   }
   /** Standing to arms, they turn to meet whoever is coming. */
@@ -142,7 +147,8 @@ export class General {
     for (const u of this.of('horse')) {
       if (u.prey && live(u.prey)) continue;
       const near = this.nearest(u, foes); if (!near) continue;
-      const rider = foes.find((e) => e.mounted && (dist(e, u) < 40 || bows.some((v) => dist(e, v) < 45) || (e.order === 'charge' && dist(e, u) < 80)));
+      // once the lines have met, horsemen are only worth stopping close by: the backs of the enemy's foot are worth more
+      const rider = foes.find((e) => e.mounted && (dist(e, u) < (b.melee ? 22 : 40) || bows.some((v) => dist(e, v) < 45) || (!b.melee && e.order === 'charge' && dist(e, u) < 80)));
       const alone = this.phase === 'on' && b.time - this.t0 > 10 ? foes.find((e) => e.bow && !e.engaged && dist(e, u) < 90 && !foes.some((f) => f.group === 'foot' && !f.engaged && dist(f, e) < 16)) : null;
       const prey = rider || alone || (dist(u, near) < 24 ? near : null);
       if (prey) { this.at(u, prey); continue; }

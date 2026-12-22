@@ -2,6 +2,8 @@
 // drawn, and units set on one body of the enemy go for that one. Usage: npm run orders
 import { standardBattle, TEAM } from '../src/battle/sim.js';
 import { gather, line, widthOf } from '../src/battle/formation.js';
+import { battleFromArmies } from '../src/battle/scenario.js';
+import { makeRampart } from '../src/battle/rampart.js';
 let bad = 0;
 const check = (name, ok, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok ' : 'BAD'} ${name}${note ? '  ' + note : ''}`); };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -37,5 +39,20 @@ const off = (b, u) => { let s = 0, n = 0; for (const a of u.agents) if (!a.dead)
   // pulled out of a melee
   const b = make(2, false), mine = b.units.filter((u) => u.team === TEAM.ROME); run(b, 50); const u = mine.find((v) => v.engaged && !v.routed);
   if (u) { b.send([{ u, x: u.cx, z: u.cz - 40, facing: 0, cols: u.cols }], true); run(b, 14); check('a unit can be pulled out of a fight', u.routed || u.anchor.z < -30, `at ${u.cz.toFixed(0)}, ${u.alive} left`); } else check('a unit can be pulled out of a fight', false, 'none was engaged');
+}
+for (const walls of [1, 2]) {
+  // the garrison of a wall sent about it
+  const army = (l) => ({ name: 'x', colour: '#888', units: l.map(([type, men], i) => ({ type, men, xp: 0, name: type + i })) }), what = walls > 1 ? 'stone wall' : 'palisade';
+  const post = (i, x, d) => {
+    const town = { side: -1, front: -30, gate: 3.6, walled: true, rampart: makeRampart({ walls, gate: 3.6, half: 108, works: { ram: 0, tower: 0, mine: 0 }, seed: 1 }) }, R = town.rampart;
+    const b = battleFromArmies({ seed: 1, heightAt: () => 0, mine: army([['legionary', 80], ['legionary', 80], ['legionary', 60], ['archer', 24]]), theirs: army([['tribesman', 90]]), enemyAttacks: true, town });
+    b.general = null; for (const u of b.units) if (u.team === TEAM.GAUL) { u.wake = 1e9; u.led = false; u.anchor.z += 60; for (const a of u.agents) a.z += 60; }
+    const mine = b.units.filter((u) => u.garrison), n = b.post([mine[i]], x, d < 0 ? d : d > 1 ? R.inside + d : d); run(b, 45);
+    return { n, u: mine[i], all: mine.every((u) => off(b, u) < 0.8 && u.agents.every((a) => b.depth(a.z) > R.d0 - 0.3)), y: mine[i].agents.reduce((s, a) => s + a.y, 0) / mine[i].agents.length, H: R.H };
+  };
+  let r = post(0, -45, 1); check(`${what}: a unit goes along the wall, past the gate`, r.all && r.u.cx < -35 && r.y > r.H * 0.9, `at ${r.u.cx.toFixed(0)}, ${r.y.toFixed(1)} m up`);
+  r = post(0, -20, 1); check(`${what}: sent to a stretch that is held, it changes places`, r.all && r.u.cx < -15);
+  r = post(1, 5, 8); check(`${what}: it comes down into the street`, r.all && r.y < 0.2);
+  r = post(0, 20, -9); check(`${what}: it will not go outside`, r.n === 0 && r.all);
 }
 console.log(bad ? `${bad} BAD` : 'all well'); process.exit(bad ? 1 : 0);

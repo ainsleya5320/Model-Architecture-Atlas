@@ -27,7 +27,7 @@ export const TIMING = {
   bash: { duration: 1.1, hit: 0.13 }, block: { duration: 0.83 }, hit: { duration: 0.33 }, hitHead: { duration: 0.43 }, stagger: { duration: 1.07 },
   death: { duration: 2.4 }, deathBack: { duration: 0.83 },
   walk: { speed: 1.25 }, jog: { speed: 2.9 }, sprint: { speed: 4.6 }, creep: { speed: 0.8 },
-  hWalk: { speed: 1.7 }, hTrot: { speed: 3.7 }, hGallop: { speed: 8.2 }, hDeath: { duration: 1.0 }, hHit: { duration: 0.8 },
+  hWalk: { speed: 1.7 }, hTrot: { speed: 3.7 }, hCanter: { speed: 5.6 }, hGallop: { speed: 8.2 }, hDeath: { duration: 1.0 }, hHit: { duration: 0.8 },
 };
 
 export const STATS = {
@@ -60,6 +60,10 @@ const BOLT = 42, GUN_FOOT = 2.4; // how fast a bolt flies (m/s, level); how far 
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 // Overall deadliness of a landed blow; lower means longer battles.
 export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.8 };
+// Standing orders in a fight. hold, wall: how far a man goes from his place to get at somebody; in a line at grips the rear
+// ranks step up. A shield wall stops a blow for a share of the usual effort (cost) and strikes from behind cover (cover:
+// how much of his guard a man keeps while he does). run: what a run at the enemy takes out of a man, a second.
+export const STAND = { hold: 2.6, holdEngaged: 5, wall: 1.7, wallEngaged: 2.6, cost: 0.85, cover: 0.5, run: 5, blown: 20, volley: 25 };
 // The player's own blows: how soon after one lands (or is stopped, or meets nothing) the next blow or a guard can follow; how
 // long a click is remembered; and the barge with the shield.
 const FOLLOW = { wound: 0.3, block: 0.42, miss: 0.38 }, CLICK = 0.4;
@@ -226,7 +230,7 @@ export class Battle {
     for (const u of units || this.units.filter((u) => u.team === TEAM.ROME && (group === 'all' || u.group === group))) {
       if (u.routed) continue;
       let o = name;
-      u.prey = u.dest = null;
+      u.prey = u.dest = null; u.posted = false;
       if (o === 'wall' && u.group !== 'foot') o = 'hold'; // only infantry can lock shields
       // "Everyone charge" is not taken literally by those it would get killed: the archers close to
       // bowshot, and the horse keep pace with the foot until it is at grips, then go in.
@@ -289,6 +293,44 @@ export class Battle {
     return fitted.length;
   }
   /** Set units on one body of the enemy and no other. When it is broken they halt, unless there is more fighting at hand. */
+  /**
+   * Post units of a garrison somewhere along their wall, or in the street behind it, side by side about x.
+   * depth: how far in from the wall the place is. Men already there change places with them. Returns how many went; none will go outside.
+   */
+  post(units, x, depth) {
+    const R = this.rampart, t = this.town, list = units.filter((u) => u.garrison && !u.routed && u.alive > 0).sort((a, b) => a.cx - b.cx);
+    if (!R || !list.length || depth < R.d0 - 1.5) return 0;
+    const up = depth < R.d1 + 1.2, width = (u) => (u.cols - 1) * u.spacing + 1.2;
+    for (const u of list) {
+      const n = u.alive, len = R.berths[0].len;
+      u.cols = up ? Math.max(4, Math.min(Math.floor(len / u.spacing), Math.ceil(n / 2))) : Math.max(4, Math.min(10, Math.ceil(n / 4)));
+    }
+    let at = x - list.reduce((w, u) => w + width(u), 0) / 2;
+    // no room: at the towers, and where the walkway comes down to a gateway or a breach
+    const taken = [...R.blocks.map((k) => [k.x - k.hw - 0.4, k.x + k.hw + 0.4]), ...R.gaps.map((g) => [g.x - g.half - R.Rx * 0.6, g.x + g.half + R.Rx * 0.6])];
+    for (const u of list) {
+      let w = width(u), mx = at + w / 2; at += w;
+      if (up) {
+        const edges = [[-1e9, -R.half + 1], ...taken, [R.half - 1, 1e9]].sort((a, b) => a[0] - b[0]);
+        let far = 1e9, spot = mx, room = w, from = -1e9;
+        for (const [a, b] of edges) {
+          if (a - from > 5) { const fit = Math.min(w, a - from), c = clamp(mx, from + fit / 2, a - fit / 2), d = Math.abs(c - mx) + (w - fit) * 1.5; if (d < far) { far = d; spot = c; room = fit; } }
+          from = Math.max(from, b);
+        }
+        mx = spot; if (room < w) { u.cols = Math.max(4, Math.floor((room - 1.2) / u.spacing) + 1); w = room; }
+        taken.push([mx - w / 2, mx + w / 2]);
+        // whoever holds that stretch already is relieved, and takes the place these men leave
+        const held = this.units.find((v) => v.garrison && v.team === u.team && !v.routed && v.alive > 0 && !list.includes(v) && this.depth(v.anchor.z) < R.d1 + 1.2 && Math.abs(v.anchor.x - mx) < (w + width(v)) * 0.35);
+        if (held) { held.anchor.x = u.anchor.x; held.anchor.z = u.anchor.z; held.order = 'hold'; held.prey = null; held.posted = true; }
+      }
+      u.order = 'hold'; u.prey = u.dest = u.cav = null; u.escort = false; u.auto = true; u.posted = true;
+      u.facing = t.side > 0 ? Math.PI : 0;
+      u.anchor.x = clamp(mx, -R.half + w / 2 + 1, R.half - w / 2 - 1);
+      u.anchor.z = t.front + t.side * (up ? R.d0 + (R.stone ? 0.95 : 0.6) : Math.max(R.inside + 4, Math.min(depth, R.inside + 26)));
+    }
+    this.events.push({ type: 'order', name: 'go', group: 'all' });
+    return list.length;
+  }
   setOn(units, prey, quiet = false) {
     let n = 0;
     for (const u of units) {
@@ -344,7 +386,7 @@ export class Battle {
   setLevel(n) {
     const p = this.player, k = [1.5, 1, 0.8][n];
     if (p) p.hp = p.maxHp = Math.round(p.maxHp * k);
-    this.levelNerve = [-6, 0, 6][n];
+    this.levelNerve = [-2, 5, 10][n];
     if (n > 0) this.lead();
   }
 
@@ -519,7 +561,7 @@ export class Battle {
   updateSoldier(a, dt) {
     const u = a.unit, st = a.st;
     a.stateT += dt; a.cooldown -= dt; a.think -= dt; a.flanked = Math.max(0, a.flanked - dt);
-    if (a.state === 'idle') a.stamina = Math.min(100, a.stamina + 7 * dt);
+    if (a.state === 'idle') a.stamina = a.speed > 3.5 ? Math.max(Math.min(a.stamina, STAND.blown), a.stamina - STAND.run * dt) : Math.min(100, a.stamina + 7 * dt);
 
     if (a.routing) return this.flee(a, dt);
     if (a.aloft) return this.tendGun(a, dt);
@@ -527,7 +569,7 @@ export class Battle {
     // --- perception ---
     if (a.think <= 0) {
       a.think = 0.3 + this.rand() * 0.2;
-      const range = u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : 4.5;
+      const range = u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
       let best = null, bd = Infinity;
       this.near(a.x, a.z, Math.min(range, 14), (b, d2) => {
         if (b.team === a.team || Math.abs(b.y - a.y) > 1.9) return; // a man up on the wall is out of reach of one at its foot
@@ -554,7 +596,7 @@ export class Battle {
     if (t) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3;
       face = Math.atan2(dx, dz);
-      const leash = u.order === 'charge' ? 1e9 : u.order === 'advance' ? 7 : u.order === 'wall' ? 1.7 : u.garrison ? 6 : 2.6;
+      const leash = u.order === 'charge' ? 1e9 : u.order === 'advance' ? 7 : u.order === 'wall' ? (u.engaged ? STAND.wallEngaged : STAND.wall) : u.garrison ? 6 : u.engaged ? STAND.holdEngaged : STAND.hold;
       const fromSlot = Math.hypot(slot.x - t.x, slot.z - t.z);
       if (fromSlot < leash + st.reach) {
         engaging = true;
@@ -759,7 +801,17 @@ export class Battle {
       o.via = true; o.x = x; o.z = Z(d);
       return o;
     }
-    if (gin === ain) return o;
+    if (gin === ain) {
+      // along the wall, a tower is gone round by the back
+      if (ain) for (const k of R.blocks) {
+        const way = Math.sign(gx - a.x) || 1, near = (k.x - a.x) * way - k.hw; // how far off its side is
+        if (Math.abs(gx - a.x) < 0.8 || near > 2.2 || near < -2 * k.hw - 0.4 || (gx - k.x) * way < -k.hw - 0.3) continue;
+        const clear = k.d + a.r + 0.35;
+        if (da < clear) { o.via = true; o.z = Z(clear + 0.4); o.x = near > -0.2 ? a.x + way * Math.max(0, near - a.r - 0.2) : gx; }
+        else if (this.depth(gz) < clear) { o.via = true; o.z = Z(clear + 0.4); }
+      }
+      return o;
+    }
     if (a.team === this.home && ain) { o.z = Z(R.d0 + 0.8); return o; }
     const nL = R.lanes.length;
     if (a.bear != null) {
@@ -1331,7 +1383,7 @@ export class Battle {
       let chance = (b.st.guard + TUNE.guardBonus) * (0.5 + 0.5 * (b.stamina / 100));
       if (b.climb > 0 && !b.span) chance *= Math.min(1, TUNE.ladderGuard * this.rampart.guard); // a man on a ladder has only half a hand for his shield
       if (side === 'flank') chance *= 0.45; else if (side === 'rear') chance = 0;
-      if (b.state === 'attack') chance *= 0.35; else if (b.state === 'hit') chance *= 0.5;
+      if (b.state === 'attack') chance *= b.unit?.order === 'wall' ? STAND.cover : 0.35; else if (b.state === 'hit') chance *= 0.5;
       if (b.unit && b.unit.order === 'wall' && side === 'front') chance = Math.min(0.93, chance + 0.3);
       if (a.isPlayer) {
         // a man who has just met this blow is ready for the same again; one from another side finds him slower
@@ -1352,7 +1404,7 @@ export class Battle {
         if (!b.isPlayer) { b.state = 'block'; b.stateT = 0; this.setAnim(b, 'block', 0); b.cooldown = 0; }
         return;
       }
-      b.stamina -= cost * (a.isPlayer ? charge : 1);
+      b.stamina -= cost * (a.isPlayer ? charge : side === 'front' && b.unit?.order === 'wall' ? STAND.cost : 1);
       if (b.stamina <= 0) {
         b.stamina = 12; b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0);
         this.events.push({ type: 'guardbreak', a, b });
@@ -1400,8 +1452,10 @@ export class Battle {
   /** A unit that comes within a cast of the enemy lets fly together, front to back over a second or so. */
   volley(u, enemy, dist, dt) {
     u.volleyWait = (u.volleyWait ?? 1 + this.rand() * 2) - dt;
-    if (u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || u.order === 'wall' || (u.order === 'go' && u.dest.run)) return;
-    if (dist > MISSILE.range + 4 || dist < MISSILE.min + 3) return;
+    if (u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || (u.order === 'go' && u.dest.run)) return;
+    // men standing to receive a charge hold their throw until it can hardly miss
+    const rush = (u.order === 'hold' || u.order === 'wall') && enemy.order === 'charge';
+    if (dist > (rush ? STAND.volley : MISSILE.range + 4) || dist < MISSILE.min + (rush ? 0 : 3)) return;
     let any = false;
     for (const a of u.agents) if (!a.dead && !a.routing && a.ammo > 0 && a.state === 'idle') { a.throwAt = this.time + this.rand() * 1.1; a.throwFoe = enemy; any = true; }
     u.volleyWait = any ? 4.5 + this.rand() : 1e9;
@@ -1554,7 +1608,7 @@ export class Battle {
     else {
       let chance = front && !b.routing ? 0.5 + (b.st.guard - 0.5) * 0.5 + (b.unit && b.unit.order === 'wall' ? 0.36 : 0) : 0.04;
       if (b.st.bow) chance = 0; // no shield
-      if (b.state === 'attack') chance *= 0.5;
+      if (b.state === 'attack') chance *= 0.5; else if (b.speed > 3.5 && !b.mounted) chance *= 0.65; // at a run the shield is anywhere
       blocked = this.rand() < chance;
     }
     if (blocked) {
@@ -1699,10 +1753,10 @@ export class Battle {
   /** The horse's own animation: its gait follows its speed. */
   gait(a, dt, dir = 1) {
     const T = this.T, v = a.speed, was = a.hAnim;
-    const rate = (g) => (g === 'hGallop' ? clamp(v / T.hGallop.speed, 0.55, 1.35) : g === 'hTrot' ? clamp(v / T.hTrot.speed, 0.7, 1.35) : g === 'hWalk' ? clamp(v / T.hWalk.speed, 0.6, 1.7) : 1);
+    const rate = (g) => (g === 'hGallop' ? clamp(v / T.hGallop.speed, 0.7, 1.35) : g === 'hCanter' ? clamp(v / T.hCanter.speed, 0.75, 1.3) : g === 'hTrot' ? clamp(v / T.hTrot.speed, 0.7, 1.35) : g === 'hWalk' ? clamp(v / T.hWalk.speed, 0.6, 1.7) : 1);
     // standing or walking, a horse that is struck throws its head and flinches
     if (a.hFlinch > 0) a.hFlinch -= dt;
-    const next = a.hFlinch > 0 && v < 1.2 ? 'hHit' : v > (was === 'hGallop' ? 4.3 : 5) ? 'hGallop' : v > (was === 'hWalk' || was === 'hIdle' ? 2.6 : 2.2) && dir > 0 ? 'hTrot' : v > 0.3 ? 'hWalk' : 'hIdle';
+    const next = a.hFlinch > 0 && v < 1.2 ? 'hHit' : v > (was === 'hGallop' ? 6.6 : 7.2) && dir > 0 ? 'hGallop' : v > (was === 'hGallop' || was === 'hCanter' ? 4.1 : 4.7) && dir > 0 ? 'hCanter' : v > (was === 'hWalk' || was === 'hIdle' ? 2.6 : 2.2) && dir > 0 ? 'hTrot' : v > 0.3 ? 'hWalk' : 'hIdle';
     if (next !== was) {
       // one stride is blended into the next; a change of mind half way goes back the way it came
       if (a.hBlend > 0 && next === a.hPrev) { const t = a.hT; a.hT = a.hPrevT; a.hPrevT = t; a.hBlend = 1 - a.hBlend; }

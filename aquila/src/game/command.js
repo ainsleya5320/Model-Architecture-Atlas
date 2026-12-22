@@ -5,7 +5,7 @@ import { TEAM, BLOCK_FOR } from '../battle/sim.js';
 import { gather, line } from '../battle/formation.js';
 
 const SLOW = 0.22, EDGE = 26, DRAG = 7; // how time runs up here; the margin that scrolls the view; pixels before a press counts as a drag
-const DISCS = 900;
+const DISCS = 900, BLOWS = ['slash', 'backhand', 'thrust', 'overhead'];
 const GOLD = new THREE.Color(0xe8c25a), PALE = new THREE.Color(0xe9e2d0), GREEN = new THREE.Color(0x9fc46a), RED = new THREE.Color(0xd2573f);
 const ICON = {
   foot: '<path d="M8 1 6.6 3.4v6.4H4.4v1.5h2.8V15h1.6v-3.7h2.8V9.8H9.4V3.4z"/>',
@@ -71,13 +71,22 @@ export class Command {
   homeYaw() { const t = this.battle.town; return this.battle.rampart && this.battle.home === TEAM.ROME ? (t.side > 0 ? Math.PI : 0) : 0; }
   get pace() { return this.deploying ? 0 : !this.on || this.battle.result ? 1 : this.paused ? 0 : SLOW; }
 
-  /** While he is looking down on the field he sees to himself only so far as to keep his shield up. */
+  /** While he is looking down on the field his man fights for himself, no better than he must: he meets the blow that is coming, and strikes when none is. */
   mind(I, p) {
     I.mx = I.mz = I.fwd = I.turn = 0; I.attack = I.sprint = false; I.block = false;
     if (p.dead) return;
+    const now = this.battle.time; if (!(this.next <= now + 3)) this.next = now + 0.6;
     let near = null, bd = 12, blow = null;
     this.battle.near(p.x, p.z, 3.5, (a, d2) => { if (a.team === p.team || a.routing) return; if (d2 < bd) { bd = d2; near = a; } if (a.state === 'attack' && a.victim === p && !a.struck) blow = a; });
-    if (near) { I.block = true; I.aim = Math.atan2((blow || near).x - p.x, (blow || near).z - p.z); I.blockDir = blow ? BLOCK_FOR[blow.kind] || 'down' : 'down'; } else I.aim = p.yaw;
+    if (!near) { I.aim = p.yaw; return; }
+    const to = blow || near, d = Math.hypot(to.x - p.x, to.z - p.z), afoot = !p.mounted && !p.aloft && !(p.climb > 0);
+    I.aim = Math.atan2(to.x - p.x, to.z - p.z);
+    if (blow) { I.block = true; I.blockDir = BLOCK_FOR[blow.kind] || 'down'; }
+    else if (now >= this.next && p.stamina > 35 && d < p.st.reach + (p.mounted ? 0.4 : 0.1)) { I.attackDir = BLOWS[Math.floor(Math.random() * BLOWS.length)]; I.strike = 0.4; this.next = now + 1.7 + Math.random() * 0.8; }
+    else if (p.state !== 'chamber' && p.state !== 'attack' && !(I.strike > 0)) { // (a blow asked for is not taken back: up here several frames go by to one step of the battle)
+      I.block = now < this.next - 0.4; I.blockDir = 'down';
+      if (afoot && d > p.st.reach * 0.85) { I.mx = Math.sin(I.aim) * 0.6; I.mz = Math.cos(I.aim) * 0.6; }
+    }
   }
 
   // ---------- the pointer ----------
@@ -107,7 +116,10 @@ export class Command {
       else if (P.g) {
         const plan = this.plan || gather(units, P.g.x, P.g.z, this.foes());
         if (this.deploying) this.battle.place(plan);
-        else if (units.every((u) => u.garrison)) this.hud.say('They have a wall to hold. 1 to 5 still give them orders.');
+        else if (units.every((u) => u.garrison)) {
+          const g = this.ground(this.px, this.py) || P.g, x = P.drag ? (P.g.x + g.x) / 2 : P.g.x, d = this.battle.depth(P.g.z), n = this.battle.post(units, x, d);
+          this.hud.say(n ? `${this.calls(units)} ${d < this.battle.rampart.d1 + 1.2 ? 'to man the wall there' : 'to stand in the street'}.` : 'They will not leave the walls. Point to a place on the wall, or behind it.');
+        }
         else if (this.battle.send(plan, quick || (P.drag && add))) this.hud.say(`${this.calls(units)} ${P.drag ? 'to form line' : quick ? 'to go at the run' : 'to move up'}.`.replace('to move up', 'to move'));
       }
       this.plan = null;
@@ -123,12 +135,13 @@ export class Command {
 
   /** The point of the field under a point of the screen. */
   ground(px, py) {
+    const up = this.battle?.rampart ? (x, z) => this.battle.surface(x, z) : this.heightAt; // (men on a wall are pointed at where they stand)
     const o = this.camera.position, v = this.v.set((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2, 0.5).unproject(this.camera).sub(o).normalize();
     if (v.y > -0.02) return null;
     let lo = 0, hi = 0;
-    for (let d = 1; d < 420; d += 2) { if (o.y + v.y * d <= this.heightAt(o.x + v.x * d, o.z + v.z * d)) { hi = d; break; } lo = d; }
+    for (let d = 1; d < 420; d += 2) { if (o.y + v.y * d <= up(o.x + v.x * d, o.z + v.z * d)) { hi = d; break; } lo = d; }
     if (!hi) return null;
-    for (let i = 0; i < 10; i++) { const d = (lo + hi) / 2; if (o.y + v.y * d <= this.heightAt(o.x + v.x * d, o.z + v.z * d)) hi = d; else lo = d; }
+    for (let i = 0; i < 10; i++) { const d = (lo + hi) / 2; if (o.y + v.y * d <= up(o.x + v.x * d, o.z + v.z * d)) hi = d; else lo = d; }
     return { x: o.x + v.x * hi, z: o.z + v.z * hi };
   }
   screen(u) {
@@ -193,7 +206,7 @@ export class Command {
     const marked = new Set(); for (const u of sel) if (u.prey && u.prey !== under && !marked.has(u.prey)) { marked.add(u.prey); men(u.prey, RED); }
     const spot = {}, places = (u, x, z, facing, cols, c) => { const ghost = { cols, alive: u.alive, spacing: u.spacing, rankSpacing: u.rankSpacing, order: 'hold', facing, anchor: { x, z } }; for (let i = 0; i < u.alive; i++) { this.battle.slotPos(ghost, i, spot); put(spot.x, spot.z, u.mounted ? 0.8 : 0.34, c); } };
     if (this.plan) for (const p of this.plan) places(p.u, p.x, p.z, p.facing, p.cols, PALE);
-    else for (const u of sel) if (u.dest) places(u, u.dest.x, u.dest.z, u.dest.facing, u.cols, GREEN);
+    else for (const u of sel) if (u.posted && Math.hypot(u.cx - u.anchor.x, u.cz - u.anchor.z) > 3) places(u, u.anchor.x, u.anchor.z, u.facing, u.cols, GREEN); else if (u.dest) places(u, u.dest.x, u.dest.z, u.dest.facing, u.cols, GREEN);
     if (this.deploying) { const z = this.battle.deployLine; for (let x = -76; x <= 76; x += 2.5) put(x, z, 0.35, PALE); }
     D.count = n; D.instanceMatrix.needsUpdate = true; if (D.instanceColor) D.instanceColor.needsUpdate = true;
     const foe = under && under.team !== TEAM.ROME;
@@ -203,6 +216,8 @@ export class Command {
     this.name.style.display = under ? '' : 'none';
     if (under) { this.name.style.transform = `translate(${this.px + 16}px, ${this.py + 18}px)`; this.name.textContent = `${under.name} · ${under.routed ? 'routing' : under.wavering ? 'wavering' : under.engaged ? 'fighting' : this.doing(under)}`; }
     this.tip.innerHTML = this.deploying ? `<b>${sel.size ? this.calls([...sel]) : 'Draw up your army'}</b> ${sel.size ? 'Right-click where they should stand, or hold right and drag to draw their line, left to right.' : 'Click a unit, or drag a box round several.'} Nobody may stand beyond the dotted line. Press Enter when you are ready.`
+      : sel.size && [...sel].every((u) => u.garrison)
+      ? `<b>${this.calls([...sel])}</b> Right-click a stretch of the wall to man it, or the street behind to come down.`
       : sel.size
       ? `<b>${this.calls([...sel])}</b> Right-click a place to march there (twice to run), an enemy to attack him. Hold right and drag to draw the line they form.`
       : 'Click a unit, or drag a box round several. Tab goes through your troops by kind.';

@@ -170,7 +170,13 @@ matching direction costs much less, and doing it just before it lands turns the 
 staggers the attacker. The red marker near the crosshair shows where the next blow is coming from.
 
 Both sides throw javelins as the lines close: legionaries two pila each, most others one. A raised
-shield stops most of them. Every unit of a dozen men or more carries a standard; losing its bearer
+shield stops most of them, but a man at a run cannot use his properly, and men who stand to receive a charge keep their
+throw until it is close.
+
+**Standing or charging**: a run at the enemy leaves men short of breath when they arrive. A line told to hold steps up to
+help where it is attacked; a shield wall stops more and tires less, but only thrusts and does not follow. In even test battles
+holding, the shield wall and the charge all win about three times in four, so the ground and the enemy's plan decide.
+ Every unit of a dozen men or more carries a standard; losing its bearer
 shakes the unit.
 
 **Drawing up the army**: a field battle, and the attack in a siege, opens in the commander's view with time
@@ -215,9 +221,10 @@ Right-click a place and they march there and hold (twice, and they run); right-c
 go for that one. Hold the right button and drag, and they form up along the line you draw, foot in the
 line, bowmen behind, horse on the wings: the longer the line, the thinner they stand. Draw it from left to
 right to face away from you. The number keys give the picked units their orders. WASD or the edge of the
-screen moves the view, the wheel zooms, Q and E turn it. Your own man keeps his shield up meanwhile and
-nothing more, so do not leave him in the front rank. Men on a wall keep to it. You can still command from
-above if you have fallen.
+screen moves the view, the wheel zooms, Q and E turn it. Your own man looks after himself meanwhile: he
+meets the blows that come and strikes back now and then, no better than any soldier. Men on a wall can be
+sent along it, or down into the street behind (right-click the place); if others hold that stretch the two
+change places. They will not go outside. You can still command from above if you have fallen.
 
 **Archers** shoot at the nearest enemy within about 75 metres, over the heads of their own side,
 and stop when that enemy is locked in a melee with friends. They carry no shield and fold quickly
@@ -301,7 +308,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - Getting up and down is a quick vault, not a proper animation of a man climbing into the saddle.
   Your horse cannot jump, does not lean into its turns, and is not attacked while it stands
   riderless.
-- Horses have no canter (a slow gallop stands in; the trot is made out of the walk, in `horse.js`) and back up by playing the walk in
+- The trot is made out of the walk and the canter out of the gallop (`regait` in `horse.js`); a horse backs up by playing the walk in
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
   off beside his horse. The whistle is synthesised. No horse
   archers, slingers or elephants.

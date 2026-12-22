@@ -48,6 +48,14 @@ const check = (state, where) => {
       if (t.owner === a.f && t.siege) fail(`${where}: outside its own besieged town`);
     }
   }
+  for (const x of state.treaties) {
+    const who = `${x.kind} between ${FACTIONS[x.a].name} and ${FACTIONS[x.b].name}`;
+    if (!state.alive[x.a] || !state.alive[x.b]) fail(`${who}: one of them is dead`);
+    if (state.rel[x.a][x.b] === 'war') fail(`${who}, who are at war`);
+    if (x.kind === 'tribute' && !(x.n > 0 && x.left > 0)) fail(`${who}: ${JSON.stringify(x)}`);
+    if (state.treaties.some((y) => y !== x && y.kind === x.kind && y.a === x.a && y.b === x.b)) fail(`${who}: sworn twice`);
+  }
+  for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) if (a !== b && (state.rel[a][b] !== state.rel[b][a] || !(Math.abs(state.standing[a][b]) <= 100) || !(state.truce[a][b] >= 0) || (state.truce[a][b] > 0 && state.rel[a][b] === 'war'))) fail(`${FACTIONS[a].name} and ${FACTIONS[b].name}: ${state.rel[a][b]}/${state.rel[b][a]}, standing ${state.standing[a][b]}, truce ${state.truce[a][b]}`);
   for (const [f, plans] of Object.entries(state.plans || {})) {
     if (plans.length > 3) fail(`${FACTIONS[f].name} has ${plans.length} plans`);
     if (new Set(plans.map((p) => p.target)).size < plans.length) fail(`${FACTIONS[f].name} plans the same thing twice`);

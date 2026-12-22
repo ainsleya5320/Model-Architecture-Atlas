@@ -14,6 +14,7 @@
     "horse": "node tools/build-horse.mjs",
     "sim": "node tools/sim-test.mjs",
     "storm": "node tools/storm-test.mjs",
+    "treaty": "node tools/treaty-test.mjs",
     "campaign": "node tools/campaign-test.mjs",
     "armies": "node tools/armies-test.mjs",
     "roads": "node tools/trace-roads.mjs"

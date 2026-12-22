@@ -1,9 +1,10 @@
 // The other powers' turns, and the round that runs after the player ends theirs.
 import { NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost, isTown, nodeName } from './data.js';
 import * as R from './rules.js';
+import * as T from './treaty.js';
 import { military, plansOf, danger, weakSpot } from './strategy.js';
 
-const NONE = { move: async () => {}, battle: null, capture: null, proposal: null };
+const NONE = { move: async () => {}, battle: null, capture: null, proposal: null, call: null };
 
 /** Fight one prepared battle from start to finish. hooks.battle lets the player fight or settle it; returns null if called off. */
 export async function engage(state, ctx, hooks = NONE) {
@@ -148,20 +149,42 @@ function economy(state, f) {
   }
 }
 
-function diplomacy(state, f, hooks) {
+// ---------- diplomacy ----------
+/** Send an offer: the player is asked, any other power answers for itself. Returns whether it was signed. */
+async function send(state, o, hooks, why) {
+  if (!o) return false;
+  if (o.b === PLAYER) {
+    if (!hooks.proposal) return false;
+    (state.envoys ??= {})[o.a] = state.turn;
+    const said = await hooks.proposal({ offer: o, why });
+    if (said === 'dealt') return true; // (they came to other terms at the table, and have signed them)
+    if (!said) {
+      // refused: they do not come back with the same thing for a good while, and longer each time
+      const no = ((state.refused ??= {})[`${o.a}:${why}`] ??= { n: 0 }); no.n++; no.turn = state.turn;
+      return false;
+    }
+    delete state.refused?.[`${o.a}:${why}`];
+  } else if (!T.accepts(state, o)) return false;
+  T.strike(state, T.tidyOffer(state, o));
+  return true;
+}
+/** Would a power's envoys go to the player on this errand now? Not twice in a year, and not soon after being turned away. */
+function welcome(state, f, why) {
+  const no = state.refused?.[`${f}:${why}`];
+  return state.turn - (state.envoys?.[f] ?? -99) >= 4 && !(no && state.turn - no.turn < 6 * 2 ** Math.min(3, no.n));
+}
+async function diplomacy(state, f, hooks) {
   const others = FACTIONS.map((_, i) => i).filter((b) => b !== f && b !== REBELS && state.alive[b]);
   const mine = R.townsOf(state, f), strength = R.factionStrength(state, f);
-  const wars = others.filter((b) => R.atWar(state, f, b));
-  const jobs = [];
-  // tire of long or losing wars
+  const wars = others.filter((b) => R.atWar(state, f, b)), chance = (p) => R.rand(state) < p;
+  // tire of long or losing wars, and settle for what can be got or must be paid
   for (const b of wars) {
-    const weary = state.warTurns[f][b] > 7 && R.rand(state) < 0.1, losing = R.peaceScore(state, b, f) > 25 && R.rand(state) < 0.3;
-    if (!weary && !losing) continue;
-    if (b === PLAYER) { if (hooks.proposal) jobs.push(hooks.proposal({ from: f, kind: 'peace' }).then((yes) => { if (yes) R.makePeace(state, f, PLAYER); })); }
-    else if (R.peaceScore(state, f, b) > 0) R.makePeace(state, f, b);
+    const p = R.peaceScore(state, b, f), weary = state.warTurns[f][b] > 7 && chance(0.12), losing = p > 25 && chance(0.3), ahead = p < 0 && R.peaceScore(state, f, b) > 30 && state.warTurns[f][b] > 5 && chance(0.12);
+    if ((weary || losing || ahead) && R.atWar(state, f, b) && (b !== PLAYER || welcome(state, f, 'peace'))) await send(state, T.bargain(state, f, b, ['peace']), hooks, 'peace');
   }
+  const free = !others.some((b) => R.atWar(state, f, b));
   // pick a fight with a weak neighbour when there is no war on
-  if (!wars.length && state.turn > 3) {
+  if (free && state.turn > 3) {
     const reach = new Set();
     for (const i of mine) for (const n of NEIGHBOURS[i]) { const o = state.towns[n.to].owner; if (o !== f && o !== REBELS) reach.add(o); }
     let best = -1, bestScore = 0;
@@ -169,21 +192,43 @@ function diplomacy(state, f, hooks) {
       if (state.rel[f][b] === 'ally' || state.truce[f][b] > 0) continue;
       // the player is given time to find their feet, and is not set upon by everyone at once
       if (b === PLAYER && (state.turn < 12 || FACTIONS.filter((_, c) => c !== REBELS && state.alive[c] && R.atWar(state, PLAYER, c)).length >= (state.turn < 28 ? 1 : 2))) continue;
-      const theirs = R.factionStrength(state, b), big = R.townsOf(state, b).length;
-      const score = strength / (theirs + 1) + big * 0.04 + (R.leadingPower(state) === b ? 0.5 : 0) - state.standing[f][b] * 0.012 + (FACTIONS.some((_, c) => c !== f && c !== REBELS && R.atWar(state, b, c)) ? 0.25 : 0);
+      const theirs = R.factionStrength(state, b), big = R.townsOf(state, b).length, friends = others.filter((c) => c !== b && state.rel[b][c] === 'ally');
+      const score = strength / (theirs + 1) + big * 0.04 + (R.leadingPower(state) === b ? 0.5 : 0) - state.standing[f][b] * 0.012 + (FACTIONS.some((_, c) => c !== f && c !== REBELS && R.atWar(state, b, c)) ? 0.25 : 0)
+        - (friends.length ? 0.2 : 0) - (R.treatyOf(state, 'trade', f, b) ? 0.15 : 0);
       // ...and only where its own men, gathered, could take something
       const start = weakSpot(state, f, b);
       if (score > 1.05 && start > 1 && score + 0.3 * Math.min(2, start) > bestScore) { best = b; bestScore = score + 0.3 * Math.min(2, start); }
     }
-    if (best >= 0 && R.rand(state) < (best === PLAYER ? 0.08 : 0.16)) R.declareWar(state, f, best);
-  }
-  // look for friends against a shared enemy
+    // (being told no when it asked for tribute makes up a power's mind for it)
+    const spurned = best === PLAYER && state.turn - (state.refused?.[`${f}:tribute`]?.turn ?? -99) < 5;
+    if (best >= 0 && chance(best === PLAYER ? (spurned ? 0.3 : 0.08) : 0.16)) { R.declareWar(state, f, best); await gather(state, f, best, hooks); }
+  } else if (chance(0.12)) for (const b of wars) if (R.atWar(state, f, b)) await gather(state, f, b, hooks);
   for (const b of others) {
-    if (state.rel[f][b] !== 'peace' || R.rand(state) > 0.08) continue;
-    if (b === PLAYER) { if (state.standing[f][PLAYER] > 25 && hooks.proposal) jobs.push(hooks.proposal({ from: f, kind: 'alliance' }).then((yes) => { if (yes) R.makeAlliance(state, f, PLAYER); })); }
-    else if (R.allianceScore(state, f, b) > 0 && R.allianceScore(state, b, f) > 0) R.makeAlliance(state, f, b);
+    if (state.rel[f][b] === 'war' || !state.alive[b]) continue;
+    const ally = state.rel[f][b] === 'ally', knock = (why) => b !== PLAYER || welcome(state, f, why);
+    // an alliance gone sour is ended before it is broken
+    if (ally) { if (state.standing[f][b] < -12 && chance(0.2)) R.endAlliance(state, f, b); continue; }
+    if (chance(0.08) && state.standing[f][b] > 25 && knock('alliance') && await send(state, T.bargain(state, f, b, ['alliance'], { spare: 0 }), hooks, 'alliance')) continue;
+    if (chance(0.05) && state.standing[f][b] > -8 && !R.openMarkets(state, f, b) && mine.some((i) => NEIGHBOURS[i].some((n) => state.towns[n.to].owner === b)) && knock('trade')) { await send(state, T.bargain(state, f, b, ['trade'], { spare: 0 }), hooks, 'trade'); continue; }
+    // the weaker party asks a dangerous neighbour to swear to the peace, and will pay a little for it
+    const force = R.factionStrength(state, b) / (strength + 1), near = mine.some((i) => NEIGHBOURS[i].some((n) => state.towns[n.to].owner === b));
+    if (chance(0.06) && near && force > 1.15 && state.truce[f][b] < 2 && knock('pact')) { await send(state, T.bargain(state, f, b, ['pact'], { spare: 0.25 }), hooks, 'pact'); continue; }
+    // and the stronger, with no war on and no love lost, asks to be paid for keeping it
+    if (b === PLAYER && state.turn > 14 && free && near && force < 0.7 && state.standing[f][b] < 5 && state.truce[f][b] < 1 && chance(0.05) && !(state.treaties || []).some((x) => x.kind === 'tribute' && x.a === b) && knock('tribute')) {
+      const n = Math.max(10, Math.round(R.ledger(state, b).income * 0.12 / 10) * 10);
+      if (!(await send(state, { a: f, b, both: ['pact'], give: [], ask: [{ kind: 'tribute', n }] }, hooks, 'tribute'))) R.shift(state, f, b, -8, 'You refused us tribute');
+    }
   }
-  return Promise.all(jobs);
+}
+/** Call on friends to join a war: allies first, then anyone who might be talked or paid into it. */
+async function gather(state, f, foe, hooks) {
+  for (let c = 0; c < REBELS; c++) {
+    if (c === f || c === foe || !state.alive[c] || !R.atWar(state, f, foe) || R.atWar(state, c, foe) || R.atWar(state, c, f)) continue;
+    const ally = state.rel[f][c] === 'ally';
+    if (!ally && state.standing[f][c] < 5) continue;
+    if (c === PLAYER && (!welcome(state, f, 'war') || state.rel[c][foe] === 'ally')) continue;
+    await send(state, T.bargain(state, f, c, [], { ask: [{ kind: 'war', c: foe }], spare: ally ? 0.4 : 0.25 }), hooks, 'war');
+  }
 }
 
 export async function aiTurn(state, f, hooks = NONE) {
@@ -202,6 +247,9 @@ export async function endTurn(state, hooks = NONE, { autoPlayer = false } = {}) 
   state.turn++;
   if (!state.over) {
     R.beginTurn(state, PLAYER);
+    // allies who were attacked this season wait for an answer
+    for (const c of R.liveCalls(state)) R.answerCall(state, c, autoPlayer || !hooks.call ? R.rand(state) < 0.7 : await hooks.call(c));
+    state.calls = [];
     if (autoPlayer) await aiTurn(state, PLAYER, NONE);
     else await continueMarches(state, PLAYER, hooks);
   }

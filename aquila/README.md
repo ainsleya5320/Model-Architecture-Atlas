@@ -93,8 +93,13 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   can pay. A power that declares war on you does not attack for two seasons, and travellers bring
   word of an army gathering against one of your towns. Taken towns are sullen and may go back to
   their old masters if left ungarrisoned.
-- **Diplomacy**: war, peace, alliance, gifts. Powers that share an enemy with you warm to you; oath
-  breakers are remembered by everyone.
+- **Diplomacy** is a bargain. Put terms on the table with any power (peace, open markets, a sworn
+  peace, an alliance; silver, tribute by the season, a town, a war fought together), see what they make
+  of it and why, and ask what it would take. Envoys come to you with offers and demands of their own,
+  which can be accepted, refused or bargained over. An ally that is attacked calls on you, and staying
+  at home ends the alliance. Allied armies may pass through each other's towns. Powers remember what
+  you did: broken oaths, sacked towns, help in a war, gifts. The rivals bargain with each other by the
+  same rules.
 
 The campaign saves in the browser (localStorage) at the end of every season.
 
@@ -114,6 +119,7 @@ Then open the printed address. Other commands:
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
+| `npm run treaty` | Checks the treaty rules headless: tribute, ceded towns, calls to arms, prices, and that deals cannot be milked for money |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
@@ -173,7 +179,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 
 | Path | Contents |
 | --- | --- |
-| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers' building, recruiting and diplomacy, marching orders and the turn runner; `strategy.js` is how they make war (what threatens each town, plans of campaign, field armies, sieges); `ui.js` is the map screen. |
+| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers' building, recruiting and diplomacy, marching orders and the turn runner; `strategy.js` is how they make war (what threatens each town, plans of campaign, field armies, sieges); `treaty.js` is how terms are weighed, priced and struck; `ui.js` is the map screen. |
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
@@ -239,7 +245,8 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   be manned. Fire takes only on engines, never on the gate or a palisade. Only walled towns are
   stormed this way; an open town, an assault without a siege, a sally and a relief are still fought
   in front of the town. A siege by sea is treated like one by land.
-- The rival powers do not hold games, and allies do not plan together: each makes its own war. Only
+- The rival powers do not hold games. Allies join each other's wars but do not plan together: each
+  sends its armies where it likes. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.
 - Money still piles up in a large empire; games and the governors' cut slow it, no more.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.

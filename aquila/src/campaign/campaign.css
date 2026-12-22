@@ -177,3 +177,19 @@ button { font: inherit; color: var(--ink); }
 .urow .lead:hover { color: #ffd76a; border-color: #ffd76a; }
 #side button.big small { display: block; font-size: 12px; font-style: italic; opacity: 0.8; margin-top: 2px; }
 #side .threatbox .row span:last-child, #side .row.tool span:last-child { white-space: nowrap; }
+
+/* ---------- the treaty table ---------- */
+#side .talk { padding: 2px 9px; font-size: 12.5px; margin-left: 6px; }
+#modal .rel { margin-left: 0; }
+#modal .picks { display: flex; flex-wrap: wrap; gap: 6px; }
+#modal .term { padding: 4px 11px; background: rgba(44, 35, 24, 0.92); border: 1px solid var(--line); cursor: pointer; font-size: 13.5px; }
+#modal .term.on { background: rgba(120, 44, 34, 0.94); border-color: var(--gold); color: #ffe9b8; }
+#modal .lab { margin: 9px 0 4px; font-size: 12.5px; font-style: italic; color: var(--dim); }
+#modal .step { display: flex; align-items: center; gap: 4px; margin: 5px 0; } #modal .step span { flex: 1; font-size: 13.5px; } #modal .step b { min-width: 38px; text-align: center; }
+#modal .step button { padding: 2px 6px; font-size: 12px; background: rgba(44, 35, 24, 0.92); border: 1px solid var(--line); cursor: pointer; }
+#modal .verdict { margin: 4px 0; font-size: 16px; } #modal .good { color: #a9c28a; } #modal .bad { color: #f0a08c; }
+#modal .why { list-style: none; margin: 6px 0; padding: 0; font-size: 13px; } #modal .why li { padding: 1px 0; color: #d9d0ba; } #modal .why i { display: inline-block; min-width: 52px; font-style: normal; } #modal .why .good i { color: #a9c28a; } #modal .why .bad i { color: #f0a08c; }
+#modal .regard { display: flex; align-items: center; gap: 12px; font-size: 13.5px; } #modal .scale { position: relative; flex: 1; height: 5px; background: linear-gradient(90deg, #8a3a2c, #4b4335 50%, #64804a); } #modal .scale i { position: absolute; top: -4px; width: 3px; height: 13px; margin-left: -1px; background: #f6e2ae; }
+#modal .btns.minor { margin-top: 10px; } #modal .btns.minor button { flex: 0 1 auto; font-size: 13px; padding: 5px 12px; color: var(--dim); }
+#modal .terms { margin: 10px 0; } #modal .terms dt { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--dim); margin-top: 10px; } #modal .terms dd { margin: 3px 0 0; } #modal .terms ul { margin: 0; padding-left: 18px; } #modal .terms small { display: block; font-style: italic; color: var(--dim); }
+.diplo .war { color: #f0a08c; } .diplo .ally { color: #a9c28a; }

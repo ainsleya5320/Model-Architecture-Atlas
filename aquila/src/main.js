@@ -1,6 +1,6 @@
 // App shell: main menu, the campaign, and the hand-off to the 3D battlefield and back.
 import { WEATHER, weatherFor } from './world/weather.js';
-import { NAMES, FACTIONS, UNITS, LOOKS, TOWNS, BUILDINGS, PLAYER, the, isTown, nearestTown, nodeName } from './campaign/data.js';
+import { NAMES, FACTIONS, UNITS, LOOKS, hiredLook, TOWNS, BUILDINGS, PLAYER, the, isTown, nearestTown, nodeName } from './campaign/data.js';
 import * as R from './campaign/rules.js';
 import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
@@ -37,7 +37,7 @@ async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
   const side = (units, f) => {
     const seen = {};
-    return { name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], n = (seen[u.kind] = (seen[u.kind] || 0) + 1); return { ref: u, leader: u === R.generalIn(units) ? u.gen.name : null, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, name: `${k.short} ${NUMERAL[n - 1] || n}`, look: LOOKS[f], fury: !!k.fury }; }) };
+    return { name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], by = u.merc || u.kind, n = (seen[by] = (seen[by] || 0) + 1); return { ref: u, leader: u === R.generalIn(units) ? u.gen.name : null, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, name: u.merc ? `${u.merc}${n > 1 ? ' ' + (NUMERAL[n - 1] || n) : ''}` : `${k.short} ${NUMERAL[n - 1] || n}`, look: u.merc ? hiredLook(u.kind, f) : LOOKS[f], fury: !!k.fury }; }) };
   };
   const mine = side(attacking ? ctx.att : ctx.def, PLAYER), theirs = side(attacking ? ctx.def : ctx.att, attacking ? ctx.defender : ctx.attacker);
   // what each side's position and commander are worth to its men's nerve

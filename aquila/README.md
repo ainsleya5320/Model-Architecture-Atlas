@@ -90,6 +90,18 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   yourself. A captain who wins without a general may be raised to one.
 - **The Senate** gives you one instruction at a time (take a town, raise a building, keep so many
   units under arms) and votes you money if you carry it out in time.
+- **Builders' list.** A town builds one thing at a time, but up to four more can be put on its list; each is
+  paid for when work on it begins, and waits if the money is not there.
+- **Companies for hire.** Up to nine companies at a time look for work somewhere on the map. One in a town of yours can
+  be hired at once, whatever the town's barracks: it costs about twice what such men cost at home and three
+  quarters more to keep, its losses are never made good, and it is the first to leave when pay runs out. The other powers
+  hire them too.
+- **Winter.** When spring comes, an army in the open with no town of its own within a march (and no ally's walls to camp
+  by) has lost about one man in eight; siege lines count as the open if nobody feeds them. Nearly half of all winter
+  crossings meet storms, which drown some of the men. The panel warns you from autumn on.
+- **Hoards leak.** Each season 8% of whatever a treasury holds beyond 2,500 silver goes missing.
+- **Your realm** (R) runs every town from one page: tax, games and building. **The chronicle** (C) keeps the last 400
+  dispatches. Tab goes to the next army without orders, `,` and `.` step through your towns.
 - **Events**: harvests, fever, fire and silver strikes fall on towns whether anyone wills them or not.
 - **Four rival powers** (Celtic tribes, Carthage, the Greek cities, the frontier tribes) build, muster,
   march, make war and peace with each other and with you. Each settles on a place worth taking (or a
@@ -136,6 +148,7 @@ Then open the printed address. Other commands:
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
+| `npm run realm` | Checks the running of the realm headless: the builders' list, companies for hire, leaking hoards, winter, and old saves |
 | `npm run treaty` | Checks the treaty rules headless: tribute, ceded towns, calls to arms, prices, and that deals cannot be milked for money |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
@@ -341,7 +354,8 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - The rival powers do not hold games. Allies lean towards fighting where a friend is fighting,
   but do not share armies or time their marches to the season. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.
-- Money still piles up in a large empire; games and the governors' cut slow it, no more.
+- Late in a long campaign the powers still sit on a few thousand silver each. They rarely hire more than a company or two.
+- Winter is felt in the rules and in the colour of the map; there is no snow on the battlefield.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Bodies are a neutral rig dressed in generated kit. There are eight faces (the scan and seven
   variants painted onto it), but one head shape: the faces differ in skin, brows, stubble, scars and

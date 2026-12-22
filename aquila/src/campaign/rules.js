@@ -1,6 +1,6 @@
 // Campaign rules: everything that changes the campaign state. No DOM here, so the whole
 // campaign can be played headless (see tools/campaign-test.mjs).
-import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
+import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
 
 const NF = FACTIONS.length;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -19,7 +19,7 @@ export const SAVE_VERSION = 3;
 
 /** level: 0 easy, 1 normal, 2 hard. It is kept in the save; saves from before there were levels are normal. */
 export function newCampaign(seed = 1, level = 1) {
-  const state = { v: SAVE_VERSION, level, turn: 0, seed: seed | 0, nextId: 1, treasury: [800, 420, 520, 480, 400, 0], alive: FACTIONS.map(() => true), over: null, log: [], rel: [], standing: [], warTurns: [], truce: [], mission: null, missionWait: 0, missions: 0, armies: [], treaties: [], memory: {}, calls: [], towns: [] };
+  const state = { v: SAVE_VERSION, level, turn: 0, seed: seed | 0, nextId: 1, treasury: [800, 420, 520, 480, 400, 0], alive: FACTIONS.map(() => true), over: null, log: [], rel: [], standing: [], warTurns: [], truce: [], mission: null, missionWait: 0, missions: 0, armies: [], treaties: [], memory: {}, calls: [], companies: [], towns: [] };
   for (let a = 0; a < NF; a++) {
     state.rel.push(FACTIONS.map((_, b) => (a === b ? 'self' : a === REBELS || b === REBELS ? 'war' : 'peace')));
     state.standing.push(FACTIONS.map(() => 0)); state.warTurns.push(FACTIONS.map(() => 0)); state.truce.push(FACTIONS.map(() => 0));
@@ -85,11 +85,11 @@ export function migrate(state) {
     state.v = SAVE_VERSION;
   }
   // (a save from before treaties had terms has none running)
-  state.treaties ??= []; state.memory ??= {}; state.calls ??= [];
+  state.treaties ??= []; state.memory ??= {}; state.calls ??= []; state.companies ??= [];
   return state;
 }
 
-export function note(state, text, tone = '', town = -1) { state.log.push({ turn: state.turn, text, tone, town }); if (state.log.length > 80) state.log.shift(); }
+export function note(state, text, tone = '', town = -1) { state.log.push({ turn: state.turn, text, tone, town }); if (state.log.length > 400) state.log.shift(); }
 export const dateOf = (turn) => { const y = START_YEAR + Math.floor(turn / 4); return `${SEASONS[turn % 4]}, ${Math.abs(y)} ${y < 0 ? 'BC' : 'AD'}`; };
 export const townsOf = (state, f) => state.towns.map((t, i) => (t.owner === f ? i : -1)).filter((i) => i >= 0);
 export const atWar = (state, a, b) => a !== b && state.rel[a][b] === 'war';
@@ -168,7 +168,10 @@ export function townIncome(state, i) {
 }
 /** The share of income that sticks to the fingers of governors and tax farmers: nothing up to five towns, then three parts in a hundred for each town more. */
 export const adminLoss = (towns) => Math.min(0.3, 0.03 * Math.max(0, towns - 5));
-export const unitUpkeep = (u) => Math.ceil(UNITS[u.kind].upkeep * (0.4 + 0.6 * u.men / UNITS[u.kind].men));
+/** A hoard leaks: so much of whatever lies in a treasury beyond what it can keep count of is gone each season. */
+export const HOARD = { over: 2500, leak: 0.08 };
+export const wasted = (silver) => Math.round(Math.max(0, silver - HOARD.over) * HOARD.leak);
+export const unitUpkeep = (u) => Math.ceil(UNITS[u.kind].upkeep * (u.merc ? HIRE.upkeep : 1) * (0.4 + 0.6 * u.men / UNITS[u.kind].men));
 export function ledger(state, f) {
   const mine = townsOf(state, f);
   let income = 0, upkeep = 0;
@@ -177,7 +180,8 @@ export function ledger(state, f) {
   const admin = Math.round(income * adminLoss(mine.length));
   // tribute owed to this power, less what it owes itself
   const tribute = (state.treaties || []).reduce((s, x) => s + (x.kind !== 'tribute' ? 0 : x.b === f ? x.n : x.a === f ? -x.n : 0), 0);
-  return { income, admin, upkeep, tribute, net: income - admin - upkeep + tribute };
+  const waste = wasted(state.treasury[f]);
+  return { income, admin, upkeep, tribute, waste, net: income - admin - upkeep - waste + tribute };
 }
 
 // ---------- settlement orders ----------
@@ -199,7 +203,74 @@ export function startBuild(state, i, key) {
 export function cancelBuild(state, i) {
   const t = state.towns[i]; if (!t.build) return;
   state.treasury[t.owner] += buildCost(t.build.key, t.b[t.build.key]); t.build = null;
+  nextWorks(state, i);
 }
+/** Work to be put in hand when what the builders are at is done. It is paid for when it begins. */
+export const PLAN_LIMIT = 4;
+export const planned = (t, key) => t.b[key] + (t.build?.key === key ? 1 : 0) + (t.plan || []).filter((k) => k === key).length;
+export function canPlan(state, i, key) {
+  const t = state.towns[i];
+  if (t.siege) return 'The town is under siege';
+  if (planned(t, key) >= BUILDINGS[key].max) return 'Nothing more to build';
+  if ((t.plan || []).length >= PLAN_LIMIT) return 'The builders have work enough';
+  return null;
+}
+/** Order a building: begun now if the builders are free and there is money for it, otherwise added to what they do next. */
+export function orderBuild(state, i, key) {
+  const t = state.towns[i];
+  if (!t.build && !(t.plan || []).length && startBuild(state, i, key)) return true;
+  if (canPlan(state, i, key)) return false;
+  (t.plan ??= []).push(key);
+  return true;
+}
+export function cancelPlan(state, i, n) { const t = state.towns[i]; if (t.plan) { t.plan.splice(n, 1); if (!t.plan.length) delete t.plan; } }
+function nextWorks(state, i) {
+  const t = state.towns[i];
+  while (t.plan?.length && !t.build) {
+    if (t.b[t.plan[0]] >= BUILDINGS[t.plan[0]].max) { cancelPlan(state, i, 0); continue; }
+    if (!startBuild(state, i, t.plan[0])) return; // (it waits for the money)
+    cancelPlan(state, i, 0);
+  }
+}
+/** Towns where nothing is being built although something could be. */
+export const idleTowns = (state, f) => townsOf(state, f).filter((i) => { const t = state.towns[i]; return !t.siege && !t.build && !t.plan?.length && Object.keys(BUILDINGS).some((k) => !canBuild(state, i, k)); });
+
+// ---------- soldiers for hire ----------
+/** What a company costs against troops of the same kind raised at home, and how many are in the market at once. */
+export const HIRE = { cost: 1.7, perXp: 45, upkeep: 1.75, most: 9, leave: 0.2, come: 0.65 };
+export const hireCost = (c) => Math.round((UNITS[c.kind].cost * HIRE.cost + HIRE.perXp * c.xp) / 10) * 10;
+export const companiesAt = (state, i) => (state.companies || []).filter((c) => c.at === i);
+export function canHire(state, i, c) {
+  const t = state.towns[i];
+  if (!c || c.at !== i) return 'They have gone';
+  if (t.siege) return 'The town is under siege';
+  if (t.units.length + t.queue.length >= STACK_LIMIT) return 'No room to quarter them';
+  if (state.treasury[t.owner] < hireCost(c)) return 'Not enough in the treasury';
+  return null;
+}
+/** Take a company into a town's garrison. They are there at once, but march with nobody till next season. */
+export function hire(state, i, id) {
+  const c = (state.companies || []).find((x) => x.id === id);
+  if (canHire(state, i, c)) return null;
+  const t = state.towns[i], u = makeUnit(state, c.kind, UNITS[c.kind].men, c.xp);
+  state.treasury[t.owner] -= hireCost(c); u.merc = c.name; u.mp = 0; t.units.push(u);
+  state.companies = state.companies.filter((x) => x !== c);
+  return u;
+}
+/** Companies drift in and out of the market, once a season for the whole world. */
+export function marketTurn(state) {
+  const list = (state.companies ??= []).filter((c) => rand(state) > HIRE.leave);
+  for (let k = 0; k < 3 && list.length < HIRE.most; k++) {
+    if (rand(state) > HIRE.come) continue;
+    const at = Math.floor(rand(state) * TOWNS.length), t = state.towns[at];
+    if (t.owner === REBELS || t.siege || list.some((c) => c.at === at)) continue;
+    const [kind, name] = pick(state, COMPANIES[FACTIONS[TOWNS[at].owner].culture] || COMPANIES.barbarian);
+    list.push({ id: state.nextId++, at, kind, name, xp: 1 + Math.floor(rand(state) * 2) });
+    if (t.owner === PLAYER) note(state, `${name} are at ${TOWNS[at].name}, looking for a paymaster.`, '', at);
+  }
+  state.companies = list;
+}
+
 export const recruitable = (state, i) => unitsOf(FACTIONS[state.towns[i].owner].culture);
 export function canRecruit(state, i, kind) {
   const t = state.towns[i], k = UNITS[kind];
@@ -252,15 +323,18 @@ export function beginTurn(state, f) {
   if (f !== REBELS && f !== PLAYER) state.treasury[f] += Math.round(income * [-0.12, 0, 0.18][state.level ?? 1]);
   if (f !== REBELS) { state.treasury[f] += net - tribute; payTribute(state, f); keepWord(state, f); if (f === PLAYER) forewarn(state); }
   // armies in the field are rested; a season in siege lines costs a few men to cold, fever and the garrison's arrows
+  // ...and a winter in the open, away from any town that would feed them, costs a good many more
   for (const a of state.armies) {
     if (a.f !== f) continue;
-    const lines = isTown(a.at) && state.towns[a.at].siege && state.towns[a.at].siege.by === f;
-    for (const u of a.units) { u.mp = speedOf(u.kind); if (lines) u.men = Math.max(1, Math.round(u.men * 0.96)); }
+    const lines = isTown(a.at) && state.towns[a.at].siege && state.towns[a.at].siege.by === f, cold = state.turn > 0 && state.turn % 4 === 0 && winterless(state, a);
+    let lost = 0;
+    for (const u of a.units) { u.mp = speedOf(u.kind); const was = u.men; if (lines || cold) u.men = Math.max(1, Math.round(u.men * (cold ? 1 - WINTER.loss : 0.96))); lost += was - u.men; }
+    if (cold && lost && f === PLAYER) note(state, `The winter has cost your army ${isTown(a.at) ? 'before' : 'on'} ${nodeName(a.at)} ${lost} men, to cold and empty bellies.`, 'bad', nearestTown(a.at));
     // an army camped within a march of a town of its own, and not sitting in siege lines, is sent replacements from it
     const home = lines ? -1 : supplyTown(state, a);
     if (home >= 0) {
       const t = state.towns[home], draft = fieldDraft(state, home);
-      for (const u of a.units) { const add = Math.min(UNITS[u.kind].men - u.men, draft, Math.max(0, t.pop - 600)); if (add > 0) { u.men += add; t.pop -= add; } }
+      for (const u of a.units) { const add = u.merc ? 0 : Math.min(UNITS[u.kind].men - u.men, draft, Math.max(0, t.pop - 600)); if (add > 0) { u.men += add; t.pop -= add; } }
     }
   }
   for (const i of mine) {
@@ -275,6 +349,7 @@ export function beginTurn(state, f) {
       if (f === PLAYER) note(state, `${name}: ${BUILDINGS[t.build.key].levels[t.b[t.build.key] - 1].toLowerCase()} completed.`, 'good', i);
       t.build = null;
     }
+    nextWorks(state, i);
     for (let q = t.queue.length - 1; q >= 0; q--) {
       if (--t.queue[q].left > 0) continue;
       if (t.units.length < STACK_LIMIT) {
@@ -286,7 +361,7 @@ export function beginTurn(state, f) {
     for (const u of t.units) {
       u.mp = speedOf(u.kind);
       const full = UNITS[u.kind].men;
-      if (u.men < full) { const add = Math.min(full - u.men, 3 + 5 * t.b.barracks); u.men += add; t.pop -= add; }
+      if (u.men < full && !u.merc) { const add = Math.min(full - u.men, 3 + 5 * t.b.barracks); u.men += add; t.pop -= add; }
     }
     const room = TOWNS[i].income * 100 * (1.2 + 0.35 * t.b.farms);
     t.pop = Math.max(400, Math.round(t.pop + t.pop * (0.008 + 0.006 * t.b.farms - (t.tax === 2 ? 0.004 : 0)) * Math.max(0, 1 - t.pop / room)));
@@ -296,7 +371,7 @@ export function beginTurn(state, f) {
   if (f !== REBELS && state.treasury[f] < -150) {
     // unpaid men go home (though not through an enemy's siege lines)
     const held = townsOf(state, f).filter((i) => state.towns[i].units.length && !state.towns[i].siege);
-    if (held.length) { const i = pick(state, held), t = state.towns[i], plain = t.units.filter((x) => !x.gen), u = plain.length ? pick(state, plain) : t.units[0]; t.units.splice(t.units.indexOf(u), 1); if (f === PLAYER) note(state, `Unpaid, the ${UNITS[u.kind].name.toLowerCase()} at ${TOWNS[i].name} ${/s$/.test(UNITS[u.kind].name) ? 'have' : 'has'} gone home.`, 'bad', i); }
+    if (held.length) { const i = pick(state, held), t = state.towns[i], hired = t.units.filter((x) => x.merc && !x.gen), plain = hired.length ? hired : t.units.filter((x) => !x.gen), u = plain.length ? pick(state, plain) : t.units[0]; t.units.splice(t.units.indexOf(u), 1); if (f === PLAYER) note(state, `Unpaid, the ${UNITS[u.kind].name.toLowerCase()} at ${TOWNS[i].name} ${/s$/.test(UNITS[u.kind].name) ? 'have' : 'has'} gone home.`, 'bad', i); }
   }
   for (let b = 0; b < NF; b++) {
     if (b === f) continue;
@@ -357,7 +432,7 @@ function unrestCheck(state, i) {
   // the town goes over to its old masters if they are still fighting, otherwise to rebels
   const back = t.origin !== f && state.alive[t.origin] && atWar(state, f, t.origin) ? t.origin : REBELS;
   const kinds = unitsOf(FACTIONS[back].culture), basic = kinds.find((k) => UNITS[k].barracks === 0 && !UNITS[k].role);
-  t.owner = back; t.units = [makeUnit(state, basic), makeUnit(state, basic), makeUnit(state, basic)]; t.build = null; t.queue = []; t.unrest = 0; t.tax = 1;
+  t.owner = back; t.units = [makeUnit(state, basic), makeUnit(state, basic), makeUnit(state, basic)]; t.build = null; delete t.plan; t.queue = []; t.unrest = 0; t.tax = 1;
   state.alive[back] = true;
   note(state, `${name} rises against ${the(f)} and ${back === REBELS ? 'shuts its gates to everyone' : `declares for ${the(back)}`}.`, f === PLAYER ? 'bad' : '', i);
   afterOwnership(state);
@@ -508,15 +583,16 @@ const stackOf = (state, src) => (src.town !== undefined ? state.towns[src.town] 
  * Units of one kind that could be merged: at least two under strength. Returns how many units a merger would disband.
  * (-1 = nothing to merge.)
  */
+const sortOf = (u) => u.kind + ':' + (u.merc || ''); // (hired companies do not share their ranks with other men)
 export function mergeGain(state, src) {
   const host = stackOf(state, src);
   if (!host) return -1;
   let any = false, gone = 0;
-  for (const kind of new Set(host.units.map((u) => u.kind))) {
-    const low = host.units.filter((u) => u.kind === kind && u.men < UNITS[kind].men);
+  for (const sort of new Set(host.units.map(sortOf))) {
+    const kind = sort.split(':')[0], low = host.units.filter((u) => sortOf(u) === sort && u.men < UNITS[kind].men);
     if (low.length < 2) continue;
     any = true;
-    const all = host.units.filter((u) => u.kind === kind), men = all.reduce((s, u) => s + u.men, 0);
+    const all = host.units.filter((u) => sortOf(u) === sort), men = all.reduce((s, u) => s + u.men, 0);
     gone += all.length - Math.max(Math.ceil(men / UNITS[kind].men), all.filter((u) => u.gen).length);
   }
   return any ? gone : -1;
@@ -529,8 +605,8 @@ export function mergeUnits(state, src) {
   const host = stackOf(state, src);
   if (!host || mergeGain(state, src) < 0) return 0;
   let gone = 0;
-  for (const kind of new Set(host.units.map((u) => u.kind))) {
-    const full = UNITS[kind].men, low = host.units.filter((u) => u.kind === kind && u.men < full);
+  for (const sort of new Set(host.units.map(sortOf))) {
+    const kind = sort.split(':')[0], full = UNITS[kind].men, low = host.units.filter((u) => sortOf(u) === sort && u.men < full);
     if (low.length < 2) continue;
     low.sort((a, b) => (b.gen ? 1 : 0) - (a.gen ? 1 : 0) || (b.honours?.length || 0) - (a.honours?.length || 0) || b.xp - a.xp || b.men - a.men);
     let pool = low.reduce((s, u) => s + u.men, 0);
@@ -618,12 +694,26 @@ function setDown(state, army, n) {
   }
   return army;
 }
+/** The winter: what an army in the open loses by it, and how often and how badly a crossing goes wrong. */
+export const WINTER = { loss: 0.12, storm: 0.45, wreck: 0.14 };
+export const isWinter = (state) => state.turn % 4 === 3;
+/** Nobody feeds this army through the winter: no town of its own within a march, and no ally's walls to camp under. */
+export const winterless = (state, a) => supplyTown(state, a) < 0 && !(isTown(a.at) && state.rel[a.f][state.towns[a.at].owner] === 'ally');
+/** An army puts to sea. In winter the odds are nearly even that it meets weather. */
+export function crossing(state, army) {
+  if (!isWinter(state) || rand(state) > WINTER.storm) return 0;
+  let lost = 0;
+  for (const u of army.units) { const was = u.men; u.men = Math.max(1, Math.round(u.men * (1 - WINTER.wreck * (0.5 + rand(state))))); lost += was - u.men; }
+  if (army.f === PLAYER && lost) note(state, `Winter storms scatter your transports. ${lost} men are drowned.`, 'bad', nearestTown(army.at));
+  return lost;
+}
 /** March an army one stage, to a place where entering() lets it stand ('move', 'home', 'join', or 'invest' / 'assault' to sit down before a town). Returns the army it now is, or null if it went inside a town. */
 export function moveArmy(state, army, to, settle = true) {
   const l = linkBetween(army.at, to);
   if (!l || marchesLeft(army.units) < l.cost) return army;
   for (const u of army.units) u.mp -= l.cost;
   army.from = army.at;
+  if (l.sea) crossing(state, army);
   // an army only passing through does not settle: it neither enters a town on its way nor joins the men standing there
   if (!settle) { army.at = to; return army; }
   const now = setDown(state, army, to);
@@ -913,7 +1003,7 @@ function generalsAfter(state, f, foe, all, left, won, worthy, outcome, place) {
 /** A town changes hands. Returns the plunder. */
 function occupy(state, i, f, units, unrest, lootRate, sack = false) {
   const b = state.towns[i];
-  b.owner = f; b.units = units; b.build = null; b.queue = []; b.tax = 1; b.unrest = unrest; b.siege = null;
+  b.owner = f; b.units = units; b.build = null; delete b.plan; b.queue = []; b.tax = 1; b.unrest = unrest; b.siege = null;
   const loot = Math.round(TOWNS[i].income * lootRate);
   if (sack) {
     b.pop = Math.round(b.pop * 0.7);

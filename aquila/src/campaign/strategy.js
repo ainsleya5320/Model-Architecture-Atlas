@@ -164,6 +164,7 @@ function council(state, f) {
  */
 function prospect(state, f, at, force, n, kind) {
   const body = { id: -1, f, at, units: force }, mine = sum(force);
+  if (R.isWinter(state) && kind !== 'take' && kind !== 'relief' && LINKS[at].find((l) => l.to === n)?.sea) return null; // (not over a winter sea, for choice)
   if (kind === 'field') {
     const foe = R.hostileAt(state, f, n);
     if (!foe || !fair(state, f, foe.f)) return null;
@@ -305,7 +306,7 @@ async function campaign(state, f, plan, hooks) {
       R.note(state, `Travellers say ${the(f)} ${verb(f, 'are')} gathering an army near ${TOWNS[nearestTown(army.at)].name}. They speak of ${TOWNS[plan.target].name}.`, 'bad', plan.target);
     }
   }
-  if (have >= need && fair(state, f, owner)) {
+  if (have >= need * (R.isWinter(state) ? 1.2 : 1) && fair(state, f, owner)) {
     if (way) {
       const p = prospect(state, f, army.at, army.units, plan.target, way.kind);
       if (p) { await march(state, { army: army.id }, null, plan.target, hooks, p.how); return; }

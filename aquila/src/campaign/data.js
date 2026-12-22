@@ -128,6 +128,12 @@ export const UNITS = {
   levy: { name: 'Citizen levy', short: 'Levy', culture: 'civilised', type: 'levy', men: 44, cost: 75, upkeep: 10, barracks: 0, power: 0.65, turns: 1 },
   heavy: { name: 'Armoured foot', short: 'Armoured foot', culture: 'civilised', type: 'heavy', men: 40, cost: 190, upkeep: 23, barracks: 1, power: 1.3, turns: 2 },
 };
+/** Companies that sell themselves by the season, by the people whose country they are found in: [troop kind, what they are called]. */
+export const COMPANIES = {
+  roman: [['auxilia', 'Samnite foot'], ['equites', 'Campanian horse']],
+  barbarian: [['swords', 'Gaesatae'], ['riders', 'Horse of the plains'], ['hunters', 'Forest hunters']],
+  civilised: [['heavy', 'Spears for hire'], ['bowmen', 'Island bowmen'], ['lancers', 'Desert horse']],
+};
 export const unitsOf = (culture) => Object.keys(UNITS).filter((k) => UNITS[k].culture === culture);
 export const roleOf = (kind) => UNITS[kind].role || 'foot';
 
@@ -172,3 +178,8 @@ export const LOOKS = [
   { cloth: [0x6a5a44, 0x7a6a50, 0x554a3c, 0x8a7458, 0x5a5a4a], accent: [0x96601f, 0x70402c, 0xa8a090, 0x96601f], bearer: 'standard_gaul', models: { tribesman: ['tribesman_c', 'tribesman', 'tribesman_c', 'tribesman_b'], ...BARBARIAN }, faces: [0, 1, 3, 4, 4, 5, 5, 6] },
   { cloth: [0x6a6258, 0x7a7060, 0x5a5448, 0x80705a], accent: [0x6b665c, 0x8a8070, 0x5a4a3a], bearer: 'standard_gaul', models: { ...BARBARIAN }, faces: [0, 1, 3, 4, 4, 4, 5, 6, 6] },
 ];
+/** Hired men wear what they wore at home, and carry their paymaster's colours. */
+export function hiredLook(kind, f) {
+  const culture = Object.keys(COMPANIES).find((c) => COMPANIES[c].some(([k]) => k === kind)), home = { roman: 0, barbarian: 1, civilised: 2 }[culture];
+  return home === undefined || home === f ? LOOKS[f] : { ...LOOKS[home], accent: LOOKS[f].accent, bearer: LOOKS[f].bearer };
+}

@@ -50,6 +50,7 @@ export async function march(state, src, ids, dest, hooks = NONE, how = {}) {
   const ctx = kind === 'field' ? R.prepareField(state, army, R.hostileAt(state, f, dest)) : kind === 'relief' ? R.prepareRelief(state, army, dest) : kind === 'take' || kind === 'assault' ? R.prepareAssault(state, army, dest) : null;
   let res = null;
   if (ctx) {
+    if (ctx.sea) R.crossing(state, army);
     if (hooks.move) await hooks.move({ faction: f, path: [army.at, dest], attack: true, count });
     res = await engage(state, ctx, hooks);
   }
@@ -147,6 +148,12 @@ function economy(state, f) {
     }
     const kind = kinds.find((k) => roleOf(k) === role && ok(k)) || kinds.find((k) => roleOf(k) === 'foot' && ok(k) && (UNITS[k].barracks === 0 || R.rand(state) < 0.7));
     if (kind && state.treasury[f] - UNITS[kind].cost > 40) { R.recruit(state, i, kind); net -= UNITS[kind].upkeep; }
+  }
+  // soldiers for hire, where a town is in danger or an army is gathering, for a power that can pay them for some years
+  for (const c of (state.companies || []).slice()) {
+    if (state.towns[c.at].owner !== f || !(lack.get(c.at) > 0 || isFront(state, f, c.at)) || R.canHire(state, c.at, c)) continue;
+    const wages = Math.ceil(UNITS[c.kind].upkeep * R.HIRE.upkeep), left = state.treasury[f] - R.hireCost(c);
+    if (left > 250 && (net - wages > 0 || left > 1200)) { R.hire(state, c.at, c.id); net -= wages; }
   }
 }
 
@@ -259,8 +266,10 @@ export async function endTurn(state, hooks = NONE, { autoPlayer = false } = {}) 
     await aiTurn(state, f, hooks);
   }
   state.turn++;
+  if (!state.over) R.marketTurn(state);
   if (!state.over) {
     R.beginTurn(state, PLAYER);
+    hooks.begun?.(state);
     // allies who were attacked this season wait for an answer
     for (const c of R.liveCalls(state)) R.answerCall(state, c, autoPlayer || !hooks.call ? R.rand(state) < 0.7 : await hooks.call(c));
     state.calls = [];

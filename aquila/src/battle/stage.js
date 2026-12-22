@@ -549,7 +549,7 @@ export async function createStage() {
       let stow = a.dead ? hand.stow : STOW[a.anim] || hand.stow;
       if (a.st.spear && !a.bearer && !a.sword) {
         const up = C[UPRIGHT[a.anim]], lev = C[LEVEL[a.anim]] || C['l_' + a.anim];
-        if (up && hand.low < 1 && a.blend <= 0 && !a.dead && !a.carry && joy[a.id] <= 0 && !(joyT[a.id] > battle.time)) { show(a, x, y, z, clipRow(up, a.animT), clipRow(lev || up, a.animT), 1 - hand.low, stow); continue; }
+        if (up && hand.low < 1 && a.blend <= 0 && !a.dead && !a.carry && joy[a.id] <= 0 && !(joyT[a.id] > battle.time)) { show(a, x, y, z, clipRow(up, a.animT), clipRow(lev || up, a.animT), hand.low, stow); continue; }
         now = hand.low < 0.5 && up ? up : lev || now;
         const w = C[UPRIGHT[a.prevAnim]]; was = hand.low < 0.5 && w ? w : C[LEVEL[a.prevAnim]] || C['l_' + a.prevAnim] || was;
       }
@@ -661,6 +661,7 @@ export async function createStage() {
     let [until, more] = (params.get('until') || '').split(','); // test: until=alight,6 skips to six seconds after the first such event
     for (let t = 0; until ? t < 240 && (until !== '-' || (more -= STEP) > 0) : t < skip; t += STEP) { if (params.has('bot')) bot(); battle.step(STEP); marks.update(battle, STEP, onGround); if (until && battle.events.some((e) => e.type === until)) until = '-'; handleEvents(); }
     if (params.has('gun') && battle.rampart?.scorpions[+params.get('gun')]) { battle.step(STEP); battle.takeGun(battle.player, battle.rampart.scorpions[+params.get('gun')]); for (let t = 0; t < 2; t += STEP) battle.step(STEP); } // test: put the player at a bolt-thrower
+    if (skip || until) for (let k = 0; k < 30; k++) for (const a of battle.agents) if (!a.gone) hands.step(a, 1 / 30); // (their hands as they would be by now)
     skipping = false;
     canvas.hidden = false; resize();
     window.__game = { get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };

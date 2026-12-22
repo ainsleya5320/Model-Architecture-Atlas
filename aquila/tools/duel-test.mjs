@@ -60,10 +60,10 @@ for (const walls of [2, 1]) {
   for (let n = 0; n < 600 && houses.length < 46; n++) { const x = (rnd() - 0.5) * 76, z = -10 + rnd() * 46; if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < 11.5)) continue; houses.push(rnd() < 0.4 ? { x, z, y: 0, h: 3, yaw: 0, r: 2.5 + rnd() * 1.6 } : { x, z, y: 0, h: 3, yaw: rnd() * 6.28, hw: 3.5 + rnd() * 2, hd: 2.4 + rnd() }); }
   const b = battleFromArmies({ seed: 2, heightAt: () => 0, mine: { name: 'Rome', colour: '#888', units: [['legionary', 60], ['cavalry', 20]].map(([type, men], i) => ({ type, men, xp: 0, name: `${type} ${i}`, look: { bearer: 'aquilifer' } })) }, theirs: { name: 'Gauls', colour: '#888', units: [{ type: 'tribesman', men: 40, xp: 0, name: 'far off', look: { bearer: 'standard_gaul' } }] }, enemyAttacks: false });
   b.setTown({ side: 1, front: 500, gate: 3.6, walled: false, houses }); b.updateMorale = () => {}; b.player.hp = b.player.maxHp = 1e9;
-  const men = b.agents.filter((a) => a.team === TEAM.ROME && !a.isPlayer), start = Math.min(...men.map((a) => a.z)); let inside = 0;
+  const men = b.agents.filter((a) => a.team === TEAM.ROME && !a.isPlayer), start = Math.min(...men.map((a) => a.z)), over = new Set(); let inside = 0;
   b.order('charge');
-  let t = 0; for (; t < 70 && !b.result; t += 1 / 30) { b.step(1 / 30); b.events.length = 0; for (const a of b.agents) if (!a.dead && !a.gone && houses.some((h) => outOf(h, a.x, a.z, 0.2))) inside++; }
-  const alive = men.filter((a) => !a.dead && !a.gone), past = alive.filter((a) => a.z > 30).length;
+  let t = 0; for (; t < 70 && !b.result; t += 1 / 30) { b.step(1 / 30); b.events.length = 0; for (const a of b.agents) if (!a.dead && !a.gone && houses.some((h) => outOf(h, a.x, a.z, 0.2))) inside++; for (const a of men) if (a.z > 30) over.add(a); }
+  const alive = men.filter((a) => !a.dead && !a.gone), past = alive.filter((a) => over.has(a)).length; // (horsemen who have charged come back to charge again)
   ok(!inside && past > alive.length * 0.85, `${houses.length} houses in the way: ${past} of ${alive.length} men and horsemen got past in ${t.toFixed(0)} s (from ${start.toFixed(0)} m), ${inside} times through a wall`);
 }
 process.exit(bad ? 1 : 0);

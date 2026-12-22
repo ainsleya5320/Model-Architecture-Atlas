@@ -52,6 +52,11 @@ export const SPEAR = { sword: 1.55, side: 0.9, crack: 0.045, shiver: 0.6, close:
 export const BODY = { deep: 0.42, wide: 0.34, foe: 1.15, queue: 1.05, firm: 9 };
 /** How far a man's body reaches from his middle in the direction (ux, uz). */
 const girth = (a, ux, uz) => { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); return Math.hypot(BODY.deep * (s * ux + c * uz), BODY.wide * (c * ux - s * uz)); };
+// A horse is a long body: a line down its back from `tail` to `nose` (metres from the saddle), and so much to either side of it, rider's knees and all.
+export const STEED = { tail: -0.75, nose: 0.85, wide: 0.38, yield: 0.15, wait: 2.7, beside: 1.15 };
+/** The way from a horse's body to the point (x, z): out = { d, x, z }, the distance from the line of its back and the direction. */
+const fromHorse = (h, x, z, out) => { const s = Math.sin(h.yaw), c = Math.cos(h.yaw), dx = x - h.x, dz = z - h.z, f = clamp(dx * s + dz * c, STEED.tail, STEED.nose), rx = dx - s * f, rz = dz - c * f, d = Math.hypot(rx, rz) || 1e-3; out.d = d; out.x = rx / d; out.z = rz / d; return out; };
+const _h = { d: 0, x: 0, z: 0 }, BACK = [STEED.nose, 0.05, STEED.tail];
 export const GROUPS = ['all', 'foot', 'bows', 'horse'];
 /** How each arm is drawn up: files across, and room per man (or horse). */
 export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 } };
@@ -414,7 +419,7 @@ export class Battle {
   setLevel(n) {
     const p = this.player, k = [1.5, 1, 0.8][n];
     if (p) p.hp = p.maxHp = Math.round(p.maxHp * k);
-    this.levelNerve = [-12, 3, 10][n]; // (what the levels are worth in a fair fight: see fair-test.mjs)
+    this.levelNerve = [-12, -1, 4][n]; // (what the levels are worth in a fair fight: see fair-test.mjs)
     if (n > 0) this.lead();
   }
 
@@ -617,7 +622,7 @@ export class Battle {
     // --- perception ---
     if (a.think <= 0) {
       a.think = 0.3 + this.rand() * 0.2;
-      const range = u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
+      const range = a.bearer && !this.rampart ? 2.2 : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
       let best = null, bd = Infinity;
       this.near(a.x, a.z, Math.min(range, 14), (b, d2) => {
         if (b.team === a.team || Math.abs(b.y - a.y) > 1.9) return; // a man up on the wall is out of reach of one at its foot
@@ -638,7 +643,7 @@ export class Battle {
     if (t && (t.dead || t.gone || content)) t = a.target = null;
 
     // --- where to stand ---
-    let gx, gz, face = u.facing, maxSpeed = 1.5, engaging = false;
+    let gx, gz, face = u.facing, maxSpeed = 1.5, engaging = false; a.waits = false;
     const slot = this.slotPos(u, a.slot, a._s || (a._s = {}));
     slot.x += a.jx; slot.z += a.jz;
     if (t) {
@@ -653,10 +658,14 @@ export class Battle {
         // in formation, do not step further from the slot than the leash allows
         if (u.order !== 'charge') { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
         maxSpeed = u.order === 'charge' ? (d > 5 ? st.speed : 2.6) : 2.2;
-        if (d < 6 && d > stand + 0.3 && !this.rampart) { const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
+        if (d < 6 && d > stand + 0.3 && !this.rampart) { const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
       }
     }
-    if (!engaging) {
+    if (!engaging && a.bearer && !this.rampart && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
+      // the standard goes with the middle of them, a little to the rear, and leaves the front rank to others
+      const e = this.nearestEnemyUnit(u), dx = (e ? e.cx : u.cx + Math.sin(u.facing)) - u.cx, dz = (e ? e.cz : u.cz + Math.cos(u.facing)) - u.cz, d = Math.hypot(dx, dz) || 1;
+      gx = u.cx - (dx / d) * 0.9; gz = u.cz - (dz / d) * 0.9; face = Math.atan2(dx, dz); maxSpeed = Math.hypot(gx - a.x, gz - a.z) > 2.5 ? st.speed : 1.6;
+    } else if (!engaging) {
       if (u.order === 'charge' && a.gx !== undefined && !t) { gx = a.gx + (a.seed - 0.5) * 14; gz = a.gz + (a.jx) * 6; maxSpeed = st.speed; face = Math.atan2(gx - a.x, gz - a.z); }
       else {
         gx = slot.x; gz = slot.z;
@@ -685,7 +694,7 @@ export class Battle {
       const dx = t.x - a.x, dz = t.z - a.z, dy = t.y - a.y, d = Math.hypot(dx, dz, dy * dy > 0.09 ? dy : 0);
       const off = Math.abs(wrap(Math.atan2(dx, dz) - a.yaw));
       // no more than two men press one opponent at a time; the rest wait for an opening
-      if (d < this.reach(a) + 0.15 && off < 0.6 && a.cooldown <= 0) { if (t.isPlayer ? t.harried <= 0 : this.pressing(t) < (t.climb > 0 && !t.span ? 1 : 2)) this.startAttack(a, t); /* (only one man can get at the head of a ladder) */ else a.cooldown = 0.4 + this.rand() * 0.8; }
+      if (d - (t.mounted ? 0.35 : 0) < this.reach(a) + 0.15 && off < 0.6 && a.cooldown <= 0) { if (t.isPlayer ? t.harried <= 0 : this.pressing(t) < (t.climb > 0 && !t.span ? 1 : 2)) this.startAttack(a, t); /* (only one man can get at the head of a ladder) */ else a.cooldown = 0.4 + this.rand() * 0.8; }
     }
 
     if (this.rampart) {
@@ -762,7 +771,9 @@ export class Battle {
       if (a.isPlayer) { if (horse && -vn > Math.abs(a.speed) * 0.5) a.speed *= Math.max(0, 1 - 4 * dt); continue; }
       // square on to a wall he would stand and tread the ground: he picks an end of it, and keeps to that until he is round
       const tx = -o.nz, tz = o.nx, along = vx * tx + vz * tz;
-      if (a.skirt !== b) { a.skirt = b; const w = Math.abs(along) > 0.8 ? along : (a.x - b.x) * tx + (a.z - b.z) * tz; a.skirtDir = w >= 0 ? 1 : -1; }
+      if (a.skirt !== b) { a.skirt = b; const w = Math.abs(along) > 0.8 ? along : (a.x - b.x) * tx + (a.z - b.z) * tz; a.skirtDir = w >= 0 ? 1 : -1; a.snagT = 0; a.snagX = a.x; a.snagZ = a.z; }
+      // somebody is standing in the way: if he has got nowhere for a while he tries the other end
+      if ((a.snagT += dt) > 1.5) { if (Math.hypot(a.x - a.snagX, a.z - a.snagZ) < 0.6) a.skirtDir = -a.skirtDir; a.snagT = 0; a.snagX = a.x; a.snagZ = a.z; }
       if (horse) { a.yaw = wrap(a.yaw + clamp(wrap(Math.atan2(tx * a.skirtDir, tz * a.skirtDir) - a.yaw), -5 * dt, 5 * dt)); }
       const more = Math.max(0, 2.6 - along * a.skirtDir) * dt;
       a.x += tx * a.skirtDir * more; a.z += tz * a.skirtDir * more;
@@ -1279,8 +1290,7 @@ export class Battle {
     const acc = 9 * dt;
     a.vx += clamp(wantX - a.vx, -acc, acc); a.vz += clamp(wantZ - a.vz, -acc, acc);
     a.x += a.vx * dt; a.z += a.vz * dt;
-    // bodies are solid: whatever the crowd wants, two men are not left standing in the same place
-    if (!(a.climb > 0) && !a.crew && a.bear == null) { const k = Math.min(0.5, dt * BODY.firm); a.x += clamp(push.cx * k, -0.06, 0.06); a.z += clamp(push.cz * k, -0.06, 0.06); }
+    if (!(a.climb > 0) && !a.crew && a.bear == null) this.solid(a, push, dt);
     a.speed = Math.hypot(a.vx, a.vz);
     const turn = (a.state === 'attack' ? 2.5 : 7) * dt;
     a.yaw = wrap(a.yaw + clamp(wrap(face - a.yaw), -turn, turn));
@@ -1289,17 +1299,40 @@ export class Battle {
   /** How hard the neighbours are shouldering this one aside (each body has a radius; a horse's is larger). */
   crowding(a, out = this._push || (this._push = { x: 0, z: 0, cx: 0, cz: 0 })) {
     let px = 0, pz = 0, cx = 0, cz = 0;
-    this.near(a.x, a.z, a.r + (this.hasMounted ? 0.95 : 0.64), (b, d2) => {
+    this.near(a.x, a.z, a.mounted ? 2.4 : this.hasMounted ? 1.65 : a.r + 0.64, (b, d2) => {
       if (b === a || Math.abs(b.y - a.y) > 1.5) return; // (on a ladder, or on the wall above)
-      const dd = Math.sqrt(d2), afoot = !a.mounted && !b.mounted && b.yaw !== undefined && dd > 1e-3, ux = afoot ? (a.x - b.x) / dd : 0, uz = afoot ? (a.z - b.z) / dd : 0;
+      if (a.mounted || b.mounted) {
+        // where the two bodies come nearest: a man against a horse's back line, or one horse's nose, saddle and tail against the other's
+        const o = _h, wide = STEED.wide + (a.mounted && b.mounted ? STEED.wide : BODY.wide);
+        let m = 0, ux = 0, uz = 0;
+        if (!a.mounted) { fromHorse(b, a.x, a.z, o); m = wide - o.d; ux = o.x; uz = o.z; }
+        else if (!b.mounted) { fromHorse(a, b.x, b.z, o); m = wide - o.d; ux = -o.x; uz = -o.z; }
+        else {
+          for (const q of BACK) { fromHorse(b, a.x + Math.sin(a.yaw) * q, a.z + Math.cos(a.yaw) * q, o); if (wide - o.d > m) { m = wide - o.d; ux = o.x; uz = o.z; } }
+          for (const q of BACK) { fromHorse(a, b.x + Math.sin(b.yaw) * q, b.z + Math.cos(b.yaw) * q, o); if (wide - o.d > m) { m = wide - o.d; ux = -o.x; uz = -o.z; } }
+        }
+        if (m <= 0) return;
+        if (m > wide * 0.7 && a.mounted && b.mounted) { const dd = Math.sqrt(d2); if (dd > 0.05) { ux = (a.x - b.x) / dd; uz = (a.z - b.z) / dd; } else { ux = Math.cos(a.seed * 6.3); uz = Math.sin(a.seed * 6.3); } } // (one across the other: apart, by the shortest way from saddle to saddle)
+        const share = a.mounted === b.mounted ? 0.5 : a.mounted ? STEED.yield : 1 - STEED.yield, k = (m / wide) * (b.mounted && !a.mounted ? 1.8 : 1); // a man gives way to a horse
+        cx += ux * m * share; cz += uz * m * share; px += ux * k; pz += uz * k;
+        return;
+      }
+      const dd = Math.sqrt(d2), afoot = dd > 1e-3, ux = afoot ? (a.x - b.x) / dd : 0, uz = afoot ? (a.z - b.z) / dd : 0;
       const min = afoot && !this.rampart ? (girth(a, ux, uz) + girth(b, ux, uz)) * (b.team === a.team ? 1 : BODY.foe) : (a.r + b.r) * (b.team === a.team ? 1 : 1.18);
       if (dd >= min) return;
       if (afoot) { const m = (min - dd) * (b.isPlayer ? 0.8 : a.isPlayer ? 0.2 : 0.5); cx += ux * m; cz += uz * m; }
-      const k = ((min - dd) / min) * (b.mounted && !a.mounted ? 1.8 : 1); // a man gives way to a horse
+      const k = (min - dd) / min;
       if (dd < 1e-3) { px += a.seed - 0.5; pz += 0.5 - a.seed; } else { px += ((a.x - b.x) / dd) * k; pz += ((a.z - b.z) / dd) * k; }
     });
     out.x = px; out.z = pz; out.cx = cx; out.cz = cz;
     return out;
+  }
+
+  /** Is there one of his own side's horses standing in this rider's way? */
+  horseAhead(a, ux, uz) {
+    let hit = false;
+    this.near(a.x, a.z, STEED.wait + 0.3, (b) => { if (hit || b === a || !b.mounted || b.team !== a.team || b.speed > 2.5) return; const rx = b.x - a.x, rz = b.z - a.z, on = rx * ux + rz * uz; if (on > 0.5 && on < STEED.wait && Math.abs(rx * uz - rz * ux) < 0.75) hit = true; });
+    return hit;
   }
 
   /** Where a man stands whose way to his enemy is barred by his own side: behind whoever is in front, or at a gap beside him if there is one. */
@@ -1391,7 +1424,7 @@ export class Battle {
         if (a.kind === 'throw' || a.kind === 'shoot') this.release(a); else if (a.kind === 'bash') this.resolveBash(a); else this.resolveStrike(a);
         if (a.state !== 'attack') return;
       }
-      if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : a.kind === 'shoot' ? 0.4 + this.rand() * 1.6 : (2.2 + this.rand() * 4.5) * (a.mounted || a.victim?.isPlayer || this.rampart ? TUNE.pace : TUNE.melee); }
+      if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : a.kind === 'shoot' ? 0.4 + this.rand() * 1.6 : (2.2 + this.rand() * 4.5) * (a.victim?.isPlayer || this.rampart || (a.mounted && !a.victim?.mounted) ? TUNE.pace : TUNE.melee); }
     } else if (a.state === 'block') {
       a.animT = Math.min(a.stateT + 0.12, T.block.duration);
       if (a.stateT > 0.5) a.state = 'idle';
@@ -1736,6 +1769,8 @@ export class Battle {
       let v = 0; for (const a of u.agents) if (!a.dead && !a.gone) v += a.speed;
       if (along > 5 || c.t > 10 || (c.t > 2.5 && v / u.alive < 2.6)) { c.phase = 'melee'; c.t = 0; }
     } else if (c.phase === 'melee') {
+      // the two sides have drifted apart: form up and go in again
+      if (tg.mounted) { c.lost = u.agents.some((a) => a.target && !a.dead && !a.gone) ? 0 : (c.lost || 0) + dt; if (c.lost > 2) { c.lost = 0; c.phase = 'pick'; c.t = 0; return; } }
       if (c.t > 7 && !tg.mounted) {
         // out the way we came, or straight on if we are already through
         let ax = u.cx - tg.cx, az = u.cz - tg.cz; const d = Math.hypot(ax, az) || 1; ax /= d; az /= d;
@@ -1783,6 +1818,13 @@ export class Battle {
     else if (t && (phase === 'melee' || Math.hypot(slot.x - t.x, slot.z - t.z) < (u.order === 'advance' ? 8 : 4))) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3, stand = st.reach * 0.8 + (t.mounted ? 0.5 : 0);
       gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand; max = d > 6 ? st.speed * 0.7 : 3.4; arrive = 0.35; face = Math.atan2(dx, dz);
+      if (t.mounted) {
+        // horse against horse: not nose to nose, where neither can reach, but up alongside, his man on the sword side if he can have him there
+        const side = a.pass || (a.pass = a.seed < 0.75 ? 1 : -1); // (his own right is -cos, +sin of the way he is going)
+        gx = t.x + (dz / d) * STEED.beside * side + (dx / d) * 0.6; gz = t.z - (dx / d) * STEED.beside * side + (dz / d) * 0.6;
+        if (d < 2) { face = a.yaw; if (Math.abs(wrap(Math.atan2(dx, dz) - a.yaw)) > 0.9) { gx = a.x; gz = a.z; } }
+      }
+      if (d < 9 && d > stand + 0.4 && this.horseAhead(a, dx / d, dz / d)) max = 0; // (no room: he sits his horse behind the others until there is)
     } else max = u.order === 'follow' ? (ds > 4 ? 7 : 3) : u.order === 'go' ? (u.dest.run ? (ds > 2 ? st.speed : 6) : ds > 3 ? 6 : 3.4) : ds > 9 ? st.speed * 0.8 : ds > 2.5 ? 4 : 1.7;
     if (content) { gx = a.x; gz = a.z; max = 0; face = a.yaw; }
 
@@ -1817,8 +1859,10 @@ export class Battle {
     a.speed = Math.max(0, a.speed + clamp(want - a.speed, -acc, acc));
     const push = this.crowding(a);
     a.vx = Math.sin(a.yaw) * a.speed + push.x * 2.6; a.vz = Math.cos(a.yaw) * a.speed + push.z * 2.6;
-    a.x += a.vx * dt; a.z += a.vz * dt;
+    a.x += a.vx * dt; a.z += a.vz * dt; this.solid(a, push, dt);
   }
+  /** Bodies are solid: whatever the crowd wants, two of them are not left standing in the same place. */
+  solid(a, push, dt) { const k = Math.min(0.5, dt * (a.mounted ? 14 : BODY.firm)), cap = a.mounted ? 0.12 : 0.06; a.x += clamp(push.cx * k, -cap, cap); a.z += clamp(push.cz * k, -cap, cap); }
 
   /** The horse's own animation: its gait follows its speed. */
   /** How far his weapon carries: a spearman's, until he has only his sword. */
@@ -2095,7 +2139,7 @@ export class Battle {
     if (p.surge > 0) { p.surge -= dt; p.speed = Math.max(p.speed, Math.min(SURGE.pace, p.speed + SURGE.gain * dt)); this.shoulder(p); }
     const push = this.crowding(p);
     p.vx = Math.sin(p.yaw) * p.speed + push.x * 2.6; p.vz = Math.cos(p.yaw) * p.speed + push.z * 2.6;
-    p.x = clamp(p.x + p.vx * dt, -140, 140); p.z = clamp(p.z + p.vz * dt, -140, 140);
+    p.x = clamp(p.x + p.vx * dt, -140, 140); p.z = clamp(p.z + p.vz * dt, -140, 140); this.solid(p, push, dt);
     const before = p.speed;
     if (p.speed > 4.2) this.rideDown(p);
     if (!p.mounted) return; // the horse was killed in the collision

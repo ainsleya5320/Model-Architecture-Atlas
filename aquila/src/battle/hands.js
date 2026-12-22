@@ -38,7 +38,7 @@ export class Hands {
     if (a.st.spear) { // upright until there is somebody to point it at: then the front two ranks bring it down (and the rest as they are needed)
       const u = a.unit, near = u && !u.routed && (a.target || (a.slot < u.cols * 2 && u.enemyDist < (u.order === 'charge' ? 16 : 32)));
       this.calm[i] = near || a.state !== 'idle' ? 0 : this.calm[i] + dt;
-      const down = !a.routing && (this.calm[i] < 1.5 && (near || this.low[i] > 0)); // (not up again the moment his man is down)
+      const down = !a.routing && !a.waits && (this.calm[i] < 1.5 && (near || this.low[i] > 0)); // (not up again the moment his man is down; and a man waiting behind the front ranks keeps his up)
       this.low[i] = a.state !== 'idle' ? 1 : Math.max(0, Math.min(1, this.low[i] + (down ? dt : -dt) / (0.32 + 0.2 * a.seed)));
       o.low = this.low[i]; return o;
     }

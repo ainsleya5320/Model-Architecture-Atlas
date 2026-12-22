@@ -21,8 +21,10 @@ const SPAN = 1.6; // the level part of a tower's way in: its upper floor and the
  * works = { ram, tower, mine }: what the besiegers have built. A ram has still to break the gate and a tower to reach
  * the wall; a mine has already brought a length of the wall down. (breach, 0 to 0.6, is an older way of saying how far
  * the siege had got, kept for tests: 0.4 has broken the gate before the battle, 0.6 has also opened the wall.)
+ * defences = { pitch, scorpion }: what the garrison has made ready: fire pots to throw at the engines, and bolt-throwers
+ * on the two towers of the gate.
  */
-export function makeRampart({ walls, gate, half, breach = 0, works = null, seed = 1 }) {
+export function makeRampart({ walls, gate, half, breach = 0, works = null, defences = null, seed = 1 }) {
   const stone = walls >= 2;
   const R = stone
     ? { stone, H: 5.6, d0: -1.1, d1: 2.7, B: 8, run: 2.0, Rx: 5.6, pace: 0.43, cap: 3, guard: 1 }
@@ -49,7 +51,7 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, seed 
   R.inside = R.d1 + R.B; // where the bank meets the street
   // engines: the ram makes for the gate; a tower for the mark of one of the ladders, whose place it takes
   R.engines = [];
-  const engine = (kind, x, stop) => { const E = { kind, ...ENGINES[kind], x, d: START, stop, crew: [], hands: 0, v: 0, at: false, done: false, t: 0, swing: 0, bridge: 0, roll: 0, stoneT: 0 }; R.engines.push(E); return E; };
+  const engine = (kind, x, stop) => { const E = { kind, ...ENGINES[kind], x, d: START, stop, crew: [], hands: 0, heat: 0, burning: false, burn: 0, burnt: false, potT: 1, v: 0, at: false, done: false, t: 0, swing: 0, bridge: 0, roll: 0, stoneT: 0 }; R.engines.push(E); return E; };
   R.gateAt = stone ? 0.4 : 0.05; // where the leaves of the gate hang
   if (works?.ram) engine('ram', 0, R.gateAt - 1.3 - ENGINES.ram.hl);
   if (stone) for (let i = 0; i < Math.min(2, works?.tower || 0); i++) {
@@ -59,6 +61,8 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, seed 
     for (const k of [-0.65, 0.65]) R.lanes.push({ x: x + k, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null, run: R.run, foot: R.d0 - R.run - SPAN, cap: 5, pace: 0.62, tower: E });
   }
   R.ladders = R.lanes.filter((l) => !l.tower).length; // (tower lanes come last)
+  R.pots = defences?.pitch ? 12 : 0;
+  R.scorpions = defences?.scorpion ? [-1, 1].map((k) => ({ x: k * (gate + (stone ? 2.7 : 1.6)), d: stone ? -0.6 : -0.5, y: stone ? 10.2 : 4.6, yaw: 0, pitch: 0, t: 4 + (k > 0 ? 3.5 : 0), kick: 0 })) : [];
   return R;
 }
 
@@ -104,7 +108,7 @@ export function engineAt(R, x, d, margin) {
   for (const E of R.engines) {
     const ax = Math.abs(x - E.x);
     if (ax >= E.hw + margin || Math.abs(d - E.d) >= E.hl + margin) continue;
-    if (E.kind === 'tower' && E.done && ax < 1.3) continue;
+    if (E.kind === 'tower' && E.done && !E.burning && ax < 1.3) continue;
     return E;
   }
   return null;

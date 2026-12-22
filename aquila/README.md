@@ -66,6 +66,14 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   go up it too. A mine has opened its breach before the storm begins. By the headless test, at even
   numbers against stone, ladders alone lose every time, and adding a ram wins four or five in six.
   Rival powers build ram, tower and mine in that order.
+- **Defences against engines.** Each season under siege the garrison of a walled town makes one thing
+  ready, chosen in the same panel when the town is yours: **pitch** (fire pots for the men on the
+  wall), **bolt-throwers** on the two gate towers, or a **countermine** (an unfinished mine takes a
+  season longer). Pitch and bolt-throwers each win back a tenth of what the walls are worth when a
+  storm is settled off the field. On it, an engine that catches well alight is lost: its crew leave
+  it and it burns down to its frame. Archers on the wall shoot burning arrows at engines, which do
+  little by themselves. Two men at the head of a ladder heave it off if none of the enemy is near the
+  top, and it is a while before it goes up again. You do the same with E, and throw fire pots with F.
 - **Generals** ride with one unit and steady every unit beside them, on the field and when a battle
   is settled off it; in a town they govern it (better order, more tax). They gain command by
   winning hard fights, die in lost ones, of old age, and sometimes when you fall leading them
@@ -95,7 +103,7 @@ Then open the printed address. Other commands:
 | `npm run build` | Static site in `dist/` |
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
-| `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines |
+| `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
@@ -162,7 +170,8 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
 | `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
 | `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
-| `src/world/engines.js` | The ram and the siege tower. |
+| `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
+| `src/world/fire.js` | Flames and smoke: two pools of soft puffs. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
 | `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up; `tools/cavalry.html` shows horses and riders. |
@@ -217,8 +226,8 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
 - On a wall: the climbing motion is made in code (the animation library has none), so a climber
   keeps his sword in the hand he grips the rail with and holds his shield out to one side. A
   carried ladder floats at the bearers' hips, not in their hands, and it raises itself once it is
-  at its mark. Ladders cannot be pushed off, engines cannot be burnt, and the
-  garrison has no engines of its own. A ram's crew walk beside it with their weapons in hand and
+  at its mark. The bolt-throwers have no crew to be seen and the player cannot work
+  them; fire takes only on engines, never on the gate or a palisade. A ram's crew walk beside it with their weapons in hand and
   do not touch the beam. The wall's own towers are solid, but nobody
   fights from the top of one. Only walled towns are stormed this
   way; an open town, an assault without a siege, a sally and a relief are still fought in front of

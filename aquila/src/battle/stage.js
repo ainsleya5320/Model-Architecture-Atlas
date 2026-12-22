@@ -1,5 +1,6 @@
 // The 3D battlefield as a reusable stage: loaded once, then handed one battle at a time.
 import * as THREE from 'three';
+import { Fire } from '../world/fire.js';
 import { createWorld, heightAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
 import { loadSoldierMaps } from '../soldier/material.js';
@@ -104,17 +105,19 @@ export async function createStage() {
     world.scene.add(mesh);
     return mesh;
   })();
+  const fire = new Fire();
+  world.scene.add(fire.group);
   const jm = new THREE.Matrix4(), jq = new THREE.Quaternion(), je = new THREE.Euler(0, 0, 0, 'YXZ'), jp = new THREE.Vector3(), js = new THREE.Vector3(1, 1, 1);
-  const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1);
+  const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1), heavy = new THREE.Vector3(2.6, 2.6, 1.7);
   function drawJavelins() {
     let n = 0, k = 0;
     const put = (x, y, z, yaw, pitch) => { if (n >= JAVELINS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, js); javelins.setMatrixAt(n++, jm); };
     const arrow = (x, y, z, yaw, pitch, scale) => { if (k >= ARROWS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, scale); arrows.setMatrixAt(k++, jm); };
     let r = 0;
     for (const m of battle.missiles) {
-      if (m.stone) { if (r < 40) { je.set(m.t * 5 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r++, jm); } continue; }
+      if (m.stone || m.pot) { if (r < 40) { je.set(m.t * 5 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r++, jm); } continue; }
       const yaw = Math.atan2(m.vx, m.vz), pitch = Math.atan2(-m.vy, Math.hypot(m.vx, m.vz));
-      if (m.arrow) arrow(m.x, m.y, m.z, yaw, pitch, flying); else put(m.x, m.y, m.z, yaw, pitch);
+      if (m.arrow || m.bolt) arrow(m.x, m.y, m.z, yaw, pitch, m.bolt ? heavy : flying); else put(m.x, m.y, m.z, yaw, pitch);
     }
     for (const s of battle.stuck) {
       if (!s.arrow) { put(s.x, s.y + 0.55, s.z, s.yaw, Math.max(0.5, s.pitch)); continue; }
@@ -126,13 +129,22 @@ export async function createStage() {
     javelins.count = n; javelins.instanceMatrix.needsUpdate = true;
     arrows.count = k; arrows.instanceMatrix.needsUpdate = true;
   }
+  /** Burning arrows and pots, and whatever engine has caught. */
+  function drawFire(dt) {
+    if (battle.rampart && dt > 0) {
+      for (const m of battle.missiles) if (m.fire) for (let k = fire.count('m', 45, dt) || (Math.random() < 0.5 ? 1 : 0); k > 0; k--) fire.trail(m);
+      const t = battle.town;
+      battle.rampart.engines.forEach((E, i) => { const z = t.front + t.side * E.d; fire.engine(E, i, E.x, heightAt(E.x, z), z, E.kind === 'ram' ? 2.8 : battle.rampart.H + 1.2, dt); });
+    }
+    fire.tick(dt, camera, renderer.domElement.height);
+  }
   const timing = Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { duration: c.duration, ...(c.userData.hit ? { hit: c.userData.hit, chamber: c.userData.chamber } : {}), ...(c.userData.speed ? { speed: c.userData.speed } : {}) }]));
   status('', 1);
 
   const hud = new Hud();
   const audio = new BattleAudio();
   const input = new Input(canvas);
-  let ladderSaid = false, engineSaid = false, ramSaid = false, wallHint = 0;
+  let ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, wallHint = 0;
   let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, horseWarned = false, camLift = 0, fovNow = 58, leans = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
@@ -230,6 +242,11 @@ export async function createStage() {
         case 'ladder': if (!ladderSaid) { ladderSaid = true; hud.say(e.team === TEAM.ROME ? 'The ladders are going up.' : 'They have ladders against the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
         case 'overwall': hud.say(e.team === TEAM.GAUL ? 'Our men are on the wall!' : 'The enemy is over the wall!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'engine': if (!engineSaid) { engineSaid = true; hud.say(e.team === TEAM.ROME ? 'The engines are moving up.' : battle.rampart.engines.length > 1 ? 'Their engines are coming on.' : 'They are bringing up a ram.', e.team === TEAM.ROME ? '' : 'bad'); } break;
+        case 'pot': fire.burst(e.x, e.y, e.z); break;
+        case 'alight': { const what = e.kind === 'ram' ? 'ram' : 'tower'; hud.say(e.team === TEAM.ROME ? `Our ${what} is on fire! The crew have left it.` : `Their ${what} is burning!`, e.team === TEAM.ROME ? 'bad' : 'good'); break; }
+        case 'shoved': if (e.mine) { shake = Math.min(1, shake + 0.3); hud.say('Over it goes.', 'good'); } else if (!shovedSaid) { shovedSaid = true; hud.say(e.team === TEAM.ROME ? 'Our men have thrown a ladder down.' : 'They have thrown down a ladder!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
+        case 'shove': if (e.refused) hud.say('They are too near the top. Fight them off first.'); break;
+        case 'bolt': if (e.team === TEAM.GAUL && !boltSaid) { boltSaid = true; hud.say('Bolt-throwers on the gate towers! Do not stand about in the open.', 'bad'); } break;
         case 'bridge': hud.say(e.team === TEAM.ROME ? 'The tower is at the wall. The bridge is down!' : 'Their tower is at the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); break;
         case 'ram': { const near = Math.hypot(e.x - p.x, e.z - p.z); if (near < 16) shake = Math.min(1, shake + 0.3 * (1 - near / 16)); if (!ramSaid) { ramSaid = true; hud.say(e.team === TEAM.ROME ? 'The ram is at the gate.' : 'The ram is at our gate!', e.team === TEAM.ROME ? 'good' : 'bad'); } break; }
         case 'gate': hud.say(e.broken ? (e.team === TEAM.GAUL ? 'The gate is down!' : 'They have broken the gate!') : e.team === TEAM.GAUL ? 'The gate is open!' : 'They have opened the gate!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
@@ -237,6 +254,11 @@ export async function createStage() {
       }
     }
     battle.events.length = 0;
+    if (battle.rampart && !p.dead && p.team === battle.home) {
+      // and, holding a wall, the first time there is a ladder to heave away or an engine to burn
+      if (!(wallHint & 8) && battle.ladderBy(p)) { wallHint |= 8; hud.say('E puts your shoulder to the ladder and heaves it off the wall.'); }
+      if (!(wallHint & 16) && battle.potMark(p, battle.input.aim)) { wallHint |= 16; hud.say('F throws a pot of burning pitch at the engine you are looking at.'); }
+    }
     if (battle.rampart && wallHint < 7 && !p.dead && p.team !== battle.home) {
       // the first time he rides up under a wall, and the first time he stands by a ladder: how it is done
       const R = battle.rampart, d = battle.depth(p.z);
@@ -366,6 +388,7 @@ export async function createStage() {
     }
     crowd.end();
     drawJavelins();
+    drawFire(mode === 'play' ? Math.min(dt, 0.1) : 0);
     view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw);
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
 
@@ -418,13 +441,14 @@ export async function createStage() {
     input.yaw = 0; input.pitch = 0.2;
     hud.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = false; wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length);
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge
     const skip = +(params.get('skip') || 0);
     skipping = true;
-    for (let t = 0; t < skip; t += STEP) { if (params.has('bot')) bot(); battle.step(STEP); handleEvents(); }
+    let [until, more] = (params.get('until') || '').split(','); // test: until=alight,6 skips to six seconds after the first such event
+    for (let t = 0; until ? t < 240 && (until !== '-' || (more -= STEP) > 0) : t < skip; t += STEP) { if (params.has('bot')) bot(); battle.step(STEP); if (until && battle.events.some((e) => e.type === until)) until = '-'; handleEvents(); }
     skipping = false;
     canvas.hidden = false; resize();
     window.__game = { battle, crowd, world, renderer, camera, input, view, audio };

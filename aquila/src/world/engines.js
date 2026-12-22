@@ -66,6 +66,41 @@ export function makeRam(E, R, make) {
   } };
 }
 
+/**
+ * A bolt-thrower on its stand: two arms sprung in twisted cord, a slider between them and a bolt in the groove. The top
+ * turns to its mark. s = { yaw, pitch, kick, t } from the battle rules; the muzzle is a metre above the platform, towards +z.
+ */
+export function makeScorpion(make) {
+  const S = make();
+  for (const [x, z] of [[-0.5, -0.45], [0.5, -0.45], [0, 0.6]]) S.add('timber', beam([x, 0, z], [0, 0.82, 0], 0.09), { tint: DARK, grime: 0 });
+  S.add('timber', box(0.14, 0.24, 0.14, 0, 0.72, 0), { tint: IRON, grime: 0 });
+  const group = S.build(), T = make();
+  T.add('timber', box(0.16, 0.13, 1.7, 0, -0.06, -0.35), { tint: PALE, grime: 0 });
+  T.add('timber', box(0.95, 0.09, 0.2, 0, -0.27, 0.35), { tint: DARK, grime: 0 }); T.add('timber', box(0.95, 0.09, 0.2, 0, 0.24, 0.35), { tint: DARK, grime: 0 });
+  for (const k of [-1, 1]) {
+    T.add('timber', new THREE.CylinderGeometry(0.09, 0.09, 0.44, 10).translate(k * 0.3, 0.02, 0.35), { tint: [1.35, 1.2, 0.9], grime: 0 });
+    T.add('timber', box(0.05, 0.5, 0.22, k * 0.45, -0.24, 0.35), { tint: IRON, grime: 0 });
+    T.add('timber', beam([k * 0.3, 0.02, 0.35], [k * 0.86, 0.02, 0.02], 0.06), { tint: DARK, grime: 0 });
+  }
+  T.add('timber', new THREE.CylinderGeometry(0.06, 0.06, 0.42, 8).rotateZ(Math.PI / 2).translate(0, 0, -1.12), { tint: DARK, grime: 0 });
+  const top = T.build(); top.position.y = 1; top.rotation.order = 'YXZ'; group.add(top);
+  const cords = [-1, 1].map((k) => { const c = make(); c.add('timber', box(0.025, 0.025, 1, 0, 0, 0.5), { tint: [1.3, 1.2, 0.95], grime: 0 }); const g = c.build(); g.position.set(k * 0.86, 0.06, 0.02); top.add(g); return { k, g }; });
+  const D = make();
+  D.add('timber', box(0.035, 0.035, 0.85, 0, 0.08, 0), { tint: PALE, grime: 0 }); D.add('timber', new THREE.ConeGeometry(0.04, 0.18, 6).rotateX(Math.PI / 2).translate(0, 0.1, 0.5), { tint: IRON, grime: 0 });
+  const bolt = D.build(); top.add(bolt);
+  let yaw = null, pitch = 0;
+  return { group, tick(s, side, dt) {
+    const to = s.aimed ? s.yaw : side > 0 ? Math.PI : 0;
+    if (yaw === null) yaw = to;
+    yaw += Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)) * Math.min(1, dt * 8); pitch += (s.pitch - pitch) * Math.min(1, dt * 8);
+    top.rotation.y = yaw; top.rotation.x = pitch - s.kick * 0.05;
+    // wound back over the last seconds before it is ready, and let go
+    const drawn = Math.max(0, Math.min(1, 1 - (s.t - 0.8) / 5)), z = -0.05 - 0.75 * drawn;
+    for (const { k, g } of cords) { const dx = -k * 0.86, dz = z - 0.02; g.rotation.y = Math.atan2(dx, dz); g.scale.z = Math.hypot(dx, dz); }
+    bolt.visible = drawn > 0.95; bolt.position.z = z + 0.42;
+  } };
+}
+
 export function makeTower(E, R, make) {
   const B = make(), H = R.H, hl = E.hl, hw = E.hw, top = H + 1.15, inset = 0.0;
   const post = 0.2, zs = [-hl + 0.1, 0.0, hl - 0.1];

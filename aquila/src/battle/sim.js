@@ -53,7 +53,7 @@ const BOW = { speed: 42, range: 78, min: 12, arrows: 24 };
 const MISSILE = { speed: 21, range: 27, min: 8, gravity: 9.8 };
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 // Overall deadliness of a landed blow; lower means longer battles.
-export const TUNE = { lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.8 };
+export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, pace: 1.5, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.8 };
 const KIND_GUARD_COST = { thrust: 13, slash: 18, overhead: 26, backhand: 18 };
 
 const CELL = 2, GRID = 160, HALF = (GRID * CELL) / 2;
@@ -265,6 +265,7 @@ export class Battle {
       if (a.isPlayer) this.updatePlayer(a, dt); else if (a.mounted) this.updateRider(a, dt); else this.updateSoldier(a, dt);
       if (this.town) this.townEdge(a, dt);
       a.y = a.climb > 0 ? this.heightAt(a.x, a.z) + a.climb : this.surface(a.x, a.z);
+      if (a.drop > 0) { a.fallT = (a.fallT || 0) + dt; a.drop = Math.max(0, a.drop - (3 + 14 * a.fallT) * dt); a.y += a.drop; } // thrown off a ladder, and alive
       if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.18);
     }
     if (ph) ph.y = this.surface(ph.x, ph.z);
@@ -535,7 +536,7 @@ export class Battle {
     if (R.engines.length && a.ladder == null) d = this.engineEdge(a, d, dt);
     if (a.ladder != null) {
       const l = R.lanes[a.ladder], foot = l.foot, pace = l.tower && a.span ? 1.7 : l.pace; // (level going, once he is on a tower's upper floor)
-      l.n++; if (!a.in && d - foot < l.low) l.low = d - foot;
+      l.n++; if (!a.in && d - foot < l.low) l.low = d - foot; if (!a.in && d - foot > l.high) l.high = d - foot;
       a.x = clamp(a.x, l.x - 0.25, l.x + 0.25);
       if (a.pd !== undefined && dt) d = clamp(d, a.pd - pace * dt, a.pd + pace * dt);
       a.span = !!l.tower && d > foot + l.run;
@@ -566,7 +567,7 @@ export class Battle {
     const E = engineAt(this.rampart, a.x, d, a.r);
     if (!E || a.crew === E) return d;
     const back = E.d - E.hl - a.r, ax = Math.abs(a.x - E.x);
-    if (E.kind === 'tower' && E.done && ax < 1.7 && d > E.d - E.hl + 0.4) { a.x = E.x + (a.x < E.x ? -1.29 : 1.29); return d; } // inside it, its walls keep him in
+    if (E.kind === 'tower' && E.done && !E.burning && ax < 1.7 && d > E.d - E.hl + 0.4) { a.x = E.x + (a.x < E.x ? -1.29 : 1.29); return d; } // inside it, its walls keep him in
     const front = E.d + E.hl + a.r, sign = a.x < E.x ? -1 : 1;
     if (ax < E.hw && (d - back < 0.7 || front - d < 0.7)) {
       // stopped by its back or its front: along that to the nearer corner and round it
@@ -651,16 +652,20 @@ export class Battle {
     const R = this.rampart, t = this.town, foot = R.d0 - R.run, L = R.ladder, wallYaw = t.side > 0 ? 0 : Math.PI;
     const Z = (d) => t.front + d * t.side;
     if (R.engines.length) this.engineStep(dt);
+    if (R.scorpions.length) this.scorpionStep(dt);
     for (let i = 0; i < R.lanes.length; i++) {
       const l = R.lanes[i];
-      l.was = l.n; l.wasLow = l.low; l.n = 0; l.low = 9; // who was on it a moment ago
+      l.was = l.n; l.wasLow = l.low; l.wasHigh = l.high || 0; l.n = 0; l.low = 9; l.high = 0; // who was on it a moment ago
       if (l.tower) continue;
       if (l.up) {
         // planted: its foot settles on the mark and it swings square to the wall as it goes up
         const e = Math.min(1, dt * 6);
         l.k = Math.min(1, l.k + dt / 1.1); l.fx += (l.x - l.fx) * e; l.fz += (Z(foot) - l.fz) * e; l.yaw += wrap(wallYaw - l.yaw) * e; l.lift = Math.max(0, l.lift - dt * 3);
+        this.shoveStep(l, i, dt);
         continue;
       }
+      if (l.k > 0) { l.k = Math.max(0, l.k - dt / 0.8); continue; } // going over backwards
+      if (l.rest > 0) { l.rest -= dt; continue; } // it takes them a while to sort themselves out and get hold of it again
       if (!l.placed) continue;
       const ok = (a) => a && !a.dead && !a.gone && !a.routing && !a.in && a.bear === i;
       if (!ok(l.b1)) { if (l.b1 && l.b1.bear === i) l.b1.bear = null; l.b1 = null; }
@@ -752,6 +757,21 @@ export class Battle {
   engineStep(dt) {
     const R = this.rampart, t = this.town, Z = (d) => t.front + d * t.side, att = this.home === TEAM.GAUL ? TEAM.ROME : TEAM.GAUL;
     for (const E of R.engines) {
+      if (E.burning) {
+        E.burn += dt; E.v = 0; E.swing *= Math.max(0, 1 - dt * 2);
+        if (E.burn > 14 && !E.burnt) { E.burnt = true; this.events.push({ type: 'burnt', kind: E.kind, team: att, x: E.x, z: Z(E.d) }); }
+        continue;
+      }
+      // its crew beat out what fire they can
+      if (E.heat > 0) E.heat = Math.max(0, E.heat - dt * (0.004 + 0.0012 * E.hands));
+      if (R.pots > 0 && (E.kind === 'tower' || !E.done) && E.d + E.hl > R.d0 - 11) {
+        E.potT -= dt;
+        if (E.potT <= 0) {
+          E.potT = 1.6 + this.rand() * 1.8;
+          const up = this.agents.filter((a) => a.team === this.home && !a.dead && !a.gone && !a.routing && !a.isPlayer && a.in && a.state === 'idle' && Math.abs(a.x - E.x) < 16 && a.y - this.heightAt(a.x, a.z) > 1);
+          if (up.length) this.throwPot(up[Math.floor(this.rand() * up.length)], E);
+        }
+      }
       if (E.done) { if (E.kind === 'tower') E.bridge = Math.min(1, E.bridge + dt / 0.9); E.v = 0; E.swing *= Math.max(0, 1 - dt * 2); continue; }
       E.hands = 0;
       for (let k = 0; k < E.crew.length; k++) {
@@ -802,6 +822,99 @@ export class Battle {
         }
       }
     }
+  }
+  /** A pot of burning pitch, lobbed at an engine; not every one lands on it. */
+  throwPot(a, E) {
+    const R = this.rampart, t = this.town, miss = 0.8;
+    R.pots--;
+    a.aim = { pot: E, x: E.x + (this.rand() - 0.5) * 2 * (E.hw + miss), z: t.front + t.side * (E.d + (this.rand() - 0.5) * 2 * (E.hl + miss)), vx: 0, vz: 0 };
+    a.state = 'attack'; a.kind = 'throw'; a.stateT = 0; a.struck = false; a.rate = 1; a.victim = null;
+    this.setAnim(a, 'throw', 0);
+  }
+  /** Fire takes hold on an engine a little at a time; past a point nothing will put it out. */
+  scorch(E, k) {
+    if (E.burning) return;
+    E.heat += k;
+    if (E.heat < 1) return;
+    const R = this.rampart, t = this.town, att = this.home === TEAM.GAUL ? TEAM.ROME : TEAM.GAUL;
+    E.burning = true; E.heat = 1;
+    this.standDown(E);
+    if (E.kind === 'ram' && E.at) R.gaps[0].ram = true; // it stands burning in the gateway
+    for (let i = 0; i < R.lanes.length; i++) {
+      const l = R.lanes[i];
+      if (l.tower !== E) continue;
+      l.up = l.has = false; l.k = 0;
+      for (const a of this.agents) if (!a.dead && !a.gone) { if (a.ladder === i) this.fall(a, a.climb, null); if (a.via === i) a.via = undefined; }
+    }
+    this.events.push({ type: 'alight', kind: E.kind, team: att, x: E.x, z: t.front + t.side * E.d });
+  }
+  /** A man comes off a ladder at height h. */
+  fall(a, h, by) {
+    a.ladder = null; a.climb = 0; a.span = false; a.via = undefined; a.in = false;
+    if (h < 1) return;
+    const dmg = (h / 5.6) * (45 + this.rand() * 80) * (a.isPlayer ? 0.6 : 1);
+    a.hp -= dmg; if (a.unit) a.unit.shock += 0.4;
+    if (a.hp <= 0) { a.climb = h; this.kill(a, by, 'rear', 'fall'); return; }
+    a.drop = h; a.fallT = 0; a.state = 'hit'; a.stateT = 0; this.setAnim(a, 'hit', 0);
+  }
+  /**
+   * Men at the head of a ladder put their hands to it and heave it off the wall, unless someone is near enough the top
+   * to stop them, or has got over. The player does it alone, and faster, with E.
+   */
+  shoveStep(l, i, dt) {
+    const R = this.rampart, t = this.town, p = this.player;
+    if (l.k < 1) return;
+    let hands = 0, held = l.wasHigh > l.run * 0.72;
+    if (!held) this.near(l.x, t.front + t.side * (R.d0 + 0.9), 1.9, (b) => { if (b.dead || b.gone || b.routing || !b.in) return; if (b.team !== this.home) held = true; else if (!b.isPlayer && b.state !== 'hit' && b.state !== 'stagger') hands++; });
+    const mine = p && p.shove === l;
+    if (mine && (held || p.dead || Math.abs(p.x - l.x) > 1.8)) { p.shove = null; if (held) this.events.push({ type: 'shove', refused: true }); }
+    const rate = held ? 0 : (hands >= 2 ? 1 / (TUNE.shove * (R.stone ? 0.75 : 4)) : 0) + (mine ? 1 / 1.1 : 0);
+    l.push = rate ? (l.push || 0) + rate * dt : Math.max(0, (l.push || 0) - dt * 0.08);
+    if (l.push < 1) return;
+    l.push = 0; l.up = false; l.t = 0; l.grip = false; l.rest = 9 + this.rand() * 5;
+    if (mine) p.shove = null;
+    for (const a of this.agents) if (!a.dead && !a.gone && a.ladder === i) this.fall(a, a.climb, mine ? p : null);
+    this.events.push({ type: 'shoved', team: this.home, mine, x: l.x, z: t.front + t.side * (R.d0 - R.run) });
+  }
+  /** The bolt-throwers on the gate towers: slow to wind, and a bolt goes through more than one man. */
+  scorpionStep(dt) {
+    const R = this.rampart, t = this.town;
+    for (const s of R.scorpions) {
+      s.t -= dt; s.kick = Math.max(0, s.kick - dt * 3);
+      if (s.t > 0) continue;
+      s.t = 0.5;
+      const z = t.front + t.side * s.d, y = this.heightAt(s.x, z) + s.y + 1;
+      let men = 0; for (const a of this.agents) if (a.team === this.home && !a.dead && !a.gone && !a.routing && a.in && Math.abs(a.x - s.x) < 24) men++;
+      if (men < 4) continue; // nobody left to work it
+      let best = null, bs = 0;
+      for (let k = 0; k < 14; k++) {
+        const a = this.agents[Math.floor(this.rand() * this.agents.length)];
+        if (a.team === this.home || a.dead || a.gone || a.routing || a.in || a.climb > 0 || (a.crew && a.crew.kind === 'ram')) continue;
+        const d = Math.hypot(a.x - s.x, a.z - z);
+        if (d < 15 || d > 78) continue;
+        let n = 1; this.near(a.x, a.z, 1.8, (b) => { if (b.team !== this.home && !b.dead) n++; });
+        if (n > bs) { bs = n; best = a; }
+      }
+      if (!best) continue;
+      const T = Math.hypot(best.x - s.x, best.z - z) / 42, tx = best.x + (best.vx || 0) * T + (this.rand() - 0.5) * 1.6, tz = best.z + (best.vz || 0) * T + (this.rand() - 0.5) * 1.6;
+      const vx = (tx - s.x) / T, vz = (tz - z) / T, vy = (this.heightAt(tx, tz) + 1 - y + 0.5 * MISSILE.gravity * T * T) / T;
+      this.missiles.push({ bolt: true, struck: [], out: false, x: s.x, y, z, vx, vy, vz, t: 0, T, by: null, team: this.home });
+      s.yaw = Math.atan2(vx, vz); s.pitch = Math.atan2(-vy, Math.hypot(vx, vz)); s.aimed = true; s.kick = 1; s.t = 13 + this.rand() * 4;
+      this.events.push({ type: 'bolt', team: this.home, x: s.x, z });
+    }
+  }
+  /** Burning pitch bursts: on an engine, or on the ground and whoever is by it. */
+  burst(m, E) {
+    if (E) this.scorch(E, 0.21);
+    this.events.push({ type: 'pot', x: m.x, y: m.y, z: m.z, hit: !!E });
+    this.near(m.x, m.z, 1.6, (b) => {
+      if (b.dead || b.team === m.team || b.in || (b.crew && b.crew.kind === 'ram')) return;
+      const dmg = (18 + this.rand() * 28) * (b.isPlayer ? 0.5 : 1);
+      b.hp -= dmg; b.lastHitBy = m.by; if (b.unit) b.unit.shock += 0.35;
+      this.events.push({ type: 'wound', a: m.by, b, dmg, side: 'front', kind: 'throw', missile: true });
+      if (b.hp <= 0) this.kill(b, m.by, 'front', 'fire');
+      else if (b.state !== 'attack' || b.isPlayer) { b.state = 'hit'; b.stateT = 0; this.setAnim(b, 'hit', 0); }
+    });
   }
   /** Whatever stuck in the leaves of the gate goes when they do. */
   shed() { const R = this.rampart; this.stuck = this.stuck.filter((m) => Math.abs(m.x) > R.gate || Math.abs(this.depth(m.z) - R.face) > 0.5 || m.y < this.heightAt(m.x, m.z) + 0.3); }
@@ -1013,11 +1126,16 @@ export class Battle {
     if (!t) return;
     const arrow = a.kind === 'shoot';
     let tx = t.x, tz = t.z;
+    if (t.pot) {
+      const T = Math.max(0.55, Math.hypot(tx - a.x, tz - a.z) / 12 + 0.25), y0 = a.y + 1.9, y1 = this.heightAt(tx, tz) + (t.pot.kind === 'ram' ? 2.2 : this.rampart.H * 0.7);
+      this.missiles.push({ pot: true, fire: true, out: false, x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, spin: this.rand() * 6 });
+      return;
+    }
     const d0 = Math.hypot(tx - a.x, tz - a.z), T = arrow ? Math.max(0.5, d0 / BOW.speed + 0.25 + d0 * 0.008) : Math.max(0.45, d0 / MISSILE.speed + 0.2);
     const spread = arrow ? 0.5 + d0 * 0.028 : a.isPlayer ? 0.5 : 1.6;
     tx += (t.vx || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread; tz += (t.vz || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread;
-    const y0 = a.y + 1.85, y1 = this.surface(tx, tz) + 1.0;
-    this.missiles.push({ out: !a.in, x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, heavy: a.type === 'legionary' || a.type === 'centurion', arrow });
+    const y0 = a.y + 1.85, y1 = this.surface(tx, tz) + (t.fire ? 1.9 : 1.0);
+    this.missiles.push({ fire: !!t.fire, out: !a.in, x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, heavy: a.type === 'legionary' || a.type === 'centurion', arrow });
     if (arrow) this.events.push({ type: 'loose', a });
   }
 
@@ -1044,6 +1162,11 @@ export class Battle {
   startShot(a, foe) {
     let aim = null;
     for (let i = 0; i < 3 && !aim; i++) { const b = foe.agents[Math.floor(this.rand() * foe.agents.length)]; if (!b.dead && !b.gone) aim = b; }
+    // the garrison's bowmen send every other arrow or so burning at an engine, while there is one to stop
+    if (this.rampart && a.team === this.home && this.rand() < 0.45) {
+      const E = this.rampart.engines.find((e) => !e.done && !e.burning && Math.hypot(e.x - a.x, this.town.front + this.town.side * e.d - a.z) < BOW.range);
+      if (E) aim = { fire: true, x: E.x, z: this.town.front + this.town.side * E.d, vx: 0, vz: E.v * this.town.side };
+    }
     if (!aim) { a.cooldown = 0.5; return; }
     const d2 = (aim.x - a.x) ** 2 + (aim.z - a.z) ** 2;
     if (d2 > (BOW.range + 6) ** 2 || d2 < BOW.min ** 2) { a.cooldown = 0.5; return; }
@@ -1064,10 +1187,10 @@ export class Battle {
         // so do the hides and planks of an engine (a stone breaks through a ram's roof often enough to be worth throwing)
         if (R.engines.length && !m.stone) {
           const E = R.engines.find((e) => Math.abs(m.x - e.x) < e.hw && Math.abs(d - e.d) < e.hl), under = !!E && m.y < this.heightAt(E.x, m.z) + (E.kind === 'ram' ? 2.5 : R.H + 1.1);
-          if (under && was !== undefined && !m.within) { list.splice(i, 1); continue; }
+          if (under && was !== undefined && !m.within) { list.splice(i, 1); if (m.pot) this.burst(m, E); else if (m.fire) this.scorch(E, 0.017); continue; }
           m.within = under; // (thrown from inside a tower, it flies clear)
         }
-        if (!m.stone && was !== undefined && (was - R.face) * (d - R.face) < 0 && !gapAt(R, m.x, 0) && m.y < this.heightAt(m.x, m.z) + R.top * wallTop(R, m.x)) {
+        if (!m.stone && !m.pot && was !== undefined && (was - R.face) * (d - R.face) < 0 && !gapAt(R, m.x, 0) && m.y < this.heightAt(m.x, m.z) + R.top * wallTop(R, m.x)) {
           list.splice(i, 1);
           const f = (R.face - was) / (d - was), back = (1 - f) * dt;
           this.stuck.push({ x: m.x - m.vx * back, y: m.y - m.vy * back, z: m.z - m.vz * back, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow });
@@ -1075,7 +1198,18 @@ export class Battle {
           continue;
         }
       }
-      if (m.t >= m.T - 0.06 && !m.spent) {
+      if (m.bolt) {
+        this.near(m.x, m.z, 0.85, (b) => {
+          if (b.team === m.team || b.dead || m.struck.length >= 3 || m.struck.includes(b) || Math.abs(b.y + 1 - m.y) > 1.1 || (b.crew && b.crew.kind === 'ram')) return;
+          m.struck.push(b);
+          const dmg = (62 + this.rand() * 60) * (1 - b.st.armour * 0.3) * (b.isPlayer ? 0.5 : 1) * (1 - 0.2 * (m.struck.length - 1));
+          b.hp -= dmg; if (b.unit) b.unit.shock += 0.5;
+          this.events.push({ type: 'wound', a: null, b, dmg, side: 'front', kind: 'throw', missile: true });
+          if (b.hp <= 0) this.kill(b, null, 'front', 'bolt');
+          else if (b.state !== 'attack' || b.isPlayer) { b.state = 'hit'; b.stateT = 0; this.setAnim(b, 'hit', 0); }
+        });
+        if (m.struck.length >= 3) { list.splice(i, 1); continue; }
+      } else if (m.t >= m.T - 0.06 && !m.spent && !m.pot) {
         // coming down at body height: does it find anyone?
         let hit = null, hd = 1e9;
         this.near(m.x, m.z, 1.3, (b, d2) => { const r = b.mounted ? 1.1 : 0.75; if (b.team !== m.team && !b.dead && d2 < r * r && d2 < hd && Math.abs(b.y + 1 - m.y) < 2.6) { hd = d2; hit = b; } });
@@ -1085,6 +1219,7 @@ export class Battle {
       if (m.y <= ground + 0.25) {
         list.splice(i, 1);
         if (m.stone) { this.events.push({ type: 'stone', x: m.x, z: m.z }); continue; }
+        if (m.pot) { this.burst(m, null); continue; }
         this.stuck.push({ x: m.x, y: ground, z: m.z, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow });
         if (this.stuck.length > 600) this.stuck.shift();
       }
@@ -1349,6 +1484,7 @@ export class Battle {
     } else {
       p.stamina = Math.min(100, p.stamina + (I.sprint && p.speed > 3 ? -9 : 11) * dt);
       if (I.block) { p.state = 'guard'; p.stateT = 0; p.blockDir = I.blockDir; }
+      else if (I.throw && this.potMark(p, I.aim)) this.throwPot(p, this.potMark(p, I.aim));
       else if (I.throw && p.ammo > 0) {
         // a pilum goes where you are looking: at the nearest enemy in that direction, or else a fair cast ahead
         let best = null, bs = 1e9;
@@ -1369,7 +1505,9 @@ export class Battle {
     p.mountWait -= dt;
     const h = p.horse, wants = I.mount, call = I.call; I.mount = I.call = false;
     if (call && h && !p.mounted) { if (!h.dead) h.called = true; this.events.push({ type: 'call', refused: h.dead ? 'dead' : null }); }
-    if (wants && h && p.mountWait <= 0 && (p.state === 'idle' || p.state === 'guard')) {
+    const lad = wants && this.ladderBy(p);
+    if (lad) { p.shove = lad; this.events.push({ type: 'shove' }); }
+    else if (wants && h && p.mountWait <= 0 && (p.state === 'idle' || p.state === 'guard')) {
       if (p.mounted) { if (Math.abs(p.speed) < 3) this.unhorse(p, 'down'); else { p.getDown = true; this.events.push({ type: 'mount', reining: true }); } }
       else if (!h.dead && (h.x - p.x) ** 2 + (h.z - p.z) ** 2 < MOUNT_REACH * MOUNT_REACH) {
         p.mounted = true; p.r = 0.8; p.x = h.x; p.z = h.z; p.yaw = h.yaw; p.speed = Math.min(h.speed, 2); p.rein = 0; p.getDown = false; p.vx = p.vz = 0; p.mountWait = 0.7;
@@ -1390,6 +1528,19 @@ export class Battle {
     this.move(p, moving ? gx : p.x, moving ? gz : p.z, max, moving || fighting ? face : p.yaw, dt, 0.01);
     if (fighting) p.yaw = wrap(p.yaw + clamp(wrap(I.aim - p.yaw), -10 * dt, 10 * dt));
     p.x = clamp(p.x, -140, 140); p.z = clamp(p.z, -140, 140);
+  }
+
+  /** The ladder whose head the player, holding the wall, could heave away from where he stands. */
+  ladderBy(p) {
+    const R = this.rampart;
+    if (!R || p.mounted || p.team !== this.home || !p.in || this.depth(p.z) > R.d0 + 2.6 || p.y - this.heightAt(p.x, p.z) < 1) return null;
+    return R.lanes.find((l) => l.up && !l.tower && Math.abs(l.x - p.x) < 1.5) || null;
+  }
+  /** The engine the player, on the wall with fire pots to hand, would throw one at. */
+  potMark(p, aim) {
+    const R = this.rampart;
+    if (!R || !(R.pots > 0) || p.mounted || p.team !== this.home || !p.in || p.y - this.heightAt(p.x, p.z) < 1) return null;
+    return R.engines.find((E) => { const dx = E.x - p.x, dz = this.town.front + this.town.side * E.d - p.z; return !E.burning && (E.kind === 'tower' || !E.done) && Math.hypot(dx, dz) < 19 && Math.abs(wrap(Math.atan2(dx, dz) - aim)) < 0.8; }) || null;
   }
 
   /**

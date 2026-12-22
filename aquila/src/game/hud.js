@@ -84,12 +84,18 @@ export class Hud {
     this.rally.lastChild.textContent = battle.rallyCooldown > 0 ? `Rally ${Math.ceil(battle.rallyCooldown)}` : 'Rally';
 
     const p = battle.player;
-    this.pila.lastChild.textContent = `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', p.ammo === 0);
+    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p);
+    this.pila.lastChild.textContent = mark ? `Fire pot × ${battle.rampart.pots}` : `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', !mark && p.ammo === 0);
     // the horse: how it is, and what E would do just now
     const h = p.horse;
     $('horseMeter').style.display = h && !h.dead ? '' : 'none';
-    this.mount.style.display = h && !p.dead ? '' : 'none';
-    if (h) {
+    this.mount.style.display = (h || lad) && !p.dead ? '' : 'none';
+    if (lad) {
+      const text = p.shove ? 'Heaving…' : 'Throw down ladder';
+      if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
+      if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
+      this.mount.classList.remove('cool');
+    } else if (h) {
       $('horseHp').style.width = Math.max(0, (h.hp / h.maxHp) * 100) + '%';
       // E gets up and down; out of reach of the horse the chip turns into Q, which whistles it up
       const d = Math.hypot(h.x - p.x, h.z - p.z), far = !p.mounted && !h.dead && d >= 3;

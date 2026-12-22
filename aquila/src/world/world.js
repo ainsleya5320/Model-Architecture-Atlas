@@ -361,7 +361,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     if (settlement) {
       // (a town being stormed stands close: the fight is at its wall, not in front of it)
       const assault = storm && settlement.walls > 0, front = assault ? (defender > 0 ? 60 : -30) : defender > 0 ? 96 : -68;
-      rampart = assault ? makeRampart({ walls: settlement.walls, gate: TOWN.gate, half: TOWN.half, breach: storm.breach || 0, works: storm.works || null, seed: seed || 1 }) : null;
+      rampart = assault ? makeRampart({ walls: settlement.walls, gate: TOWN.gate, half: TOWN.half, breach: storm.breach || 0, works: storm.works || null, defences: storm.defences || null, seed: seed || 1 }) : null;
       let level = 0; for (let i = -4; i <= 4; i++) level += rawHeight(i * 20, front) / 9;
       F.town = { ...TOWN, side: defender, front, level, walled: settlement.walls > 0 };
     }

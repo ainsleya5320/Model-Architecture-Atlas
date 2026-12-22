@@ -1,0 +1,92 @@
+// Fire and smoke: two pools of soft camera-facing puffs, flames that glow and smoke that does not.
+import * as THREE from 'three';
+
+/** A soft, slightly ragged puff. */
+function puff() {
+  const S = 64, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  for (const [x, y, r, a] of [[32, 34, 26, 0.55], [25, 28, 16, 0.4], [40, 27, 15, 0.4], [33, 20, 13, 0.35], [24, 41, 14, 0.35], [41, 42, 14, 0.35]]) {
+    const k = g.createRadialGradient(x, y, 0, x, y, r); k.addColorStop(0, `rgba(255,255,255,${a})`); k.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = k; g.fillRect(0, 0, S, S);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+class Pool {
+  constructor(n, map, blending, order, wind) {
+    this.n = n; this.wind = wind; this.at = 0;
+    this.p = Array.from({ length: n }, () => ({ life: 0, age: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0, s1: 0, a: 0, spin: 0 }));
+    const geo = new THREE.BufferGeometry();
+    this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.dat = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
+    geo.setAttribute('position', this.pos); geo.setAttribute('dat', this.dat); geo.setDrawRange(0, 0);
+    const flame = blending === THREE.AdditiveBlending;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: map }, scale: { value: 800 } }, transparent: true, depthWrite: false,
+      // flames cover part of what is behind them as well as adding light, or they would turn green over grass
+      ...(flame ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : { blending }),
+      vertexShader: 'attribute vec4 dat; varying vec3 vDat; uniform float scale; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vDat = dat.yzw; gl_Position = projectionMatrix * mv; gl_PointSize = dat.x * scale / max(0.3, -mv.z); }',
+      fragmentShader: `uniform sampler2D map; varying vec3 vDat; void main() {
+        vec2 c = gl_PointCoord - 0.5; float s = sin(vDat.z), k = cos(vDat.z); float a = texture2D(map, vec2(c.x * k - c.y * s, c.x * s + c.y * k) + 0.5).a * vDat.x; float t = vDat.y;
+        ${flame ? 'vec3 col = mix(vec3(1.0, 0.62, 0.2), vec3(0.8, 0.16, 0.02), smoothstep(0.0, 0.7, t)) * 1.7;' : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
+        gl_FragColor = vec4(col, a);
+        #include <colorspace_fragment>
+        ${flame ? 'gl_FragColor = vec4(gl_FragColor.rgb * a, a * 0.6);' : ''}
+      }`,
+    });
+    this.points = new THREE.Points(geo, this.mat); this.points.frustumCulled = false; this.points.renderOrder = order;
+  }
+  add(x, y, z, vx, vy, vz, life, s0, s1, a) {
+    const p = this.p[this.at]; this.at = (this.at + 1) % this.n;
+    p.life = life; p.age = 0; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.s0 = s0; p.s1 = s1; p.a = a; p.spin = Math.random() * 6.28;
+  }
+  tick(dt, scale) {
+    let k = 0;
+    for (const p of this.p) {
+      if (p.age >= p.life) continue;
+      p.age += dt; const t = Math.min(1, p.age / p.life);
+      p.x += (p.vx + this.wind * t) * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy *= 1 - 0.3 * dt;
+      this.pos.setXYZ(k, p.x, p.y, p.z); this.dat.setXYZW(k, p.s0 + (p.s1 - p.s0) * t, p.a * Math.min(1, t * 7) * (1 - t) ** 0.8, t, p.spin + t * 0.8); k++;
+    }
+    this.points.geometry.setDrawRange(0, k); this.pos.needsUpdate = this.dat.needsUpdate = true; this.points.visible = k > 0;
+    this.mat.uniforms.scale.value = scale;
+  }
+  clear() { for (const p of this.p) p.age = p.life; }
+}
+
+const R = (k) => (Math.random() - 0.5) * 2 * k;
+
+export class Fire {
+  constructor() {
+    const map = puff();
+    this.smoke = new Pool(700, map, THREE.NormalBlending, 5, 1.6); this.flame = new Pool(1300, map, THREE.AdditiveBlending, 6, 0.5);
+    this.group = new THREE.Group(); this.group.add(this.smoke.points, this.flame.points);
+    this.due = new Map();
+  }
+  clear() { this.flame.clear(); this.smoke.clear(); this.due.clear(); }
+  /** How many of something that comes `rate` times a second are due from this source by now. */
+  count(key, rate, dt) { const v = (this.due.get(key) || 0) + rate * dt, n = Math.floor(v); this.due.set(key, v - n); return n; }
+  /** A burning thing in flight. */
+  trail(m) {
+    const s = m.pot ? 1 : 0.55;
+    this.flame.add(m.x, m.y, m.z, R(0.2), 0.5, R(0.2), 0.16, 0.42 * s, 0.2 * s, 0.9);
+    if (Math.random() < 0.25) this.smoke.add(m.x, m.y, m.z, R(0.2), 0.6, R(0.2), 0.9, 0.2 * s, 0.8 * s, 0.25);
+  }
+  /** A fire pot bursting. */
+  burst(x, y, z) {
+    for (let i = 0; i < 26; i++) this.flame.add(x + R(0.5), y + Math.random() * 0.4, z + R(0.5), R(1.6), 1 + Math.random() * 2.4, R(1.6), 0.4 + Math.random() * 0.7, 0.7, 0.25, 0.8);
+    for (let i = 0; i < 7; i++) this.smoke.add(x + R(0.6), y + 0.5, z + R(0.6), R(0.5), 1.3 + Math.random(), R(0.5), 2 + Math.random() * 1.6, 0.7, 2.8, 0.35);
+  }
+  /** An engine: licked by flames as its heat rises, then well alight, then a smouldering heap. (x, y, z) is the middle of its base. */
+  engine(E, i, x, y, z, height, dt) {
+    let k = E.burnt ? Math.max(0.12, 0.9 - (E.burn - 14) * 0.05) : E.burning ? 0.35 + 0.65 * Math.min(1, E.burn / 3) : E.heat > 0.12 ? E.heat * 0.28 : 0;
+    if (!k) return;
+    const h = E.burnt ? height * 0.4 : height, big = E.burning ? 1 : 0.6;
+    const spot = () => [x + R(E.hw), y + (E.burning ? Math.random() ** 1.3 : 0.6 + 0.4 * Math.random()) * h, z + R(E.hl)];
+    for (let n = this.count('f' + i, 330 * k * (E.kind === 'tower' ? 1.25 : 1), dt); n > 0; n--) { const [a, b, c] = spot(); this.flame.add(a, b, c, R(0.35), 1.6 + Math.random() * 2.4, R(0.35), 0.6 + Math.random() * 0.75, (1.1 + Math.random() * 0.9) * big, 0.3, 0.6); }
+    for (let n = this.count('s' + i, 26 * Math.max(k, E.burnt ? 0.5 : 0), dt); n > 0; n--) { const [a, , c] = spot(); this.smoke.add(a, y + h * (0.7 + Math.random() * 0.4), c, R(0.4), 1.8 + Math.random() * 1.3, R(0.4), 5 + Math.random() * 3, 1.3 * big, 6, 0.42); }
+  }
+  tick(dt, camera, height) {
+    const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    this.smoke.tick(dt, s); this.flame.tick(dt, s);
+  }
+}

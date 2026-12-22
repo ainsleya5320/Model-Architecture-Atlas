@@ -264,9 +264,17 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     const w = R.worksOf(s, t.b.walls), kinds = Object.keys(R.WORKS).filter((k) => R.WORKS[k].max[t.b.walls]), next = R.nextWork(s, t.b.walls), pc = Math.round(R.breachOf(s, t.b.walls) * 100);
     const have = kinds.filter((k) => w[k]).map((k) => ({ ram: 'a ram', tower: w.tower > 1 ? 'two siege towers' : 'a siege tower', mine: 'a breach in the wall' })[k]);
     const worth = `<p>${have.length ? `Ladders${have.length > 1 ? ', ' + have.slice(0, -1).join(', ') : ''} and ${have[have.length - 1]}: ${mineLines ? 'your' : 'their'} works cancel ${pc}% of what the walls are worth.` : s.turns ? 'Only the ladders are ready.' : mineLines ? 'The ladders will be ready next season, with whatever your engineers build.' : ''}</p>`;
-    if (!mineLines) return worth;
-    return worth + (next ? `<h4>Your engineers are building</h4><div class="works">${kinds.map((k) => {
-      const full = w[k] >= R.WORKS[k].max[t.b.walls], left = R.WORKS[k].turns[t.b.walls] - (s.done?.[k] || 0), text = k === 'mine' && t.b.walls === 1 ? 'Cuts and burns a gap in the palisade before the storm begins.' : R.WORKS[k].text;
+    const g = R.guardsOf(s, t.b.walls), ready = [g.pitch && 'fire pots', g.scorpion && 'bolt-throwers', g.countermine && 'a countermine'].filter(Boolean), listed = ready.length > 1 ? `${ready.slice(0, -1).join(', ')} and ${ready[ready.length - 1]}` : ready[0];
+    if (!mineLines) {
+      if (t.owner !== PLAYER) return worth;
+      const on = R.nextGuard(s, t.b.walls);
+      return worth + `${ready.length ? `<p>Your garrison has ${listed} ready.</p>` : ''}` + (on ? `<h4>Your garrison is preparing</h4><div class="works">${Object.keys(R.GUARDS).map((k) => {
+        const late = k === 'countermine' && w.mine, shut = g[k] || late;
+        return `<button data-act="guard" data-i="${i}" data-k="${k}" aria-pressed="${k === on}" class="${k === on ? 'on' : ''}" title="${R.GUARDS[k].text}" ${shut ? 'disabled' : ''}><b>${R.GUARDS[k].name}</b><span>${g[k] ? 'ready' : late ? 'too late' : '1 season'}</span></button>`;
+      }).join('')}</div><p class="hint">${R.GUARDS[on].text}</p>` : '<p class="hint">The garrison has done all it can to make ready.</p>');
+    }
+    return worth + (ready.length ? `<p>The garrison has ${listed} ready.</p>` : '') + (next ? `<h4>Your engineers are building</h4><div class="works">${kinds.map((k) => {
+      const full = w[k] >= R.WORKS[k].max[t.b.walls], left = R.workTurns(s, k, t.b.walls) - (s.done?.[k] || 0), text = k === 'mine' && t.b.walls === 1 ? 'Cuts and burns a gap in the palisade before the storm begins.' : R.WORKS[k].text;
       return `<button data-act="work" data-i="${i}" data-k="${k}" aria-pressed="${k === next}" class="${k === next ? 'on' : ''}" title="${text}" ${full ? 'disabled' : ''}><b>${R.WORKS[k].name}</b><span>${full ? 'built' : plural(left, 'season')}</span></button>`;
     }).join('')}</div><p class="hint">${next === 'mine' && t.b.walls === 1 ? 'Cuts and burns a gap in the palisade before the storm begins.' : R.WORKS[next].text}</p>` : '<p class="hint">Everything your engineers can build is ready.</p>');
   }
@@ -433,10 +441,11 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
       lookAt(ctx.to);
       const walls = ctx.walls ? ` and its ${BUILDINGS.walls.levels[ctx.walls - 1].toLowerCase()}` : '';
       const kit = ctx.works ? [ctx.works.ram && 'a ram', ctx.works.tower && (ctx.works.tower > 1 ? 'two siege towers' : 'a siege tower'), ctx.works.mine && 'a breach already made'].filter(Boolean) : [];
-      const worn = kit.length ? ` ${attacking ? 'You have' : 'They have'} ladders${kit.length > 1 ? ', ' + kit.slice(0, -1).join(', ') : ''} and ${kit[kit.length - 1]}.` : '';
+      const worn = kit.length ? ` ${attacking ? 'You have' : 'They have'} ladders${kit.length > 1 ? ', ' + kit.slice(0, -1).join(', ') : ''} and ${kit[kit.length - 1]}.` : '', pots = ctx.guards?.pitch && (ctx.works?.ram || ctx.works?.tower), bolts = ctx.guards?.scorpion;
+      const met = pots || bolts ? ` ${attacking ? 'The garrison has' : 'Your garrison has'} ${[pots && 'fire pots', bolts && 'bolt-throwers'].filter(Boolean).join(' and ')} ready.` : '';
       const text = {
         assault: attacking ? [`Assault on ${name}`, `Your men stand before ${name}${walls}.`] : [`${name} is attacked`, `${the(foe, true)} ${verb(foe, ctx.sea ? 'land' : 'march')} against ${name}.`],
-        storm: attacking ? [`The storming of ${name}`, ctx.walls ? `Ladders up. Your men go at ${name}${walls}.${worn}` : `Your men leave their camp and go at ${name}.`] : [`${name} is stormed`, `${the(foe, true)} ${verb(foe, 'come')} out of ${FACTIONS[foe].plural ? 'their' : 'its'} lines and at the walls.${worn}`],
+        storm: attacking ? [`The storming of ${name}`, ctx.walls ? `Ladders up. Your men go at ${name}${walls}.${worn}${met}` : `Your men leave their camp and go at ${name}.`] : [`${name} is stormed`, `${the(foe, true)} ${verb(foe, 'come')} out of ${FACTIONS[foe].plural ? 'their' : 'its'} lines and at the walls.${worn}${met}`],
         sally: attacking ? [`Sally from ${name}`, `The gates open and your garrison goes out against the siege lines of ${the(foe)}.`] : [`A sally from ${name}`, `The gates open and the garrison comes out against your siege lines.`],
         relief: attacking ? [`The relief of ${name}`, `Your army and the garrison of ${name} fall on the besiegers together.`] : [`A relieving army before ${name}`, `${the(foe, true)} ${verb(foe, 'march')} to break your siege, and the garrison comes out to join them.`],
         field: attacking ? [`Battle ${where}`, `Your army comes up with ${the(foe)} ${where}. There are no walls here: it is one line against another.`] : [`Battle ${where}`, `${the(foe, true)} ${verb(foe, 'fall')} on your army ${where}.`],
@@ -662,6 +671,7 @@ export function createCampaignUI({ root, fight, save, onMenu }) {
     else if (act === 'tax') { state.towns[sel].tax = i; render(); }
     else if (act === 'games') { R.holdGames(state, sel); render(); }
     else if (act === 'storm' || act === 'sally') siegeAct(act, i);
+    else if (act === 'guard') { if (R.setGuard(state, i, k)) render(); }
     else if (act === 'work') { if (R.setWork(state, i, k)) render(); }
     else if (act === 'build') { R.startBuild(state, sel, k); render(); }
     else if (act === 'cancelBuild') { R.cancelBuild(state, sel); render(); }

@@ -51,6 +51,11 @@ export class BattleAudio {
       for (let i = 0; i < 2000; i++) { const t = i / 2000; w[i] = w[i] * t + w[w.length - 2000 + i] * (1 - t); }
       const windLoop = ctx.createBuffer(1, w.length - 2000, rate); windLoop.getChannelData(0).set(w.subarray(0, w.length - 2000));
       this.wind = this.bed(windLoop, 650);
+      // fire: the same noise as a low roar, with sharp crackles through it. Synthesised.
+      const blaze = ctx.createBuffer(1, rate * 4, rate), bz = blaze.getChannelData(0); v = 0;
+      for (let i = 0; i < bz.length; i++) { v = v * 0.985 + (Math.random() - 0.5) * 0.06; bz[i] = v * 0.8; }
+      for (let n = 0; n < 90; n++) { const at = Math.floor(Math.random() * (bz.length - 1200)), len = 60 + Math.random() * 500, lvl = 0.1 + 0.45 * Math.random() ** 3; for (let i = 0; i < len; i++) bz[at + i] += (Math.random() - 0.5) * lvl * (1 - i / len) ** 2; }
+      this.blaze = this.bed(blaze, 5200);
       const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180; // no rumble
       this.wind.lp.disconnect(); this.wind.lp.connect(hp).connect(this.wind.gain);
       this.ready = true;
@@ -150,6 +155,12 @@ export class BattleAudio {
       case 'engine': this.play('effort', e.x, e.z, 0.9, { must: true }); this.play('effort', e.x + 2, e.z, 0.7, { delay: 0.35 }); break;
       case 'ram': this.play('block', e.x, e.z, 1.3, { rate: 0.3, must: true }); this.play('block', e.x, e.z, 0.7, { rate: 0.55, must: true }); this.play('effort', e.x, e.z, 0.6, { delay: 0.5 }); break;
       case 'bridge': this.play('block', e.x, e.z, 1.2, { rate: 0.38, delay: 0.75, must: true }); for (let i = 0; i < 3; i++) this.play('cry', e.x + (Math.random() - 0.5) * 4, e.z, 1, { delay: 0.95 + i * 0.2, must: true }); break;
+      case 'pot': this.play('block', e.x, e.z, 0.8, { rate: 1.6, must: true }); this.play('swing', e.x, e.z, 1.1, { rate: 0.4, delay: 0.03, must: true }); break;
+      case 'alight': for (let i = 0; i < 4; i++) this.play(i % 2 ? 'cry' : 'hurt', e.x + (Math.random() - 0.5) * 6, e.z, 1, { delay: i * 0.2, must: true }); break;
+      case 'burnt': this.play('block', e.x, e.z, 1.2, { rate: 0.35, must: true }); this.play('block', e.x, e.z, 0.9, { rate: 0.5, delay: 0.3, must: true }); break;
+      case 'shove': if (!e.refused) this.play('effort', undefined, undefined, 0.7, { must: true }); break;
+      case 'shoved': this.play('effort', e.x, e.z, 1, { must: true }); this.play('hurt', e.x, e.z, 0.9, { delay: 0.3, must: true }); this.play('block', e.x, e.z, 1.1, { rate: 0.5, delay: 0.75, must: true }); break;
+      case 'bolt': this.play('block', e.x, e.z, 1, { rate: 0.85, must: true }); this.play('swing', e.x, e.z, 1, { rate: 1.3, delay: 0.03, must: true }); break;
       case 'stone': this.play('block', e.x, e.z, 0.6, { rate: 0.7 }); break;
       case 'gate': this.play('block', e.x, e.z, 1.2, { rate: 0.42, must: true }); this.play('block', e.x, e.z, 1.0, { rate: 0.36, delay: 0.5, must: true }); for (let i = 0; i < 3; i++) this.play('cry', e.x + (Math.random() - 0.5) * 6, e.z, 1, { delay: 0.7 + i * 0.2, must: true }); break;
       case 'mount': if (!e.refused && !e.reining) { this.play('cloth', undefined, undefined, 0.6, { must: true }); this.play('armour', undefined, undefined, 0.3, { delay: 0.25, must: true }); } break;
@@ -203,6 +214,9 @@ export class BattleAudio {
     const roar = playing && engaged ? Math.min(1, Math.sqrt(engaged / 160)) * (22 / (22 + d)) * 0.42 : 0;
     this.crowd.gain.gain.setTargetAtTime(roar, now, 0.6);
     this.wind.gain.gain.setTargetAtTime((playing ? 0.16 : 0.08) * (1 + 0.5 * Math.sin(now * 0.37) * Math.sin(now * 0.11)), now, 0.5);
+    let burn = 0;
+    if (playing && battle.rampart) for (const E of battle.rampart.engines) if (E.burning) burn += Math.max(0.15, E.burnt ? 1 - (E.burn - 14) * 0.05 : Math.min(1, E.burn / 3)) * (14 / (14 + Math.hypot(E.x - this.lx, battle.town.front + battle.town.side * E.d - this.lz)));
+    this.blaze.gain.gain.setTargetAtTime(Math.min(0.8, burn), now, 0.5);
     // horses at speed: one loop, as loud as the nearest of them makes it
     let hoof = 0, fast = 0, riders = 0;
     if (playing && battle.hasMounted) for (const a of battle.agents) {

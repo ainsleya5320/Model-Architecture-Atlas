@@ -63,6 +63,7 @@ console.log('   log:', state.log.slice(-4).map((l) => l.text || l.t || JSON.stri
 // --- siege works
 {
   const W = (g) => ['ram', 'tower', 'mine'].map((k) => g.works[k]).join('/');
+  const G = (x) => `${x.guards.pitch}/${x.guards.scorpion}/${x.guards.countermine}`;
   const season = (s, i) => R.beginTurn(s, s.towns[i].owner); // (a siege is counted in the season of the town's owner)
   /** A siege by the player of some enemy town with these walls and deep stores. */
   const lay = (walls, farms = 2) => {
@@ -75,19 +76,27 @@ console.log('   log:', state.log.slice(-4).map((l) => l.text || l.t || JSON.stri
   ok(R.nextWork(t.siege, 2) === 'ram' && R.breachOf(t.siege, 2) === 0, 'a new siege of a stone wall starts on a ram');
   const seen = [];
   for (let n = 0; n < 5; n++) { season(s, i); seen.push(`${W(t.siege)} ${R.breachOf(t.siege, 2).toFixed(1)}`); }
-  ok(seen[0] === '1/0/0 0.2' && seen[1] === '1/1/0 0.4' && seen[2] === '1/1/0 0.4' && seen[3] === '1/1/1 0.6', `left to themselves the engineers build ram, tower, mine: ${seen.join(', ')}`);
+  ok(seen[0] === '1/0/0 0.1' && seen[1] === '1/1/0 0.2' && seen[2] === '1/1/0 0.2' && seen[4] === '1/1/1 0.4', `left to themselves the engineers build ram, tower, mine, and the garrison answers each: ${seen.join(', ')}`);
+  ok(G(t.siege) === '1/1/1', 'the garrison has pitch, bolt-throwers and a countermine by then');
   ({ s, i, t } = lay(2));
   ok(R.setWork(s, i, 'mine') && R.nextWork(t.siege, 2) === 'mine', 'told to mine, they mine');
   season(s, i); ok(W(t.siege) === '0/0/0' && t.siege.done.mine === 1, 'a mine under stone is half dug after a season');
   R.setWork(s, i, 'ram'); season(s, i); ok(W(t.siege) === '1/0/0' && t.siege.done.mine === 1, 'the digging keeps while they build a ram');
-  R.setWork(s, i, 'mine'); season(s, i); ok(W(t.siege) === '1/0/1', 'and is finished in one more season');
-  ok(R.prepareStorm(s, i).works.mine === 1, 'the storm is told what there is');
+  R.setWork(s, i, 'mine'); season(s, i); ok(W(t.siege) === '1/0/0' && t.siege.guards.countermine === 1, 'the garrison hears it and countermines, which costs a season');
+  season(s, i); ok(W(t.siege) === '1/0/1', 'and it is finished the season after');
+  ok(R.prepareStorm(s, i).works.mine === 1 && R.prepareStorm(s, i).guards.countermine === 1, 'the storm is told what there is on both sides');
   ok(!R.setWork(s, i, 'ram'), 'a second ram is refused');
   ({ s, i, t } = lay(1));
   ok(!R.setWork(s, i, 'tower'), 'no tower against a palisade');
   season(s, i); season(s, i); ok(W(t.siege) === '1/0/1', 'a palisade is gapped in a single season');
   ({ s, i, t } = lay(2)); t.siege.turns = 2;
-  ok(R.breachOf(t.siege, 2) === 0.4 && W(t.siege) === '1/1/0', 'a two-season siege from an older save has a ram and a tower');
+  ok(R.breachOf(t.siege, 2) === 0.2 && W(t.siege) === '1/1/0' && G(t.siege) === '1/1/0', 'a two-season siege from an older save has a ram and a tower, pitch and bolt-throwers');
+  // the player's own town under siege
+  const own = R.newCampaign(11), mine = own.towns[roma];
+  mine.b.walls = 2; mine.b.farms = 2; own.armies.push({ id: 901, f: 1, at: roma, units: own.towns.find((x) => x.owner === 1).units.splice(0, 2) }); mine.siege = { by: 1, turns: 0 };
+  ok(R.nextGuard(mine.siege, 2) === 'pitch' && R.setGuard(own, roma, 'scorpion') && R.nextGuard(mine.siege, 2) === 'scorpion', 'told to mount bolt-throwers, they do that first');
+  season(own, roma); ok(G(mine.siege) === '0/1/0' && !R.setGuard(own, roma, 'scorpion') && R.nextGuard(mine.siege, 2) === 'pitch', 'and then go back to the pitch');
+  ok(!R.setGuard(s, i, 'pitch'), "nobody orders another power's garrison about");
 }
 
 // --- merging and command

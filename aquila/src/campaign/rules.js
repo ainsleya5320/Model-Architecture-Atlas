@@ -714,12 +714,14 @@ export function nextWork(siege, walls) {
   const w = worksOf(siege, walls);
   return siege.next && buildable(w, siege.next, walls) ? siege.next : WORK_ORDER.find((k, i) => buildable(w, k, walls) && w[k] <= WORK_ORDER.slice(0, i).filter((x) => x === k).length) || null;
 }
+/** Seasons a work takes; a countermine makes the besiegers start their digging over in another place. */
+export const workTurns = (siege, k, walls) => WORKS[k].turns[walls] + (k === 'mine' && siege.guards?.countermine ? 1 : 0);
 function workSeason(siege, walls) {
   const k = nextWork(siege, walls);
   if (!k) return null;
   siege.done ??= {};
   siege.done[k] = (siege.done[k] || 0) + 1;
-  if (siege.done[k] < WORKS[k].turns[walls]) return null;
+  if (siege.done[k] < workTurns(siege, k, walls)) return null;
   siege.done[k] = 0; siege.works[k]++;
   if (siege.next === k) siege.next = null;
   return k;
@@ -731,6 +733,43 @@ export function worksOf(siege, walls) {
   for (let n = 0; walls && n < siege.turns; n++) workSeason(siege, walls);
   return siege.works;
 }
+/**
+ * What the garrison of a walled town makes ready against them, one thing a season. `worth` is how much of the besiegers'
+ * works each cancels in its turn.
+ */
+export const GUARDS = {
+  pitch: { name: 'Pitch', worth: 0.1, text: 'Fire pots for the men on the wall. Thrown at a ram or a tower, enough of them will burn it.' },
+  scorpion: { name: 'Bolt-throwers', worth: 0.1, text: 'One on each tower of the gate, to thin the attackers as they come on.' },
+  countermine: { name: 'Countermine', worth: 0, text: 'A gallery dug to meet theirs. A mine not yet finished takes the besiegers a season longer.' },
+};
+/** What the garrison has ready: { pitch, scorpion, countermine }. An older save has what its seasons would have made. */
+export function guardsOf(siege, walls) {
+  if (siege.guards) return siege.guards;
+  siege.guards = { pitch: 0, scorpion: 0, countermine: 0 };
+  for (let n = 0; walls && n < siege.turns; n++) guardSeason(siege, walls);
+  return siege.guards;
+}
+/** What the garrison is at work on this season, or null when all is ready. Left to itself it digs only against a mine it can hear. */
+export function nextGuard(siege, walls) {
+  const g = guardsOf(siege, walls), useful = (k) => !g[k] && (k !== 'countermine' || !worksOf(siege, walls).mine);
+  if (siege.guard && useful(siege.guard)) return siege.guard;
+  if (siege.done?.mine > 0 && useful('countermine')) return 'countermine';
+  return Object.keys(GUARDS).find(useful) || null;
+}
+function guardSeason(siege, walls) {
+  const k = nextGuard(siege, walls);
+  if (!k) return null;
+  siege.guards[k] = 1;
+  if (siege.guard === k) siege.guard = null;
+  return k;
+}
+/** The player says what the garrison of a besieged town should make ready next. */
+export function setGuard(state, i, k) {
+  const t = state.towns[i];
+  if (t.owner !== PLAYER || !t.siege || !t.b.walls || !GUARDS[k] || guardsOf(t.siege, t.b.walls)[k] || (k === 'countermine' && worksOf(t.siege, t.b.walls).mine)) return false;
+  t.siege.guard = k;
+  return true;
+}
 /** The player says what to build next. */
 export function setWork(state, i, k) {
   const t = state.towns[i];
@@ -738,8 +777,13 @@ export function setWork(state, i, k) {
   t.siege.next = k;
   return true;
 }
-/** How far the besiegers' works have cancelled the walls: 0 to 0.6. */
-export const breachOf = (siege, walls) => { const w = worksOf(siege, walls); return Math.min(0.6, Object.keys(WORKS).reduce((s, k) => s + w[k] * WORKS[k].worth[walls], 0)); };
+/** How far the besiegers' works, less what the garrison has ready for them, have cancelled the walls: 0 to 0.6. */
+export function breachOf(siege, walls) {
+  if (!walls) return 0;
+  const w = worksOf(siege, walls), g = guardsOf(siege, walls);
+  const answer = (g.pitch && (w.ram || w.tower) ? GUARDS.pitch.worth : 0) + (g.scorpion ? GUARDS.scorpion.worth : 0);
+  return Math.max(0, Math.round((Math.min(0.6, Object.keys(WORKS).reduce((s, k) => s + w[k] * WORKS[k].worth[walls], 0)) - answer) * 100) / 100);
+}
 export function canStorm(state, i) {
   const t = state.towns[i], army = besiegers(state, i);
   return !!army && (t.siege.turns >= 1 || !t.b.walls) && marchesLeft(army.units) > 0;
@@ -748,11 +792,14 @@ export const canSally = (state, i) => { const t = state.towns[i]; return !!besie
 /** A besieged town at the start of its owner's season. */
 function besieged(state, i) {
   const t = state.towns[i], s = t.siege, name = TOWNS[i].name, hold = siegeHold(state, i), army = besiegers(state, i);
-  worksOf(s, t.b.walls); // (settle what an older save has built before this season is counted)
+  worksOf(s, t.b.walls); guardsOf(s, t.b.walls); // (settle what an older save has built before this season is counted)
   s.turns++;
   const built = workSeason(s, t.b.walls);
   if (built && s.by === PLAYER) note(state, { ram: `Your engineers have a ram ready before ${name}.`, tower: `A siege tower stands ready before ${name}.`, mine: `Your miners have brought down a length of the wall of ${name}.` }[built], 'good', i);
   else if (built && t.owner === PLAYER) note(state, { ram: `The besiegers have built a ram before ${name}.`, tower: `The besiegers have raised a siege tower before ${name}.`, mine: `A length of the wall of ${name} has fallen in: it was undermined.` }[built], 'bad', i);
+  const ready = t.b.walls && t.units.length ? guardSeason(s, t.b.walls) : null;
+  if (ready && t.owner === PLAYER) note(state, { pitch: `The garrison of ${name} has pitch on the boil and fire pots stacked along the wall.`, scorpion: `Bolt-throwers stand on the gate towers of ${name}.`, countermine: `The garrison of ${name} has dug a countermine.` }[ready], 'good', i);
+  else if (ready && s.by === PLAYER) note(state, { pitch: `Smoke over ${name}: the garrison is boiling pitch.`, scorpion: `The garrison of ${name} has mounted bolt-throwers on the gate towers.`, countermine: `The garrison of ${name} is digging a countermine. A mine there will take a season longer.` }[ready], 'bad', i);
   const hunger = 0.05 + 0.03 * (s.turns - 1);
   for (const u of t.units) u.men = Math.max(1, Math.round(u.men * (1 - hunger)));
   t.pop = Math.max(400, Math.round(t.pop * 0.985));
@@ -789,7 +836,7 @@ export function prepareAssault(state, army, i) {
 }
 export function prepareStorm(state, i) {
   const t = state.towns[i], army = besiegers(state, i);
-  return { kind: 'storm', attacker: army.f, defender: t.owner, from: i, to: i, att: army.units.slice(), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: breachOf(t.siege, t.b.walls), works: { ...worksOf(t.siege, t.b.walls) }, sea: false };
+  return { kind: 'storm', attacker: army.f, defender: t.owner, from: i, to: i, att: army.units.slice(), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: breachOf(t.siege, t.b.walls), works: { ...worksOf(t.siege, t.b.walls) }, guards: { ...guardsOf(t.siege, t.b.walls) }, sea: false };
 }
 export function prepareSally(state, i) {
   const t = state.towns[i], army = besiegers(state, i);

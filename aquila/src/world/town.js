@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rampartHeight, wallTop } from '../battle/rampart.js';
-import { makeRam, makeTower } from './engines.js';
+import { makeRam, makeScorpion, makeTower } from './engines.js';
 
 function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -346,8 +346,20 @@ export function makeTown(t) {
     const engines = R.engines.map((E) => {
       const m = (E.kind === 'ram' ? makeRam : makeTower)(E, R, () => new Builder()), pivot = new THREE.Group();
       pivot.rotation.order = 'YXZ'; pivot.rotation.y = side > 0 ? 0 : Math.PI; pivot.add(m.group); group.add(pivot);
-      return { E, m, pivot };
+      return { E, m, pivot, burn: null };
     });
+    // fire: the timber blackens, the hides go, and what is left settles into itself
+    const char = (e) => {
+      const { E, m } = e;
+      if (!e.burn) {
+        e.burn = [];
+        m.group.traverse((o) => { if (!o.isMesh) return; const hide = o.material === mats.hide, own = o.material.clone(); o.material = own; o.userData.own = [null, own]; e.burn.push({ o, hide }); });
+      }
+      const k = Math.min(1, E.burn / 9), v = 1 - 0.9 * k, s = Math.max(0, Math.min(1, (E.burn - 11) / 5)), f = s * s;
+      for (const { o, hide } of e.burn) { o.material.color.setRGB(v, v * (1 - 0.08 * k), v * (1 - 0.12 * k)); if (hide && k >= 0.85) o.visible = false; }
+      m.group.scale.y = 1 - (E.kind === 'ram' ? 0.5 : 0.38) * f; m.group.rotation.z = (E.x > 0 ? -1 : 1) * 0.09 * f;
+    };
+    const scorpions = R.scorpions.map((s) => { const m = makeScorpion(() => new Builder()); m.group.position.set(s.x, heightAt(s.x, front + side * s.d) + s.y, front + side * s.d); group.add(m.group); return { s, m }; });
     const settle = ({ E, m, pivot }) => {
       const z = front + side * E.d, a = heightAt(E.x, z - side * E.hl * 0.8), b = heightAt(E.x, z + side * E.hl * 0.8);
       pivot.position.set(E.x, (a + b) / 2 + 0.02, z); pivot.rotation.x = -Math.atan2(b - a, E.hl * 1.6) * (E.kind === 'ram' ? 1 : 0.5);
@@ -363,9 +375,10 @@ export function makeTown(t) {
         if (!l.placed) continue;
         // in the hands it rides at the hip, beside the men; dropped, it lies on the grass
         pivot.position.set(l.fx, heightAt(l.fx, l.fz) + 0.05 + 0.92 * l.lift, l.fz); pivot.rotation.y = l.yaw;
-        mesh.position.x = 0.36 * l.lift; mesh.rotation.x = l.up ? flat + (lean - flat) * e : flat;
+        mesh.position.x = 0.36 * l.lift; mesh.rotation.x = flat + (lean - flat) * e; // (heaved off, it goes over backwards)
       }
-      for (const e of engines) settle(e);
+      for (const e of engines) { settle(e); if (e.E.burning) char(e); }
+      for (const { s, m } of scorpions) m.tick(s, side, dt);
       if (gap.broken && gap.ram) {
         // beaten in: the bar gives, and the leaves are torn off their pins and thrown down inside
         fallen = Math.min(1, fallen + dt / 0.75);

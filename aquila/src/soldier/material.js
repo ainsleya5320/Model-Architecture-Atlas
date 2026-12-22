@@ -1,3 +1,4 @@
+import { BOUNCE } from '../world/bounce.js';
 import * as THREE from 'three';
 import { ASSETS } from '../assets.js';
 
@@ -96,10 +97,11 @@ ${hide ? COAT : ''}
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) roughnessFactor = 0.56; else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) metalnessFactor = 0.0;\n' : '') + 'metalnessFactor *= (1.0 - mud) * (1.0 - gore);');
+    sh.uniforms.uBounce = BOUNCE; sh.fragmentShader = 'uniform float uBounce;\n' + sh.fragmentShader;
     // light thrown back up from sunlit ground and grass: without it every shaded cloak, shield and horse goes black
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       float up = normalize((vec4(normal, 0.0) * viewMatrix).xyz).y;
-      outgoingLight += diffuseColor.rgb * (1.0 - metalnessFactor * 0.8) * mix(vec3(0.62, 0.58, 0.44), vec3(0.34, 0.4, 0.5), up * 0.5 + 0.5) * 0.85;
+      outgoingLight += diffuseColor.rgb * (1.0 - metalnessFactor * 0.8) * mix(vec3(0.62, 0.58, 0.44), vec3(0.34, 0.4, 0.5), up * 0.5 + 0.5) * 0.85 * uBounce;
       #include <opaque_fragment>`);
     mat.userData.shader = sh;
   };

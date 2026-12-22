@@ -195,6 +195,9 @@ honour (a ✦ in the garrison list). Its men are steadier for it, up to two hono
 enemy surrendered you decide what becomes of them: sell them, ransom them back (more silver, but the men
 return to his ranks), or let them go, which he will remember when you want peace.
 
+**Weather** varies with the season: fair, evening, overcast, mist or rain. Mist cuts a bow's range by a fifth, which favours the attacker; in
+rain arrows stray and fire is slow to take. `src/world/weather.js` holds the numbers; `?weather=rain` picks one.
+
 **Affairs of state** come up every few seasons: veterans who want their land, men for hire, a clerk with an
 enemy's plans to sell, a rival general who feels unappreciated. Each gives two or three ways out with the price
 stated, though not always the consequences. Only the player gets them.

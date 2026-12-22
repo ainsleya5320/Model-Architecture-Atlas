@@ -3,6 +3,7 @@ import { bestUnit } from './scenario.js';
 import { settings, openSettings } from '../settings.js';
 import * as THREE from 'three';
 import { Fire, Dust } from '../world/fire.js';
+import { WEATHER } from '../world/weather.js';
 import { Pins, poised } from './pins.js';
 import { createWorld, heightAt, coverAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
@@ -209,7 +210,7 @@ export async function createStage() {
     const sub = $('overlaySub'), btn = $('begin'), fine = $('fine'), help = $('help'), leave = $('leave');
     $('tally')?.remove(); overlay.firstElementChild.classList.remove('report');
     btn.style.display = ''; leave.style.display = 'none'; $('options').style.display = kind === 'start' || kind === 'pause' ? '' : 'none';
-    if (kind === 'start') { sub.textContent = opts.intro?.sub || 'A field battle'; fine.textContent = opts.intro?.fine || ''; btn.textContent = 'Take the field'; help.style.display = ''; }
+    if (kind === 'start') { sub.textContent = opts.intro?.sub || 'A field battle'; fine.textContent = [opts.intro?.fine, battle.weather.says].filter(Boolean).join(' '); btn.textContent = 'Take the field'; help.style.display = ''; }
     else if (kind === 'pause') {
       sub.textContent = 'Paused'; btn.textContent = 'Return to the field'; help.style.display = ''; fine.textContent = '';
       leave.style.display = ''; leave.textContent = opts.withdraw || 'Quit the field';
@@ -570,7 +571,7 @@ export async function createStage() {
     if (AUTO && params.get('town')) { const [culture, walls, side] = params.get('town').split(','); field.town = { culture, walls: +walls }; field.defender = +side || 1; } // test: put a town on the field
     const town = world.setField(field);
     battle = options.build({ seed: seed++, heightAt, timing, town });
-    battle.setTown(town);
+    battle.setTown(town); battle.setWeather(WEATHER[world.field.weather]);
     battle.setLevel(params.has('level') ? +params.get('level') : settings.battle);
     battle.sides ??= ['Rome', 'Gauls'];
     for (const [i, name] of ['--rome', '--gaul'].entries()) { if (battle.colours?.[i]) hud.el.style.setProperty(name, battle.colours[i]); else hud.el.style.removeProperty(name); }

@@ -1,4 +1,5 @@
 // App shell: main menu, the campaign, and the hand-off to the 3D battlefield and back.
+import { WEATHER, weatherFor } from './world/weather.js';
 import { FACTIONS, UNITS, LOOKS, TOWNS, BUILDINGS, PLAYER, the, isTown, nearestTown, nodeName } from './campaign/data.js';
 import * as R from './campaign/rules.js';
 import { march, attackHere, engage } from './campaign/ai.js';
@@ -27,6 +28,8 @@ async function getStage() {
 /** test: works=ram,tower,tower,mine as the besiegers' kit */
 const worksFrom = (s) => { const kit = s.split(','); return { ram: +kit.includes('ram'), tower: kit.filter((k) => k === 'tower').length, mine: +kit.includes('mine') }; };
 /** The kind of ground a town's battles are fought on, from where it lies. */
+/** A number from 0 to 1 that is always the same for the same n: a place has one weather for a whole season. */
+const chance = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
 const terrainOf = (t) => (/Mountain|Upland|plateau/.test(t.blurb) ? 'hillside' : /Germania|Danube|Britannia|Gaul ·|Dalmatia/.test(t.blurb) ? 'woodland' : /Africa|Numidia|Baetica|Hispania|Attica|Sicilia|Apulia|Lusitania/.test(t.blurb) ? 'heath' : /valley|plain|Vale|Latium/.test(t.blurb) ? 'meadow' : 'downs');
 
 /** Fight a campaign battle on the field. Returns the outcome in campaign terms, or null if the field cannot be shown. */
@@ -71,7 +74,7 @@ async function fight(ctx) {
       field: attacking ? [`The battle ${where}`, `${foe} ${here ? 'is drawn up in the open' : 'bars the road'}, and will hold that ground until you close.`] : [`The battle ${where}`, `${foe} ${here ? 'has come up' : 'came up the road this morning'}, and is coming on. Your men are drawn up to receive them.`],
     }[ctx.kind || 'assault'];
     battle = await s.run({
-      field: { terrain, seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null, storm: walled ? { breach, works: kit, defences: ctx.guards || null } : null },
+      field: { terrain, weather: params.get('weather') || weatherFor(campaign.state.turn % 4, chance(campaign.state.turn * 31 + ctx.to)), seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null, storm: walled ? { breach, works: kit, defences: ctx.guards || null } : null },
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
       intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ${walled && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${walled && !attacking ? 'command' : 'ride'} as its senior centurion.`}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
@@ -117,16 +120,17 @@ async function quickBattle() {
     const s = await getStage();
     const { standardBattle } = await import('./battle/sim.js');
     const kinds = Object.keys(s.terrains), terrain = params.get('terrain') || kinds[params.has('seed') ? +params.get('seed') % kinds.length : Math.floor(Math.random() * kinds.length)];
+    const weather = params.get('weather') || (params.has('auto') ? 'fair' : weatherFor(Math.floor(Math.random() * 4), Math.random()));
     if (params.get('storm')) {
       // test: storm=walls,breach,attack|defend[,cohorts,warbands] puts a walled town on the field and storms it
       const [walls, breach, who, nr = 3, ng = 4] = params.get('storm').split(','), attack = who !== 'defend';
       const { battleFromArmies } = await import('./battle/scenario.js');
       const army = (f, list) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: list.map(([type, men, fury], i) => ({ type, men, xp: 0, name: `${type[0].toUpperCase()}${type.slice(1)} ${NUMERAL[i] || i + 1}`, fury: !!fury, look: LOOKS[f] })) });
       const rome = army(0, [...Array(+nr).fill(['legionary', 40]), ['archer', 24], ['cavalry', 16]]), gaul = army(1, [...Array(+ng).fill(['tribesman', 42, true]), ['archer', 24], ['cavalry', 16]]);
-      await s.run({ build: (o) => battleFromArmies({ ...o, mine: rome, theirs: gaul, enemyAttacks: !attack, moraleBonus: attack ? [0, 8] : [8, 0] }), field: { terrain, defender: attack ? 1 : -1, town: { culture: attack ? 'barbarian' : 'roman', walls: +walls }, storm: { breach: +breach, defences: { pitch: +(params.get('ready') || '').includes('pitch'), scorpion: +(params.get('ready') || '').includes('scorpion') }, works: params.has('works') ? worksFrom(params.get('works')) : null } }, intro: { sub: 'A storm', fine: 'Test.' }, exit: 'Back to the menu', withdraw: 'Quit the field' });
+      await s.run({ build: (o) => battleFromArmies({ ...o, mine: rome, theirs: gaul, enemyAttacks: !attack, moraleBonus: attack ? [0, 8] : [8, 0] }), field: { terrain, weather, defender: attack ? 1 : -1, town: { culture: attack ? 'barbarian' : 'roman', walls: +walls }, storm: { breach: +breach, defences: { pitch: +(params.get('ready') || '').includes('pitch'), scorpion: +(params.get('ready') || '').includes('scorpion') }, works: params.has('works') ? worksFrom(params.get('works')) : null } }, intro: { sub: 'A storm', fine: 'Test.' }, exit: 'Back to the menu', withdraw: 'Quit the field' });
       return showMenu();
     }
-    await s.run({ build: (o) => standardBattle(o), field: { terrain }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
+    await s.run({ build: (o) => standardBattle(o), field: { terrain, weather }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, ${WEATHER[weather].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true;

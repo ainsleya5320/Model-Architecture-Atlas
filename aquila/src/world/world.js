@@ -1,5 +1,8 @@
 // The battlefield: rolling terrain with blended ground textures, photographic sky, sun with shadows,
 // haze, grass and a distant tree line.
+import { WEATHER } from './weather.js';
+import { BOUNCE } from './bounce.js';
+import { makeRain } from './rain.js';
 import { loadTreeMaps, makeTrees } from './trees.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
@@ -186,16 +189,17 @@ function makeTerrain(tex) {
 
 function makeSky(tex) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, gain: { value: 1.0 } },
+    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, gain: { value: new THREE.Vector3(1, 1, 1) }, grey: { value: 0 }, veil: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `uniform sampler2D map; uniform vec3 haze; uniform float gain; varying vec3 vDir;
+    fragmentShader: `uniform sampler2D map; uniform vec3 haze, gain; uniform float grey, veil; varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir);
         float u = atan(d.z, d.x) / 6.2831853 + 0.5;
         float turned = fract(u + 0.5) - 0.5; if (fwidth(turned) < fwidth(u) - 1e-5) u = turned; // where the picture's two ends meet, or a line shows there
         float v = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963;
-        vec3 c = texture2D(map, vec2(u, clamp(v, 0.004, 0.999))).rgb * gain;
-        c = mix(c, haze, smoothstep(0.1, -0.02, d.y) * 0.9);
+        vec3 c = texture2D(map, vec2(u, clamp(v, 0.004, 0.999))).rgb;
+        c = mix(c, vec3(mix(dot(c, vec3(0.3, 0.55, 0.15)), 0.42, 0.55)), grey) * gain;
+        c = mix(c, haze, max(smoothstep(0.1 + veil * 0.5, -0.02, d.y) * mix(0.9, 1.0, veil), veil * veil * 0.8));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -327,7 +331,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
    * Lays out the ground for a battle. field = { terrain, seed, defender: +1 (the enemy holds the far side) | -1,
    * town: { culture, walls } | null }. Returns what the battle rules need to know about the town, or null.
    */
-  function setField({ terrain: kind = 'meadow', seed = 0, defender = 1, town: settlement = null, storm = null } = {}) {
+  function setField({ terrain: kind = 'meadow', seed = 0, defender = 1, town: settlement = null, storm = null, weather = 'fair' } = {}) {
     const rnd = mulberry(seed * 7919 + 17);
     let rampart = null;
     Object.assign(F, TERRAINS[kind] || TERRAINS.meadow, { kind, ox: seed ? Math.floor(rnd() * 4000) : 0, oz: seed ? Math.floor(rnd() * 4000) : 0, uphill: defender, town: null });
@@ -338,7 +342,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
       let level = 0; for (let i = -4; i <= 4; i++) level += rawHeight(i * 20, front) / 9;
       F.town = { ...TOWN, side: defender, front, level, walled: settlement.walls > 0 };
     }
-    scene.fog.density = F.fog;
+    setWeather(weather);
     terrain.rebuild(); grassMesh.rebuild(); trees.rebuild();
     if (town) { scene.remove(town); town.dispose(); town = null; }
     if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt, rampart }); scene.add(town);
@@ -347,10 +351,9 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     }
     return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses };
   }
-  setField();
-
   const sunDir = sunDirection(hdr);
   if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows a readable length
+  const noon = sunDir.clone();
   hdr.dispose();
   const sun = new THREE.DirectionalLight(0xfff0d8, 3.3);
   sun.castShadow = true;
@@ -361,13 +364,29 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   scene.add(sun, sun.target);
 
   const texel = (R * 2) / shadowSize;
-  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize(), upv = new THREE.Vector3().crossVectors(sunDir, right).normalize();
+  const right = new THREE.Vector3(), upv = new THREE.Vector3();
+  const rain = makeRain(WIND); scene.add(rain);
+  /** The kind of day: where the sun stands and how strong it is, the sky, the haze and the rain (see weather.js). */
+  function setWeather(kind) {
+    const w = WEATHER[kind] || WEATHER.fair, u = sky.material.uniforms;
+    F.weather = WEATHER[kind] ? kind : 'fair';
+    sunDir.copy(noon);
+    if (w.low !== undefined) { const h = Math.hypot(noon.x, noon.z) || 1, k = Math.sqrt(1 - w.low * w.low) / h; sunDir.set(noon.x * k, w.low, noon.z * k); }
+    right.set(0, 1, 0).cross(sunDir).normalize(); upv.copy(sunDir).cross(right).normalize();
+    sun.intensity = w.sun; sun.color.set(w.sunCol);
+    scene.environmentIntensity = w.sky; BOUNCE.value = w.bounce;
+    scene.fog.color.set(w.haze); scene.fog.density = F.fog * w.fog;
+    u.haze.value.set(w.haze); u.gain.value.set(...w.tint); u.grey.value = w.grey; u.veil.value = w.veil;
+    rain.visible = w.rain > 0;
+    // wet earth and grass are darker
+    for (const m of [terrain.material, grassMesh.material]) m.color.setScalar(1 - 0.3 * w.rain);
+  }
   const tmp = new THREE.Vector3();
   /** Keeps the shadowed area centred ahead of the camera, snapped to shadow texels so edges do not shimmer. */
   function update(camera, focus) {
     WIND.value = (performance.now() / 1000) % 3600;
     if (town) town.tick();
-    sky.position.copy(camera.position);
+    sky.position.copy(camera.position); if (rain.visible) rain.follow(camera);
     tmp.copy(focus);
     const a = Math.round(tmp.dot(right) / texel) * texel, b = Math.round(tmp.dot(upv) / texel) * texel, c = tmp.dot(sunDir);
     tmp.set(0, 0, 0).addScaledVector(right, a).addScaledVector(upv, b).addScaledVector(sunDir, c);
@@ -375,5 +394,6 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     sun.position.copy(tmp).addScaledVector(sunDir, 120);
     sun.target.updateMatrixWorld();
   }
+  setField();
   return { scene, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE, setField, field: F };
 }

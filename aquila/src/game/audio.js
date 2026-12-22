@@ -60,6 +60,11 @@ export class BattleAudio {
       for (let n = 0; n < 90; n++) { const at = Math.floor(Math.random() * (bz.length - 1200)), len = 60 + Math.random() * 500, lvl = 0.1 + 0.45 * Math.random() ** 3; for (let i = 0; i < len; i++) bz[at + i] += (Math.random() - 0.5) * lvl * (1 - i / len) ** 2; }
       this.blaze = this.bed(blaze, 5200);
       const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180; // no rumble
+      // rain: a bright hiss, with nearer drops pattering through it. Synthesised.
+      const rain = ctx.createBuffer(1, rate * 3, rate), rn = rain.getChannelData(0);
+      for (let i = 0; i < rn.length; i++) rn[i] = (Math.random() - 0.5) * 0.16;
+      for (let n = 0; n < 900; n++) { const at = Math.floor(Math.random() * (rn.length - 300)), lvl = 0.05 + 0.3 * Math.random() ** 4; for (let i = 0; i < 220; i++) rn[at + i] += (Math.random() - 0.5) * lvl * (1 - i / 220) ** 2; }
+      this.rain = this.bed(rain, 6000);
       this.wind.lp.disconnect(); this.wind.lp.connect(hp).connect(this.wind.gain);
       this.ready = true;
     } catch (err) { console.warn('sound unavailable', err); this.failed = true; }
@@ -215,7 +220,8 @@ export class BattleAudio {
     const d = engaged ? Math.hypot(ex / engaged - this.lx, ez / engaged - this.lz) : 0;
     const roar = playing && engaged ? Math.min(1, Math.sqrt(engaged / 160)) * (22 / (22 + d)) * 0.42 : 0;
     this.crowd.gain.gain.setTargetAtTime(roar, now, 0.6);
-    this.wind.gain.gain.setTargetAtTime((playing ? 0.16 : 0.08) * (1 + 0.5 * Math.sin(now * 0.37) * Math.sin(now * 0.11)), now, 0.5);
+    this.rain.gain.gain.setTargetAtTime(battle.weather.rain * (playing ? 0.3 : 0.14), now, 0.8);
+    this.wind.gain.gain.setTargetAtTime(battle.weather.wind * (playing ? 0.16 : 0.08) * (1 + 0.5 * Math.sin(now * 0.37) * Math.sin(now * 0.11)), now, 0.5);
     let burn = 0;
     if (playing && battle.rampart) for (const E of battle.rampart.engines) if (E.burning) burn += Math.max(0.15, E.burnt ? 1 - (E.burn - 14) * 0.05 : Math.min(1, E.burn / 3)) * (14 / (14 + Math.hypot(E.x - this.lx, battle.town.front + battle.town.side * E.d - this.lz)));
     this.blaze.gain.gain.setTargetAtTime(Math.min(0.8, burn), now, 0.5);
@@ -268,6 +274,6 @@ export class BattleAudio {
   quiet() {
     if (!this.ready) return;
     const now = this.ctx.currentTime;
-    this.crowd.gain.gain.setTargetAtTime(0, now, 0.3); this.hooves.gain.gain.setTargetAtTime(0, now, 0.3); this.wind.gain.gain.setTargetAtTime(0, now, 0.3);
+    this.crowd.gain.gain.setTargetAtTime(0, now, 0.3); this.hooves.gain.gain.setTargetAtTime(0, now, 0.3); this.wind.gain.gain.setTargetAtTime(0, now, 0.3); this.rain.gain.gain.setTargetAtTime(0, now, 0.3);
   }
 }

@@ -2,6 +2,7 @@
 // round the real model, see tools/build-trees.mjs) nearest the side it is seen from, and lit by the field's own sun.
 import * as THREE from 'three';
 import { ASSETS } from '../assets.js';
+import { BOUNCE } from './bounce.js';
 import SHEET from '../assets/trees.json';
 
 const V = SHEET.views, ROWS = SHEET.trees.length, SCRUB = ROWS - 1;
@@ -18,7 +19,7 @@ export async function loadTreeMaps() {
 function material(maps, wind) {
   const mat = new THREE.MeshStandardMaterial({ map: maps.col, normalMap: maps.nor, roughness: 0.9, metalness: 0, envMapIntensity: 0.75, alphaTest: 0.42, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = wind;
+    sh.uniforms.uWind = wind; sh.uniforms.uBounce = BOUNCE;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 iTree; attribute float iKind; varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind;`)
@@ -39,7 +40,7 @@ function material(maps, wind) {
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(wpos, 1.0);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind;
+        varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind, uBounce;
         vec2 cell(float v) { return vec2((v + clamp(vCard.x + sin(uWind * 2.3 + vCard.y * 21.0 + vCard.x * 9.0) * 0.0022 * vCard.y, 0.004, 0.996)) / ${V}.0, (${ROWS - 1}.0 - floor(vPick.w + 0.5) + clamp(vCard.y, 0.004, 0.996)) / ${ROWS}.0); }`)
       .replace('#include <map_fragment>', `
         vec2 px = vCard * 384.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
@@ -51,7 +52,7 @@ function material(maps, wind) {
         vec3 tn = mix(textureLod(normalMap, cell(vPick.x), max(0.0, lod - 1.0)).xyz, textureLod(normalMap, cell(vPick.y), max(0.0, lod - 1.0)).xyz, vPick.z) * 2.0 - 1.0;
         normal = normalize((viewMatrix * vec4(vRight * tn.x + vec3(0.0, tn.y, 0.0) + vToCam * tn.z + vec3(0.0, 0.55, 0.0), 0.0)).xyz);`)
       // sunlight comes through leaves, so the shaded side of a crown is never black
-      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.5, 0.52, 0.34) * 0.75;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.5, 0.52, 0.34) * 0.75 * uBounce;\n#include <opaque_fragment>');
   };
   return mat;
 }

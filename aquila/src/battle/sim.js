@@ -6,6 +6,7 @@
 // rear), directional attacks and blocks, javelins, archers, and cavalry that charges home, fights,
 // pulls out and comes again.
 
+import { WEATHER } from '../world/weather.js';
 import { General } from './general.js';
 import { rampartHeight, gapAt, ladderHeight, climbTime, wallTop, engineAt, RAM_BEAT } from './rampart.js';
 import { houseMap, outOf } from './houses.js';
@@ -80,6 +81,7 @@ export class Battle {
     this.time = 0; this.events = [];
     this.player = null;
     this.cellHead = new Int32Array(GRID * GRID); this.next = new Int32Array(0);
+    this.weather = WEATHER.fair; this.bowRange = BOW.range;
     this.town = null; // { side, front, gate, walled } when the battle is fought before a town
     this.rampart = null; // and its wall, when the town is being stormed (see rampart.js)
     this.home = -1; // the team whose town it is
@@ -323,6 +325,8 @@ export class Battle {
   /** Give the enemy a general with a mind of his own (not in a storm: a wall leaves him little to decide). */
   lead() { if (!this.rampart) this.general = new General(this, TEAM.GAUL); }
   /** How hard a fight the player asked for: 0 easy, 1 normal, 2 hard. Call before the first step. */
+  /** The day's weather, as far as it matters to a fight: `range` and `spread` of bows, `fire`. See world/weather.js. */
+  setWeather(w) { this.weather = w; this.bowRange = BOW.range * w.range; }
   setLevel(n) {
     const p = this.player, k = [1.5, 1, 0.8][n];
     if (p) p.hp = p.maxHp = Math.round(p.maxHp * k);
@@ -429,7 +433,7 @@ export class Battle {
       const want = Math.atan2(enemy.cx - u.cx, enemy.cz - u.cz);
       u.facing += clamp(wrap(want - u.facing), -0.4 * dt, 0.4 * dt);
       // archers stop at a comfortable bowshot; horsemen waiting their moment keep behind the foot
-      const stop = u.bow ? dist < BOW.range - 16 : u.mounted && (u.team === TEAM.GAUL || u.escort) ? dist < 60 : u.engaged;
+      const stop = u.bow ? dist < this.bowRange - 16 : u.mounted && (u.team === TEAM.GAUL || u.escort) ? dist < 60 : u.engaged;
       if (!stop) this.moveAnchor(u, enemy.cx, enemy.cz, u.mounted && !u.escort ? 1.7 : 1.45, dt);
     }
   }
@@ -977,7 +981,7 @@ export class Battle {
   /** Fire takes hold on an engine a little at a time; past a point nothing will put it out. */
   scorch(E, k) {
     if (E.burning) return;
-    E.heat += k;
+    E.heat += k * this.weather.fire;
     if (E.heat < 1) return;
     const R = this.rampart, t = this.town, att = this.home === TEAM.GAUL ? TEAM.ROME : TEAM.GAUL;
     E.burning = true; E.heat = 1;
@@ -1410,7 +1414,7 @@ export class Battle {
       return;
     }
     const d0 = Math.hypot(tx - a.x, tz - a.z), T = arrow ? Math.max(0.5, d0 / BOW.speed + 0.25 + d0 * 0.008) : Math.max(0.45, d0 / MISSILE.speed + 0.2);
-    const spread = arrow ? 0.5 + d0 * 0.028 : a.isPlayer ? (0.4 + d0 * 0.055) * (a.steady ?? 1) : 1.6;
+    const spread = arrow ? (0.5 + d0 * 0.028) * this.weather.spread : a.isPlayer ? (0.4 + d0 * 0.055) * (a.steady ?? 1) : 1.6;
     tx += (t.vx || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread; tz += (t.vz || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread;
     const y0 = a.y + 1.85, y1 = this.surface(tx, tz) + (t.fire ? 1.9 : 1.0);
     this.missiles.push({ fire: !!t.fire, out: !a.in, x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, heavy: a.type === 'legionary' || a.type === 'centurion', arrow });
@@ -1427,7 +1431,7 @@ export class Battle {
     if (!u.engaged && u.order !== 'charge' && u.order !== 'follow' && u.order !== 'go') for (const e of this.units) {
       if (e.team === u.team || e.routed || e.alive === 0) continue;
       const d = Math.hypot(e.cx - u.cx, e.cz - u.cz);
-      if (d > BOW.range || d < BOW.min) continue;
+      if (d > this.bowRange || d < BOW.min) continue;
       const score = d + (e.engaged ? 200 : 0) - (e === u.prey ? 1000 : 0);
       if (score < bd) { bd = score; best = e; }
     }
@@ -1442,12 +1446,12 @@ export class Battle {
     for (let i = 0; i < 3 && !aim; i++) { const b = foe.agents[Math.floor(this.rand() * foe.agents.length)]; if (!b.dead && !b.gone) aim = b; }
     // the garrison's bowmen send every other arrow or so burning at an engine, while there is one to stop
     if (this.rampart && a.team === this.home && this.rand() < 0.45) {
-      const E = this.rampart.engines.find((e) => !e.done && !e.burning && Math.hypot(e.x - a.x, this.town.front + this.town.side * e.d - a.z) < BOW.range);
+      const E = this.rampart.engines.find((e) => !e.done && !e.burning && Math.hypot(e.x - a.x, this.town.front + this.town.side * e.d - a.z) < this.bowRange);
       if (E) aim = { fire: true, x: E.x, z: this.town.front + this.town.side * E.d, vx: 0, vz: E.v * this.town.side };
     }
     if (!aim) { a.cooldown = 0.5; return; }
     const d2 = (aim.x - a.x) ** 2 + (aim.z - a.z) ** 2;
-    if (d2 > (BOW.range + 6) ** 2 || d2 < BOW.min ** 2) { a.cooldown = 0.5; return; }
+    if (d2 > (this.bowRange + 6) ** 2 || d2 < BOW.min ** 2) { a.cooldown = 0.5; return; }
     a.aim = aim; a.arrows--;
     a.state = 'attack'; a.kind = 'shoot'; a.stateT = 0; a.struck = a.stopped = false; a.rate = 0.9 + this.rand() * 0.25; a.victim = null;
     this.setAnim(a, 'shoot', 0);
@@ -1938,6 +1942,14 @@ export class Battle {
       if (lull > 95) for (const u of this.units) if (!u.routed && u.alive > 0 && u.team === quits) {
         u.routed = true; for (const a of u.agents) if (!a.dead) { a.routing = true; a.target = null; }
         this.events.push({ type: 'rout', team: u.team, unit: u });
+      }
+    }
+    // bowmen with nobody beside them and nothing left to shoot have no business on the field
+    if (!this.rampart) for (const team of [TEAM.ROME, TEAM.GAUL]) {
+      const left = this.units.filter((u) => u.team === team && !u.routed && u.alive > 0);
+      if (left.length && left.every((u) => u.bow && !u.engaged && u.agents.every((a) => a.dead || a.arrows <= 0)) && (team === TEAM.GAUL || this.player?.dead)) for (const u of left) {
+        u.routed = true; for (const a of u.agents) if (!a.dead) { a.routing = true; a.target = null; }
+        this.events.push({ type: 'rout', team, unit: u });
       }
     }
     if (this.rampart) {

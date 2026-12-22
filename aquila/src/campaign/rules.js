@@ -283,8 +283,8 @@ export function beginTurn(state, f) {
     unrestCheck(state, i);
   }
   if (f !== REBELS && state.treasury[f] < -150) {
-    // unpaid men go home
-    const held = townsOf(state, f).filter((i) => state.towns[i].units.length);
+    // unpaid men go home (though not through an enemy's siege lines)
+    const held = townsOf(state, f).filter((i) => state.towns[i].units.length && !state.towns[i].siege);
     if (held.length) { const i = pick(state, held), t = state.towns[i], plain = t.units.filter((x) => !x.gen), u = plain.length ? pick(state, plain) : t.units[0]; t.units.splice(t.units.indexOf(u), 1); if (f === PLAYER) note(state, `Unpaid, the ${UNITS[u.kind].name.toLowerCase()} at ${TOWNS[i].name} ${/s$/.test(UNITS[u.kind].name) ? 'have' : 'has'} gone home.`, 'bad', i); }
   }
   for (let b = 0; b < NF; b++) {

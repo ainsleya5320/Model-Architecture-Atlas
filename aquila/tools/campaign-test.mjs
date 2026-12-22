@@ -48,6 +48,12 @@ const check = (state, where) => {
       if (t.owner === a.f && t.siege) fail(`${where}: outside its own besieged town`);
     }
   }
+  for (const [f, plans] of Object.entries(state.plans || {})) {
+    if (plans.length > 3) fail(`${FACTIONS[f].name} has ${plans.length} plans`);
+    if (new Set(plans.map((p) => p.target)).size < plans.length) fail(`${FACTIONS[f].name} plans the same thing twice`);
+    for (const p of plans) if (!TOWNS[p.target] || !TOWNS[p.muster] || !(p.since <= state.turn)) fail(`${FACTIONS[f].name}: plan ${JSON.stringify(p)}`);
+    const sent = plans.map((p) => p.army).filter((x) => x !== null && R.armyById(state, x)); if (new Set(sent).size < sent.length) fail(`${FACTIONS[f].name}: one army on two plans`);
+  }
   state.treasury.forEach((v, f) => { if (!Number.isFinite(v)) fail(`${FACTIONS[f].name} treasury ${v}`); });
   const m = state.mission;
   if (m && (!(m.reward > 0) || !Number.isFinite(m.due) || (m.kind !== 'muster' && !TOWNS[m.town]))) fail(`mission ${JSON.stringify(m)}`);

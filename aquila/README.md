@@ -85,7 +85,13 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   units under arms) and votes you money if you carry it out in time.
 - **Events**: harvests, fever, fire and silver strikes fall on towns whether anyone wills them or not.
 - **Four rival powers** (Celtic tribes, Carthage, the Greek cities, the frontier tribes) build, muster,
-  march, make war and peace with each other and with you. Taken towns are sullen and may go back to
+  march, make war and peace with each other and with you. Each settles on a place worth taking (or a
+  town of its own to save), gathers its best units into a field army at the nearest town, and marches
+  when it is strong enough, leaving its poorer units to hold the walls against whatever is near. They
+  start wars where they have somewhere to win, starve a town out if nobody can come to its help and
+  storm it if somebody can, fold worn units together, and swap levies for better troops once they
+  can pay. A power that declares war on you does not attack for two seasons, and travellers bring
+  word of an army gathering against one of your towns. Taken towns are sullen and may go back to
   their old masters if left ungarrisoned.
 - **Diplomacy**: war, peace, alliance, gifts. Powers that share an enemy with you warm to you; oath
   breakers are remembered by everyone.
@@ -167,7 +173,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 
 | Path | Contents |
 | --- | --- |
-| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers and the turn runner; `ui.js` is the map screen. |
+| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `ai.js` is the rival powers' building, recruiting and diplomacy, marching orders and the turn runner; `strategy.js` is how they make war (what threatens each town, plans of campaign, field armies, sieges); `ui.js` is the map screen. |
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
@@ -225,8 +231,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   the painting has no road between two towns (Massilia to Burdigala, and the ends of the two
   Channel crossings) the route cuts across country. A long march cannot pass a town that is not
   yours, so it only reaches as far as your own territory and its edges. A power has one army in a
-  place at most, of eight units. The rival powers do not merge their units or plan marches of
-  more than a season.
+  place at most, of eight units.
 - On a wall: the climbing and work poses are made in code (the animation library has none). A sword
   or shield is put away and taken out again in an instant, with no motion for it, and a ladder still
   raises itself once its bearers are at the mark. A man sent up to a bolt-thrower, the player
@@ -234,8 +239,8 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   be manned. Fire takes only on engines, never on the gate or a palisade. Only walled towns are
   stormed this way; an open town, an assault without a siege, a sally and a relief are still fought
   in front of the town. A siege by sea is treated like one by land.
-- The rival powers storm as soon as the odds allow, so they rarely starve a town out, and they do
-  not hold games. Only Rome is playable, and only Rome hears from the Senate.
+- The rival powers do not hold games, and allies do not plan together: each makes its own war. Only
+  Rome is playable, and only Rome hears from the Senate.
 - Money still piles up in a large empire; games and the governors' cut slow it, no more.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Bodies are a neutral rig dressed in generated kit. There are eight faces (the scan and seven

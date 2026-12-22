@@ -45,7 +45,7 @@ export const STATS = {
 };
 // Spears. close: nearer than this (m) the point is past his man, and the blow is worth `cramped` of itself. horse: what it is worth against a
 // horse or its rider. A horse ridden at the front of a formed body of them runs on to the points: how often, how hard, and what is left of its own blow.
-export const SPEAR = { close: 1.15, cramped: 0.5, horse: 1.5, set: 0.8, wound: 3.6, blunt: 0.5 };
+export const SPEAR = { sword: 1.55, side: 0.9, crack: 0.045, shiver: 0.6, close: 1.15, cramped: 0.5, horse: 1.5, set: 0.8, wound: 3.6, blunt: 0.5 };
 export const GROUPS = ['all', 'foot', 'bows', 'horse'];
 /** How each arm is drawn up: files across, and room per man (or horse). */
 export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 } };
@@ -411,6 +411,10 @@ export class Battle {
       if (a.dead) {
         a.stateT += dt; a.animT = a.stateT; if (a.mounted) a.hT = a.stateT; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.15);
         if (a.drop > 0) { a.drop = Math.max(0, a.drop - (3 + 14 * a.stateT) * dt); a.y = this.heightAt(a.x, a.z) + a.drop; } // off the ladder
+        else if (a.sx !== undefined && a.stateT < 1.2 && !this.town) { // a man ridden down is flung, and a horse killed at the gallop does not stop dead
+          a.x += a.sx * dt; a.z += a.sz * dt; const f = Math.max(0, 1 - 3.4 * dt); a.sx *= f; a.sz *= f;
+          const u = Math.min(1, a.stateT / 0.42); a.y = this.surface(a.x, a.z) + (a.hop || 0) * 4 * u * (1 - u);
+        }
         continue;
       }
       if (a.isPlayer) this.updatePlayer(a, dt); else if (a.mounted) this.updateRider(a, dt); else this.updateSoldier(a, dt);
@@ -619,9 +623,9 @@ export class Battle {
       face = Math.atan2(dx, dz);
       const leash = u.order === 'charge' ? 1e9 : u.order === 'advance' ? 7 : u.order === 'wall' ? (u.engaged ? STAND.wallEngaged : STAND.wall) : u.garrison ? 6 : u.engaged ? STAND.holdEngaged : STAND.hold;
       const fromSlot = Math.hypot(slot.x - t.x, slot.z - t.z);
-      if (fromSlot < leash + st.reach) {
+      if (fromSlot < leash + this.reach(a)) {
         engaging = true;
-        const stand = st.reach * 0.82;
+        const stand = this.reach(a) * 0.82;
         gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand;
         // in formation, do not step further from the slot than the leash allows
         if (u.order !== 'charge') { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
@@ -657,7 +661,7 @@ export class Battle {
       const dx = t.x - a.x, dz = t.z - a.z, dy = t.y - a.y, d = Math.hypot(dx, dz, dy * dy > 0.09 ? dy : 0);
       const off = Math.abs(wrap(Math.atan2(dx, dz) - a.yaw));
       // no more than two men press one opponent at a time; the rest wait for an opening
-      if (d < st.reach + 0.15 && off < 0.6 && a.cooldown <= 0) { if (t.isPlayer ? t.harried <= 0 : this.pressing(t) < (t.climb > 0 && !t.span ? 1 : 2)) this.startAttack(a, t); /* (only one man can get at the head of a ladder) */ else a.cooldown = 0.4 + this.rand() * 0.8; }
+      if (d < this.reach(a) + 0.15 && off < 0.6 && a.cooldown <= 0) { if (t.isPlayer ? t.harried <= 0 : this.pressing(t) < (t.climb > 0 && !t.span ? 1 : 2)) this.startAttack(a, t); /* (only one man can get at the head of a ladder) */ else a.cooldown = 0.4 + this.rand() * 0.8; }
     }
 
     if (this.rampart) {
@@ -768,7 +772,7 @@ export class Battle {
       a.span = !!l.tower && d > foot + l.run;
       if (d <= foot) { a.ladder = null; a.climb = 0; a.in = false; }
       else if (d >= lip) { a.ladder = null; a.climb = 0; a.in = true; a.span = false; }
-      else { a.in = d >= R.d0; a.climb = a.in ? 0 : ladderHeight(R, l, d); a.climbT = climbTime(R, a.climb); a.wallYaw = t.side > 0 ? 0 : Math.PI; const v = Math.hypot(a.vx, a.vz); if (v > pace * 2.5) { a.vx *= (pace * 2.5) / v; a.vz *= (pace * 2.5) / v; } a.speed = Math.min(a.speed, 1.1); }
+      else { a.in = d >= R.d0; a.climb = a.in ? 0 : ladderHeight(R, l, d); a.climbT = climbTime(R, a.climb); if (a.climb > 0 && a.st.spear && !a.bearer) a.sword = true; /* (nobody climbs with a spear in his fist) */ a.wallYaw = t.side > 0 ? 0 : Math.PI; const v = Math.hypot(a.vx, a.vz); if (v > pace * 2.5) { a.vx *= (pace * 2.5) / v; a.vz *= (pace * 2.5) / v; } a.speed = Math.min(a.speed, 1.1); }
     } else if (gapAt(R, a.x, a.r * 0.5)) { a.in = d >= R.d0; a.climb = 0; }
     else {
       a.climb = 0;
@@ -1278,7 +1282,7 @@ export class Battle {
 
   // ---------- combat ----------
   startAttack(a, target) {
-    const r = this.rand(), m = a.st.mix;
+    const r = this.rand(), m = a.sword ? STATS.legionary.mix : a.st.mix;
     a.kind = r < m[0] ? 'thrust' : r < m[0] + m[1] ? 'slash' : 'overhead';
     if (a.unit && a.unit.order === 'wall') a.kind = 'thrust';
     a.state = 'attack'; a.stateT = 0; a.struck = false; a.victim = target;
@@ -1362,7 +1366,7 @@ export class Battle {
 
   /** The blade lands: who is in the way and do they stop it? */
   resolveStrike(a) {
-    const reach = a.st.reach + (a.kind === 'thrust' ? 0.25 : 0.1) + (a.isPlayer && a.mounted ? HORSE.reach : 0);
+    const reach = this.reach(a) + (a.kind === 'thrust' ? 0.25 : 0.1) + (a.isPlayer && a.mounted ? HORSE.reach : 0);
     const arc = a.kind === 'slash' || a.kind === 'backhand' ? 0.95 : 0.5;
     const max = a.isPlayer && (a.kind === 'slash' || a.kind === 'backhand') ? 2 : 1;
     const hits = [];
@@ -1417,6 +1421,7 @@ export class Battle {
     }
 
     if (a.isPlayer) { a.landed = blocked ? 'block' : 'wound'; a.hitch = blocked ? 0.05 : 0.07; }
+    if (a.kind !== 'bash') this.shiver(a, blocked ? SPEAR.crack : SPEAR.crack * 0.6);
     if (blocked) {
       a.stopped = true;
       if (parried) {
@@ -1439,7 +1444,7 @@ export class Battle {
     let dmg = a.st.damage * KIND_DAMAGE[a.kind] * (0.8 + this.rand() * 0.4) * scale * charge * TUNE.lethality;
     dmg *= 1 - b.st.armour * (a.kind === 'thrust' ? 0.8 : 1);
     if (side === 'rear') dmg *= 1.5; else if (side === 'flank') dmg *= 1.2;
-    if (a.st.spear && !a.bearer && a.kind !== 'bash') { if (b.mounted) dmg *= SPEAR.horse; else if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < SPEAR.close ** 2) dmg *= SPEAR.cramped; }
+    if (a.sword) dmg *= SPEAR.side; else if (a.st.spear && !a.bearer && a.kind !== 'bash') { if (b.mounted) dmg *= SPEAR.horse; else if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < SPEAR.close ** 2) dmg *= SPEAR.cramped; }
     if (b.routing) dmg *= 1.4;
     if (b.climb > 0 && !b.span && !b.isPlayer) dmg *= TUNE.ladderHurt; else if (a.climb > 0 && !a.span && !a.isPlayer) dmg *= TUNE.ladderBlow; // the man above has the best of it
     if (a.isPlayer) dmg *= 2.6; // the player's blows are worth two or three of anyone else's
@@ -1461,7 +1466,7 @@ export class Battle {
     if (b.climb > 0) { b.drop = b.climb; b.climb = 0; b.ladder = null; b.span = false; } // he falls from the ladder
     b.deathClip = b.mounted || (side === 'front' && this.rand() < 0.4) ? 'deathBack' : 'death';
     if (b.isPlayer) { if (b.mounted) this.unhorse(b, 'fell'); } // his horse lives on
-    else if (b.mounted) { b.hAnim = 'hDeath'; b.hT = 0; b.hBlend = 0; b.speed = 0; }
+    else if (b.mounted) { b.sx = Math.sin(b.yaw) * b.speed * 0.55; b.sz = Math.cos(b.yaw) * b.speed * 0.55; b.hAnim = 'hDeath'; b.hT = 0; b.hBlend = 0; b.speed = 0; }
     this.setAnim(b, b.deathClip, 0);
     if (by) { by.kills++; if (by.unit && by.team !== b.team) by.unit.kills = (by.unit.kills || 0) + 1; }
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; b.unit.alive--; }
@@ -1773,6 +1778,13 @@ export class Battle {
   }
 
   /** The horse's own animation: its gait follows its speed. */
+  /** How far his weapon carries: a spearman's, until he has only his sword. */
+  reach(a) { return a.sword ? SPEAR.sword : a.st.reach; }
+  /** The shaft goes, and he must make do with his sword. */
+  shiver(a, chance) {
+    if (!a.st.spear || a.sword || a.bearer || a.dead || this.rand() >= chance) return;
+    a.sword = true; a.cooldown = Math.max(a.cooldown, 0.7); this.events.push({ type: 'shiver', a });
+  }
   gait(a, dt, dir = 1) {
     const T = this.T, v = a.speed, was = a.hAnim;
     const rate = (g) => (g === 'hGallop' ? clamp(v / T.hGallop.speed, 0.7, 1.35) : g === 'hCanter' ? clamp(v / T.hCanter.speed, 0.75, 1.3) : g === 'hTrot' ? clamp(v / T.hTrot.speed, 0.7, 1.35) : g === 'hWalk' ? clamp(v / T.hWalk.speed, 0.6, 1.7) : 1);
@@ -1820,7 +1832,7 @@ export class Battle {
     const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), power = clamp(a.speed / 9, 0.4, 1.15);
     this.near(a.x + fx * 1.15, a.z + fz * 1.15, 1.0, (b) => {
       if (b.team === a.team || b.dead || this.time - b.bumped < 1.2 || a.speed < 4.2) return;
-      b.bumped = this.time;
+      b.bumped = this.time; const pace = a.speed;
       const ub = b.unit;
       if (b.mounted) { a.speed *= 0.5; b.speed *= 0.6; this.events.push({ type: 'impact', a, b, power: power * 0.5 }); return; }
       // men standing in formation with their faces to the horse take it on their shields, and may get a blade into it
@@ -1829,7 +1841,7 @@ export class Battle {
       if (b.isPlayer) brace = b.state === 'guard' && facing ? 0.3 : 1;
       else if (ub && !ub.routed && facing && !b.routing && b.state !== 'stagger') brace = ub.order === 'wall' ? 0.3 : ub.order === 'hold' || ub.order === 'advance' ? 0.6 : 0.9;
       if (b.routing) brace = 1.4;
-      const set = b.st.spear && !b.bearer && ub && !ub.routed && facing && !b.routing && brace <= 0.6; // points down, and the ranks behind them
+      const set = b.st.spear && !b.sword && !b.bearer && ub && !ub.routed && facing && !b.routing && brace <= 0.6; // points down, and the ranks behind them
       if (set) brace *= SPEAR.blunt;
       const dmg = (20 + this.rand() * 16) * power * brace * (1 - b.st.armour * 0.5) * TUNE.impact;
       a.speed *= set ? 0.15 : brace < 0.5 ? 0.3 : brace < 0.8 ? 0.5 : 0.68;
@@ -1837,12 +1849,12 @@ export class Battle {
       b.hp -= dmg; b.lastHitBy = a;
       b.vx += fx * a.speed * 0.5; b.vz += fz * a.speed * 0.5;
       this.events.push({ type: 'impact', a, b, power: power * brace });
-      if (b.hp <= 0) this.kill(b, a, facing ? 'front' : 'rear', 'impact');
+      if (b.hp <= 0) { this.kill(b, a, facing ? 'front' : 'rear', 'impact'); b.sx = fx * pace * 0.5; b.sz = fz * pace * 0.5; b.hop = 0.12 + 0.3 * power; }
       else if (brace > 0.5 || b.isPlayer) { b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0); }
       else { b.stamina = Math.max(5, b.stamina - 22); b.state = 'block'; b.stateT = 0; if (!b.isPlayer) this.setAnim(b, 'block', 0); }
       if (brace < 0.8 && !b.isPlayer && this.rand() < (set ? SPEAR.set : 0.3)) {
         const deep = set ? SPEAR.wound * power : 1;
-        if (set) this.events.push({ type: 'spitted', a, b });
+        if (set) { this.events.push({ type: 'spitted', a, b }); this.shiver(b, SPEAR.shiver); }
         if (a.isPlayer) { this.hurtHorse(a, (22 + this.rand() * 16) * TUNE.lethality * 2 * deep, b); return; }
         a.hp -= (22 + this.rand() * 16) * TUNE.lethality * 2 * deep * (1 - a.st.armour * 0.5); a.lastHitBy = b;
         if (a.unit) a.unit.shock += set ? 0.8 : 0.4;

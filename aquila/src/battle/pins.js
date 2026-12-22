@@ -16,7 +16,7 @@ export class Pins {
     this.shields = {};
     this.bone = Object.fromEntries(rig.skeleton.bones.map((b, i) => [b.name, i]));
     this.out = { arrow: [], javelin: [] }; this.used = { arrow: 0, javelin: 0 };
-    this.inst = new THREE.Matrix4(); this.pose = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = V().set(0, 1, 0); this.p = V(); this.s = V();
+    this.e = new THREE.Euler(); this.inst = new THREE.Matrix4(); this.pose = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = V().set(0, 1, 0); this.p = V(); this.s = V();
     this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.fist = V().setFromMatrixPosition(gripMatrix(rig));
   }
   clear() { this.by.clear(); }
@@ -65,17 +65,17 @@ export class Pins {
     this.used[k]++;
   }
   /** One of the crowd, posed as crowd.js poses him. */
-  crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, pitch = null) {
+  crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, pitch = null, roll = 0, slope = 0) {
     if ((x - camera.x) ** 2 + (z - camera.z) ** 2 > (pitch === null ? FAR : FAR * 4)) return;
     const { image: { data } } = this.bake.texture, w = this.bake.width * 4;
-    this.inst.compose(this.p.set(x, y, z), this.q.setFromAxisAngle(this.up, yaw), this.s.setScalar(scale));
+    this.inst.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(slope, yaw, roll, 'YXZ')), this.s.setScalar(scale));
     const pose = (bone) => {
       const a = rowA * w + bone * 12, b = rowB * w + bone * 12, e = this.pose.elements;
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = data[a + r * 4 + c] * (1 - blend) + data[b + r * 4 + c] * blend;
       e[3] = e[7] = e[11] = 0; e[15] = 1;
       return this.pose.premultiply(this.inst);
     };
-    for (const pin of this.by.get(id) || []) if (!(pin.shield && stow > 1)) this.put(pin, pose(pin.bone), y);
+    for (const pin of this.by.get(id) || []) if (!(pin.shield && stow & 2)) this.put(pin, pose(pin.bone), y);
     if (pitch !== null) this.hold(pose(this.bone.hand_r), yaw, pitch, y);
   }
   /** The player, whose figure has a skeleton of its own. */
@@ -83,7 +83,7 @@ export class Pins {
     const { bones, boneInverses } = figure.userData.skeleton;
     figure.updateMatrixWorld();
     const pose = (i) => this.pose.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]);
-    for (const pin of this.by.get(id) || []) if (!(pin.shield && stow > 1)) this.put(pin, pose(pin.bone), y);
+    for (const pin of this.by.get(id) || []) if (!(pin.shield && stow & 2)) this.put(pin, pose(pin.bone), y);
     if (yaw !== null) this.hold(pose(this.bone.hand_r), yaw, -0.22);
   }
 }

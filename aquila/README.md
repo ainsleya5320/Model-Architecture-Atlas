@@ -215,7 +215,9 @@ staggers the attacker. The red marker near the crosshair shows where the next bl
 shield. It reaches further than a sword, so the second rank can fight too, but it is worth half as much against a man who has got inside
 the point. Holding or advancing in formation and facing the right way, spearmen stop a cavalry charge: the horse is
 checked and often its rider with it. From the side, from behind, or on a loose charge of their own they have no such
-protection. They carry no javelins. (`SPEAR` in `src/battle/sim.js` has the numbers.)
+protection. They carry no javelins. Shafts break, often when a horse runs on to one and now and then in the melee, and
+the man draws his sword: he is then as good as anyone at close quarters, but no longer stops horse, so a second charge
+at the same unit meets fewer points. Spears are left at the foot of a ladder too. (`SPEAR` in `src/battle/sim.js` has the numbers.)
 
 **The unit cards** along the foot of the screen show each unit's picture, the men left, its nerve (the bar), its order,
 its missiles (the upright bar), and whether it is fighting or running. **The plan** in the top corner shows every man in the fight, with
@@ -256,8 +258,9 @@ return to his ranks), or let them go, which he will remember when you want peace
 
 **When they wait for you**, they throw their javelins from a standing line and then go in all together, with their
 horse behind the line until it is at grips. In a fair fight (equal campaign strength, the player standing idle,
-`npm run fair`) a plain charge won 24 of 26 on Easy, 9 on Normal and 4 on Hard; holding against their attack won
-24, 19 and 11. Spearmen, having nothing to throw, stand with their points down until you are close and then go in. A waiting army of tribesmen of equal strength beat the plain charge every time on Normal and Hard.
+`npm run fair`) a plain charge won 20 of 26 on Easy, 7 on Normal and 4 on Hard; holding against their attack won
+22, 17 and 14. Spearmen, having nothing to throw, stand with their points down until you are close and then go in. A waiting army of tribesmen of equal strength beats the plain charge nearly every time on Normal and Hard. Going round
+them does not: with two cohorts holding in front and the third and the horse sent round the side before anyone charges, Rome won 9 of 10 on Normal and 4 of 10 on Hard.
 
 **Your cavalry, told to hold,** watches theirs: when it charges and comes within 60 m, yours rides out to meet it and goes
 back to its place afterwards.
@@ -291,7 +294,7 @@ change places. They will not go outside. You can still command from above if you
 and stop when that enemy is locked in a melee with friends. They carry no shield and fold quickly
 if anyone reaches them. **Cavalry** told to charge choose their own mark (a unit already fighting,
 or archers, before fresh formed infantry), come at it from a flank where they can, ride through,
-pull clear and come round again. A horse at speed knocks men down; men standing in formation facing
+pull clear and come round again. Horses lean into their turns and stand to the slope; a man ridden down is flung, and a horse killed at the gallop slides on. A horse at speed knocks men down; men standing in formation facing
 it take much less harm, and a shield wall least of all. Being ridden into from behind shakes a unit
 badly. "Charge" given to all troops is read sensibly: the archers close to bowshot and the horse
 keep pace with the foot until it is at grips. Give the order to the cavalry alone to send them at
@@ -406,7 +409,7 @@ the sheet grows. Which faces a people draws on is the `faces` list of its entry 
   of proper body meshes on the same rig (Quaternius "Universal Base Characters") would be a drop-in
   upgrade.
 - There is no music, and horses have no voice: only hooves.
-- A spearman whose sword would serve him better never draws it, and on a ladder his spear is simply out of sight.
+- A spearman draws his sword only when his spear is gone, not because the sword would serve him better.
 - A man draws his sword with a proper motion if he is standing or walking, but on the run it is simply in his hand; a second
   javelin likewise appears in the fist once the first has gone. The player keeps his sword in hand until he readies a javelin, and then the one simply takes the place of the other.
 - Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.

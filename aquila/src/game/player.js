@@ -53,13 +53,13 @@ export class PlayerView {
   }
 
   /** seat: where the saddle is relative to the horse's feet, when the player is mounted. aim: where he is looking. */
-  update(p, dt, enemyNear, seat = null, aim = 0) {
+  update(p, dt, enemyNear, seat = null, aim = 0, tilt = null) {
     // getting up or down (or being thrown) carries the body between the ground and the saddle in a short arc
     const up = !!seat || !!p.aloft;
     if (this.seated !== null && this.seated !== up) { this.from.copy(this.root.position); this.fromYaw = this.root.rotation.y; this.vault = 0; }
     this.seated = up;
     this.root.position.set(p.x + (seat ? seat.x : 0), p.y + (seat ? seat.y : 0), p.z + (seat ? seat.z : 0));
-    this.root.rotation.y = p.yaw;
+    this.root.rotation.set(seat && tilt && !p.dead ? tilt.pitch : 0, p.yaw, seat && tilt && !p.dead ? tilt.roll : 0, 'YXZ'); // he goes over with his horse in a turn
     if (this.vault < 1) {
       this.vault = Math.min(1, this.vault + dt / VAULT);
       const f = this.vault, e = f * f * (3 - 2 * f), turn = Math.atan2(Math.sin(p.yaw - this.fromYaw), Math.cos(p.yaw - this.fromYaw));

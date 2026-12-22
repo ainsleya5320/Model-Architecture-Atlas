@@ -9,6 +9,8 @@ const CALM = 3.5; // seconds without an enemy near before he takes up a javelin 
 /** What a man with a javelin at the upright does in place of the ordinary gaits. */
 export const UPRIGHT = { stand: 'j_stand', ready: 'j_stand', guard: 'j_stand', walk: 'j_walk', jog: 'j_jog', sprint: 'j_jog' };
 
+const SECOND = 5; // his spear is gone and the sword is in his hand
+
 export class Hands {
   clear(agents) {
     this.jav = new Uint8Array(agents.map((a) => (a.ammo > 0 && !a.bearer && !a.st.bow ? 1 : 0)));
@@ -19,6 +21,11 @@ export class Hands {
   step(a, dt) {
     const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0;
     if (a.st.bow || a.bearer) return o;
+    if (a.sword) { // the shaft is broken, or left at the foot of a ladder: out comes the sword
+      if (this.low[i] > -1) { this.low[i] = -1; this.t[i] = a.climb > 0 || a.dead ? -1 : 0; }
+      if (this.t[i] >= 0) { this.t[i] += dt / DRAW; if (this.t[i] >= 1 || a.state !== 'idle' || a.climb > 0) this.t[i] = -1; else o.draw = this.t[i]; }
+      o.stow = o.draw >= 0 && o.draw < OUT ? 1 : SECOND; return o;
+    }
     if (a.st.spear) { // upright until there is somebody to point it at: then the front two ranks bring it down (and the rest as they are needed)
       const u = a.unit, near = u && !u.routed && (a.target || (a.slot < u.cols * 2 && u.enemyDist < (u.order === 'charge' ? 16 : 32)));
       this.calm[i] = near || a.state !== 'idle' ? 0 : this.calm[i] + dt;

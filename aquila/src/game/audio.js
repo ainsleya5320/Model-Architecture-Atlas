@@ -147,6 +147,7 @@ export class BattleAudio {
     switch (e.type) {
       case 'swing': if (!mine(e.a)) { this.play('swing', e.a.x, e.a.z, 0.5, { gapMs: 60 }); if (Math.random() < 0.14) this.play('effort', e.a.x, e.a.z, 0.5, { gapMs: 160 }); } break;
       case 'throw': if (mine(e.a)) { this.play('swing', undefined, undefined, 0.7, { rate: 0.8, delay: 0.45 - (e.lead || 0), must: true }); this.play('effort', undefined, undefined, 0.5, { delay: 0.4 - (e.lead || 0), must: true }); } else this.play('swing', e.a.x, e.a.z, 0.6, { rate: 0.8, delay: 0.5, gapMs: 25 }); break;
+      case 'shiver': this.play('block', e.a.x, e.a.z, 0.8, { rate: 1.75, gapMs: 90 }); break; // a shaft snapping
       case 'loose': this.play('swing', e.a.x, e.a.z, 0.45, { rate: 1.7, gapMs: 45 }); break;
       case 'impact':
         this.play('block', e.b.x, e.b.z, 0.7 + e.power * 0.5, { rate: 0.5, gapMs: 70, must: mine(e.b) });

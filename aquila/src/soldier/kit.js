@@ -605,7 +605,7 @@ export function spear(mb, matrix, bone) {
 export function scabbard(mb, { side = -1, length = 0.5, sword = 'gladius', kept = false } = {}) {
   const long = sword === 'long', h = new THREE.Matrix4().multiplyMatrices(place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]), place([0, length / 2, 0]));
   const part = (g, y, tile, scale) => addProp(mb, g, new THREE.Matrix4().multiplyMatrices(h, place([0, y, 0], [0, 0, 0], scale)), 'pelvis', tile, { uvScale: [0.3, 0.3] });
-  mb.hold = kept ? 0 : HELD.hilt; // (a spearman's sword stays where it is)
+  mb.hold = kept ? HELD.kept : HELD.hilt; // (a spearman's stays where it is until his spear is gone)
   part(new THREE.CylinderGeometry(0.0135, 0.015, 0.09, 8), 0.065, long ? 'leather' : 'wood');
   for (const [y, w] of [[0.012, long ? 0.1 : 0.085], [0.125, 0.052]]) part(new THREE.SphereGeometry(0.5, 8, 5), y, long ? 'bronze' : 'wood', [w, 0.034, 0.042]);
   mb.hold = 0;

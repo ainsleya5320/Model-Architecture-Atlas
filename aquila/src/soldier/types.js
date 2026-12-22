@@ -111,8 +111,8 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     mb.hold = HELD.slung; shield(kit.place([0, 1.13, -0.25], [0.06, Math.PI, def.shield === 'scutum' ? 0 : 0.35]), 'spine_02');
   }
   mb.hold = HELD.sword;
-  if (def.spear) kit.spear(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r');
-  else kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword);
+  if (def.spear) { kit.spear(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r'); mb.hold = HELD.second; } // (and the sword for when it breaks)
+  kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword);
   mb.hold = 0;
   return mb.toGeometry();
 }

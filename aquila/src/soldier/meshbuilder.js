@@ -5,7 +5,7 @@ const WHITE = [1, 1, 1];
 export const TINT = { none: [0, 0, 0], cloth: [1, 0, 0], accent: [0, 1, 0], skin: [0, 0, 1] };
 
 /** Gear that comes and goes: a man with his hands full has the sword in its scabbard and the shield on his back. */
-export const HELD = { sword: 1, shield: 2, hilt: 3, slung: 4 };
+export const HELD = { sword: 1, shield: 2, hilt: 3, slung: 4, second: 5, kept: 6 };
 
 /** Accumulates skinned geometry for one soldier type (everything in bind/T-pose space). */
 export class MeshBuilder {

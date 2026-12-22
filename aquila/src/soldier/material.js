@@ -13,8 +13,8 @@ export async function loadSoldierMaps(urls = ASSETS) {
   return maps;
 }
 
-/** Shrinks away the gear a man is not using: `stow` is 1 with his sword sheathed, 2 with his shield slung, 3 with both. */
-export const STOWED = (stow) => `(held < 0.5 ? 1.0 : held < 1.5 ? step(mod(${stow}, 2.0), 0.5) : held < 2.5 ? step(${stow}, 1.5) : held < 3.5 ? step(0.5, mod(${stow}, 2.0)) : step(1.5, ${stow}))`;
+/** Shrinks away the gear a man is not using: `stow` is 1 with his sword sheathed (or his spear gone), 2 with his shield slung, 3 with both; 4 more with a spearman's sword drawn. */
+export const STOWED = (stow) => `(held < 0.5 ? 1.0 : held < 1.5 ? step(mod(${stow}, 2.0), 0.5) : held < 2.5 ? step(mod(${stow}, 4.0), 1.5) : held < 3.5 ? step(0.5, mod(${stow}, 2.0)) : held < 4.5 ? step(1.5, mod(${stow}, 4.0)) : held < 5.5 ? step(3.5, ${stow}) : step(${stow}, 3.5))`;
 
 // smooth random blotches in space, 0..1
 const SOIL = `

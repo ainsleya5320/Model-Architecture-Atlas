@@ -187,7 +187,7 @@ export async function createStage() {
   command.onChip = (chip) => { const o = ORDERS.find((k) => hud.orders[k] === chip); if (o) command.order(o); else if (chip === hud.rally) battle.input.rally = true; else if (chip === hud.groupEl) nextGroup(); };
   function nextGroup() { if (groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); } if (command.on) command.pick(group); }
   let ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, wallHint = 0;
-  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, spitSaid = -99, horseWarned = false, camLift = 0, fovNow = 58, leans = new Float32Array(0), joy = new Float32Array(0), joyT = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
+  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, spitSaid = -99, shiverSaid = -99, horseWarned = false, camLift = 0, fovNow = 58, leans = new Float32Array(0), joy = new Float32Array(0), joyT = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
   /** Test helper: drives the player at the nearest enemy and swings. */
@@ -302,6 +302,7 @@ export async function createStage() {
           if (e.arrows) { if (!arrowsAnnounced) { arrowsAnnounced = true; hud.say('Their archers are loosing. Shields up.', 'bad'); } }
           else if (!volleyAnnounced) { volleyAnnounced = true; hud.say('Javelins! Shields up.', 'bad'); }
           break;
+        case 'shiver': if (battle.time - shiverSaid < 60 || !e.a.unit || e.a.unit.agents.filter((m) => m.sword && !m.dead).length < e.a.unit.alive * 0.3) break; shiverSaid = battle.time; hud.say(`${e.a.team === TEAM.ROME ? e.a.unit.name + '’s' : 'Their'} spears are breaking. They draw swords.`); break;
         case 'counter': horseSaid = battle.time; hud.say(`${e.unit.name} rides out to meet their horse.`); break;
         case 'spitted':
           if (e.a.team === e.b.team || battle.time - spitSaid < 25) break;
@@ -378,6 +379,23 @@ export async function createStage() {
   const focus = new THREE.Vector3(), look = new THREE.Vector3(), tmpV = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 };
   const JOLT = 0.045;
   /** Where a horse's saddle is just now (into `seat`), carried smoothly through a change of gait. */
+  // Horses lean into a turn, the more the faster they go, and stand to the slope of the ground.
+  const tilt = { roll: 0, pitch: 0 };
+  function lie(h, t, dt, most) {
+    if (dt > 0) {
+      const w = t.yaw === undefined ? 0 : Math.atan2(Math.sin(h.yaw - t.yaw), Math.cos(h.yaw - t.yaw)) / dt; t.yaw = h.yaw;
+      const want = h.dead ? 0 : Math.max(-most, Math.min(most, -w * Math.abs(h.speed || 0) * 0.036)), s = Math.sin(h.yaw) * 0.8, c = Math.cos(h.yaw) * 0.8;
+      t.roll += (want - t.roll) * Math.min(1, dt * 4.5);
+      t.pitch += (Math.atan((heightAt(h.x - s, h.z - c) - heightAt(h.x + s, h.z + c)) / 1.6) - t.pitch) * (t.set ? Math.min(1, dt * 6) : 1); t.set = true;
+    }
+    tilt.roll = t.roll; tilt.pitch = t.pitch;
+  }
+  /** Takes the seat round with the horse. */
+  function sway(yaw) {
+    const s = Math.sin(yaw), c = Math.cos(yaw), f = seat.x * s + seat.z * c, x = -Math.sin(tilt.roll) * seat.y, u = Math.cos(tilt.roll) * seat.y;
+    const y = Math.cos(tilt.pitch) * u - Math.sin(tilt.pitch) * f, z = Math.sin(tilt.pitch) * u + Math.cos(tilt.pitch) * f;
+    seat.x = c * x + s * z; seat.y = y; seat.z = -s * x + c * z;
+  }
   function saddle(h, yaw, k, riderScale) {
     const C = bake.clips;
     seatOffset(C, h.hAnim, clipFrame(C[h.hAnim], h.hT), yaw, k, riderScale, seat);
@@ -484,20 +502,21 @@ export async function createStage() {
 
     if (mode === 'play') command.update(dt || 0.016);
 
-    let enemyNear = false, hand = null;
+    let enemyNear = false, hand = null, rider = false;
     crowd.begin(camera); pins.begin();
-    const show = (a, x, y, z, rowA, rowB, blend, stow) => { const yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id)); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
+    const show = (a, x, y, z, rowA, rowB, blend, stow) => { const yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : 0, rider ? tilt.pitch : 0); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
     const C = bake.clips;
     for (const a of battle.agents) {
       if (a.gone || a === p) continue;
       if (!enemyNear && a.team !== p.team && !a.dead && (a.x - p.x) ** 2 + (a.z - p.z) ** 2 < 144) enemyNear = true;
-      hand = hands.step(a, mode === 'play' ? dt : 0);
+      hand = hands.step(a, mode === 'play' ? dt : 0); rider = a.mounted && !a.dead;
       let x = a.x, y = a.y, z = a.z, now = C[a.anim], was = C[a.prevAnim];
       if (a.mounted) {
         // the horse, and the man on its back (or coming off it)
+        lie(a, coats[a.id].tilt ||= { roll: 0, pitch: 0 }, mode === 'play' ? dt : 0, 0.24);
         const coat = coats[a.id], k = HORSE_SCALE * coat.size, row = clipRow(C[a.hAnim], a.hT);
-        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, LOOSE, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5);
-        saddle(a, a.yaw, k, a.scale);
+        crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, LOOSE, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5, tilt.roll, tilt.pitch);
+        saddle(a, a.yaw, k, a.scale); sway(a.yaw);
         was = C['m_' + a.prevAnim] || C.m_ready;
         if (a.dead) {
           const f = Math.min(1, a.stateT / 0.55), out = f * (2 - f) * 1.25 * coat.side;
@@ -514,7 +533,7 @@ export async function createStage() {
         }
       } else if (a.st.bow) { now = C[BOWMAN[a.anim] || a.anim]; was = C[BOWMAN[a.prevAnim] || a.prevAnim]; }
       let stow = a.dead ? hand.stow : STOW[a.anim] || hand.stow;
-      if (a.st.spear && !a.bearer) {
+      if (a.st.spear && !a.bearer && !a.sword) {
         const up = C[UPRIGHT[a.anim]], lev = C[LEVEL[a.anim]] || C['l_' + a.anim];
         if (up && hand.low < 1 && a.blend <= 0 && !a.dead && !a.carry && joy[a.id] <= 0 && !(joyT[a.id] > battle.time)) { show(a, x, y, z, clipRow(up, a.animT), clipRow(lev || up, a.animT), 1 - hand.low, stow); continue; }
         now = hand.low < 0.5 && up ? up : lev || now;
@@ -523,7 +542,7 @@ export async function createStage() {
       if (hand.carry) { const m = a.mounted ? 'm_' : ''; if (a.mounted ? UPRIGHT[a.anim] || !C['m_' + a.anim] : UPRIGHT[a.anim]) now = C[m + (a.mounted ? 'j_stand' : UPRIGHT[a.anim])]; if (!a.mounted && UPRIGHT[a.prevAnim]) was = C[UPRIGHT[a.prevAnim]]; }
       if (a.carry && !a.dead && CARRY[a.anim]) { now = C[CARRY[a.anim]]; was = C[CARRY[a.prevAnim] || a.prevAnim]; stow = 1; }
       if (a.dead) { // no two fall quite alike: half of them the other way about, some slower than others
-        const fall = (a.st.spear && !a.bearer ? 'l_' : '') + a.anim; if (own(a.id, 2) < 0.5 && C[fall + 'L']) now = C[fall + 'L'];
+        const fall = (a.st.spear && !a.bearer && !a.sword ? 'l_' : '') + a.anim; if (own(a.id, 2) < 0.5 && C[fall + 'L']) now = C[fall + 'L'];
         const rowA = clipRow(now, a.animT * (0.82 + 0.36 * own(a.id, 4)));
         show(a, x, y, z, rowA, a.blend > 0 ? clipRow(was, a.prevT) : rowA, a.blend, stow); continue;
       }
@@ -534,7 +553,7 @@ export async function createStage() {
         show(a, x, y, z, clipRow(c, battle.time * (0.85 + 0.3 * own(a.id, 5)) + own(a.id, 6) * 3), clipRow(now, a.animT), 1 - joy[a.id], stow); continue;
       }
       if (hand.draw >= 0 && a.blend <= 0) { // eased in from whatever he was doing, and out again
-        const c = C[(a.mounted ? 'm_' : '') + (a.team === TEAM.ROME ? 'drawR' : 'drawL')], u = hand.draw;
+        const c = C[(a.mounted ? 'm_' : '') + (TYPES[models[a.id]]?.faction === 'rome' ? 'drawR' : 'drawL')], u = hand.draw;
         show(a, x, y, z, clipRow(c, u * c.duration), clipRow(now, a.animT), Math.max(0, 1 - u * 7, (u - 0.82) / 0.18), stow); continue;
       }
       const rowA = clipRow(now, a.animT);
@@ -543,9 +562,10 @@ export async function createStage() {
     // the player's own horse, under him or standing where he left it
     const ph = p.horse;
     if (ph) {
+      lie(ph, ph.tilt ||= { roll: 0, pitch: 0 }, mode === 'play' ? dt : 0, 0.3);
       const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.hAnim], ph.hT);
-      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE, LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4);
-      if (p.mounted) saddle(ph, ph.yaw, k, 1);
+      crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, MY_HORSE, LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4, tilt.roll, tilt.pitch);
+      if (p.mounted) { saddle(ph, ph.yaw, k, 1); sway(ph.yaw); }
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
       const [type, lx, lz] = params.get('lineup').split(','), row = clipRow(type.startsWith('archer') ? C.b_stand : C.stand, 0.5);
@@ -556,7 +576,7 @@ export async function createStage() {
     drawFire(mode === 'play' ? Math.min(dt, 0.1) : 0);
     drawDust(mode === 'play' ? Math.min(dt, 0.1) : 0);
     view.glad = joyT[p.id] > battle.time;
-    view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw);
+    view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw, tilt);
     const up = poised(p) && !(view.sheathT > 0); if (up || pins.has(p.id)) pins.figure(p.id, figure, p.y, figure.userData.mesh.material.userData.uniforms.stow.value, up ? p.yaw : null);
     drawJavelins();
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');

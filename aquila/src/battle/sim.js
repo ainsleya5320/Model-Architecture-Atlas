@@ -221,6 +221,7 @@ export class Battle {
     for (const u of units || this.units.filter((u) => u.team === TEAM.ROME && (group === 'all' || u.group === group))) {
       if (u.routed) continue;
       let o = name;
+      u.prey = u.dest = null;
       if (o === 'wall' && u.group !== 'foot') o = 'hold'; // only infantry can lock shields
       // "Everyone charge" is not taken literally by those it would get killed: the archers close to
       // bowshot, and the horse keep pace with the foot until it is at grips, then go in.
@@ -239,12 +240,44 @@ export class Battle {
     }
     this.events.push({ type: 'order', name, group });
   }
+  /**
+   * March units to the places given: plan = [{ u, x, z, facing, cols }] (see formation.js). They form up there and hold.
+   * Men on a wall keep to it, and nobody is marched through one: a storming party goes no nearer than its foot.
+   */
+  send(plan, run = false) {
+    let n = 0;
+    for (const { u, x, z, facing, cols } of plan) {
+      if (u.routed || u.alive === 0 || u.garrison) continue;
+      if (u.order === 'charge' || Math.hypot(u.cx - u.anchor.x, u.cz - u.anchor.z) > 9) { u.anchor.x = u.cx; u.anchor.z = u.cz; this.frontToCentre(u); }
+      u.prey = null; u.cav = null; u.escort = false; u.auto = false;
+      u.cols = Math.max(1, cols || u.cols); u.order = 'go';
+      const d = u.dest = { x: clamp(x, -130, 130), z: clamp(z, -130, 130), facing, run };
+      if (this.rampart) { const R = this.rampart, lim = R.face - 6; if (this.depth(d.z) > lim) d.z = this.town.front + this.town.side * lim; }
+      n++;
+    }
+    if (n) this.events.push({ type: 'order', name: 'go', group: 'all' });
+    return n;
+  }
+  /** Set units on one body of the enemy and no other. When it is broken they halt, unless there is more fighting at hand. */
+  setOn(units, prey) {
+    let n = 0;
+    for (const u of units) {
+      if (u.routed || u.alive === 0) continue;
+      u.dest = null; u.cav = null; u.escort = false; u.auto = false; u.prey = prey;
+      if (u.garrison) { u.order = u.bow ? 'hold' : 'charge'; if (!u.bow) u.prey = null; }
+      else u.order = u.mounted ? 'charge' : 'advance';
+      n++;
+    }
+    if (n) this.events.push({ type: 'order', name: 'charge', group: 'all' });
+    return n;
+  }
   /** The anchor is the front-rank centre; after a halt, put it ahead of the unit's centre of mass. */
   frontToCentre(u) {
     const depth = (Math.ceil(u.alive / u.cols) - 1) * u.rankSpacing * 0.5;
     u.anchor.x += Math.sin(u.facing) * depth; u.anchor.z += Math.cos(u.facing) * depth;
   }
   nearestEnemyUnit(u) {
+    if (u.prey) { if (u.prey.alive > 0 && !u.prey.routed) return u.prey; this.preyGone(u); }
     let best = null, bd = Infinity;
     for (const e of this.units) {
       if (e.team === u.team || e.alive === 0) continue;
@@ -252,6 +285,12 @@ export class Battle {
       if (d < bd) { bd = d; best = e; }
     }
     return best;
+  }
+
+  preyGone(u) {
+    u.prey = null; u.cav = null;
+    const e = this.nearestEnemyUnit(u);
+    if (!e || Math.hypot(e.cx - u.cx, e.cz - u.cz) > 22) { u.order = 'hold'; u.anchor.x = u.cx; u.anchor.z = u.cz; if (e) u.facing = Math.atan2(e.cx - u.cx, e.cz - u.cz); this.frontToCentre(u); }
   }
 
   // ---------- main step ----------
@@ -330,6 +369,7 @@ export class Battle {
       } else if (u.bow) { /* archers come within bowshot and stay there */ }
       else if (u.order === 'advance' && dist < 38) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u }); }
     } else if (u.escort && u.order === 'advance' && (this.melee || !this.footStillFar(u.team, 34))) { u.escort = false; u.order = 'charge'; }
+    else if (u.prey && !u.bow && !u.mounted && u.order === 'advance' && dist < 38) u.order = 'charge';
     if (u.mounted && u.order === 'charge') return this.updateCavalry(u, dt);
     const p = this.player;
     if (u.order === 'follow' && p && !p.dead) {
@@ -338,6 +378,14 @@ export class Battle {
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
       const tx = p.x - s * 4 + c * row, tz = p.z - c * 4 - s * row;
       this.moveAnchor(u, tx, tz, 4.2, dt);
+    } else if (u.order === 'go') {
+      // on the march they face the way they are going; close to, or falling back a little way, they keep their front
+      const g = u.dest, dx = g.x - u.anchor.x, dz = g.z - u.anchor.z, d = Math.hypot(dx, dz), want = d > 14 ? Math.atan2(dx, dz) : g.facing;
+      u.facing += clamp(wrap(want - u.facing), -1.3 * dt, 1.3 * dt);
+      // (the front waits for the rest, so that they arrive as a body)
+      const lag = Math.hypot(u.cx - u.anchor.x, u.cz - u.anchor.z) > 9 + u.cols * u.spacing * 0.4 ? 0.35 : 1;
+      this.moveAnchor(u, g.x, g.z, (u.mounted ? (g.run ? 7.5 : 4.2) : g.run ? 3.7 : 2) * lag, dt);
+      if (d < 0.3 && Math.abs(wrap(g.facing - u.facing)) < 0.05) { u.order = 'hold'; u.facing = g.facing; u.dest = null; }
     } else if (u.order === 'advance' && enemy && !u.garrison) {
       const want = Math.atan2(enemy.cx - u.cx, enemy.cz - u.cz);
       u.facing += clamp(wrap(want - u.facing), -0.4 * dt, 0.4 * dt);
@@ -424,6 +472,7 @@ export class Battle {
       let best = null, bd = Infinity;
       this.near(a.x, a.z, Math.min(range, 14), (b, d2) => {
         if (b.team === a.team || Math.abs(b.y - a.y) > 1.9) return; // a man up on the wall is out of reach of one at its foot
+        if (u.prey && b.unit !== u.prey && d2 > 5) return; // set on somebody else: only a man in his way will do
         const score = d2 + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0);
         if (score < bd) { bd = score; best = b; }
       });
@@ -461,7 +510,7 @@ export class Battle {
       else {
         gx = slot.x; gz = slot.z;
         const d = Math.hypot(gx - a.x, gz - a.z);
-        maxSpeed = u.order === 'wall' ? 1.0 : u.order === 'follow' ? (d > 3 ? 4.2 : 2.4) : d > 6 ? 3.4 : d > 1.5 ? 2.2 : 1.5;
+        maxSpeed = u.order === 'wall' ? 1.0 : u.order === 'follow' || (u.order === 'go' && u.dest.run) ? (d > 3 ? 4.2 : 2.4) : d > 6 ? 3.4 : d > 1.5 ? 2.2 : 1.5;
         if (d > 1.2) face = Math.atan2(gx - a.x, gz - a.z);
       }
     }
@@ -1290,7 +1339,7 @@ export class Battle {
   /** A unit that comes within a cast of the enemy lets fly together, front to back over a second or so. */
   volley(u, enemy, dist, dt) {
     u.volleyWait = (u.volleyWait ?? 1 + this.rand() * 2) - dt;
-    if (u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || u.order === 'wall') return;
+    if (u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || u.order === 'wall' || (u.order === 'go' && u.dest.run)) return;
     if (dist > MISSILE.range + 4 || dist < MISSILE.min + 3) return;
     let any = false;
     for (const a of u.agents) if (!a.dead && !a.routing && a.ammo > 0 && a.state === 'idle') { a.throwAt = this.time + this.rand() * 1.1; a.throwFoe = enemy; any = true; }
@@ -1335,11 +1384,11 @@ export class Battle {
     if (u.markWait > 0) return;
     u.markWait = 0.7;
     let best = null, bd = 1e9;
-    if (!u.engaged && u.order !== 'charge' && u.order !== 'follow') for (const e of this.units) {
+    if (!u.engaged && u.order !== 'charge' && u.order !== 'follow' && u.order !== 'go') for (const e of this.units) {
       if (e.team === u.team || e.routed || e.alive === 0) continue;
       const d = Math.hypot(e.cx - u.cx, e.cz - u.cz);
       if (d > BOW.range || d < BOW.min) continue;
-      const score = d + (e.engaged ? 200 : 0);
+      const score = d + (e.engaged ? 200 : 0) - (e === u.prey ? 1000 : 0);
       if (score < bd) { bd = score; best = e; }
     }
     // an engaged unit is only shot at while it is still clear of friends
@@ -1478,7 +1527,7 @@ export class Battle {
     if (c.phase === 'pick') {
       let best = null, bd = 1e9;
       for (const e of this.units) {
-        if (e.team === u.team || e.alive === 0 || e.routed) continue;
+        if (e.team === u.team || e.alive === 0 || e.routed || (u.prey && !u.prey.routed && u.prey.alive > 0 && e !== u.prey)) continue;
         const d = Math.hypot(e.cx - u.cx, e.cz - u.cz) - (e.engaged ? 30 : 0) - (e.bow ? 22 : 0) + (e.order === 'wall' ? 25 : 0);
         if (d < bd) { bd = d; best = e; }
       }
@@ -1549,7 +1598,7 @@ export class Battle {
     else if (t && (phase === 'melee' || Math.hypot(slot.x - t.x, slot.z - t.z) < (u.order === 'advance' ? 8 : 4))) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3, stand = st.reach * 0.8 + (t.mounted ? 0.5 : 0);
       gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand; max = d > 6 ? st.speed * 0.7 : 3.4; arrive = 0.35; face = Math.atan2(dx, dz);
-    } else max = u.order === 'follow' ? (ds > 4 ? 7 : 3) : ds > 9 ? st.speed * 0.8 : ds > 2.5 ? 4 : 1.7;
+    } else max = u.order === 'follow' ? (ds > 4 ? 7 : 3) : u.order === 'go' ? (u.dest.run ? (ds > 2 ? st.speed : 6) : ds > 3 ? 6 : 3.4) : ds > 9 ? st.speed * 0.8 : ds > 2.5 ? 4 : 1.7;
     if (content) { gx = a.x; gz = a.z; max = 0; face = a.yaw; }
 
     const busy = a.state !== 'idle';

@@ -79,3 +79,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 .tally { margin: 0 auto 18px; font-size: 15px; line-height: 1.6; }
 #cast { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border: 2px solid var(--ink); border-radius: 50%; opacity: 0; box-shadow: 0 0 2px #000, inset 0 0 2px #000; box-sizing: border-box; transition: opacity 0.12s, border-color 0.12s; }
 #cast.on { opacity: 0.75; } #cast.foe { opacity: 1; border-color: #e8775e; } #cast.far { opacity: 0.4; border-style: dashed; }
+
+/* the commander's view */
+#hud.above #reticle, #hud.above #self, #hud.above #hurt, #hud.above .order.own { display: none; }
+.unit.picked { border-color: var(--gold); background: rgba(60, 44, 22, 0.78); }
+#command .flag { position: absolute; left: 0; top: 0; width: 34px; padding: 3px 0 0; text-align: center; background: rgba(18, 15, 12, 0.82); border: 1px solid rgba(0, 0, 0, 0.7); border-top: 3px solid var(--rome); line-height: 1; }
+#command .flag.theirs { border-top-color: var(--gaul); }
+#command .flag svg { width: 15px; height: 15px; fill: var(--ink); display: block; margin: 0 auto; }
+#command .flag b { display: block; font-weight: normal; font-size: 12px; margin: 2px 0; }
+#command .flag i { display: block; height: 3px; background: rgba(0, 0, 0, 0.7); } #command .flag u { display: block; height: 100%; background: #8fae62; } #command .flag u.low { background: #d08a3c; }
+#command .flag.on { outline: 2px solid var(--gold); } #command .flag.over { outline: 2px solid var(--ink); } #command .flag.rout { opacity: 0.45; }
+#command .time { position: absolute; top: 14px; right: 18px; padding: 6px 14px; background: var(--panel); border: 1px solid var(--line); font-variant: small-caps; letter-spacing: 0.08em; }
+#command .time::after { content: 'Space stops it · V back to the line · wheel to zoom · Q E to turn'; display: block; font-size: 12px; font-variant: normal; letter-spacing: 0; color: var(--dim); }
+#command .tip { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); width: min(560px, 44vw); text-align: center; font-style: italic; }
+#command .tip b { display: block; font-style: normal; font-weight: normal; font-variant: small-caps; letter-spacing: 0.06em; color: var(--gold); }
+#command .box { position: absolute; border: 1px solid var(--gold); background: rgba(201, 164, 92, 0.14); }
+#command .name { position: absolute; left: 0; top: 0; padding: 3px 9px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
+#command .pointer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+#command .pointer::before { content: ''; position: absolute; left: 0; top: 0; width: 15px; height: 21px; background: var(--ink); clip-path: polygon(0 0, 0 82%, 27% 64%, 46% 100%, 64% 92%, 46% 58%, 82% 56%); filter: drop-shadow(0 0 1px #000); }
+#command .pointer.foe::before { background: #e8775e; }

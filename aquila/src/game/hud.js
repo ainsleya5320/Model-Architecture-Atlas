@@ -21,10 +21,10 @@ export class Hud {
     this.rally.className = 'order'; this.rally.innerHTML = '<kbd>R</kbd>Rally';
     $('orders').appendChild(this.rally);
     this.pila = document.createElement('div');
-    this.pila.className = 'order'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
+    this.pila.className = 'order own'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
     $('orders').appendChild(this.pila);
     this.mount = document.createElement('div');
-    this.mount.className = 'order'; this.mount.innerHTML = '<kbd>E</kbd>Dismount';
+    this.mount.className = 'order own'; this.mount.innerHTML = '<kbd>E</kbd>Dismount';
     $('orders').appendChild(this.mount);
     this.group = 'all';
     this.groupEl = document.createElement('div');

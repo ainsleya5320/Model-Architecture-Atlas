@@ -127,6 +127,7 @@ Then open the printed address. Other commands:
 | `npm run build` | Static site in `dist/` |
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
+| `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
@@ -154,6 +155,7 @@ Add `?q=low` to the address on a weak GPU (fewer grass tufts, smaller shadow map
 | Q | Whistle your horse to you |
 | 1 – 5 | Orders: hold, follow me, advance, charge, shield wall |
 | Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
+| V | The commander's view: the field from above with time slowed (see below), and back |
 | R | Rally nearby men (30 s cooldown) |
 | M | Sound on or off |
 | B | Blood shown or hidden (the choice is remembered) |
@@ -166,6 +168,16 @@ staggers the attacker. The red marker near the crosshair shows where the next bl
 Both sides throw javelins as the lines close: legionaries two pila each, most others one. A raised
 shield stops most of them. Every unit of a dozen men or more carries a standard; losing its bearer
 shakes the unit.
+
+**The commander's view** (V) lifts you above the field and slows time to about a fifth; Space stops it.
+Click a unit, its flag or its row in the list, or drag a box round several; Tab picks your troops by kind.
+Right-click a place and they march there and hold (twice, and they run); right-click an enemy unit and they
+go for that one. Hold the right button and drag, and they form up along the line you draw, foot in the
+line, bowmen behind, horse on the wings: the longer the line, the thinner they stand. Draw it from left to
+right to face away from you. The number keys give the picked units their orders. WASD or the edge of the
+screen moves the view, the wheel zooms, Q and E turn it. Your own man keeps his shield up meanwhile and
+nothing more, so do not leave him in the front rank. Men on a wall keep to it. You can still command from
+above if you have fallen.
 
 **Archers** shoot at the nearest enemy within about 75 metres, over the heads of their own side,
 and stop when that enemy is locked in a melee with friends. They carry no shield and fold quickly
@@ -202,6 +214,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
 | `src/world/fire.js` | Flames, smoke, and the dust and blood of the field: pools of soft puffs. |
+| `src/battle/formation.js`, `src/game/command.js` | The commander's view: where units stand when sent somewhere or drawn up along a line, and the overhead camera, pointer, flags and markers. |
 | `src/battle/pins.js` | Arrows and javelins that stay in the men and shields they hit, and the javelin in a thrower's hand. |
 | `src/battle/marks.js` | What a battle leaves behind: churned ground and trampled grass, stains where men fell, dirt and blood on the men. Only for show (`B` hides the blood). |
 | `src/battle/hands.js` | What a man has in his right hand: a javelin carried upright until he throws or meets the enemy, then the sword, drawn. Only for show. |

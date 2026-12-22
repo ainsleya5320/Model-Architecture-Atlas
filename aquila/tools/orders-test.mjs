@@ -1,0 +1,41 @@
+// Checks the commander's orders headless: units sent to a place get there formed up and facing, lines are drawn up as
+// drawn, and units set on one body of the enemy go for that one. Usage: npm run orders
+import { standardBattle, TEAM } from '../src/battle/sim.js';
+import { gather, line, widthOf } from '../src/battle/formation.js';
+let bad = 0;
+const check = (name, ok, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok ' : 'BAD'} ${name}${note ? '  ' + note : ''}`); };
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const make = (seed = 3, quiet = true) => { const b = standardBattle({ seed, heightAt: () => 0 }); if (quiet) for (const u of b.units) if (u.team === TEAM.GAUL) u.wake = 1e9; return b; };
+const run = (b, secs) => { for (let t = 0; t < secs; t += 1 / 60) b.step(1 / 60); };
+const off = (b, u) => { let s = 0, n = 0; for (const a of u.agents) if (!a.dead) { const q = b.slotPos(u, a.slot, {}); s += Math.hypot(q.x - a.x, q.z - a.z); n++; } return s / n; };
+{
+  const b = make(), mine = b.units.filter((u) => u.team === TEAM.ROME), foot = mine.filter((u) => u.group === 'foot'), foes = b.units.filter((u) => u.team === TEAM.GAUL);
+  b.send(gather([foot[0]], -40, -40, foes)); run(b, 40);
+  check('one unit marches to a place and halts', foot[0].order === 'hold' && Math.hypot(foot[0].anchor.x + 40, foot[0].anchor.z + 40) < 1, `${foot[0].order} at ${foot[0].cx.toFixed(0)},${foot[0].cz.toFixed(0)}`);
+  check('its men are in their places', off(b, foot[0]) < 0.8, off(b, foot[0]).toFixed(2) + ' m astray');
+  const plan = line(mine, { x: 30, z: -30 }, { x: -30, z: -30 });
+  check('the line faces the enemy when drawn from left to right', Math.abs(wrap(plan[0].facing)) < 0.01);
+  const ft = plan.filter((p) => p.u.group === 'foot'), w = ft.reduce((s, p) => s + widthOf(p.u, p.cols), 5);
+  check('the foot fill the line that was drawn', w > 48 && w < 64, w.toFixed(0) + ' m of 60');
+  check('bowmen form behind, horse on the wing', plan.filter((p) => p.u.group === 'bows').every((p) => p.z < -35) && plan.filter((p) => p.u.group === 'horse').every((p) => Math.abs(p.x) > 30));
+  b.send(plan, true); run(b, 40);
+  check('all of them get there', mine.every((u) => u.order === 'hold' && off(b, u) < 1.2), mine.map((u) => `${u.order} ${off(b, u).toFixed(1)}`).join(', '));
+}
+{
+  const b = make(5), mine = b.units.filter((u) => u.team === TEAM.ROME), foes = b.units.filter((u) => u.team === TEAM.GAUL && u.group === 'foot'), u = mine[0], prey = foes[foes.length - 1];
+  // (its mark is at the far end of their line, so it has others to pass on the way)
+  const share = (told) => { const b = make(5), u = b.units.filter((v) => v.team === TEAM.ROME)[0], prey = b.units.filter((v) => v.team === TEAM.GAUL && v.group === 'foot').pop(); let on = 0, all = 0; if (told) b.setOn([u], prey); else b.order('charge', [u]);
+    for (let t = 0; t < 70; t += 1 / 60) { b.step(1 / 60); for (const a of u.agents) if (a.target && !a.dead && Math.hypot(a.x - a.target.x, a.z - a.target.z) < 2) { all++; if (a.target.unit === prey) on++; } } return on / (all || 1); };
+  const told = share(true), left = share(false);
+  check('a unit set on the farthest warband gets to it', told > 0.35 && told > left + 0.25, `${Math.round(told * 100)}% of its fighting, against ${Math.round(left * 100)}% if simply told to charge`);
+  const horse = mine.find((v) => v.group === 'horse'), b2 = make(5), h = b2.units.find((v) => v.team === TEAM.ROME && v.group === 'horse'), bows = b2.units.find((v) => v.team === TEAM.GAUL && v.group === 'bows') || b2.units.find((v) => v.team === TEAM.GAUL);
+  b2.setOn([h], bows); let hit = null; for (let t = 0; t < 40 && !hit; t += 1 / 60) { b2.step(1 / 60); for (const e of b2.events) if (e.type === 'cavcharge' && e.unit === h) hit = e.target; b2.events.length = 0; }
+  check('cavalry ride at the unit they are given', hit === bows, hit?.name);
+  const bw = mine.find((v) => v.group === 'bows'); if (bw) { const b3 = make(5), q = b3.units.find((v) => v.team === TEAM.ROME && v.group === 'bows'), far = b3.units.filter((v) => v.team === TEAM.GAUL && v.group === 'foot').pop(); b3.setOn([q], far); run(b3, 60); check('archers shoot at the unit they are given', q.mark === far || far.alive < far.start, q.mark?.name); }
+}
+{
+  // pulled out of a melee
+  const b = make(2, false), mine = b.units.filter((u) => u.team === TEAM.ROME); run(b, 50); const u = mine.find((v) => v.engaged && !v.routed);
+  if (u) { b.send([{ u, x: u.cx, z: u.cz - 40, facing: 0, cols: u.cols }], true); run(b, 14); check('a unit can be pulled out of a fight', u.routed || u.anchor.z < -30, `at ${u.cz.toFixed(0)}, ${u.alive} left`); } else check('a unit can be pulled out of a fight', false, 'none was engaged');
+}
+console.log(bad ? `${bad} BAD` : 'all well'); process.exit(bad ? 1 : 0);

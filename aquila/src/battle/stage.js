@@ -21,6 +21,7 @@ import { TEAM, ORDERS, GROUPS } from './sim.js';
 import { Input } from '../game/input.js';
 import { PlayerView } from '../game/player.js';
 import { Hud } from '../game/hud.js';
+import { Command } from '../game/command.js';
 import { BattleAudio } from '../game/audio.js';
 
 const params = new URLSearchParams(location.search);
@@ -178,6 +179,9 @@ export async function createStage() {
   const hud = new Hud();
   const audio = new BattleAudio();
   const input = new Input(canvas);
+  const command = new Command({ camera, scene: world.scene, input, hud, heightAt });
+  command.onChip = (chip) => { const o = ORDERS.find((k) => hud.orders[k] === chip); if (o) command.order(o); else if (chip === hud.rally) battle.input.rally = true; else if (chip === hud.groupEl) nextGroup(); };
+  function nextGroup() { if (groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); } if (command.on) command.pick(group); }
   let ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, wallHint = 0;
   let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, horseWarned = false, camLift = 0, fovNow = 58, leans = new Float32Array(0), joy = new Float32Array(0), joyT = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
@@ -378,8 +382,10 @@ export async function createStage() {
       const pressed = input.poll(dt);
       for (const code of pressed) {
         const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(code);
-        if (n >= 0) battle.order(ORDERS[n], null, group);
-        if (code === 'Tab' && groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); }
+        if (code === 'KeyV' && !battle.result) command.toggle();
+        if (command.on && ['Space', 'KeyF', 'KeyE', 'KeyQ'].includes(code)) { if (code === 'Space') command.paused = !command.paused; continue; } // (E and Q turn the view up there)
+        if (n >= 0) { if (command.on) command.order(ORDERS[n]); else battle.order(ORDERS[n], null, group); }
+        if (code === 'Tab') nextGroup();
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
         if (code === 'KeyF') battle.input.throw = true;
@@ -389,6 +395,7 @@ export async function createStage() {
         if (code === 'KeyM') hud.say(audio.toggleMute() ? 'Sound off.' : 'Sound on.');
       }
       if (params.has('bot')) bot();
+      else if (command.on) command.mind(battle.input, p);
       else {
         input.move(battle.input); battle.input.poise = input.keys.has('KeyF');
         Object.assign(battle.input, { aim: input.yaw, attack: input.attack, attackDir: input.attackDir, block: input.block, blockDir: input.blockDir });
@@ -397,11 +404,12 @@ export async function createStage() {
       battle.input.mark = p.aloft || (p.state === 'chamber' && p.kind === 'throw') ? groundMark() : null;
       if (p.dead && (downT += dt) > 6 && !watch) watchNext(); // first he sees where he fell
       if (watch && (watch.u.alive <= 0 || watch.u.routed)) watchNext();
-      hud.watching = p.dead && downT > 1.5 ? `${watch ? `with ${watch.u.name}` : 'you have fallen'} · click for another unit · Space ${hurry ? 'for the usual pace' : 'to hurry on'}` : null;
-      const pace = p.dead && hurry && !battle.result ? 3 : 1;
+      hud.watching = p.dead && downT > 1.5 ? `${watch ? `with ${watch.u.name}` : 'you have fallen'} · click for another unit · Space ${hurry ? 'for the usual pace' : 'to hurry on'} · V to see the field` : null;
+      if (battle.result && command.on) command.close();
+      const pace = command.on ? command.pace : p.dead && hurry && !battle.result ? 3 : 1;
       acc += dt * pace;
       const rode = p.mounted, yaw0 = p.yaw;
-      for (let i = 0; i < 4 * pace && acc >= STEP; i++) { battle.step(STEP); marks.update(battle, STEP, onGround); acc -= STEP; }
+      for (let i = 0; i < Math.ceil(4 * pace) && acc >= STEP; i++) { battle.step(STEP); marks.update(battle, STEP, onGround); acc -= STEP; }
       if (acc > STEP) acc = 0;
       // the view turns with the horse, so the rider keeps looking the same way over its ears
       if (rode && p.mounted && !params.has('bot')) input.yaw += Math.atan2(Math.sin(p.yaw - yaw0), Math.cos(p.yaw - yaw0));
@@ -453,6 +461,8 @@ export async function createStage() {
     // the field of view opens a little at the gallop
     fovNow += (58 - (p.state === 'chamber' && p.kind === 'throw' ? 13 : 0) + (p.mounted ? 7 * Math.max(0, Math.min(1, (Math.abs(p.speed) - 4) / 5)) : 0) - fovNow) * Math.min(1, (dt || 0.016) * 3);
     if (Math.abs(camera.fov - fovNow) > 0.05) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
+
+    if (mode === 'play') command.update(dt || 0.016);
 
     let enemyNear = false, hand = null;
     crowd.begin(camera); pins.begin();
@@ -525,7 +535,8 @@ export async function createStage() {
     drawJavelins();
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
 
-    focus.set((watch ? watch.x : p.x) + sy * 16, 0, (watch ? watch.z : p.z) + cy * 16);
+    command.draw();
+    if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((watch ? watch.x : p.x) + sy * 16, 0, (watch ? watch.z : p.z) + cy * 16);
     world.update(camera, focus);
     if (mode === 'play') hud.update(battle, input, dt);
     if (!params.has('norender')) renderer.render(world.scene, camera); // test: run the battle at full speed without drawing it
@@ -572,7 +583,7 @@ export async function createStage() {
     groups = GROUPS.filter((g) => g === 'all' || battle.units.some((u) => u.team === TEAM.ROME && u.group === g));
     group = 'all';
     input.yaw = 0; input.pitch = 0.2;
-    hud.reset(battle);
+    hud.reset(battle); command.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
     watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
     resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); pins.clear(); dust.clear(world.field.tint); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); hands.clear(battle.agents);
@@ -586,7 +597,7 @@ export async function createStage() {
     if (params.has('gun') && battle.rampart?.scorpions[+params.get('gun')]) { battle.step(STEP); battle.takeGun(battle.player, battle.rampart.scorpions[+params.get('gun')]); for (let t = 0; t < 2; t += STEP) battle.step(STEP); } // test: put the player at a bolt-thrower
     skipping = false;
     canvas.hidden = false; resize();
-    window.__game = { get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio };
+    window.__game = { get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
     if (AUTO) { mode = 'play'; overlay.hidden = true; hud.show(!params.has('nohud')); if (params.has('sound')) audio.unlock().then(() => audio.begin(battle)); }
     else { mode = 'ready'; showOverlay('start'); }
     running = true; last = performance.now();

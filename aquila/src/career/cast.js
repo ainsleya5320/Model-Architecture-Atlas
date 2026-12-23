@@ -7,13 +7,11 @@ import { gunzipSync } from 'three/addons/libs/fflate.module.js';
 import { ASSETS } from '../assets.js';
 import { loadRig } from '../soldier/body.js';
 import { buildSoldierGeometry } from '../soldier/types.js';
+import { unpack } from './unpack.js';
 import { loadSoldierMaps, makeSoldierMaterial } from '../soldier/material.js';
 
-const KIND = [Uint8Array, Uint16Array, Int16Array], V = (x, y, z) => new THREE.Vector3(x, y, z);
-async function pack(url) {
-  const raw = gunzipSync(new Uint8Array(await (await fetch(url)).arrayBuffer())), n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), body = raw.slice(4 + n);
-  return { meta, get: (i) => { const [k, at, len] = meta.list[i]; return new KIND[k](body.buffer, at, len); } };
-}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const pack = async (url) => unpack(gunzipSync(new Uint8Array(await (await fetch(url)).arrayBuffer())));
 let ready = null;
 /** Everything the people are made of, fetched once. */
 export const loadCast = () => (ready ??= (async () => {

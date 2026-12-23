@@ -26,6 +26,9 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, 
 - **Commands.** Office brings a province, towns and legions on the map, with orders from the Senate
   and a date by which you must come home. Dispatches, bounties and the war chest are yours to use
   or abuse, and there are people in Rome who keep count.
+- **Raiders.** Every command has a border, and bands come over it: they sit on a road near one of your towns, live off
+  it and help themselves to the war chest, and go home after three seasons unless you catch them.
+- **Triumphs.** A propraetor or proconsul who has killed 160 of the enemy and taken a town (or 300 without one) may ask for one.
 - **Two reputations.** Auctoritas is what the Senate thinks of you, popularity what the crowd does.
   Most things that please one annoy the other. A third number is how far your soldiers are yours.
 - **Money.** Your own purse is separate from the army's. Debt is allowed, and remembered.
@@ -38,6 +41,7 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, 
 - **The river.** When a command runs out you can go home and face your enemies in court, or keep the
   army. If you march, towns, legions and senators choose sides by how you have treated them. Win and
   you are dictator, which is harder to put down than to pick up.
+- A war that nobody can win is ended by treaty, and a man who lives past sixty may not live much longer. There are eight endings.
 - Scenes with choices come up as you go, and six moments are played as cut scenes.
 
 The rules are in `src/career/career.js`, the scenes in `scenes.js`, the cast in `people.js`; none of
@@ -434,6 +438,11 @@ one, where its eyes and mouth came out, and moves them onto the mesh's. To add a
 those in the new edit, add a line to `FACES` there, and raise `FACES` in `src/soldier/atlas.js` if
 the sheet grows. Which faces a people draws on is the `faces` list of its entry in `LOOKS`
 (`src/campaign/data.js`).
+
+The people of the career are made by `node tools/build-cast.mjs` (thirty heads, their hair and skins) and `node tools/build-clothes.mjs`
+(togas, tunics, gowns and veils, hung on a body and left to fall by `tools/drape.mjs`), from the same package. Run
+`node tools/squeeze.mjs` after either; it packs the results about a third smaller and checks that nothing changed.
+`node tools/build-portraits.mjs faces` and `views` photograph their portraits and the pictures of places from the running game.
 
 ## The picture
 

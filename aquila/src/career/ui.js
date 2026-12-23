@@ -168,6 +168,7 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
 
   // ---------- clicks ----------
   root.addEventListener('click', async (e) => {
+    if (!state) return; // (still choosing who to be)
     const b = e.target.closest('button'); if (!b || busy || b.disabled || b.dataset.k !== undefined) return; const d = b.dataset, k = c();
     if (d.page) { choice = null; result = null; open(d.page); main.scrollTop = 0; }
     else if (d.actk) { result = null; if (C.ACTS[d.actk].ask) { choice = choice?.key === d.actk ? null : { key: d.actk }; open(); } else await doIt(d.actk); }

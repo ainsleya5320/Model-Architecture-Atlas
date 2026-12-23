@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { shape, baseMesh } from './makehuman.mjs';
 import { layBody, BONES } from './lay-body.mjs';
 import { mannequin, Field, Cloth } from './drape.mjs';
+import { toga } from './toga.mjs';
 
 const DIR = 'assets-src/clothes/', ME = 'macrodetails/', body = (s) => shape({ [`${ME}caucasian-${s}-young`]: 1, [`${ME}universal-${s}-young-averagemuscle-averageweight`]: s === 'male' ? 0.5 : 1, ...(s === 'male' ? { [`${ME}universal-male-young-maxmuscle-averageweight`]: 0.5 } : {}) });
 const F = baseMesh().faceVerts, TRI = []; for (let f = 0; f < F.length; f += 4) { const v = [F[f], F[f + 1], F[f + 2], F[f + 3]]; if (v.some((i) => i >= 13380)) continue; TRI.push(v[0], v[1], v[2]); if (v[3] !== v[2] && v[3] !== v[0]) TRI.push(v[0], v[2], v[3]); }
@@ -77,29 +78,7 @@ const MADE = {
   /** a rich man's, to the shin, for the house */
   robe: () => { const t = tunic({ sex: 'man', width: 1.2, length: 1.27, neck: 0.12, arm: 0.3, belt: 1.05, pose: easy }); return { sex: 'man', pose: 'easy', parts: { tunic: t.c }, bind: t.bind }; },
   toga: () => {
-    const t = tunic({ sex: 'man', width: 0.98, length: 0.72, neck: 0.1, arm: 0.27, belt: 1.03, pose: carry, step: 0.0145, waist: 0.6, hem: 0.56, settle: 30 }), bent = who.man.matrices(), at = (n) => [bent[n][12], bent[n][13], bent[n][14]];
-    // the skirts of it: a great tube hung from a line that climbs from under his right arm to his left shoulder, before and behind
-    const line = [[0.115, 1.505, 0.03], [0.075, 1.45, 0.125], [0.0, 1.35, 0.17], [-0.09, 1.25, 0.165], [-0.175, 1.18, 0.1], [-0.2, 1.16, -0.01], [-0.165, 1.2, -0.12], [-0.06, 1.3, -0.18], [0.04, 1.42, -0.165], [0.1, 1.495, -0.09], [0.12, 1.52, -0.03]];
-    const nu = 200, nv = 80, full = 2.6, skirt = new Cloth(), ids = [];
-    const hang = skirt.sheet(nu, nv, (i, j, flat) => {
-      if (!flat && i === nu - 1) return ids[j]; const q = bez(line, i / (nu - 1)), v = j / (nv - 1), drop = (q[1] - 0.09) * v, a = i / (nu - 1) * Math.PI * 2, k = Math.min(1, v * 2.4), f = 0.018 * Math.min(1, v * 5);
-      if (!flat && i === 0) ids[j] = skirt.w.length; const th = Math.atan2(q[0] - 0.01, q[2] + 0.01), rx = 0.225 + f * Math.sin(a * 24), rz = 0.215 + f * Math.sin(a * 24);
-      return [q[0] * (1 - k) + rx * Math.sin(th) * k, q[1] - drop, q[2] * (1 - k) + rz * Math.cos(th) * k, i / (nu - 1) * full, drop];
-    }, { flip: true });
-    const f1 = under('man', carry, t); for (const i of hang[0]) skirt.w[i] = 0; skirt.start(); skirt.run(70, f1, { steps: 11 });
-    // the swag: a deep fold slung from his left shoulder, across him and round behind his right hip
-    const swag = new Cloth(), mu = 84, mv = 60, wide = 0.62, spot = (s, v) => {
-      const A = [0.07 + v * 0.09, 1.523 - Math.abs(v - 0.45) * 0.02, -0.05 + 0.07 * (1 - v)], B = [-0.18 + 0.02 * v, 1.19 - v * 0.2, -0.15 + v * 0.01], sag = Math.sin(s * Math.PI), a = s * Math.PI * 1.02;
-      return [A[0] * (1 - s) + B[0] * s - 0.07 * sag * sag, A[1] * (1 - s) + B[1] * s - sag * (0.05 + v * 0.6), A[2] * (1 - s) + B[2] * s + (0.25 + 0.05 * v) * Math.pow(Math.max(0, Math.sin(a)), 0.7)];
-    }, long = Array.from({ length: mv }, (_, j) => { let l = 0; for (let i = 1; i < mu; i++) l += Math.hypot(...spot(i / (mu - 1), j / (mv - 1)).map((x, k) => x - spot((i - 1) / (mu - 1), j / (mv - 1))[k])); return l * 0.99; }), slung = swag.sheet(mu, mv, (i, j, flat) => {
-      const s = i / (mu - 1), v = j / (mv - 1), u = (s - 0.5) * long[j]; if (flat) return [0, 0, 0, u, v * wide]; const q = spot(s, v), ends = Math.pow(Math.abs(s - 0.5) * 2, 3), f = 0.012 * Math.sin(v * 44) * (0.3 + 0.7 * ends); // the folds are laid ready, running from anchor to anchor
-      return [q[0] + f * 0.3, q[1] + f * 0.3, q[2] + f, u, v * wide];
-    }, { flip: true, bend: 3e-8 });
-    for (const r of slung) { swag.w[r[0]] = swag.w[r[mu - 1]] = 0; }
-    f1.cloth(skirt.x, skirt.tri, 0.005); swag.start(); swag.run(80, f1, { steps: 12, rub: 0.3 });
-    // and the end of it, thrown over the shoulder and the forearm
-    f1.cloth(swag.x, swag.tri, 0.005); const over = thrown(f1, at('hand_l'), 1.02);
-    return { sex: 'man', pose: 'carry', parts: { tunic: t.c, skirt, swag, over }, bind: t.bind };
+    const P = who.man.pose(carry(1)), isArm = (i) => /arm|hand/.test(BONES[men.weights[i][0][0]]); return { sex: 'man', pose: 'carry', parts: toga(P, TRI, isArm), bind: who.man.matrices() };
   },
 };
 export { MADE, tunic, under, bez, carry, easy, who, TRI, BONES, laid, girdle };
@@ -116,8 +95,9 @@ function finish(name, r) {
   for (let i = 0; i < 13380; i++) { const k = key(skin[i * 3], skin[i * 3 + 1], skin[i * 3 + 2]); (map.get(k) || map.set(k, []).get(k)).push(i); }
   for (const c of Object.values(r.parts)) all.cloth(c.x, c.tri, 0.001);
   for (const [part, c] of Object.entries(r.parts)) {
-    const n = c.w.length, nb = BONES.length, w = new Float32Array(n * nb), sew = (u) => (u > 1.5 ? u - 3 : u); let wide = 0, tall = 0; for (let i = 0; i < n; i++) { wide = Math.max(wide, Math.abs(sew(c.uv[i * 2])) * 2); tall = Math.max(tall, c.uv[i * 2 + 1]); }
-    for (let i = 0; i < n; i++) {
+    const n = c.w.length, nb = BONES.length, w = new Float32Array(n * nb), sew = (u) => (u > 1.5 && !c.edge ? u - 3 : u); let wide = 0, tall = 0; for (let i = 0; i < n; i++) { wide = Math.max(wide, Math.abs(sew(c.uv[i * 2])) * 2); tall = Math.max(tall, c.uv[i * 2 + 1]); }
+    if (c.follow) for (let i = 0; i < n; i++) for (const [b, q] of Object.entries(c.follow(c.x[i * 3], c.x[i * 3 + 1], c.x[i * 3 + 2]))) w[i * nb + BONES.indexOf(b)] += q;
+    else for (let i = 0; i < n; i++) {
       const X = c.x[i * 3], Y = c.x[i * 3 + 1], Z = c.x[i * 3 + 2], u = sew(c.uv[i * 2]), v = c.uv[i * 2 + 1], near = [];
       for (let ring = 1; ring < 9 && near.length < 8; ring++) { near.length = 0; for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) for (let d = -ring; d <= ring; d++) for (const k of map.get(key(X + a * cell, Y + b * cell, Z + d * cell)) || []) { const bone = BONES[W8[k][0][0]]; if (ALLOW[part](bone, u, v)) near.push([Math.hypot(skin[k * 3] - X, skin[k * 3 + 1] - Y, skin[k * 3 + 2] - Z), k]); } }
       near.sort((a, b) => a[0] - b[0]); let sum = 0; for (const [d, k] of near.slice(0, 10)) for (const [b, q] of W8[k]) { const nm = BONES[b]; if (!ALLOW[part](nm, u, v)) continue; const to = /^(foot|ball)/.test(nm) ? BONES.indexOf('calf_' + nm.at(-1)) : /^hand/.test(nm) ? BONES.indexOf('lowerarm_' + nm.at(-1)) : b, g = q / (d * d + 1e-4); w[i * nb + to] += g; sum += g; }
@@ -130,7 +110,7 @@ function finish(name, r) {
     for (let i = 0; i < n; i++) {
       const top = Array.from({ length: nb }, (_, b) => [b, w[i * nb + b]]).sort((a, b) => b[1] - a[1]).slice(0, 4), s = top.reduce((a, b) => a + b[1], 0), l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; top.forEach(([b, q], k) => { bone[i * 4 + k] = b; wt[i * 4 + k] = Math.round(q / s * 255); });
       let open = 0; for (const h of [0.02, 0.035, 0.05]) { const N = [0, 1, 2].map((k) => nor[i * 3 + k] / l); let q = 0; for (const [a, b] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) { const T1 = [N[2], 0, -N[0]], tl = Math.hypot(...T1) || 1, D = [N[0] + a * T1[0] / tl, N[1] + b, N[2] + a * T1[2] / tl], dl = Math.hypot(...D) || 1; q += Math.min(1, Math.max(0, all.at(x[i * 3] + D[0] / dl * h, x[i * 3 + 1] + D[1] / dl * h, x[i * 3 + 2] + D[2] / dl * h) / (h * 0.85))); } open += q / 15; }
-      ao[i] = Math.round(255 * Math.min(1, open)); const u = sew(c.uv[i * 2]), v = c.uv[i * 2 + 1]; edge[i] = Math.min(255, Math.max(0, Math.round(EDGE[part](u, v, wide, tall) * 1000)));
+      ao[i] = Math.round(255 * Math.min(1, open)); const u = sew(c.uv[i * 2]), v = c.uv[i * 2 + 1]; edge[i] = Math.min(255, Math.max(0, Math.round((c.edge ? c.edge[i] : EDGE[part](u, v, wide, tall)) * 1000)));
       for (let k = 0; k < 3; k++) pos[i * 3 + k] = Math.round(x[i * 3 + k] / (2.2 / 32767)); uv[i * 2] = Math.round(u * 8000); uv[i * 2 + 1] = Math.round(v * 8000);
     }
     for (let it = 0; it < 2; it++) { const o = ao.slice(); for (let i = 0; i < n; i++) if (nbr[i].length) { let s = 0; for (const k of nbr[i]) s += o[k]; ao[i] = Math.round(o[i] * 0.5 + s / nbr[i].length * 0.5); } }

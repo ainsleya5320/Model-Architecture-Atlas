@@ -112,10 +112,10 @@ export const PURPLE = '#5b1c3c', WHITE = '#d2c8b4';
 /** Named outfits: which suit of clothes, its colours, and what else. */
 export const DRESS = {
   toga: { suit: 'toga', tunic: ['#dbd1bd', { color: PURPLE, from: 0, to: 20 }], wrap: [WHITE], shoe: '#4a2016' },
-  praetexta: { suit: 'toga', tunic: ['#dbd1bd', { color: PURPLE, from: 0, to: 26 }], wrap: [WHITE, { color: PURPLE, from: 4, to: 62 }], shoe: '#5e1a12' },
+  praetexta: { suit: 'toga', tunic: ['#dbd1bd', { color: PURPLE, from: 0, to: 26 }], wrap: [WHITE, { color: PURPLE, from: -9, to: 58 }], shoe: '#5e1a12' },
   candida: { suit: 'toga', tunic: ['#f3efe6', { color: PURPLE, from: 0, to: 20 }], wrap: ['#f1ece2'], shoe: '#4a2016' },
   pulla: { suit: 'toga', tunic: ['#6d6558'], wrap: ['#4a443d'], shoe: '#2c211a' },
-  picta: { suit: 'toga', tunic: ['#5e1a3a', { color: '#a87b2e', from: 0, to: 22 }], wrap: ['#5a1636', { color: '#a87b2e', from: 3, to: 46 }], stars: 1, shoe: '#6e1f14', wreath: '#c29a3a' },
+  picta: { suit: 'toga', tunic: ['#5e1a3a', { color: '#a87b2e', from: 0, to: 22 }], wrap: ['#5a1636', { color: '#a87b2e', from: -9, to: 44 }], stars: 1, shoe: '#6e1f14', wreath: '#c29a3a' },
   robe: { suit: 'robe', tunic: ['#e2d8c4', { color: PURPLE, from: 0, to: 24 }], belt: '#5b3d24', shoe: '#4a2016' },
   tunic: { suit: 'tunic', tunic: ['#b7a27c'], belt: '#4b3422', shoe: '#4e3826' },
   dark: { suit: 'tunic', tunic: ['#5a4a3a'], belt: '#2f2218', shoe: '#33261b' },
@@ -155,7 +155,7 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
   if (D.wreath) head.add(wreath(D.wreath, points, K, scale));
 
   // clothes, hung on a second set of bones that remembers how he stood while he was dressed
-  let hold = null; const paint = [];
+  let hold = null, aside = null; const paint = [];
   if (D.suit) {
     const suit = K.clothes.meta.suits[D.suit], inverses = skeleton.bones.map((b) => (suit.bind[b.name] ? new THREE.Matrix4().fromArray(suit.bind[b.name]).invert() : new THREE.Matrix4())), sk = new THREE.Skeleton(skeleton.bones, inverses), girth = opts.girth ?? (id === 'crassipes' ? 0.42 : id === 'facundus' ? 0.2 : id === 'man1' ? 0.15 : 0);
     let belly = null;
@@ -164,7 +164,7 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
       const own = name === 'tunic' ? D.tunic : D.wrap || D.tunic, m = clothMaterial(K, { color: own[0], stripe: own[1], stars: name === 'tunic' ? 0 : D.stars || 0, rough: D.rough }); paint.push(m); add(g, m, sk);
     }
     if (D.belt) { const key = D.suit + 'belt' + girth, high = who.sex === 'f' ? 0.014 : 0.016, g = K.made.get(key) || band(belly, who.sex === 'f' ? 1.2 : D.suit === 'robe' ? 1.05 : 1.03, high, rig); K.made.set(key, g); add(g, new THREE.MeshStandardMaterial({ color: D.belt, roughness: 0.55, metalness: who.sex === 'f' ? 0.4 : 0 }), sk); }
-    if (suit.pose === 'carry') { const M = (n) => new THREE.Matrix4().fromArray(suit.bind[n]); hold = [['upperarm_l', 'clavicle_l'], ['lowerarm_l', 'upperarm_l'], ['hand_l', 'lowerarm_l']].map(([b, p]) => [bone(b), new THREE.Quaternion().setFromRotationMatrix(M(p).invert().multiply(M(b)))]); }
+    if (suit.pose === 'carry') { const M = (n) => new THREE.Matrix4().fromArray(suit.bind[n]); hold = [['upperarm_l', 'clavicle_l'], ['lowerarm_l', 'upperarm_l'], ['hand_l', 'lowerarm_l']].map(([b, p]) => [bone(b), new THREE.Quaternion().setFromRotationMatrix(M(p).invert().multiply(M(b)))]); aside = bone('upperarm_r'); }
   }
   if (D.shoe) add(shoes(skin.geometry, K, scale, points, bones, long || who.sex === 'f' ? 0.13 : 0.135), new THREE.MeshStandardMaterial({ color: D.shoe, roughness: 0.62 }));
   if (D.armour) { // a soldier's harness from the battlefield, with this man's own head in it
@@ -177,7 +177,7 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
   const person = {
     id, root, head, mixer, skeleton, meshes, paint, sex: who.sex, size, bone,
     /** Moves him into one of the motions in civic.glb. */
-    play(name, { fade = 0.35, speed = 1, once = false, at = null } = {}) { const c = K.clips[name]; if (!c) return person; const a = mixer.clipAction(c); if (now === a) { a.timeScale = speed; return person; } a.reset(); a.timeScale = speed; a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.time = at ?? (once ? 0 : seed * c.duration); a.fadeIn(now ? fade : 0).play(); now?.fadeOut(fade); now = a; person.clip = name; person.close = /^(Idle|Spell|Yes)/.test(name) ? 0.075 : 0; return person; },
+    play(name, { fade = 0.35, speed = 1, once = false, at = null } = {}) { const c = K.clips[name]; if (!c) return person; const a = mixer.clipAction(c); if (now === a) { a.timeScale = speed; return person; } a.reset(); a.timeScale = speed; a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.time = at ?? (once ? 0 : seed * c.duration); a.fadeIn(now ? fade : 0).play(); now?.fadeOut(fade); now = a; person.clip = name; person.close = /^(Idle|Spell|Yes)/.test(name) ? 0.075 : 0; person.elbow = /^(Idle_Loop|Walk)/.test(name) ? 0.17 : 0.05; return person; },
     face(m) { for (const k of MOODS) want[k] = m?.[k] || 0; return person; },
     say(seconds) { talk = seconds; return person; },
     /** Looks at a point in the world, or straight ahead. */
@@ -186,6 +186,7 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
     update(dt, snap = false) {
       t += dt; mixer.update(dt); if (hold && !person.free) for (const [b, q] of hold) b.quaternion.slerp(q, 0.94);
       if (person.close) legs.forEach((b, i) => { b.parent.getWorldQuaternion(qp); root.getWorldQuaternion(rootQ); qe.setFromAxisAngle(V(0, 0, 1).applyQuaternion(rootQ), (i ? 1 : -1) * person.close); const q = qe.multiply(b.getWorldQuaternion(qa)); b.quaternion.copy(qp.invert().multiply(q)); }); // the motions stand like fighting men: feet nearer together
+      if (aside && !person.free && person.elbow) { aside.parent.getWorldQuaternion(qp); root.getWorldQuaternion(rootQ); qe.setFromAxisAngle(V(0, 0, 1).applyQuaternion(rootQ), -person.elbow); const q = qe.multiply(aside.getWorldQuaternion(qa)); aside.quaternion.copy(qp.invert().multiply(q)); aside.updateMatrixWorld(true); } // the hand that hangs is kept clear of the folds
       const k = snap ? 1 : 1 - Math.exp(-dt * 5); let wy = Math.sin(t * 0.31 + seed * 9) * 0.05, wx = Math.sin(t * 0.23 + seed * 5) * 0.025;
       if (gaze) { root.updateWorldMatrix(true, false); const h = V(0, 1.68, 0).applyMatrix4(root.matrixWorld), d = gaze.clone().sub(h), inv = root.getWorldQuaternion(qa).invert(); d.applyQuaternion(inv); wy = Math.atan2(d.x, d.z); wx = -Math.atan2(d.y, Math.hypot(d.x, d.z)); if (Math.abs(wy) > 2) wy = 0; }
       turn.y += (wy - turn.y) * k; turn.x += (wx - turn.x) * k; const hy = THREE.MathUtils.clamp(turn.y * 0.75, -0.95, 0.95), hx = THREE.MathUtils.clamp(turn.x * 0.7, -0.4, 0.45); body.updateWorldMatrix(true, false);

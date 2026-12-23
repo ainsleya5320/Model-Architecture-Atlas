@@ -10,6 +10,8 @@ export const STOCKS = {
   soldier: { name: 'The first of your name', text: 'A farm at Arpinum, a grandfather who fought at Numantia, and no ancestor worth a wax mask. The soldiers like you already. Nobody else has heard of you.',
     gives: { auct: 4, pop: 16, purse: 600, debt: 0, sword: 1 }, short: 'new man' },
 };
+/** What a man is called in the record who has only his father to thank. */
+export const HEIR = { short: 'his father’s son' };
 export const FORENAMES = ['Gaius', 'Lucius', 'Marcus', 'Publius', 'Quintus', 'Titus', 'Gnaeus', 'Aulus', 'Decimus', 'Servius'];
 export const FAMILIES = ['Marcius', 'Valerius', 'Horatius', 'Aurelius', 'Licinius', 'Hostilius', 'Fulvius', 'Caelius', 'Volusius', 'Tarquitius'];
 export const SURNAMES = ['Aquila', 'Varro', 'Rex', 'Corvus', 'Severus', 'Lentulus', 'Ahala', 'Longus', 'Drusus', 'Niger'];

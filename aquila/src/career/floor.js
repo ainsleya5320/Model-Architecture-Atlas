@@ -87,7 +87,35 @@ export const LAWS = {
     pro: { fear: '“You will be asked,” you say, “by whoever is left, why you waited.”', elders: '“Brutus killed his own sons,” you say, “and we put up a statue.”' },
     con: { law: '“Every wickedness that ever became a custom,” you say, “was done for the first time to somebody who deserved it.”', elders: '“Our ancestors made it a crime to kill a Roman without a trial,” you say. “I suppose that they had met some.”' },
     done: (s, yes, side) => { s.career.mark && C.leanTo(s, side > 0 ? { mercy: -2 } : side < 0 ? { mercy: 2 } : {}); if (yes) { C.fx(s, { auct: side > 0 ? 3 : 0, pop: side < 0 ? 4 : side > 0 ? -3 : 0 }); return 'It is done before midnight, in the old prison, by lamplight. The consul comes out to the crowd, and says only, “They have lived.”'; } C.fx(s, { pop: side < 0 ? 6 : 0, auct: side < 0 ? 3 : 0 }); return 'They are sent to five towns, under guard, to be ashamed. Three of them are still alive years afterwards, and one of them sends you honey.'; } },
+  // ---------- laws of his own, which only a consul may bring (see `law` in scenes.js) ----------
+  veterans: { own: true, name: 'Land for your veterans', short: 'Land for your old soldiers', hint: 'The army’s love', text: 'You bring it in yourself. The men who marched with you are to have the public land in Campania: ten acres each, and nobody may buy it from them for twenty years. It is the best land in Italy. A number of the people listening to you are, quietly, already using it.',
+    mind: { old: -0.8, money: -0.25, war: 1, law: 0.05, street: 0.65, back: 0.15 },
+    pro: { eagles: '“They did not ask what it was worth, when we needed a hill,” you say.', law: '“It is public land,” you say. “I have the survey here. I should be glad if those who have been farming it by mistake would stand up, so that they can be thanked.”' }, con: {},
+    pass: (s) => { C.fx(s, { love: 20, pop: 6, rel: { corvinus: -10, felix: 15 } }); return 'There are men at the back of the crowd, very brown, with their caps in their hands. They had not dared to come any further forward. One of them asks a clerk whether it is allowed to have pigs.'; } },
+  longer: { own: true, name: 'Two more years for the proconsul', short: 'Two more years in your province', hint: 'Your next command lasts eight seasons longer', text: 'The province that is to be yours needs a man who knows it, and that takes time. Your law gives its governor two years more than any governor has had before. You bring it in without mentioning who that will be. There is some laughter, and not all of it is friendly.',
+    mind: { old: -1, money: 0, war: 0.7, law: -0.45, street: 0.3, back: 0 },
+    pro: { eagles: '“It takes a year to learn the roads,” you say, “and we bring them home in a year. I have written the letters to the widows. I should like to write fewer.”', silver: '“A long war is dear,” you say. “Three short ones in the same place are dearer.”' }, con: {},
+    pass: (s) => { C.fx(s, { auct: -2, rel: { corvinus: -14 } }); return '“You are putting a king in the citadel with your own votes!” shouts Corvinus. You have him taken to prison for it. The entire Senate gets up and walks there with him, and you have to let him out again.'; } },
+  italians: { own: true, name: 'All Italy to be Rome', short: 'Citizenship for the Italians', hint: 'Half Italy would open its gates to you', text: 'From the Alps to the straits, every free man born is to be a citizen, with a vote, and a tribe to cast it in. You had thought of doing it by stages. Then you looked at the map, and got tired of the stages.',
+    mind: { old: -0.7, money: 0.3, war: 0.4, law: 0.45, street: -0.1, back: 0 },
+    pro: { law: '“We tax them by one book and hang them by another,” you say. “I should like there to be one book.”', eagles: '“There is a stone at Cannae,” you say. “It does not say which of them were citizens.”' }, con: {},
+    pass: (s) => { C.fx(s, { pop: 6, rel: { claudia: 6 } }); C.addClient(s.career, 'town'); C.addClient(s.career, 'vets'); return 'It should have been done a hundred years ago. Everyone says so, now. In the hill towns they are naming children after you, including some of the girls.'; } },
+  debts: { own: true, name: 'A third off every debt', short: 'A third off every debt', hint: 'Including your own', text: 'Nobody is lending, nobody is paying, and there are bailiffs on every stair in the Subura. You propose that every debt in Rome be cut by a third, tonight. Crassipes has put his cup down.',
+    mind: { old: -0.35, money: -0.9, war: 0.4, law: -0.15, street: 1, back: 0.45 },
+    pro: { crowd: '“Go and stand in the Street of the Potters,” you say, “and count the doors that are nailed up. I got to forty.”', fear: '“You will lose a third,” you tell them. “I ask you to consider what the last people lost, who would not lose a third.”' }, con: {},
+    pass: (s) => { for (const d of s.career.debts) d.n = Math.round(d.n * 0.67); C.fx(s, { pop: 13, rel: { crassipes: -25, naso: 12 } }); return 'In the Subura they dance. In the Street of the Bankers they sit down, one after another, on the kerb.'; } },
+  accounts: { own: true, name: 'The governors’ accounts', short: 'Governors to publish their accounts', hint: 'Auctoritas, and friends in every province', text: 'Any man who governs a province is to leave two copies of his accounts there, and bring a third to Rome, and they had better all be the same. There are a hundred and one clauses. It is so plainly just that nobody can think of a way to say that he is against it, and three hundred men are sitting there trying.',
+    mind: { old: 0.2, money: -0.9, war: -0.45, law: 0.75, street: 0.3, back: -0.25 },
+    pro: { law: '“I should like to see the man who stands up to vote against sums,” you say, and wait, and look along the rows.', elders: '“Our grandfathers came home from a province poorer than they went,” you say. “They were rather vain about it.”' }, con: {},
+    pass: (s) => { C.fx(s, { auct: 8, rel: { corvinus: 16, crassipes: -10 } }); C.addClient(s.career, 'sicily'); return 'Corvinus votes for it. It is said to be the only law of yours that he ever obeyed. He never once brings himself to say whose it was.'; } },
+  gazette: { own: true, name: 'The daily record', short: 'Publish what the Senate says', hint: 'Popularity, a little more of it every year', text: 'What is said in this room is to be written down as it is said, copied out fair, and hung up in the Forum on a white board each morning, where anyone can read it. It is a very small law. The room has gone quite cold.',
+    mind: { old: -0.65, money: -0.25, war: 0.3, law: 0.45, street: 0.95, back: 0.05 },
+    pro: { crowd: '“They are paying for the roof,” you say. “They might like to know what goes on under it.”', law: '“I am sure that nobody here has ever said a thing he would not be glad to read,” you say. There is a very long pause.' }, con: {},
+    pass: (s) => { C.fx(s, { pop: 8, rel: { facundus: 9, corvinus: -6 } }); return 'It is read aloud on the first morning to nine hundred people. By the second week there are also births, a two-headed calf, and the results from the racetrack. Facundus has asked if he may correct the proofs.'; } },
 };
+/** The laws a consul may bring in himself, that he has not yet. */
+export const OWN = Object.keys(LAWS).filter((id) => LAWS[id].own);
+for (const id of OWN) LAWS[id].done = (s, yes) => { const c = s.career; if (yes) { c.flags[id] = true; c.flags.law = true; return LAWS[id].pass(s); } if (!c.queue.some((q) => q.id === 'overheads')) c.queue.unshift({ id: 'overheads', x: { law: id } }); return 'They file back to their places without looking at you. Somebody is whistling. It is a law that would have done some good, and you wrote it yourself, and you find that you have crumpled it up.'; };
 
 const heads = (c, g) => { const h = SIDES[g].head; return h && !c.people[h].dead ? h : null; };
 const share = (lean) => 1 / (1 + Math.exp(-lean / 16));
@@ -97,12 +125,12 @@ export function tally(D) { const by = {}; let yes = 0; for (const g in SIDES) { 
 export function nextLaw(state) {
   const c = state.career, F = (c.floor ||= { last: -9, won: 0, lost: 0, done: {} });
   if (c.place !== 'rome' || c.phase !== 'rise' || c.rank < 2 || c.flags.exile || state.turn - F.last < 3 || R.rand(state) > 0.6) return null;
-  const open = Object.entries(LAWS).filter(([id, L]) => F.done[id] === undefined && L.when(state, c)); if (!open.length) return null;
+  const open = Object.entries(LAWS).filter(([id, L]) => !L.own && F.done[id] === undefined && L.when(state, c)); if (!open.length) return null;
   let n = R.rand(state) * open.reduce((a, [, L]) => a + L.w, 0); for (const [id, L] of open) if ((n -= L.w) <= 0) return id; return open[0][0];
 }
 export function rise(state, id, side) {
   const c = state.career, L = LAWS[id], lean = {}, known = Math.max(-1, Math.min(1, (c.auct - 35) / 45));
-  for (const g in SIDES) { const h = heads(c, g); lean[g] = L.mind[g] * (h || g === 'back' ? 36 : 22) + side * ((h ? c.people[h].rel * 0.2 : 0) + known * (g === 'back' ? 12 : 5)) + (R.rand(state) * 8 - 4); }
+  for (const g in SIDES) { const h = heads(c, g); lean[g] = L.mind[g] * (h || g === 'back' ? 36 : 22) + side * ((h ? c.people[h].rel * 0.2 : 0) + known * (g === 'back' ? 12 : 5)) + (L.own ? 13 : 0) + (R.rand(state) * 8 - 4); } // (a consul who brings in a law presides over the debate about it)
   if (side && c.named?.true === 1) for (const g of ['old', 'law']) lean[g] += side * 6; // (a man known for his word)
   return { id, side, lean, round: 0, used: [], asked: false, last: null };
 }

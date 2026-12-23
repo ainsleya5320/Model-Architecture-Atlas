@@ -30,6 +30,10 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, 
   it and help themselves to the war chest, and go home after three seasons unless you catch them.
 - **The Senate floor.** Laws come up for debate while you are in Rome. Six groups of senators, three hundred seats, are for,
   against or undecided. Pick a side (or stay away), speak three times, call in friends, and be answered by whoever leads the other side. Then they divide.
+- **The courts.** Defend a stranger, prosecute a great man, or stand in the dock yourself. A trial is an opening, two witnesses,
+  an attack from the other side and a last speech, before seventy-five jurors. What a witness looks like tells you which question to ask.
+- **Years in office.** Aediles, praetors and consuls have business of their own. A consul can bring in up to six laws himself, and
+  if the Senate throws one out he can take it to the people over its head, which works, and is not forgiven.
 - **Plots.** Rivals who dislike you enough start things: slander, a client bought, a friend turned, stolen papers, debts called in, a knife.
   You may be warned in time, and you can start something yourself.
 - **Ambitions.** You can set yourself an aim with a date on it. Keeping it pays; missing it is noticed.
@@ -46,12 +50,15 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, 
   trophy hall, a library, a guardroom, a shrine, baths, a statue. What you take in war hangs there.
 - **The river.** When a command runs out you can go home and face your enemies in court, or keep the
   army. If you march, towns, legions and senators choose sides by how you have treated them. Win and
-  you are dictator, which is harder to put down than to pick up.
+  you are dictator, which is harder to put down than to pick up. You rule by decree, a day at a time, and everything you do is
+  muttered about. If enough people mutter there is a morning in March; if they get used to you, there is not.
 - A war that nobody can win is ended by treaty, and a man who lives past sixty may not live much longer. There are eight endings.
+- **Heirs.** Children grow up, marry, run up debts and go to war, and a man without a son can adopt one. When a life ends you may go on as an heir of nine
+  or over (he is grown by the time he takes over), with the house, the debts, some of the household and the name. If his father was murdered, the men who did it are still about.
 - Scenes with choices come up as you go, and six moments are played as cut scenes.
 
-The rules are in `src/career/career.js`, the debates in `floor.js`, plots, ambitions and names in `intrigue.js`, the scenes in
-`scenes.js` and `more.js`, the cast in `people.js`; none of
+The rules are in `src/career/career.js`, the debates in `floor.js`, trials in `courts.js`, the dictatorship in `reign.js`, succession in `heir.js`, plots, ambitions and names in `intrigue.js`, the scenes in
+`scenes.js`, `more.js` and `later.js`, the cast in `people.js`; none of
 them touch the screen. `ui.js` draws the pages, `theatre.js`, `places.js`, `villa.js` and `cast.js`
 build and light the rooms and people behind them, and `walk.js` is the walk through the house.
 A career is saved apart from the old campaign. `node tools/career-test.mjs` plays whole lives, and `node tools/scenes-test.mjs`

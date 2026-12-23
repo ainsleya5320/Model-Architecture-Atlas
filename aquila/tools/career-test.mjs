@@ -10,6 +10,9 @@ import * as S from '../src/career/scenes.js';
 import { MORE } from '../src/career/more.js';
 import * as F from '../src/career/floor.js';
 import { AIMS, namesOf } from '../src/career/intrigue.js';
+import * as T from '../src/career/courts.js';
+import * as D from '../src/career/reign.js';
+import { heirs, succeed } from '../src/career/heir.js';
 import { OFFICES, CAST, COMPANIONS, ROOMS } from '../src/career/people.js';
 
 const N = +(process.argv[2] || 6), LONG = +(process.argv[3] || 120), way = process.argv[4] || 'any', seed0 = +(process.argv[5] || 1);
@@ -45,7 +48,16 @@ const debate = (s, q, log) => {
   }
   if (out.passed) L.passed++; say(out.text); C.chips(); log.push(`      · ${F.LAWS[id].name}: ${out.yes} to ${out.no}${out.won ? ', and he carries it' : ''}`);
 };
+const trials = {}, decreed = {}, lives = {}; let reigns = 0, reigned = 0;
+/** A trial from the opening to the verdict, by a man who usually looks at the witness first. */
+const trial = (s, q, log) => {
+  const id = q.x.case, K = T.CASES[id], J = (trials[id] ||= { n: 0, won: 0 }); J.n++; C.chips(); const X = T.open(s, id), say = (t) => { if (!t || /undefined|NaN|\[object/.test(t)) { bad++; console.log(`  !! trial ${id}: ${t}`); } }; say(T.chargeOf(s, X)); say(K.name); say(K.text);
+  while (X.step < T.STEPS) { const n = T.now(s, X); say(n.title); if (n.face && !FACES.has(n.face)) { bad++; console.log(`  !! trial ${id}: no face ${n.face}`); } n.options.forEach((o) => say(o.label)); const gain = (i) => { const a = structuredClone(X); T.take(s, a, i); return a.lean.sen + a.lean.kni + a.lean.men; }; const all = n.options.map((_, i) => i); say(T.take(s, X, rnd() < 0.5 ? all.sort((a, b) => gain(b) - gain(a))[0] : one(all)).text); }
+  const v = T.verdict(s, X); say(v.text); if (v.won) J.won++; C.chips(); log.push(`      · The trial of ${K.name}: ${v.mine} to ${v.theirs}`);
+};
+const FACES = new Set([...Object.keys(CAST), 'man1', 'old1', 'woman1', 'boy', 'girl', 'mother']);
 const show = (s, q, log) => {
+  if (q.id === 'trial') return trial(s, q, log);
   if (q.id === 'debate') return debate(s, q, log); if (q.id.startsWith('plot_')) plots[q.id.slice(5)] = (plots[q.id.slice(5)] || 0) + 1; if (q.id === 'aimed') aims.won++; if (q.id === 'aimlost') aims.lost++;
   if (q.id === 'homecoming') posts.push(`${s.career.back.kind}/${s.career.back.where}: ${s.career.back.won} won, ${s.career.back.killed} killed, ${s.career.back.taken} taken${q.x.won ? ' (triumph)' : ''}`);
   const set = S.stage(s, q); if (!set) { bad++; return console.log('  !! no such scene ' + q.id); }
@@ -62,11 +74,16 @@ const show = (s, q, log) => {
   log.push(`      · ${set.title}: ${set.options[k].label}`);
 };
 for (let g = 0; g < N; g++) {
-  const s = C.newCareer({ seed: (seed0 + g) * 7919, stock: ['old', 'knight', 'soldier'][g % 3] }), c = s.career, log = [];
+  const s = C.newCareer({ seed: (seed0 + g) * 7919, stock: ['old', 'knight', 'soldier'][g % 3] }), log = []; let c = s.career, life = 0;
   const hooks = { move: async () => {}, capture: null, battle: async (ctx) => { const mine = ctx.attacker === 0 ? ctx.att : ctx.def, real = mine.map((u) => u.men); mine.forEach((u) => { u.men *= EDGE; }); const o = R.autoResolve(s, ctx); mine.forEach((u, i) => { u.men = real[i]; }); const k = ctx.attacker === 0 ? 'att' : 'def'; o[k] = o[k].map((m, i) => Math.min(real[i], Math.round(m / EDGE))); return o; }, report: (ctx, res) => { if (res && 'attLost' in res) C.afterBattle(s, ctx, res, (ctx.attacker === 0 ? ctx.att : ctx.def).some((u) => u.gen?.me) ? { kills: 5, fell: rnd() < 0.15, chiefFell: rnd() < 0.2, mates: {} } : null); } };
   const drain = () => { let n = 0; while (c.queue.length && c.phase !== 'over' && n++ < 20) { const q = c.queue.shift(); if (q.id === 'election') { if (!c.race) continue; const v = C.vote(s); if (v.men.length !== OFFICES.find((o) => o.key === v.office || o.id === v.office).field) { bad++; console.log('  !! field ' + v.men.length); } log.push(`      · ELECTION ${v.name}: ${v.won ? 'elected' : 'beaten'}, ${v.place} of ${v.men.length}`); (offices[v.office] ??= [0, 0])[v.won ? 0 : 1]++; } else show(s, q, log); } };
   drain(); let t = 0;
-  for (; t < LONG && c.phase !== 'over'; t++) {
+  for (; t < LONG; t++) {
+    if (c.phase === 'over') {
+      const h = heirs(s); lives[`${life + 1}: ${c.end}${h.length ? '' : ', no heir'}`] = (lives[`${life + 1}: ${c.end}${h.length ? '' : ', no heir'}`] || 0) + 1; if (!h.length || life > 2) break;
+      if (['ides', 'first', 'laid'].includes(c.end)) { reigns++; reigned += s.turn - c.from; } ends[c.end] = (ends[c.end] || 0) + 1; succeed(s, one(h)); c = s.career; life++; log.push(`   ==== ${C.fullName(c)}, ${C.ageOf(s)}, son of ${c.father.name}`); check(s, `career ${g + 1}, heir ${life}`); if (C.ageOf(s) < 18 || C.ageOf(s) > 60) { bad++; console.log(`  !! an heir of ${C.ageOf(s)}`); } drain();
+    }
+    if (c.phase === 'dictator') { for (const id of Object.keys(D.DECREES).sort(() => rnd() - 0.5)) if (!D.mayDecree(s, id) && rnd() < (way === 'bold' ? 0.8 : 0.4)) { const r = D.decree(s, id); decreed[id] = (decreed[id] || 0) + 1; if (/undefined|NaN/.test(r.text)) { bad++; console.log(`  !! decree ${id}: ${r.text}`); } } if (!D.mayListen(s) && rnd() < 0.3) D.listen(s); }
     // his season
     if (c.place === 'rome') {
       const o = C.nextOffice(s); for (const k of ['praetor', 'aedile', 'quaestor', 'consul']) if (k === (o.key || o.id)) C.stand(s, k);
@@ -96,7 +113,7 @@ for (let g = 0; g < N; g++) {
       }
       if (c.phase !== 'war' || s.turn % 3 === 0) await aiTurn(s, PLAYER, hooks);
     }
-    drain(); if (c.phase === 'over') break;
+    drain(); if (c.phase === 'over') continue;
     await endTurn(s, hooks, {}); C.season(s, S.pickScene); check(s, `career ${g + 1}, season ${s.turn}`); drain(); if (process.env.SAVE && g === 0 && c.place === 'rome' && c.rank >= +(process.env.RANK || 2) && c.phase === 'rise' && !c.queue.length) { writeFileSync(process.env.SAVE, JSON.stringify(s)); process.exit(0); }
     if (c.phase === 'war' || s.turn % 20 === 0) log.push(`   ${R.dateOf(s.turn)}, aged ${C.ageOf(s)}: ${OFFICES[c.rank].name}, ${c.place}${c.post ? '/' + (c.post.where || c.post.kind) : ''}; auct ${c.auct | 0} pop ${c.pop | 0} love ${c.love | 0} purse ${c.purse | 0} owes ${C.owes(c)}; ${c.clients.length} clients, ${c.retinue.length} friends; towns: him ${R.townsOf(s, 0).length}, Rome ${R.townsOf(s, 2).length}, ${[1, 3, 4].map((f) => R.townsOf(s, f).length)}${c.phase === 'war' ? `; strength ${R.factionStrength(s, 0) | 0} to ${R.factionStrength(s, 2) | 0}, Rome held by ${s.towns[0].units.length}${s.towns[0].siege ? ' (besieged)' : ''}, his armies ${s.armies.filter((a) => a.f === 0).map((a) => a.units.length + '@' + a.at)}, chest ${s.treasury[0] | 0} to ${s.treasury[2] | 0}` : ''}`);
   }
@@ -107,6 +124,7 @@ for (let g = 0; g < N; g++) {
 }
 console.log('ends', JSON.stringify(ends), '\nhighest', JSON.stringify(tops), '\nelections', JSON.stringify(offices), '\nnever seen:', [...Object.keys(S.SCENES), ...Object.keys(MORE)].filter((k) => !seen[k]).join(' '));
 console.log('laws', Object.entries(laws).map(([k, L]) => `${k} ${L.n} (passed ${L.passed}, carried ${L.won} of ${L.stood})`).join(', '), '\nplots', JSON.stringify(plots), 'aims', JSON.stringify(aims), 'names', JSON.stringify(names));
+console.log('trials', Object.entries(trials).map(([k, J]) => `${k} ${J.won}/${J.n}`).join(', '), '\ndecrees', JSON.stringify(decreed), reigns ? `, reigns of ${(reigned / reigns).toFixed(1)} seasons` : '', '\nlives', JSON.stringify(lives));
 console.log('commands:\n  ' + posts.join('\n  '));
 console.log(`raiders: ${bands} seasons of them, ${fights} fights, ${broken} bands broken`);
 console.log(bad ? `${bad} problems` : 'no problems'); process.exit(bad ? 1 : 0);

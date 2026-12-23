@@ -6,6 +6,7 @@ import * as C from './career.js';
 import * as I from './intrigue.js';
 import { rel, up, later, roll, speech, units } from './help.js';
 
+import { LATER, LATER_POOL } from './later.js';
 const { fx, record, has, mate } = C, call = (id) => CAST[id].call, short = (id) => COMPANIONS[id].name.split(' ').at(-1);
 const gone = (c, id) => { c.retinue = c.retinue.filter((m) => m.id !== id); c.flags['gone_' + id] = true; };
 const age = (s, k) => Math.floor((s.turn - k.born) / 4), poor = (s, n) => (s.career.purse < n ? 'You have not got it.' : null);
@@ -142,3 +143,4 @@ export const MORE_POOL = [
   { id: 'manly', w: 20, every: 1, x: (s) => ({ name: GROWN(s).name }), when: (s, c) => c.place === 'rome' && !!GROWN(s) },
   own('ferox', 5), own('hermes', 3), own('dagomar', 6, 'province'), own('chelidon', 5), own('varenus', 5), own('labeo', 6, 'province'), own('philon', 6, 'province'), own('bostar', 6, 'province'), own('sabinus', 5),
 ];
+Object.assign(MORE, LATER); MORE_POOL.push(...LATER_POOL);

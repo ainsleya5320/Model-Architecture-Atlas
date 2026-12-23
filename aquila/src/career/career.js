@@ -9,6 +9,9 @@ import { STOCKS, OFFICES, rankOf, BLOCS, WEIGHTS, CAST, RUNNERS, COMPANIONS, RET
 
 import * as I from './intrigue.js';
 import { nextLaw } from './floor.js';
+import { caseFor } from './courts.js';
+import { reigning } from './reign.js';
+import { nameThem } from './heir.js';
 export const leanTo = I.leanTo;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = R.rand, pick = R.pick;
@@ -16,7 +19,10 @@ export const START_AGE = 23, ROMA = 0;
 /** Who holds what in the spring of 100 BC: 0 is nobody yet, 1 the Gauls, 2 the Republic, 3 Pontus, 4 the tribes of the Danube, 5 rebels. */
 const OWNERS = [2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 5, 2, 2, 3, 2, 2, 4, 4, 4, 5, 3, 3, 1, 1];
 
-export const ageOf = (state) => START_AGE + Math.floor(state.turn / 4);
+/** The season he was born in, counted from the spring of 100 BC. */
+export const bornOf = (c) => c.me.born ?? -4 * START_AGE;
+export const ageOf = (state) => Math.floor((state.turn - bornOf(state.career)) / 4);
+export const yearOf = (turn) => { const y = 100 - Math.floor(turn / 4); return y > 0 ? `${y} BC` : `AD ${1 - y}`; };
 export const seasonOf = (state) => state.turn % 4;
 export const fullName = (c) => `${c.me.first} ${c.me.family} ${c.me.last}`;
 export const inRome = (state) => state.career.place === 'rome';
@@ -60,7 +66,7 @@ export function repay(state, n) {
 
 // ---------- the beginning ----------
 export function newCareer({ seed = 1, level = 1, first = 'Gaius', family = 'Marcius', last = 'Aquila', stock = 'knight', face = 0 } = {}) {
-  setAge('career');
+  setAge('career'); nameThem(null);
   const state = R.newCampaign(seed, level, OWNERS), S = STOCKS[stock].gives;
   const people = {};
   for (const id in CAST) { const p = CAST[id]; people[id] = { rel: p.rel, rank: p.rank, auct: p.auct, pop: p.pop, dead: false }; }
@@ -135,7 +141,7 @@ export const stars = (state) => clamp(1 + Math.floor((state.hero.level - 1) / 3)
 export function lead(state) {
   const c = state.career; if (c.place !== 'province') return null;
   const units = R.unitsOfFaction(state, PLAYER); let u = units.find((x) => x.gen?.me);
-  c.gen ??= { name: `${c.me.first} ${c.me.family} ${c.me.last}`, me: true, cmd: 1, wins: 0, born: -4 * START_AGE, traits: [], rec: { won: 0, lost: 0, towns: 0 }, deeds: [], fought: state.turn };
+  c.gen ??= { name: `${c.me.first} ${c.me.family} ${c.me.last}`, me: true, cmd: 1, wins: 0, born: bornOf(c), traits: [], rec: { won: 0, lost: 0, towns: 0 }, deeds: [], fought: state.turn };
   if (!u) {
     const base = c.post && state.towns[c.post.base]?.owner === PLAYER ? state.towns[c.post.base].units : [], free = (base.some((x) => !x.gen) ? base : units).filter((x) => !x.gen).sort((a, b) => R.unitStrength(b) - R.unitStrength(a));
     u = free[0]; if (!u) return null;
@@ -223,7 +229,8 @@ export const ACTS = {
       if (r > 1) { fx(s, { pop: reward(c, 6), auct: 1 }); return pick(s, ['You find the line, and the crowd takes it out of your mouth and carries it down to the river. By evening it is on walls.', 'For the length of one sentence there is no sound in the Forum at all. Then there is a great deal.']); }
       fx(s, { pop: reward(c, 3) }); return pick(s, ['A good crowd and a warm one. A sausage seller tells you it was better than Tuesday.', 'You speak for an hour on the grain supply and nobody leaves. That is not a small thing.', 'They cheer in the right places. Naso’s people are counting how many.']); } },
   court: { name: 'Defend a man in court', pic: 'court', where: 'rome', text: 'Somebody is always being prosecuted. Some of them will be grateful.',
-    run(s) { const c = s.career, r = rand(s) + 0.09 * tongue(c), open = CLIENTS.filter((k) => !k.province && !c.clients.some((x) => x.kind === k.kind));
+    run(s) { const K = caseFor(s, 'defend'); if (K) { s.career.queue.push({ id: 'trial', x: { case: K } }); return 'There is a man waiting on the steps of the court. He has been waiting there for some days, for anyone at all.'; }
+      const c = s.career, r = rand(s) + 0.09 * tongue(c), open = CLIENTS.filter((k) => !k.province && !c.clients.some((x) => x.kind === k.kind));
       if (r < 0.42) { fx(s, { auct: -1 }); return 'You lose. He was guilty, which did not help, and he said so, which helped less.'; }
       const k = open.length && c.clients.length < 9 && rand(s) < 0.75 ? pick(s, open) : null; fx(s, { auct: 2, pop: 1, rel: { facundus: 2 } });
       if (k) { addClient(c, k.kind); return `Acquitted. ${k.name} kisses your hand on the steps, in front of everyone, which is the point. He is your client now, and so are his cousins.`; }
@@ -235,7 +242,7 @@ export const ACTS = {
     run(s, size) { const G = GAMES[size]; fx(s, { purse: -G.cost, pop: G.pop, auct: size === 'great' ? 3 : 0, rel: size === 'great' ? { corvinus: -5 } : {} }); return G.told; } },
   accuse: { name: 'Prosecute someone', pic: 'court', where: 'rome', ask: 'rival', text: 'The quick way to be noticed. It is also how one acquires enemies, and in Rome they keep.',
     no: (s) => (s.turn - (s.career.last.accuse ?? -9) < 4 ? 'Once a year is enough. People start to talk.' : null),
-    run(s, id) { const c = s.career, p = c.people[id]; c.last.accuse = s.turn; const r = rand(s) + 0.08 * tongue(c) + (c.auct - p.auct) / 200; if (rand(s) < 0.4 && c.voice < 6) fx(s, { voice: 1 });
+    run(s, id) { const c = s.career, p = c.people[id]; c.last.accuse = s.turn; const K = caseFor(s, 'accuse', id); if (K) { c.queue.push({ id: 'trial', x: { case: K } }); return `You lay the charge before the praetor. By noon ${CAST[id].call} has heard of it, and by evening so has everybody else.`; } const r = rand(s) + 0.08 * tongue(c) + (c.auct - p.auct) / 200; if (rand(s) < 0.4 && c.voice < 6) fx(s, { voice: 1 });
       if (r > 0.78) { fx(s, { auct: 6, pop: 5, rel: { [id]: -45 } }); p.auct = Math.max(5, p.auct - 14); p.shamed = s.turn; record(s, `Prosecutes ${CAST[id].name}, and wins.`, 'good'); return `Convicted. ${CAST[id].call} pays a fine that would buy a street, and looks at you while he counts it out.`; }
       if (r > 0.5) { fx(s, { auct: 1, pop: 5, rel: { [id]: -30 } }); return `${CAST[id].call} is acquitted by six votes, and everybody knows what each of them cost. You are famous for a week. You made him pay for it, too.`; }
       fx(s, { auct: -4, pop: 1, rel: { [id]: -30 } }); return `Facundus speaks for the defence. By the third hour the jury is laughing, and not at ${CAST[id].call}.`; } },
@@ -318,7 +325,7 @@ export function nextOffice(state) {
   return OFFICES[Math.min(5, top + 1)];
 }
 export function mayStand(state, key) {
-  const c = state.career, o = OFFICES[rankOf(key)], s = seasonOf(state), at = START_AGE + Math.ceil((state.turn + 1) / 4);
+  const c = state.career, o = OFFICES[rankOf(key)], s = seasonOf(state), at = Math.ceil((state.turn + 1 - bornOf(c)) / 4);
   if (c.phase !== 'rise') return 'There are no elections now that matter.';
   if (c.race) return 'You are already standing.';
   if (c.elect) return 'You have already been elected.';
@@ -444,11 +451,11 @@ export function warEnds(state) {
 }
 /** The Republic submits: what it held is his, and there is peace of a kind. */
 export function submit(state) {
-  const c = state.career; c.phase = 'dictator'; c.rank = 5; c.from = state.turn; c.place = 'rome'; c.days = daysOf(c); c.grudge = c.grudge || 20;
+  const c = state.career; c.phase = 'dictator'; c.rank = 5; c.from = state.turn; c.decreed = {}; c.works = []; c.place = 'rome'; c.days = daysOf(c); c.grudge = c.grudge || 20;
   R.handOver(state, REPUBLIC, PLAYER); state.alive[REPUBLIC] = false; c.post = null;
   record(state, 'Is named dictator.', 'good');
 }
-export const finish = (state, how) => { const c = state.career; c.phase = 'over'; c.end = how; };
+export const finish = (state, how) => { const c = state.career; c.phase = 'over'; c.end = how; c.queue = []; };
 
 // ---------- the turning of the season ----------
 /** Everything that happens to the man himself when a season begins. Call after the world's own turn has run. Fills c.queue with what he must be shown. */
@@ -486,13 +493,13 @@ export function season(state, pickScene) {
   const w = warEnds(state); if (w === 'won') { submit(state); c.queue.push({ id: 'victory' }); } else if (w === 'lost') c.queue.push({ id: 'ruin' });
   else if (c.phase === 'war') { const long = state.turn - (c.warFrom ??= state.turn); if (long >= 20 && (long - 20) % 8 === 0) c.queue.push({ id: 'weary' }); }
   for (const d of c.due.filter((x) => x.turn <= state.turn)) c.queue.push({ id: d.id, x: d.x }); c.due = c.due.filter((x) => x.turn > state.turn);
-  I.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
+  reigning(state); I.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
   if (pickScene && c.queue.length < 2) { const id = pickScene(state); if (id) c.queue.push(id); }
 }
 const pickFavour = (state) => ({ ...pick(state, FAVOURS) });
 /** Once a year: the great men go about their own careers. */
 function year(state) {
-  const c = state.career, news = [];
+  const c = state.career, news = []; if (c.flags.gazette) c.pop = clamp(c.pop + 2, 0, 100);
   for (const id of RUNNERS) { const p = c.people[id]; if (p.dead || p.rank >= 5 || rand(state) > 0.24) continue; const seat = p.rank + 1; if (seat <= 5) { p.rank = seat; p.auct = clamp(p.auct + 5, 0, 95); news.push(`${CAST[id].name} is ${OFFICES[seat].name.toLowerCase()} this year.`); } }
   const f = c.people.felix; if (!f.dead) { f.pop = clamp(f.pop + (rand(state) < 0.5 ? 2 : 0), 0, 90); f.auct = clamp(f.auct + 2, 0, 90); }
   for (const n of news) R.note(state, n, '');

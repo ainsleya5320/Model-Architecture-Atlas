@@ -228,3 +228,29 @@ function wreath(color, points, K, scale) {
   m.castShadow = true; return m;
 }
 void HAIRCAP;
+
+/**
+ * People enough to fill a square: a few of them posed, set still, and repeated.
+ * crowd: { kinds: [{ id, dress, clip, at, opts }], spots: [[x, y, z, turn]], tints: [colours for their clothes] }
+ */
+export async function bakeCrowd({ kinds, spots, tints = null, seed = 1 }, share = 1) {
+  const group = new THREE.Group(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), S = V(1, 1, 1), P = V(0, 0, 0), v = V(0, 0, 0), col = new THREE.Color(), list = spots.filter((_, i) => ((i * 0.6180339) % 1) < share);
+  let r = seed; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  await Promise.all(kinds.map(async (k, ki) => {
+    const mine = list.filter((_, i) => i % kinds.length === ki); if (!mine.length) return; const p = await makePerson(k.id, k.dress, k.opts || {}); p.play(k.clip || 'Idle_Loop', { fade: 0, at: k.at ?? 0.5 }); p.close = k.close ?? 0.05; if (k.mood) p.face({ [k.mood]: 0.9 }); p.settle(); p.root.updateMatrixWorld(true);
+    const turns = mine.map((q) => { const s = 0.96 + rnd() * 0.08; return M.compose(P.set(q[0], q[1], q[2]), Q.setFromAxisAngle(Y, q[3] + (rnd() - 0.5) * 0.35), S.set(s, s, s)).clone(); }), shades = mine.map(() => (tints ? tints[Math.floor(rnd() * tints.length)] : null));
+    const inv = p.root.matrixWorld.clone().invert(), scaled = new THREE.Matrix4().makeScale(p.root.scale.x, p.root.scale.y, p.root.scale.z);
+    p.root.traverse((o) => {
+      if (!o.isMesh || !o.visible || o.isInstancedMesh) return; const g = o.geometry.clone(), A = g.attributes.position; o.updateWorldMatrix(true, false);
+      const pos = new Float32Array(A.count * 3), W = scaled.clone().multiply(inv).multiply(o.matrixWorld);
+      for (let i = 0; i < A.count; i++) { if (o.isSkinnedMesh) o.getVertexPosition(i, v); else v.fromBufferAttribute(A, i); v.applyMatrix4(W); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }
+      const n0 = g.attributes.normal; g.morphAttributes = {}; g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      if (o.isSkinnedMesh) { const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, B = o.skeleton.bones.map((b, i) => new THREE.Matrix3().setFromMatrix4(M.multiplyMatrices(b.matrixWorld, o.skeleton.boneInverses[i]).premultiply(inv))), nn = new Float32Array(A.count * 3), t = V(0, 0, 0), q = V(0, 0, 0); for (let i = 0; i < A.count; i++) { q.set(0, 0, 0); for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > 0) q.addScaledVector(t.fromBufferAttribute(n0, i).applyMatrix3(B[si.getComponent(i, c)]), w); } q.normalize(); q.toArray(nn, i * 3); } g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); }
+      else g.applyNormalMatrix ? null : null;
+      g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
+      const m = new THREE.InstancedMesh(g, o.material, mine.length); m.castShadow = o.castShadow; m.receiveShadow = true; turns.forEach((t, i) => m.setMatrixAt(i, t)); if (tints && p.paint.includes(o.material)) { shades.forEach((c, i) => m.setColorAt(i, col.set(c))); o.material.color.set('#ffffff'); } m.computeBoundingSphere(); group.add(m);
+    });
+    p.mixer.stopAllAction(); p.root.removeFromParent();
+  }));
+  return group;
+}

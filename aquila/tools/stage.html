@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>The career's stage</title><style>body{margin:0;background:#000}canvas{width:100vw;height:100vh;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// ?place=villa&has=garden,gallery&rich=2&trophies=arms,torc&light=day&eye=0,1.7,9&at=0,1.5,0&fov=50&who=id:dress:x:z:turn[:clip],…&opt=crowd:speech
+import { createTheatre } from '../src/career/theatre.js';
+const q = new URLSearchParams(location.search), n = (k, d) => (q.get(k) ? q.get(k).split(',').map(Number) : d), t = await createTheatre(document.getElementById('c')); window.T = t;
+const opts = { has: Object.fromEntries((q.get('has') || '').split(',').filter(Boolean).map((k) => [k, 1])), rich: +(q.get('rich') || 0), trophies: (q.get('trophies') || '').split(',').filter(Boolean).map((kind) => ({ kind })), statue: q.get('statue') || null }; for (const o of (q.get('opt') || '').split(',').filter(Boolean)) { const [k, v] = o.split(':'); opts[k] = v === '1' ? true : v; }
+const t0 = performance.now(); await t.set(q.get('place') || 'villa', opts); t.setLight(q.get('light') || 'day'); t.frame({ eye: n('eye', [0, 1.7, 5]), at: n('at', [0, 1.5, 0]), fov: +(q.get('fov') || 55), shake: 0 });
+if (q.get('who')) await t.cast(q.get('who').split(',').map((w) => { const [id, dress, x, z, turn, clip, mood] = w.split(':'); return { id, dress: dress[0] === '@' ? { armour: dress.slice(1).replace('!', ''), bareheaded: dress.endsWith('!') } : dress, at: [+x, +z], turn: +turn || 0, clip, mood, look: q.get('look') || null }; }));
+for (let i = 0; i < +(q.get('settle') || 7); i++) t.tick(0.03); document.title = 'ready ' + Math.round(performance.now() - t0) + ' ms, ' + t.renderer.info.render.triangles; window.ready = true;
+</script>

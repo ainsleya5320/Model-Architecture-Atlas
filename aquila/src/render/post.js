@@ -124,8 +124,9 @@ const TILE = HEAD + BLURRED + `uniform sampler2D tDepth; uniform vec2 uCell, uPx
 const SPREAD = HEAD + `uniform sampler2D tNow; uniform vec2 uCell, uPx;
   void main() { vec2 best = vec2(0.0); float l = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 m = textureLod(tNow, vUv + vec2(x, y) * uCell, 0.0).xy; float k = dot(m / uPx, m / uPx); if (k > l) { l = k; best = m; } } o = vec4(best, 0.0, 1.0); }`;
 const FINISH = HEAD + NOISE + FILMIC + BLURRED + `
-  uniform sampler2D tNow, tDepth, tBloom, tTile; uniform vec2 uPx, uRange, uCell; uniform float uTick, uBloom, uBlur;
+  uniform sampler2D tNow, tDepth, tBloom, tTile; uniform vec2 uPx, uRange, uCell; uniform float uTick, uBloom, uBlur; uniform vec2 uFocus;
   float zOf(float d) { return uRange.x * uRange.y / (uRange.y - d * (uRange.y - uRange.x)); }
+  float out1(float z) { return uFocus.y * clamp(abs(1.0 - uFocus.x / z) * 1.15 - 0.06, 0.0, 1.0); } // how far from sharp, in heights of the picture
   vec3 soft(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
   // how much of something that moves so fast is seen this far from where it is: none at all of what hardly moves, or its edges fray
   float reach(float speed, float off) { return smoothstep(off * 0.8, off * 1.2 + 0.7, speed) * smoothstep(1.2, 3.0, speed); }
@@ -147,6 +148,11 @@ const FINISH = HEAD + NOISE + FILMIC + BLURRED + `
         }
         c = sum / w;
       }
+    }
+    if (uFocus.y > 0.0) { // a portrait lens: what is behind him goes soft
+      float z = zOf(textureLod(tDepth, vUv, 0.0).r), own = out1(z), edge = own; for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708; edge = min(edge, out1(zOf(textureLod(tDepth, vUv + vec2(cos(a), sin(a)) * uPx, 0.0).r))); } vec3 sum = c; float w = 1.0; vec2 round1 = vec2(uPx.x / uPx.y, 1.0);
+      for (int i = 0; i < 40; i++) { float r = sqrt((float(i) + 0.5 + 0.4 * (n - 0.5)) / 40.0), g = float(i) * 2.39996 + n * 6.2832; vec2 u = vUv + vec2(cos(g), sin(g)) * round1 * r * max(own, uFocus.y * 0.25); float sz = zOf(textureLod(tDepth, u, 0.0).r), far = r * max(own, uFocus.y * 0.25), k = smoothstep(far * 0.7, far * 1.05 + uPx.y, sz > z ? min(own, out1(sz)) : out1(sz)); sum += textureLod(tNow, u, 0.0).rgb * k; w += k; }
+      c = mix(c, sum / w, smoothstep(0.0, uPx.y * 2.0, edge)); // (the pixels along his outline are left as they are, already smooth)
     }
     c += textureLod(tBloom, vUv, 0.0).rgb * uBloom;
     vec2 q = vUv - 0.5; c *= 1.0 - 0.34 * smoothstep(0.12, 0.62, dot(q, q));
@@ -176,7 +182,7 @@ export class Post {
       steady: pass(STEADY, { tNow: { value: this.lit.texture }, tOld: { value: null }, uKeep: { value: 0.9 } }),
       down: pass(DOWN, { tNow: { value: null }, uPx: v2(), uFirst: { value: 0 } }), up: pass(UP, { tNow: { value: null }, uPx: v2(), uGain: { value: 1 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true }),
       tile: pass(TILE), wide: pass(SPREAD, { tNow: { value: this.tile.texture } }),
-      finish: pass(FINISH, { tNow: { value: null }, tBloom: { value: this.down[0].texture }, tTile: { value: this.wide.texture }, uBloom: { value: 0.09 }, uBlur: { value: 1 } }),
+      finish: pass(FINISH, { tNow: { value: null }, tBloom: { value: this.down[0].texture }, tTile: { value: this.wide.texture }, uBloom: { value: 0.09 }, uBlur: { value: 1 }, uFocus: { value: new THREE.Vector2() } }),
     };
     this.depth = depth; this.last = new THREE.Matrix4(); this.lastEye = new THREE.Vector3(); this.lastWay = new THREE.Vector3();
   }
@@ -188,6 +194,8 @@ export class Post {
     this.down.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
     this.u.uPx.value.set(1 / w, 1 / h); this.u.uCell.value.set(1 / tw, 1 / th);
   }
+  /** A lens focused at this distance, its blur in heights of the picture (none: all is sharp). */
+  focus(at = 0, much = 0) { this.m.finish.uniforms.uFocus.value.set(at, this.level ? 0 : much); }
   /** Start again: the view has jumped, and the pictures before this one are no help. */
   cut() { this.fresh = true; }
   /** On a slow machine: one step cheaper. Returns false when there is nothing left to give up. */

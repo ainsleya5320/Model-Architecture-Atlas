@@ -81,6 +81,9 @@ export async function createTheatre(canvas) {
   const sky = dome(skyTex), sun = new THREE.DirectionalLight(0xffffff, 3), post = HDR ? new Post(renderer, { sun: sunDir }) : null, wave = ripples(), wind = { value: 0 }; scene.add(sky, sun, sun.target); sun.castShadow = true; sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; if (post) post.blur = false;
   const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffa050, 0, 10, 1.7); scene.add(l); return l; });
   const fill = new THREE.PointLight(0xffe9d0, 0, 11, 1.1); scene.add(fill); // a little light from beside the camera, so that nobody's face is lost
+  // the lights of a portrait: one large and warm from beside the camera, one from behind to part him from what is behind him. They come up as the camera comes near.
+  const key = new THREE.SpotLight(0xffffff, 0, 0, 0.3, 0.75, 0), rim = new THREE.SpotLight(0xffffff, 0, 0, 0.34, 0.8, 0); for (const l of [key, rim]) scene.add(l, l.target); key.castShadow = true; key.shadow.mapSize.setScalar(1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.035; key.shadow.radius = 5; key.shadow.camera.near = 0.6; key.shadow.camera.far = 7;
+  const PORTRAIT = { day: [1.75, 0xffe6cc, 2.4, 0xdfeaff, 0.75], noon: [2.0, 0xfff0dc, 2.2, 0xe6eeff, 0.8], dusk: [1.9, 0xffc48c, 3.0, 0xff9a58, 0.7], dawn: [1.7, 0xffd2ac, 2.8, 0xffb48a, 0.7], grey: [1.9, 0xf3efe8, 1.8, 0xd5e2f2, 0.8], night: [1.25, 0xffb877, 0.9, 0x86a4ff, 0.8] };
   let place = null, held = new Map(), people = [], extras = [], light = null, look = 'day', running = false, fade = null, still = 0, shot = null, walk = null, onFrame = null, frames = 0;
   const target = V(0, 1.4, 0);
 
@@ -132,6 +135,14 @@ export async function createTheatre(canvas) {
   function shift(s) { const d = B.clone().sub(A), r = V(-d.z, 0, d.x).normalize().multiplyScalar(d.length() * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * s); B.sub(r); }
   const FILL = { villa: 2.6, curia: 2.6, camp: 2.2, river: 2.4, sea: 1.6, studio: 0, forum: 1.1, arena: 0.8 };
   function fillIn() { const d = V(B.x - camera.position.x, 0, B.z - camera.position.z).normalize(); fill.position.copy(camera.position).addScaledVector(V(-d.z, 0, d.x), look === 'night' ? -0.9 : 0.7); fill.position.y += 0.35; const far = Math.min(6, camera.position.distanceTo(walk ? walk.at : B)); fill.intensity = (shot?.fill ?? FILL[place?.name] ?? 1) * (look === 'night' ? 0.42 : look === 'dusk' ? 0.8 : 1) * (0.35 + far * 0.42) * (walk ? 0.55 : 1); fill.color.set(look === 'night' ? 0xffc890 : 0xffecd8); }
+  const H1 = V(0, 0, 0), H2 = V(0, 0, 0);
+  function portrait() {
+    const f = V(0, 0, 0); camera.getWorldDirection(f); let best = null, far = 9; for (const p of walk ? [] : people) { H1.copy(p.root.position); H1.y += 1.55 * p.root.scale.y; const d = H1.distanceTo(camera.position), side = H2.copy(H1).sub(camera.position).normalize().dot(f); if (side > 0.86 && d < far) { far = d; best = p; } }
+    const k = best ? Math.min(1, Math.max(0, (6.2 - far) / 2.4)) * (shot?.key ?? 1) : 0; if (!k) { key.intensity = rim.intensity = 0; post?.focus(); return; }
+    let n = 1; H1.copy(best.root.position); for (const p of people) if (p !== best && p.root.position.distanceTo(best.root.position) < 1.9 && camera.position.distanceTo(p.root.position) < 7) { H1.add(p.root.position); n++; } H1.divideScalar(n); H1.y += 1.36; const T = V(camera.position.x - H1.x, 0, camera.position.z - H1.z).normalize(), R = V(T.z, 0, -T.x), side = shot?.keySide || 1, L = PORTRAIT[look] || PORTRAIT.day, wide = 1 + (n - 1) * 0.35;
+    key.position.copy(H1).addScaledVector(T, 2.1 * wide).addScaledVector(R, 1.7 * side * wide); key.position.y += 1.25; key.target.position.copy(H1); key.angle = 0.42; key.intensity = L[0] * k; key.color.set(L[1]); rim.position.copy(H1).addScaledVector(T, -2.0).addScaledVector(R, -1.5 * side); rim.position.y += 1.5; rim.target.position.copy(H1); rim.angle = 0.5; rim.intensity = L[2] * k; rim.color.set(L[3]); key.target.updateMatrixWorld(); rim.target.updateMatrixWorld();
+    scene.environmentIntensity = light.sky * (1 - (1 - L[4]) * k); post?.focus(far, shot?.blur === false ? 0 : 0.011 * k);
+  }
   function lampsNear(p, dt) { const L = place?.S.lamps || [], day = 1; const near = L.map((l) => [Math.hypot(l.x - p.x, l.z - p.z), l]).sort((a, b) => a[0] - b[0]).slice(0, lamps.length); lamps.forEach((o, i) => { const n = near[i]; if (!n) { o.intensity = 0; return; } const l = n[1], f = 0.86 + 0.1 * Math.sin(clock.t * 11 + l.x * 7) * Math.sin(clock.t * 7.3 + l.z * 3) + 0.05 * Math.sin(clock.t * 23 + l.x); o.position.set(l.x, l.y + 0.05, l.z); o.color.set(l.color); o.distance = l.reach; const far = near.length > lamps.length - 1 ? THREE.MathUtils.clamp((near[lamps.length - 1][0] - n[0]) / 3, i === lamps.length - 1 ? 0 : 0.0, 1) : 1; o.intensity = l.power * f * day * (i === lamps.length - 1 && L.length > lamps.length ? 0 : far > 0 ? Math.min(1, far + 0.25) : 0.25); }); }
 
   function step(now) {
@@ -140,7 +151,7 @@ export async function createTheatre(canvas) {
     clock.t += dt; wind.value = clock.t; resize(); walk?.step(dt); if (!walk) aim(dt); onFrame?.(dt);
     for (const p of people) { const l = p.info.look; if (l === 'camera') p.look(camera.position); p.update(dt); }
     for (const f of place?.ticks || []) f(dt, clock.t, camera);
-    sky.position.copy(camera.position); target.copy(walk ? walk.at : B); fillIn(); lampsNear(target, dt); const r = shot?.shadow || place?.S.shadow || (walk ? 14 : 16); shadowsAbout(target.x, target.z, r);
+    sky.position.copy(camera.position); target.copy(walk ? walk.at : B); fillIn(); portrait(); if (key.intensity) fill.intensity *= 0.45; lampsNear(target, dt); const r = shot?.shadow || place?.S.shadow || (walk ? 14 : 16); shadowsAbout(target.x, target.z, r);
     if (post) post.render(scene, camera, null, dt, false); else renderer.render(scene, camera); frames++;
   }
 

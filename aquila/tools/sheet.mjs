@@ -36,6 +36,12 @@ export class Sheet {
     } return this;
   }
   clear(field, d0) { const { x } = this, e = 0.012; for (let k = 0; k < x.length; k += 3) { const d = field.at(x[k], x[k + 1], x[k + 2]) - (typeof d0 === 'function' ? d0(k / 3) : d0); if (d >= 0) continue; const g = [field.at(x[k] + e, x[k + 1], x[k + 2]) - field.at(x[k] - e, x[k + 1], x[k + 2]), field.at(x[k], x[k + 1] + e, x[k + 2]) - field.at(x[k], x[k + 1] - e, x[k + 2]), field.at(x[k], x[k + 1], x[k + 2] + e) - field.at(x[k], x[k + 1], x[k + 2] - e)], l = Math.hypot(...g) || 1, m = Math.max(d, -0.015); for (let q = 0; q < 3; q++) x[k + q] -= g[q] / l * m; } }
+  /** Carries the front of a woman's gown from shoulder to girdle over what lies beneath, as woven cloth does, instead of into every hollow. */
+  bridge(R, pad, low = 1.1) {
+    const { x, nu, nv } = this, w = new Float64Array(nu * nv), want = new Float64Array(nu * nv); for (let k = 0; k < nu * nv; k++) { const X = x[k * 3], y = x[k * 3 + 1], th = Math.atan2(X, x[k * 3 + 2]); w[k] = ease(0.165, 0.10, Math.abs(X)) * ease(1.45, 1.36, y) * ease(low - 0.06, low, y); let m = 0; for (let d = -5; d <= 5; d++) m = Math.max(m, R(th, y + d * 0.014) - Math.abs(d) * 0.0022); want[k] = m + pad; }
+    for (let k = 0; k < nu * nv; k++) { const r = Math.hypot(x[k * 3], x[k * 3 + 2]) || 1e-6, t = mix(r, Math.max(r, want[k]), w[k]) / r; x[k * 3] *= t; x[k * 3 + 2] *= t; }
+    for (let it = 0; it < 14; it++) { const o = x.slice(); for (let j = 1; j < nv - 1; j++) for (let i = 0; i < nu; i++) { const k = j * nu + i; if (w[k] < 0.01) continue; for (let q = 0; q < 3; q++) x[k * 3 + q] = mix(o[k * 3 + q], (o[this.id(i - 1, j) * 3 + q] + o[this.id(i + 1, j) * 3 + q] + o[(k - nu) * 3 + q] + o[(k + nu) * 3 + q]) / 4, w[k] * 0.6); } } return this;
+  }
   /** The same sheet a little way out: what the next one lies on, without its folds. */
   swollen(d) { const N = this.normals(); return Float64Array.from(this.x, (v, i) => v + N[i] * d); }
   /** Raises the folds: high(u, v, i, j) metres outward, smoothed ground beneath. */

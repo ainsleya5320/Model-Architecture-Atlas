@@ -7,6 +7,7 @@ import { shape, baseMesh } from './makehuman.mjs';
 import { layBody, BONES } from './lay-body.mjs';
 import { mannequin, Field, Cloth } from './drape.mjs';
 import { toga } from './toga.mjs';
+import { officer, gown as pleated } from './officer.mjs';
 
 const DIR = 'assets-src/clothes/', ME = 'macrodetails/', body = (s) => shape({ [`${ME}caucasian-${s}-young`]: 1, [`${ME}universal-${s}-young-averagemuscle-averageweight`]: s === 'male' ? 0.5 : 1, ...(s === 'male' ? { [`${ME}universal-male-young-maxmuscle-averageweight`]: 0.5 } : {}) });
 const F = baseMesh().faceVerts, TRI = []; for (let f = 0; f < F.length; f += 4) { const v = [F[f], F[f + 1], F[f + 2], F[f + 3]]; if (v.some((i) => i >= 13380)) continue; TRI.push(v[0], v[1], v[2]); if (v[3] !== v[2] && v[3] !== v[0]) TRI.push(v[0], v[2], v[3]); }
@@ -61,24 +62,29 @@ function thrown(field, wr, long, wide = 0.95, sh = 0.1) {
 }
 const gown = (pose) => tunic({ sex: 'woman', width: 1.0, length: 1.455, neck: 0.105, dip: 0.06, arm: 0.3, belt: 1.2, pose, waist: 0.66, hem: 1.02, step: 0.0145, settle: 40, tight: 0.008, top: 1.5 });
 
+const plain = (o) => { const P = who.man.pose(easy(1)), bind = who.man.matrices(), isArm = (i) => /arm|hand/.test(BONES[men.weights[i][0][0]]); return { sex: 'man', pose: 'easy', parts: pleated(P, TRI, isArm, (b) => bind[b].slice(12, 15), o), bind }; };
 const MADE = {
   /** a woman's long gown, girdled high */
-  stola: () => { const t = gown(easy); return { sex: 'woman', pose: 'easy', parts: { tunic: t.c }, bind: t.bind }; },
+stola: () => { const P = who.woman.pose(easy(1)), bind = who.woman.matrices(), isArm = (i) => /arm|hand/.test(BONES[laid.woman.weights[i][0][0]]); return { sex: 'woman', pose: 'easy', parts: pleated(P, TRI, isArm, (b) => bind[b].slice(12, 15)), bind }; },
   /** the same with a mantle over the left arm */
-  palla: () => { const t = gown(carry), bent = who.woman.matrices(), f1 = under('woman', carry, t), h = bent.hand_l; return { sex: 'woman', pose: 'carry', parts: { tunic: t.c, over: thrown(f1, [h[12], h[13], h[14]], 0.86, 0.9, 0.085) }, bind: t.bind }; },
+palla: () => { const P = who.woman.pose(carry(1)), isArm = (i) => /arm|hand/.test(BONES[laid.woman.weights[i][0][0]]); return { sex: 'woman', pose: 'carry', parts: toga(P, TRI, isArm, true), bind: who.woman.matrices() }; },
   /** and with the mantle drawn over the head */
   veil: () => {
     const t = gown(easy), f1 = under('woman', easy, t), v = new Cloth(), nu = 96, nv = 88, wide = 1.24, long = 1.2;
     const id = v.sheet(nu, nv, (i, j, flat) => { const u = (i / (nu - 1) - 0.5) * wide, d = j / (nv - 1) * long; if (flat) return [0, 0, 0, u, d]; const a = Math.min(1, Math.abs(u) / 0.12), side = Math.max(0, Math.abs(u) - 0.1); return [Math.sign(u) * (0.1 * a + side * 0.42), 1.812 - 0.02 * a - side * 0.86 - Math.max(0, d - 0.2) * 0.72, 0.068 - Math.min(d, 0.2) - Math.max(0, d - 0.2) * 0.5 - side * 0.1, u, d]; });
     for (let i = 41; i < 55; i++) { const k = id[0][i], p = v.p; v.w[k] = 0; p[k * 3 + 1] = land(f1, p[k * 3], 1.95, p[k * 3 + 2], 0.022); } v.start(); v.run(60, f1, { steps: 11, rub: 0.5, thick: 0.007, crown: 0.013 }); v.run(40, f1, { steps: 11, rub: 0.5, thick: 0.007, crown: 0.013 });
-    return { sex: 'woman', pose: 'easy', parts: { tunic: t.c, veil: v }, bind: t.bind };
+    return { sex: 'woman', pose: 'easy', parts: { ...MADE.stola().parts, veil: v }, bind: t.bind };
   },
   /** a plain man's tunic to the knee */
-  tunic: () => { const t = tunic({ sex: 'man', width: 1.06, length: 1.02, neck: 0.115, arm: 0.27, belt: 1.03, pose: easy }); return { sex: 'man', pose: 'easy', parts: { tunic: t.c }, bind: t.bind }; },
+  tunic: () => plain({ high: 1.05, foot: 0.50, flare: 0.05, count: 26, man: true }),
   /** a rich man's, to the shin, for the house */
-  robe: () => { const t = tunic({ sex: 'man', width: 1.2, length: 1.27, neck: 0.12, arm: 0.3, belt: 1.05, pose: easy }); return { sex: 'man', pose: 'easy', parts: { tunic: t.c }, bind: t.bind }; },
+  robe: () => plain({ high: 1.06, foot: 0.20, flare: 0.06, count: 28, man: true }),
   toga: () => {
     const P = who.man.pose(carry(1)), isArm = (i) => /arm|hand/.test(BONES[men.weights[i][0][0]]); return { sex: 'man', pose: 'carry', parts: toga(P, TRI, isArm), bind: who.man.matrices() };
+  },
+  /** an officer's harness: muscled cuirass, straps, sash and cloak */
+  officer: () => {
+    const P = who.man.pose(easy(1)), bind = who.man.matrices(), isArm = (i) => /arm|hand/.test(BONES[men.weights[i][0][0]]); return { sex: 'man', pose: 'easy', parts: officer(P, TRI, isArm, (b) => bind[b].slice(12, 15)), bind };
   },
 };
 export { MADE, tunic, under, bez, carry, easy, who, TRI, BONES, laid, girdle };
@@ -99,8 +105,8 @@ function finish(name, r) {
     if (c.follow) for (let i = 0; i < n; i++) for (const [b, q] of Object.entries(c.follow(c.x[i * 3], c.x[i * 3 + 1], c.x[i * 3 + 2]))) w[i * nb + BONES.indexOf(b)] += q;
     else for (let i = 0; i < n; i++) {
       const X = c.x[i * 3], Y = c.x[i * 3 + 1], Z = c.x[i * 3 + 2], u = sew(c.uv[i * 2]), v = c.uv[i * 2 + 1], near = [];
-      for (let ring = 1; ring < 9 && near.length < 8; ring++) { near.length = 0; for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) for (let d = -ring; d <= ring; d++) for (const k of map.get(key(X + a * cell, Y + b * cell, Z + d * cell)) || []) { const bone = BONES[W8[k][0][0]]; if (ALLOW[part](bone, u, v)) near.push([Math.hypot(skin[k * 3] - X, skin[k * 3 + 1] - Y, skin[k * 3 + 2] - Z), k]); } }
-      near.sort((a, b) => a[0] - b[0]); let sum = 0; for (const [d, k] of near.slice(0, 10)) for (const [b, q] of W8[k]) { const nm = BONES[b]; if (!ALLOW[part](nm, u, v)) continue; const to = /^(foot|ball)/.test(nm) ? BONES.indexOf('calf_' + nm.at(-1)) : /^hand/.test(nm) ? BONES.indexOf('lowerarm_' + nm.at(-1)) : b, g = q / (d * d + 1e-4); w[i * nb + to] += g; sum += g; }
+      for (let ring = 1; ring < 9 && near.length < 8; ring++) { near.length = 0; for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) for (let d = -ring; d <= ring; d++) for (const k of map.get(key(X + a * cell, Y + b * cell, Z + d * cell)) || []) { const bone = BONES[W8[k][0][0]]; if ((ALLOW[part] || ALLOW.skirt)(bone, u, v)) near.push([Math.hypot(skin[k * 3] - X, skin[k * 3 + 1] - Y, skin[k * 3 + 2] - Z), k]); } }
+      near.sort((a, b) => a[0] - b[0]); let sum = 0; for (const [d, k] of near.slice(0, 10)) for (const [b, q] of W8[k]) { const nm = BONES[b]; if (!(ALLOW[part] || ALLOW.skirt)(nm, u, v)) continue; const to = /^(foot|ball)/.test(nm) ? BONES.indexOf('calf_' + nm.at(-1)) : /^hand/.test(nm) ? BONES.indexOf('lowerarm_' + nm.at(-1)) : b, g = q / (d * d + 1e-4); w[i * nb + to] += g; sum += g; }
       if (!sum) { w[i * nb + BONES.indexOf('spine_03')] = 1; sum = 1; } for (let b = 0; b < nb; b++) w[i * nb + b] /= sum;
     }
     const nbr = Array.from({ length: n }, () => []); for (const [a, b, , soft] of c.e) if (!soft) { nbr[a].push(b); nbr[b].push(a); }

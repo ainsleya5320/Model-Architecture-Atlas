@@ -64,7 +64,7 @@ const PEOPLE = {
   // the faces the player can choose
   hero0: P('m', 0.05, 0, 0.5, { oval: 0.3, jaw: 0.4, chin: 0.3, hump: 0.3, nose: 0.3, bone: 0.3, browY: -0.1 }, { skin: 'young', hair: 'waves', tint: '#2f2219', brows: 1, eyes: 'brown' }),
   hero1: P('m', 0.05, -0.2, 0.4, { long: 0.4, bone: 0.6, hollow: 0.4, nose: 0.5, noseLong: 0.3, hump: 0.4, lipUp: -0.1, browZ: 0.2 }, { skin: 'mid', hair: 'waves', tint: '#1c1613', brows: 11, eyes: 'grey' }),
-  hero2: P('m', 0, 0.05, 0.7, { broad: 0.3, jaw: 0.7, chinWide: 0.5, cleft: 0.5, noseWide: 0.2, bulb: 0.2, smile: 0.3, mouth: 0.2, neck: 0.4 }, { skin: 'ruddy2', hair: 'curls', tint: '#6b4524', brows: 8, eyes: 'green' }),
+  hero2: P('m', 0, 0.05, 0.7, { broad: 0.3, jaw: 0.7, chinWide: 0.5, cleft: 0.5, noseWide: 0.2, bulb: 0.2, smile: 0.3, mouth: 0.2, neck: 0.4 }, { skin: 'ruddy2', hair: 'curls', tint: '#4e321c', brows: 8, eyes: 'green' }),
   hero3: P('m', 0.12, -0.1, 0.5, { wedge: 0.3, bone: 0.4, corner: 0.2, greek: 0.4, chin: 0.4, browA: 0.3, lipLow: 0.2 }, { skin: 'dark', hair: 'crop', tint: '#17110e', brows: 7, eyes: 'brown' }),
   // faces for the crowd: senators, tradesmen, women in the street
   old1: P('m', 0.9, -0.2, -0.3, { long: 0.3, noseLong: 0.5, bags: 0.7, bulb: 0.3, double: 0.2, browY: 0.3 }, { skin: 'old', hair: 'crop', tint: '#d6cfc2', brows: 4, eyes: 'grey' }),

@@ -8,6 +8,7 @@ import { ASSETS } from '../assets.js';
 import { loadRig } from '../soldier/body.js';
 import { buildSoldierGeometry } from '../soldier/types.js';
 import { unpack } from './unpack.js';
+import { CUTS, readHead, grows, beardAt, growHair, growBrows, hairMaterial } from './hair.js';
 import { loadSoldierMaps, makeSoldierMaterial } from '../soldier/material.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -107,6 +108,27 @@ export function clothMaterial(K, { color = '#d9d0bd', stripe = null, rough = 0.9
   m.customProgramCacheKey = () => 'cloth'; m.userData.u = u; return m;
 }
 
+/** Beaten bronze: bright where it is rubbed, dull in the hollows, with a chased border. */
+function bronzeMaterial(color = '#c08a45') {
+  const m = new THREE.MeshPhysicalMaterial({ color, metalness: 1, roughness: 0.3, side: THREE.DoubleSide, clearcoat: 0.25, clearcoatRoughness: 0.35 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFold; varying vec2 vFold; varying vec3 vWhere;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFold = aFold; vWhere = position * 100.0;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 vFold; varying vec3 vWhere;
+      float h3(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float wear() { return n3(vWhere * 0.35) * 0.5 + n3(vWhere * 1.3) * 0.3 + n3(vWhere * 5.0) * 0.2; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float hollow = 1.0 - vFold.x, dull = wear(), rim = 1.0 - smoothstep(9.0, 11.0, vFold.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.13, 0.07), clamp(hollow * 0.9 + (dull - 0.55) * 0.5, 0.0, 0.7)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.62, 0.30), rim * 0.55);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (wear() - 0.5) * 0.34 + (1.0 - vFold.x) * 0.35 - rim * 0.06, 0.16, 0.8);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec3 q = vWhere * 0.75, r = vWhere * 2.3; normal = normalize(normal + 0.085 * (vec3(n3(q), n3(q + 31.7), n3(q + 67.3)) - 0.5) + 0.03 * (vec3(n3(r), n3(r + 31.7), n3(r + 67.3)) - 0.5)); }');
+  };
+  m.customProgramCacheKey = () => 'bronze'; return m;
+}
+/** Leather straps: smooth on the face, darker and stitched at the edge. */
+function leatherMaterial(color = '#b79a6c') { const m = clothMaterial({ weave: null }, { color, rough: 0.58, stripe: { color: '#8a6a3c', from: -9, to: 3.2 } }); m.normalMap = null; return m; }
+
 // ---------- what they wear ----------
 export const PURPLE = '#5b1c3c', WHITE = '#d2c8b4';
 /** Named outfits: which suit of clothes, its colours, and what else. */
@@ -116,16 +138,56 @@ export const DRESS = {
   candida: { suit: 'toga', tunic: ['#f3efe6', { color: PURPLE, from: 0, to: 20 }], wrap: ['#f1ece2'], shoe: '#4a2016' },
   pulla: { suit: 'toga', tunic: ['#6d6558'], wrap: ['#4a443d'], shoe: '#2c211a' },
   picta: { suit: 'toga', tunic: ['#5e1a3a', { color: '#a87b2e', from: 0, to: 22 }], wrap: ['#5a1636', { color: '#a87b2e', from: -9, to: 44 }], stars: 1, shoe: '#6e1f14', wreath: '#c29a3a' },
-  robe: { suit: 'robe', tunic: ['#e2d8c4', { color: PURPLE, from: 0, to: 24 }], belt: '#5b3d24', shoe: '#4a2016' },
-  tunic: { suit: 'tunic', tunic: ['#b7a27c'], belt: '#4b3422', shoe: '#4e3826' },
-  dark: { suit: 'tunic', tunic: ['#5a4a3a'], belt: '#2f2218', shoe: '#33261b' },
-  greek: { suit: 'robe', tunic: ['#c9bfa9', { color: '#3d5a6e', from: 0, to: 9 }], belt: '#6b5236', shoe: '#5a4230' },
-  stola: { suit: 'stola', tunic: ['#a33f2e'], belt: '#b58a3c', shoe: '#7a4a30' },
-  palla: { suit: 'palla', tunic: ['#d9c9a4'], wrap: ['#3f5f57', { color: '#b58a3c', from: 5, to: 22 }], belt: '#b58a3c', shoe: '#7a4a30' },
-  veil: { suit: 'veil', tunic: ['#7b6a78'], wrap: ['#4c4552', { color: '#8d7a56', from: 4, to: 14 }], belt: '#6b5a40', shoe: '#4a3626' },
+  officer: { suit: 'officer', tunic: ['#7d2018', { color: '#b58a3c', from: 6, to: 12 }], wrap: ['#7a1510', { color: '#a8803c', from: 7, to: 15 }], metal: '#c08a45', leather: '#c3a87c', sash: '#4d1836', shoe: '#5a2c1a', boot: 0.27 },
+  robe: { suit: 'robe', tunic: ['#e2d8c4', { color: PURPLE, from: 0, to: 24 }], sash: '#5b3d24', shoe: '#4a2016' },
+  tunic: { suit: 'tunic', tunic: ['#b7a27c'], sash: '#4b3422', shoe: '#4e3826' },
+  dark: { suit: 'tunic', tunic: ['#5a4a3a'], sash: '#2f2218', shoe: '#33261b' },
+  greek: { suit: 'robe', tunic: ['#c9bfa9', { color: '#3d5a6e', from: 0, to: 9 }], sash: '#6b5236', shoe: '#5a4230' },
+  stola: { suit: 'stola', tunic: ['#a33f2e'], sash: '#a8823f', shoe: '#7a4a30' },
+  palla: { suit: 'palla', tunic: ['#d9c9a4'], wrap: ['#3f5f57', { color: '#b58a3c', from: 5, to: 22 }], shoe: '#7a4a30' },
+  veil: { suit: 'veil', tunic: ['#7b6a78'], wrap: ['#4c4552', { color: '#8d7a56', from: 4, to: 14 }], sash: '#6b5a40', shoe: '#4a3626' },
 };
 
-const HAIRCAP = { cap: 1, crop: 1 };
+/** How each man's hair is cut, how grey he is, and how dark his chin. (Those not here are cut by the head of hair they were given.) */
+const CUT = { hero0: ['caesar', 0, 0.55], hero1: ['swept', 0, 0.75], hero2: ['curls', 0, 0.6], hero3: ['close', 0, 0.7], corvinus: ['worn', 0.35, 0.5], crassipes: ['old', 0.6, 0.35], felix: ['swept', 0, 0.5], naso: ['curls', 0, 0.3], facundus: ['old', 0.7, 0.3], rufinus: ['worn', 0.75, 0.5], drusus: ['caesar', 0, 0.25], ferox: ['close', 0.2, 0.9], hermes: ['caesar', 0, 0.4], labeo: ['worn', 0.25, 0.8], varenus: ['curls', 0, 0.8], philon: ['old', 0.6, 0.2], bostar: ['curls', 0, 0.4], sabinus: ['curls', 0, 0.2], boy: ['caesar', 0, 0], old1: ['old', 0.9, 0.3], man1: ['worn', 0.15, 0.7] };
+const IRIS = { brown: ['#3a1f0e', '#6b3d1c'], grey: ['#3a4040', '#666b63'], green: ['#333a24', '#605f3c'], blue: ['#26384a', '#546a78'], ice: ['#485860', '#7c8a8c'] };
+/** Skin: pores and a faint unevenness, light that goes a little way in, the roots of his hair, and the shadow on his chin. */
+function skinMaterial(map, hair, chin) {
+  const m = new THREE.MeshPhysicalMaterial({ map, roughness: 0.52, specularIntensity: 0.45 }), u = { uHair: { value: hair }, uChin: { value: chin } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aGrow; varying vec2 vGrow; varying vec3 vWhere;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrow = aGrow; vWhere = position * 100.0;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 vGrow; varying vec3 vWhere; uniform vec3 uHair; uniform float uChin;
+      float h3(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float far = length(fwidth(vWhere)), fine = 1.0 - smoothstep(0.03, 0.12, far), dots = n3(vWhere * 14.0);
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.86);
+        diffuseColor.rgb *= 1.0 + (n3(vWhere * 0.8) - 0.5) * vec3(0.05, 0.12, 0.12) + (n3(vWhere * 6.0) - 0.5) * vec3(0.04, 0.08, 0.08) * (0.4 + 0.6 * fine);
+        float stubble = vGrow.y * uChin * (0.55 + 0.45 * smoothstep(0.35, 0.7, dots) * fine + 0.2 * (1.0 - fine));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.60, 0.66), stubble * 0.62);
+        float roots = smoothstep(0.12, 0.85, vGrow.x + (dots - 0.5) * 0.5 * fine); diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.55, roots * 0.93);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (n3(vWhere * 5.0) - 0.5) * 0.16 + roots * 0.3 + stubble * 0.1, 0.3, 0.95);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec3 q = vWhere * 9.0, r = vWhere * 2.6; normal = normalize(normal + 0.17 * fine * (vec3(n3(q), n3(q + 31.7), n3(q + 67.3)) - 0.5) + 0.05 * (vec3(n3(r), n3(r + 31.7), n3(r + 67.3)) - 0.5)); }')
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'vec3 deep = vec3(0.30, 0.10, 0.05), soft = clamp((dot(geometryNormal, directLight.direction) + deep) / (1.0 + deep), 0.0, 1.0); reflectedLight.directDiffuse += soft * directLight.color * BRDF_Lambert( material.diffuseColor );'));
+  };
+  m.customProgramCacheKey = () => 'skin'; return m;
+}
+/** An eye drawn on the ball itself: the iris with its fibres and dark rim, the white that is never quite white, the shade of the lid. */
+function eyeMaterial(kind) {
+  const [deep, pale] = IRIS[kind] || IRIS.brown, m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.22, specularIntensity: 0.3 }), u = { uDeep: { value: new THREE.Color(deep) }, uPale: { value: new THREE.Color(pale) } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall; uniform vec3 uDeep, uPale;').replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 b = normalize(vBall); float a = acos(clamp(b.z, -1.0, 1.0)), w = atan(b.y, b.x), px = min(fwidth(a), 0.10) + 0.01;
+      float fibre = 0.5 + 0.28 * sin(w * 23.0 + sin(w * 7.0) * 2.0 + a * 6.0) + 0.22 * sin(w * 41.0 + sin(w * 11.0) * 3.0);
+      vec3 iris = mix(uPale, uDeep, clamp(smoothstep(0.20, 0.47, a) * 0.75 + fibre * 0.5 - 0.25 + 0.35 * (1.0 - smoothstep(0.17, 0.27, a)), 0.0, 1.0)); iris *= mix(1.0, 0.25, smoothstep(0.40, 0.49, a)); iris *= 1.15 - 0.5 * smoothstep(-0.2, 0.42, b.y);
+      iris *= 0.62; vec3 white = mix(vec3(0.40, 0.35, 0.32), vec3(0.28, 0.16, 0.135), smoothstep(0.75, 1.25, a)); diffuseColor.rgb = mix(iris, white, smoothstep(0.475 - px, 0.50 + px, a)); diffuseColor.rgb = mix(vec3(0.004), diffuseColor.rgb, smoothstep(0.17 - px, 0.18 + px, a));
+      diffuseColor.rgb *= mix(1.0, 0.28, smoothstep(0.10, 0.46, b.y)) * mix(1.0, 0.75, smoothstep(0.2, 0.5, -b.y));`);
+  };
+  m.customProgramCacheKey = () => 'eye'; return m;
+}
 let count = 0;
 /** Makes one of the cast. id: his name in cast.bin; dress: one of DRESS, or { armour: a soldier's type, def } for a man in harness. */
 export async function makePerson(id, dress = 'toga', opts = {}) {
@@ -136,22 +198,25 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
 
   // skin: what the clothes leave bare
   const long = D.suit && !/^(tunic|robe)$/.test(D.suit), top = D.armour ? 9 : 0, mainOf = K.people.get(K.people.meta.parts.skin.bone), nameOf = K.people.meta.bones;
-  const keep = D.armour ? (v, P) => /^(Head|neck_01)$/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.41 && Math.abs(P[v * 3]) < 0.13) : (v, P) => !(P[v * 3 + 1] < 0.115 && D.shoe) && !(long && P[v * 3 + 1] < 0.3 && P[v * 3 + 1] > 0.2) && (P[v * 3 + 1] < 1.0 || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.37 && Math.abs(P[v * 3]) < 0.2)); void top;
-  const skinMat = new THREE.MeshPhysicalMaterial({ map: await K.tex('skin_' + who.skin), roughness: 0.56, specularIntensity: 0.55, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new THREE.Color('#c98a6a') });
+  const keep = D.suit === 'officer' ? (v, P) => (P[v * 3 + 1] < 0.8 && P[v * 3 + 1] > 0.235) || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.36 && Math.abs(P[v * 3]) < 0.13) : D.armour ? (v, P) => /^(Head|neck_01)$/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.41 && Math.abs(P[v * 3]) < 0.13) : (v, P) => !(P[v * 3 + 1] < 0.115 && D.shoe) && !(long && P[v * 3 + 1] < 0.3 && P[v * 3 + 1] > 0.2) && (P[v * 3 + 1] < 1.0 || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.37 && Math.abs(P[v * 3]) < 0.2)); void top;
+const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT[id] || [who.sex === 'f' ? 'back' : { curls: 'curls', crop: 'close' }[who.hair] || 'caesar', who.hair === 'crop' ? 0.2 : 0, who.sex === 'f' ? 0 : 0.5], style = CUTS[cutName], skull = readHead(Float32Array.from(points, (v) => v * scale), Float32Array.from(K.people.get(who.at.eyes), (v) => v * scale)), covered = D.armour && (D.def?.helmet ?? true) && !D.bareheaded, bald = opts.bald || covered;
+  const skinMat = skinMaterial(await K.tex('skin_' + who.skin), tint.clone().lerp(new THREE.Color('#8d877d'), grey * 0.7), opts.shaven === false ? 0 : chin);
   const skin = add(skinGeometry(K, 'skin', points, scale, { keep, bones }), skinMat); morphs.push(skin);
+  { const A = skin.geometry.attributes.position, G = new Float32Array(A.count * 2); for (let i = 0; i < A.count; i++) { const x = A.getX(i), y = A.getY(i), z = A.getZ(i); if (y < skull.eye[1] - 0.16) continue; G[i * 2] = opts.bald ? 0 : grows(skull, style, x, y, z) * (style.thin < 0.6 ? 1 - 0.55 * Math.min(1, Math.max(0, (y - skull.eye[1] - 0.085) / 0.02)) : 1) * (style.rim ? 0.8 : 1); G[i * 2 + 1] = who.sex === 'f' ? 0 : beardAt(skull, x, y, z); } skin.geometry.setAttribute('aGrow', new THREE.BufferAttribute(G, 2)); }
 
   // what sits on the head turns with it
   const head = new THREE.Group(), H = bone('Head'), inv = rig.boneMat.Head.clone().invert(); head.applyMatrix4(inv); H.add(head);
-  const cut = async (key, extra = {}) => new THREE.MeshStandardMaterial({ map: await K.tex(key), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, ...extra }), tint = new THREE.Color(opts.hair || who.tint);
+  const cut = async (key, extra = {}) => new THREE.MeshStandardMaterial({ map: await K.tex(key), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, ...extra });
   const wear = (part, m) => { const o = new THREE.Mesh(skinGeometry(K, part, K.people.get(who.at[part === who.hair ? 'hair' : /^brow/.test(part) ? 'brow' : part]), scale), m); o.castShadow = part === who.hair; o.receiveShadow = true; head.add(o); if (o.geometry.morphAttributes.position) morphs.push(o); return o; };
-  const eyes = wear('eyes', new THREE.MeshPhysicalMaterial({ map: await K.tex('eyes_' + who.eyes), roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 0.7 })), balls = splitEyes(eyes, head);
-  wear('lash', await cut('lash', { color: 0x1a120c, alphaTest: 0.3 })); wear(who.brows, await cut(who.brows, { color: tint.clone().multiplyScalar(0.75), alphaTest: 0.28 }));
-  const covered = D.armour && (D.def?.helmet ?? true) && !D.bareheaded;
-  if (!covered) {
-    const m = await cut('hair_' + who.hair, { color: tint, roughness: 0.68, alphaTest: 0.3 }); // the greys were spread about the middle, so the dye must be strong
-    m.color.multiplyScalar(2.1); const o = wear(who.hair, m); if (opts.bald) o.visible = false; o.userData.hair = true;
+  const eyes = wear('eyes', eyeMaterial(who.eyes)), balls = splitEyes(eyes, head), lash = wear('lash', await cut('lash', { color: 0x1a120c, alphaTest: 0.3 })); { // only the upper lashes are ever seen
+    const g = lash.geometry, P = g.attributes.position, T = g.index.array, up = []; for (let i = 0; i < T.length; i += 3) if (P.getY(T[i]) + P.getY(T[i + 1]) + P.getY(T[i + 2]) > skull.eye[1] * 3 + 0.004) up.push(T[i], T[i + 1], T[i + 2]); g.setIndex(up); lash.visible = who.sex === 'f'; }
+  const dye = tint.clone().multiplyScalar(1.05), locks = hairMaterial(dye), put = (g, m, shadow) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; head.add(o); if (g.morphAttributes.position) morphs.push(o); return o; }, few = opts.few ? 0.28 : 1;
+  { const card = skinGeometry(K, who.brows, K.people.get(who.at.brow), scale); const b = put(growBrows(card, 3 + id.length, { heavy: (who.sex === 'f' ? 0.75 : 1.15) * (opts.few ? 0.4 : 1), grey: grey * 0.6 }), hairMaterial(tint.clone().multiplyScalar(0.8)), false); b.userData.brow = true; }
+  if (!bald) {
+    if (style.rim || who.hair === 'long') { const m = await cut('hair_' + who.hair, { color: tint, roughness: 0.6, alphaTest: 0.3 }); m.color.multiplyScalar(2.1); const o = wear(who.hair, m); o.userData.hair = true; if (D.suit === 'veil') { const P = (o.geometry = o.geometry.clone()).attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, Math.max(P.getZ(i), skull.c[2] - 0.112)); } } // the greys were spread about the middle, so the dye must be strong
+    const key = 'hair' + id + cutName + few + (who.hair === 'long'), g = K.made.get(key) || growHair(skin.geometry, skull, who.hair === 'long' ? CUTS.back : style, { seed: 3 + id.length * 7 + id.charCodeAt(id.length - 1), dense: few, grey }); K.made.set(key, g); if (style.rim) locks.color.multiplyScalar(0.72); put(g, locks, true).userData.hair = true;
   }
-  if (who.beard && !opts.shaven) head.add(beardOf(K, points, scale, who.beard, bones));
+  if (who.beard && !opts.shaven) { const key = 'beard' + id + few, g = K.made.get(key) || growHair(skin.geometry, skull, CUTS.beard, { seed: 5, dense: few, grey: 0.7 }); K.made.set(key, g); put(g, hairMaterial(new THREE.Color(who.beard).multiplyScalar(0.7)), true).userData.hair = true; }
   if (D.wreath) head.add(wreath(D.wreath, points, K, scale));
 
   // clothes, hung on a second set of bones that remembers how he stood while he was dressed
@@ -161,12 +226,12 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
     let belly = null;
     for (const [name, part] of Object.entries(suit.parts)) {
       const key = D.suit + name + girth, g = K.made.get(key) || clothGeometry(K, part, K.clothes.meta.scale, rig.boneIndex, girth); K.made.set(key, g); if (name === 'tunic') belly = g;
-      const own = name === 'tunic' ? D.tunic : D.wrap || D.tunic, m = clothMaterial(K, { color: own[0], stripe: own[1], stars: name === 'tunic' ? 0 : D.stars || 0, rough: D.rough }); paint.push(m); add(g, m, sk);
+      const own = /^(tunic|skirt|sleeves)$/.test(name) && (/^(officer|palla|stola|veil|tunic|robe)$/.test(D.suit) || name === 'tunic') ? D.tunic : name === 'sash' ? [D.sash] : D.wrap || D.tunic, m = name === 'cuirass' ? bronzeMaterial(D.metal) : name === 'pins' ? bronzeMaterial('#d9ab55') : /^(kilt|pauldron)$/.test(name) ? leatherMaterial(D.leather) : clothMaterial(K, { color: own[0], stripe: own[1], stars: name === 'tunic' ? 0 : D.stars || 0, rough: D.rough }); paint.push(m); add(g, m, sk);
     }
     if (D.belt) { const key = D.suit + 'belt' + girth, high = who.sex === 'f' ? 0.014 : 0.016, g = K.made.get(key) || band(belly, who.sex === 'f' ? 1.2 : D.suit === 'robe' ? 1.05 : 1.03, high, rig); K.made.set(key, g); add(g, new THREE.MeshStandardMaterial({ color: D.belt, roughness: 0.55, metalness: who.sex === 'f' ? 0.4 : 0 }), sk); }
     if (suit.pose === 'carry') { const M = (n) => new THREE.Matrix4().fromArray(suit.bind[n]); hold = [['upperarm_l', 'clavicle_l'], ['lowerarm_l', 'upperarm_l'], ['hand_l', 'lowerarm_l']].map(([b, p]) => [bone(b), new THREE.Quaternion().setFromRotationMatrix(M(p).invert().multiply(M(b)))]); aside = bone('upperarm_r'); }
   }
-  if (D.shoe) add(shoes(skin.geometry, K, scale, points, bones, long || who.sex === 'f' ? 0.13 : 0.135), new THREE.MeshStandardMaterial({ color: D.shoe, roughness: 0.62 }));
+  if (D.shoe) add(shoes(skin.geometry, K, scale, points, bones, D.boot || (long || who.sex === 'f' ? 0.13 : 0.135)), new THREE.MeshStandardMaterial({ color: D.shoe, roughness: 0.62 }));
   if (D.armour) { // a soldier's harness from the battlefield, with this man's own head in it
     const g = buildSoldierGeometry(rig, D.armour, { def: { ...D.def, ...(D.bareheaded ? { helmet: null } : {}) }, headless: true }), m = makeSoldierMaterial(K.maps, { tints: D.tints }); const o = add(g, m); o.userData.soldier = true;
   }
@@ -218,11 +283,6 @@ function splitEyes(mesh, head) {
 /** Where the middle of his mouth is: the points that move most when he speaks. */
 function mouthOf(K, points, scale) { const [id, d] = K.people.meta.faces.talk.skin.map((i) => K.people.get(i)); let s = 0; const c = V(0, 0, 0); id.forEach((v, i) => { const w = Math.hypot(d[i * 3], d[i * 3 + 1], d[i * 3 + 2]) ** 3; s += w; c.x += points[v * 3] * scale * w; c.y += points[v * 3 + 1] * scale * w; c.z += points[v * 3 + 2] * scale * w; }); return c.multiplyScalar(1 / s); }
 /** A short beard: thin shells over the jaw, each with fewer hairs than the one beneath. */
-function beardOf(K, points, scale, color, bones) {
-  const m = mouthOf(K, points, scale), near = (x, y, z) => { const dy = y - m.y, dx = Math.abs(x); return Math.min(1, Math.max(0, (0.028 - dy - Math.max(0, dx - 0.05) * -1.2) / 0.02)) * Math.min(1, Math.max(0, (dy + 0.085 + (z - m.z) * 0.3) / 0.02)) * (z > m.z - 0.105 ? 1 : 0) * (Math.hypot(dx / 0.03, (dy - 0.0) / 0.013) < 1 && z > m.z - 0.03 ? 0 : 1); };
-  const g = skinGeometry(K, 'skin', points, scale, { keep: (v, P) => near(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]) > 0.02 && P[v * 3 + 1] > 1.45, bones }), P = g.attributes.position, w = new Float32Array(P.count); g.morphAttributes = {}; for (let i = 0; i < P.count; i++) w[i] = near(P.getX(i), P.getY(i), P.getZ(i)); g.setAttribute('aHair', new THREE.BufferAttribute(w, 1));
-  const group = new THREE.Group(); for (let k = 1; k <= 9; k++) { const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.55 + k * 0.06), roughness: 0.8, alphaTest: 0.5 }), h = { value: k / 9 }; mat.onBeforeCompile = (s) => { s.uniforms.uH = h; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHair; varying float vHair; varying vec3 vAt; uniform float uH;').replace('#include <begin_vertex>', 'vec3 transformed = position + normal * uH * 0.013 * aHair + vec3(0.0, -uH * uH * 0.012, 0.0); vHair = aHair; vAt = position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHair; varying vec3 vAt; uniform float uH; float hh(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9, 78.2, 37.7))) * 43758.5); }').replace('#include <alphatest_fragment>', 'if (hh(vAt * 900.0) * vHair < uH * 0.85 + 0.12) discard;'); }; mat.customProgramCacheKey = () => 'beard'; group.add(new THREE.Mesh(g, mat)); } return group;
-}
 /** A wreath of laurel. */
 function wreath(color, points, K, scale) {
   const id = K.people.meta.parts.skin.points; let y1 = 0, z1 = -1, z0 = 1, x1 = 0; for (let i = 0; i < id; i++) { const y = points[i * 3 + 1] * scale; if (y > y1) y1 = y; } const at = y1 - 0.062; for (let i = 0; i < id; i++) { const y = points[i * 3 + 1] * scale; if (Math.abs(y - at) > 0.012) continue; const x = points[i * 3] * scale, z = points[i * 3 + 2] * scale; z1 = Math.max(z1, z); z0 = Math.min(z0, z); x1 = Math.max(x1, Math.abs(x)); }
@@ -230,7 +290,6 @@ function wreath(color, points, K, scale) {
   for (let i = 0; i < n; i++) { const k = (i >> 1) / (n / 2), s = i & 1 ? 1 : -1, a = Math.PI * (1 - k * 0.93) * s, p = V(Math.sin(a) * rx, at - Math.cos(a) * -0.016 + (i % 4 < 2 ? 0.006 : -0.006), cz + Math.cos(a) * rz), dir = V(Math.cos(a) * rx * -s, 0.25 * rx * (i % 4 < 2 ? 1 : -1) + 0.02, -Math.sin(a) * rz * -s).normalize(); q.setFromUnitVectors(V(0, 0, 1), dir); M.compose(p, q, V(1, 1, 1)); m.setMatrixAt(i, M); }
   m.castShadow = true; return m;
 }
-void HAIRCAP;
 
 /**
  * People enough to fill a square: a few of them posed, set still, and repeated.
@@ -240,7 +299,7 @@ export async function bakeCrowd({ kinds, spots, tints = null, seed = 1 }, share 
   const group = new THREE.Group(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), S = V(1, 1, 1), P = V(0, 0, 0), v = V(0, 0, 0), col = new THREE.Color(), list = spots.filter((_, i) => ((i * 0.6180339) % 1) < share);
   let r = seed; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
   await Promise.all(kinds.map(async (k, ki) => {
-    const mine = list.filter((_, i) => i % kinds.length === ki); if (!mine.length) return; const p = await makePerson(k.id, k.dress, k.opts || {}); p.play(k.clip || 'Idle_Loop', { fade: 0, at: k.at ?? 0.5 }); p.close = k.close ?? 0.05; if (k.mood) p.face({ [k.mood]: 0.9 }); p.settle(); p.root.updateMatrixWorld(true);
+    const mine = list.filter((_, i) => i % kinds.length === ki); if (!mine.length) return; const p = await makePerson(k.id, k.dress, { few: true, ...(k.opts || {}) }); p.play(k.clip || 'Idle_Loop', { fade: 0, at: k.at ?? 0.5 }); p.close = k.close ?? 0.05; if (k.mood) p.face({ [k.mood]: 0.9 }); p.settle(); p.root.updateMatrixWorld(true);
     const turns = mine.map((q) => { const s = 0.96 + rnd() * 0.08; return M.compose(P.set(q[0], q[1], q[2]), Q.setFromAxisAngle(Y, q[3] + (rnd() - 0.5) * 0.35), S.set(s, s, s)).clone(); }), shades = mine.map(() => (tints ? tints[Math.floor(rnd() * tints.length)] : null));
     const inv = p.root.matrixWorld.clone().invert(), scaled = new THREE.Matrix4().makeScale(p.root.scale.x, p.root.scale.y, p.root.scale.z);
     p.root.traverse((o) => {

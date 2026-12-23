@@ -1,0 +1,83 @@
+// Headless careers: a man who takes chances plays his whole life through, and every rule is checked after every season.
+// usage: node tools/career-test.mjs [careers] [seasons] [bold|meek|any] [first seed]
+import { TOWNS, UNITS, REPUBLIC, PLAYER, STACK_LIMIT, isTown } from '../src/campaign/data.js';
+import * as R from '../src/campaign/rules.js';
+import { endTurn, aiTurn, marchToward, engage } from '../src/campaign/ai.js';
+import * as C from '../src/career/career.js';
+import * as S from '../src/career/scenes.js';
+import { OFFICES, CAST, COMPANIONS, ROOMS } from '../src/career/people.js';
+
+const N = +(process.argv[2] || 6), LONG = +(process.argv[3] || 120), way = process.argv[4] || 'any', seed0 = +(process.argv[5] || 1);
+const EDGE = +(process.argv[6] || 1.6); // how much better he fights than the arithmetic
+let bad = 0; const ends = {}, seen = {}, tops = {}, offices = {};
+const rnd = Math.random, one = (l) => l[Math.floor(rnd() * l.length)];
+const check = (s, at) => {
+  const c = s.career, fail = (m) => { bad++; console.log(`  !! ${at}: ${m}`); };
+  for (const k of ['auct', 'pop', 'love', 'purse', 'voice', 'days']) if (!Number.isFinite(c[k]) || c[k] < 0) fail(`${k} is ${c[k]}`);
+  if (c.auct > 100 || c.pop > 100) fail('reputation over 100');
+  for (const id in c.people) { const p = c.people[id]; if (!(Math.abs(p.rel) <= 100) || !Number.isFinite(p.auct)) fail(`${id} ${JSON.stringify(p)}`); }
+  for (const x of c.clients) if (!(x.bond >= 0 && x.bond <= 100)) fail(`client ${JSON.stringify(x)}`);
+  for (const m of c.retinue) if (!COMPANIONS[m.id] || !(m.loyal >= 0 && m.loyal <= 100)) fail(`companion ${JSON.stringify(m)}`);
+  if (new Set(c.retinue.map((m) => m.id)).size < c.retinue.length) fail('the same companion twice');
+  const mine = R.unitsOfFaction(s, PLAYER), me = mine.filter((u) => u.gen?.me);
+  if (me.length > 1) fail('he leads two units');
+  if (c.place === 'province' && c.phase === 'rise' && mine.some((u) => !u.gen) && !me.length) fail('an army of his without him');
+  if (c.place === 'rome' && c.phase === 'rise' && (mine.length || R.townsOf(s, PLAYER).length)) fail(`home, but holding ${R.townsOf(s, PLAYER).map((i) => TOWNS[i].name)} and ${mine.length} units`);
+  if (!c.split && c.phase === 'rise' && s.rel[0][2] !== 'ally') fail(`Republic is ${s.rel[0][2]}`);
+  if (!c.split) for (const f of [1, 3, 4]) if (s.alive[f] && (s.rel[0][f] === 'war') !== (s.rel[2][f] === 'war')) fail(`war with ${f}: his ${s.rel[0][f]}, Rome’s ${s.rel[2][f]}`);
+  s.towns.forEach((t, i) => { if (t.units.length > STACK_LIMIT) fail(`${TOWNS[i].name} holds ${t.units.length}`); });
+  if (!Number.isFinite(s.treasury[0])) fail('war chest ' + s.treasury[0]);
+  const again = JSON.parse(JSON.stringify(s)); if (again.career.queue.length !== c.queue.length) fail('cannot be saved');
+};
+const show = (s, q, log) => {
+  const set = S.stage(s, q); if (!set) { bad++; return console.log('  !! no such scene ' + q.id); }
+  seen[q.id] = (seen[q.id] || 0) + 1;
+  for (const [k, v] of Object.entries(set)) if (typeof v === 'string' && /undefined|NaN|\[object|null/.test(v)) { bad++; console.log(`  !! ${q.id}.${k}: ${v.slice(0, 160)}`); }
+  const open = set.options.map((o, i) => [o, i]).filter(([o]) => !o.no); if (!open.length) { bad++; return console.log(`  !! ${q.id} has no way out`); }
+  for (const o of set.options) if (/undefined|NaN/.test(o.label + o.hint)) { bad++; console.log(`  !! ${q.id}: ${o.label} / ${o.hint}`); }
+  let k = one(open)[1];
+  if (q.id === 'ultimatum') k = way === 'meek' ? 2 : way === 'bold' ? 0 : k; if (q.id === 'retire') k = 1;
+  if (set.options[k].no) k = open[0][1];
+  let r = S.choose(s, set, k);
+  if (r.battle) { const b = r.battle; r = S.fought(s, b, { won: rnd() < 0.7, kills: 6, fell: rnd() < 0.2, mates: {} }); }
+  if (!r.text || /undefined|NaN|\[object/.test(r.text)) { bad++; console.log(`  !! ${q.id} option ${k}: ${r.text}`); }
+  log.push(`      · ${set.title}: ${set.options[k].label}`);
+};
+for (let g = 0; g < N; g++) {
+  const s = C.newCareer({ seed: (seed0 + g) * 7919, stock: ['old', 'knight', 'soldier'][g % 3] }), c = s.career, log = [];
+  const hooks = { move: async () => {}, capture: null, battle: async (ctx) => { const mine = ctx.attacker === 0 ? ctx.att : ctx.def, real = mine.map((u) => u.men); mine.forEach((u) => { u.men *= EDGE; }); const o = R.autoResolve(s, ctx); mine.forEach((u, i) => { u.men = real[i]; }); const k = ctx.attacker === 0 ? 'att' : 'def'; o[k] = o[k].map((m, i) => Math.min(real[i], Math.round(m / EDGE))); return o; }, report: (ctx, res) => { if (res && 'attLost' in res) C.afterBattle(s, ctx, res, (ctx.attacker === 0 ? ctx.att : ctx.def).some((u) => u.gen?.me) ? { kills: 5, fell: rnd() < 0.15, chiefFell: rnd() < 0.2, mates: {} } : null); } };
+  const drain = () => { let n = 0; while (c.queue.length && c.phase !== 'over' && n++ < 20) { const q = c.queue.shift(); if (q.id === 'election') { if (!c.race) continue; const v = C.vote(s); if (v.men.length !== OFFICES.find((o) => o.key === v.office || o.id === v.office).field) { bad++; console.log('  !! field ' + v.men.length); } log.push(`      · ELECTION ${v.name}: ${v.won ? 'elected' : 'beaten'}, ${v.place} of ${v.men.length}`); (offices[v.office] ??= [0, 0])[v.won ? 0 : 1]++; } else show(s, q, log); } };
+  drain(); let t = 0;
+  for (; t < LONG && c.phase !== 'over'; t++) {
+    // his season
+    if (c.place === 'rome') {
+      const o = C.nextOffice(s); for (const k of ['praetor', 'aedile', 'quaestor', 'consul']) if (k === (o.key || o.id)) C.stand(s, k);
+      if (!c.race && !c.elect && c.held.includes('aedile') === false && c.held.includes('quaestor')) C.stand(s, 'aedile');
+      if (c.purse > 1200 && rnd() < 0.5) for (const r in ROOMS) if (!c.rooms[r]) { C.furnish(s, r); break; }
+      while (c.favours.length) { const n = c.favours.length; if (!C.favour(s, 0, rnd() < 0.7)) C.favour(s, 0, false); if (c.favours.length >= n) break; }
+      if (c.race && c.purse < 300) C.borrow(s, 600);
+      for (let k = 0; k < 12 && c.days > 0; k++) { const key = one(c.race ? ['canvass', 'canvass', 'bribe', 'games', 'speak'] : Object.keys(C.ACTS)), A = C.ACTS[key]; const arg = A.ask === 'person' || A.ask === 'rival' ? one(C.living(c)) : A.ask === 'bloc' ? one(['fathers', 'knights', 'city', 'country', 'soldiers']) : A.ask === 'size' ? one(['small', 'fine', 'great']) : undefined; const r = C.act(s, key, arg); if (r && (!r.text || /undefined|NaN/.test(r.text))) { bad++; console.log(`  !! ${key} ${arg}: ${r.text}`); } }
+    } else {
+      if (rnd() < 0.5) C.act(s, one(['letters', 'report', 'gift', 'fair', 'skim']), one(C.living(c)));
+      const free = R.unitsOfFaction(s, PLAYER).find((u) => !u.gen), m = c.retinue.find((x) => COMPANIONS[x.id].commands && !x.leads); if (free && m && rnd() < 0.3) C.sendMate(s, m.id, free.id);
+      const t = c.post?.task, base = c.post?.base, goal = c.split ? 0 : t?.kind === 'take' ? t.town : null;
+      if (goal !== null) {
+        for (const src of [...s.towns.keys()].filter((i) => s.towns[i].owner === 0)) { const u = s.towns[src].units; if (u.length > 3 && !s.towns[src].siege && s.towns[goal].owner !== 0) await marchToward(s, { town: src }, u.slice(1).map((x) => x.id), goal, hooks); }
+        for (const a of s.armies.filter((x) => x.f === 0)) {
+          if (!s.armies.includes(a)) continue;
+          if (isTown(a.at) && s.towns[a.at].siege?.by === 0) { if (s.towns[a.at].siege.turns >= 1 && R.stackStrength(a.units) * EDGE > R.stackStrength(s.towns[a.at].units)) await engage(s, R.prepareStorm(s, a.at), hooks); }
+          else if (s.towns[goal].owner !== 0) await marchToward(s, { army: a.id }, a.units.map((x) => x.id), goal, hooks);
+        }
+      }
+      if (c.phase !== 'war' || s.turn % 3 === 0) await aiTurn(s, PLAYER, hooks);
+    }
+    drain(); if (c.phase === 'over') break;
+    await endTurn(s, hooks, {}); C.season(s, S.pickScene); check(s, `career ${g + 1}, season ${s.turn}`); drain();
+    if (c.phase === 'war' || s.turn % 20 === 0) log.push(`   ${R.dateOf(s.turn)}, aged ${C.ageOf(s)}: ${OFFICES[c.rank].name}, ${c.place}${c.post ? '/' + (c.post.where || c.post.kind) : ''}; auct ${c.auct | 0} pop ${c.pop | 0} love ${c.love | 0} purse ${c.purse | 0} owes ${C.owes(c)}; ${c.clients.length} clients, ${c.retinue.length} friends; towns: him ${R.townsOf(s, 0).length}, Rome ${R.townsOf(s, 2).length}, ${[1, 3, 4].map((f) => R.townsOf(s, f).length)}${c.phase === 'war' ? `; strength ${R.factionStrength(s, 0) | 0} to ${R.factionStrength(s, 2) | 0}, Rome held by ${s.towns[0].units.length}${s.towns[0].siege ? ' (besieged)' : ''}, his armies ${s.armies.filter((a) => a.f === 0).map((a) => a.units.length + '@' + a.at)}, chest ${s.treasury[0] | 0} to ${s.treasury[2] | 0}` : ''}`);
+  }
+  const end = c.end || c.phase; ends[end] = (ends[end] || 0) + 1; tops[OFFICES[c.rank].name] = (tops[OFFICES[c.rank].name] || 0) + 1;
+  console.log(`career ${g + 1} (${c.me.stock}): ${end} at ${C.ageOf(s)}, ${OFFICES[c.rank].name}; ${c.rec.won} won, ${c.rec.lost} lost, ${c.rec.triumphs} triumphs, ${c.rec.elections} elections won, ${c.rec.defeats} lost, held ${c.held}`);
+  if (g < 1) console.log(log.join('\n'));
+}
+console.log('ends', JSON.stringify(ends), '\nhighest', JSON.stringify(tops), '\nelections', JSON.stringify(offices), '\nnever seen:', Object.keys(S.SCENES).filter((k) => !seen[k]).join(' '));
+console.log(bad ? `${bad} problems` : 'no problems'); process.exit(bad ? 1 : 0);

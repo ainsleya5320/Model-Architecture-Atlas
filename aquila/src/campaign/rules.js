@@ -1,6 +1,6 @@
 // Campaign rules: everything that changes the campaign state. No DOM here, so the whole
 // campaign can be played headless (see tools/campaign-test.mjs).
-import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
+import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, REPUBLIC, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
 import * as H from './hero.js';
 import { TRAITS, INBORN, has, gain, lose as shed, starsIn, orderOf, taxOf } from './traits.js';
 
@@ -20,7 +20,8 @@ export function makeUnit(state, kind, men = UNITS[kind].men, xp = 0) { return { 
 export const SAVE_VERSION = 3;
 
 /** level: 0 easy, 1 normal, 2 hard. It is kept in the save; saves from before there were levels are normal. */
-export function newCampaign(seed = 1, level = 1) {
+/** `owners` (one power for each town) lays the world out another way: then nobody is at war, and the player holds nothing until he is given it. */
+export function newCampaign(seed = 1, level = 1, owners = null) {
   const state = { v: SAVE_VERSION, level, turn: 0, seed: seed | 0, nextId: 1, treasury: [800, 420, 520, 480, 400, 0], alive: FACTIONS.map(() => true), over: null, log: [], rel: [], standing: [], warTurns: [], truce: [], mission: null, missionWait: 0, missions: 0, armies: [], treaties: [], memory: {}, calls: [], companies: [], towns: [] };
   for (let a = 0; a < NF; a++) {
     state.rel.push(FACTIONS.map((_, b) => (a === b ? 'self' : a === REBELS || b === REBELS ? 'war' : 'peace')));
@@ -29,8 +30,9 @@ export function newCampaign(seed = 1, level = 1) {
   state.hero = H.newHero();
   if (level === 0) state.treasury[PLAYER] += 600;
   const war = (a, b) => { state.rel[a][b] = state.rel[b][a] = 'war'; state.standing[a][b] = state.standing[b][a] = -40; };
-  war(0, 1); war(2, 3);
-  for (const t of TOWNS) {
+  if (!owners) { war(0, 1); war(2, 3); }
+  for (const T of TOWNS) {
+    const t = owners ? { ...T, owner: owners[T.id] } : T;
     const f = FACTIONS[t.owner], capital = f.capital === t.id, kinds = unitsOf(f.culture);
     const foot = kinds.filter((k) => !UNITS[k].role), basic = foot.find((k) => UNITS[k].barracks === 0), best = foot.filter((k) => UNITS[k].barracks > 0);
     const bows = kinds.find((k) => UNITS[k].role === 'bows'), horse = kinds.find((k) => UNITS[k].role === 'horse');
@@ -51,10 +53,12 @@ export function newCampaign(seed = 1, level = 1) {
   // every power starts with a commander at its capital, and the larger ones with a second in the field
   for (let f = 0; f < REBELS; f++) {
     const capital = FACTIONS[f].capital;
+    if (capital < 0) continue;
     appoint(state, f, capital, f === PLAYER ? 2 : 2 + Math.floor(rand(state) * 2));
     const rest = townsOf(state, f).filter((i) => i !== capital).sort((a, b) => stackStrength(state.towns[b].units) - stackStrength(state.towns[a].units));
     if (rest.length >= 3) appoint(state, f, rest[0], 1);
   }
+  if (owners) return state;
   state.mission = { kind: 'take', town: 2, due: 10, reward: 400 };
   note(state, 'The Senate gives you the legions. The Celts are already over the Po.', '');
   note(state, `The Senate instructs you: take ${TOWNS[2].name} by ${dateOf(state.mission.due)}.`, '', 2);
@@ -154,11 +158,11 @@ function appoint(state, f, i, cmd) {
 /** Once a year: old generals die, and now and then a young man is given a command. */
 function generalsYear(state, f) {
   for (const u of unitsOfFaction(state, f)) {
-    const g = u.gen; if (!g) continue;
+    const g = u.gen; if (!g || g.me || g.mate) continue;
     const age = ageOf(state, g);
     if (age >= 58 && rand(state) < 0.08 + 0.03 * (age - 58)) { delete u.gen; if (f === PLAYER) { bury(state, g, 'in his bed'); note(state, `${g.name} has died, aged ${age}. His men carry him to the pyre.`, 'bad'); } }
   }
-  if (generalsOf(state, f).length >= generalCap(state, f) || rand(state) > 0.3) return;
+  if ((state.career && f === PLAYER) || generalsOf(state, f).length >= generalCap(state, f) || rand(state) > 0.3) return;
   const capital = FACTIONS[f].capital, held = townsOf(state, f).filter((i) => strongest(state.towns[i].units)).sort((a, b) => (b === capital) - (a === capital) || state.towns[b].units.length - state.towns[a].units.length);
   if (!held.length) return;
   const g = appoint(state, f, held[0], rand(state) < 0.3 ? 2 : 1);
@@ -375,6 +379,7 @@ export function beginTurn(state, f) {
     }
     if (t.build && --t.build.left <= 0) {
       t.b[t.build.key]++;
+      t.b[t.build.key] = Math.min(t.b[t.build.key], BUILDINGS[t.build.key].levels.length);
       if (f === PLAYER) note(state, `${name}: ${BUILDINGS[t.build.key].levels[t.b[t.build.key] - 1].toLowerCase()} completed.`, 'good', i);
       t.build = null;
     }
@@ -416,7 +421,7 @@ export function beginTurn(state, f) {
     seasonEvent(state, f);
     if (state.turn % 4 === 0) generalsYear(state, f);
   }
-  if (f === PLAYER) { checkMission(state); if (!state.mission && !state.over && --state.missionWait <= 0) newMission(state); }
+  if (f === PLAYER && !state.career) { checkMission(state); if (!state.mission && !state.over && --state.missionWait <= 0) newMission(state); }
 }
 
 /** Things that happen to a town whether anyone wills them or not. */
@@ -945,7 +950,8 @@ function besieged(state, i) {
     return;
   }
   // the stores are gone: the garrison lays down its arms and the besiegers walk in
-  const old = t.owner, lost = generalIn(t.units);
+  const old = t.owner, lost = t.units.some((u) => u.gen?.me) ? null : generalIn(t.units);
+  if (state.career && old === PLAYER) { state.career.unhorsed = true; for (const u of t.units) if (u.gen?.mate) state.career.slain = [...(state.career.slain || []), u.gen.mate]; }
   if (lost && old === PLAYER) { bury(state, lost.gen, `in chains, after ${name} fell`); } if (lost && old === PLAYER) note(state, `${lost.gen.name} is led out of ${name} in chains.`, 'bad', i);
   dropArmy(state, army);
   occupy(state, i, s.by, army.units, 22, 1);
@@ -1046,7 +1052,9 @@ function generalsAfter(state, f, foe, all, left, won, worthy, outcome, place, fi
       if (heir && rand(state) < 0.5) heir.gen = g; else dead = true;
     } else if (!won && rand(state) < 0.12) dead = true;
     else if (fell && mine && u === leader && rand(state) < 0.35) dead = true;
+    if (dead && g.me) { dead = false; if (!left.some((x) => x.gen === g)) state.career.unhorsed = true; } // (the player gets away, if only just)
     if (dead) {
+      if (g.mate) state.career.slain = [...(state.career.slain || []), g.mate];
       for (const x of left) if (x.gen === g) delete x.gen;
       delete u.gen;
       if (mine) bury(state, g, `${won ? 'of wounds, in victory' : 'in battle'} ${at}`);
@@ -1060,7 +1068,7 @@ function generalsAfter(state, f, foe, all, left, won, worthy, outcome, place, fi
     }
   }
   // a captain makes his name
-  if (won && worthy && f !== REBELS && left.length && !left.some((u) => u.gen) && generalsOf(state, f).length < generalCap(state, f) && rand(state) < 0.4) {
+  if (won && worthy && f !== REBELS && !(state.career && f === PLAYER) && left.length && !left.some((u) => u.gen) && generalsOf(state, f).length < generalCap(state, f) && rand(state) < 0.4) {
     const u = strongest(left);
     u.gen = makeGeneral(state, f, 1);
     if (mine) note(state, `${u.gen.name}, who led the ${UNITS[u.kind].name.toLowerCase()} at ${name}, is confirmed in a general's command.`, 'good', where);
@@ -1208,9 +1216,11 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
 function afterOwnership(state) {
   for (let f = 0; f < NF; f++) {
     const n = townsOf(state, f).length;
+    if (state.career && f === PLAYER) continue; // (a man can lose every town he governs and still have his name)
     if (state.alive[f] && n === 0) { state.alive[f] = false; if (f !== REBELS) note(state, `${the(f, true)} ${verb(f, 'have')} lost ${FACTIONS[f].plural ? 'their' : 'its'} last town${f === PLAYER ? '.' : ` and ${verb(f, 'are')} finished as a power.`}`, f === PLAYER ? 'bad' : ''); }
   }
   state.treaties = (state.treaties || []).filter((x) => state.alive[x.a] && state.alive[x.b]);
+  if (state.career) { tidy(state); return; } // (a career ends in its own ways)
   const mine = townsOf(state, PLAYER).length;
   if (!state.over && mine === 0) state.over = 'lost';
   if (!state.over && mine >= WIN_TOWNS) state.over = 'won';
@@ -1279,8 +1289,10 @@ function forewarn(state) {
   if (due && state.treasury[PLAYER] + net < 0) note(state, `The treasury will not cover next season's tribute of ${due}. Miss it, and the treaty is dead.`, 'bad');
   for (let b = 1; b < REBELS; b++) if (state.alive[b] && state.rel[PLAYER][b] === 'peace' && state.truce[PLAYER][b] === 2) note(state, `The peace sworn with ${the(b)} runs out in two seasons.`, 'bad');
 }
-export function declareWar(state, a, b, { chain = true } = {}) {
-  if (state.rel[a][b] === 'war') return;
+/** In a career the player's command and the Republic are one side in every war, until the day he crosses into Italy: the other half of f, or -1. */
+const twin = (state, f) => (state.career && !state.career.split && (f === PLAYER || f === REPUBLIC) ? REPUBLIC - f : -1);
+export function declareWar(state, a, b, { chain = true, quiet = false } = {}) {
+  if (state.rel[a][b] === 'war' || twin(state, a) === b) return;
   const wasAlly = state.rel[a][b] === 'ally', hadTruce = state.truce[a][b] > 0;
   // armies camped at each other's towns are shown the road before the first blow
   if (wasAlly) { state.rel[a][b] = state.rel[b][a] = 'peace'; tidy(state); }
@@ -1289,7 +1301,9 @@ export function declareWar(state, a, b, { chain = true } = {}) {
   state.standing[a][b] = Math.min(state.standing[a][b], 0); shift(state, a, b, -30, 'We are at war');
   state.standing[b][a] = Math.min(state.standing[b][a], 0); shift(state, b, a, -40, 'You declared war on us');
   if (wasAlly || hadTruce) for (let c = 0; c < NF; c++) if (c !== a) shift(state, c, a, wasAlly ? -20 : -10, wasAlly ? 'You turned on an ally' : 'You broke a sworn peace'); // oath-breakers are remembered
-  note(state, `${the(a, true)} ${verb(a, 'declare')} war on ${the(b)}${wasAlly ? ', breaking their alliance' : hadTruce ? ', breaking a sworn peace' : ''}.`, a === PLAYER || b === PLAYER ? 'bad' : '');
+  if (!quiet) note(state, `${the(a, true)} ${verb(a, 'declare')} war on ${the(b)}${wasAlly ? ', breaking their alliance' : hadTruce ? ', breaking a sworn peace' : ''}.`, a === PLAYER || b === PLAYER ? 'bad' : '');
+  if (twin(state, a) >= 0) declareWar(state, twin(state, a), b, { chain: false, quiet: true });
+  if (twin(state, b) >= 0) declareWar(state, a, twin(state, b), { chain: false, quiet: true });
   if (!chain) return;
   // the allies of the power attacked are called on; one that stays at home is an ally no longer
   for (let c = 0; c < REBELS; c++) {
@@ -1301,7 +1315,7 @@ export function declareWar(state, a, b, { chain = true } = {}) {
 }
 /** One power goes back to being merely at peace with another. `failed` = it did not come when it was called. */
 export function endAlliance(state, a, b, failed = false) {
-  if (state.rel[a][b] !== 'ally') return false;
+  if (state.rel[a][b] !== 'ally' || twin(state, a) === b) return false;
   state.rel[a][b] = state.rel[b][a] = 'peace'; state.truce[a][b] = state.truce[b][a] = 4;
   shift(state, b, a, failed ? -25 : -15, failed ? 'You did not come when we called' : 'You ended our alliance');
   note(state, failed ? `${the(a, true)} ${FACTIONS[a].plural ? 'do' : 'does'} not come to the help of ${the(b)}. Their alliance is over.` : `${the(a, true)} ${verb(a, 'end')} ${FACTIONS[a].plural ? 'their' : 'its'} alliance with ${the(b)}.`, a === PLAYER || b === PLAYER ? 'bad' : '');
@@ -1327,10 +1341,13 @@ export function leadingPower(state) {
   for (let f = 0; f < REBELS; f++) { const c = townsOf(state, f).length; if (c > n) { n = c; best = f; } }
   return best;
 }
-export function makePeace(state, a, b) {
+export function makePeace(state, a, b, quiet = false) {
+  if (state.rel[a][b] !== 'war') return;
   state.rel[a][b] = state.rel[b][a] = 'peace'; state.truce[a][b] = state.truce[b][a] = 8;
   for (const [x, y] of [[a, b], [b, a]]) { state.standing[x][y] = Math.max(state.standing[x][y], -10); shift(state, x, y, 8, 'We made peace'); }
-  note(state, `${the(a, true)} and ${the(b)} make peace.`, a === PLAYER || b === PLAYER ? 'good' : '');
+  if (!quiet) note(state, `${the(a, true)} and ${the(b)} make peace.`, a === PLAYER || b === PLAYER ? 'good' : '');
+  if (twin(state, a) >= 0) makePeace(state, twin(state, a), b, true);
+  if (twin(state, b) >= 0) makePeace(state, a, twin(state, b), true);
   tidy(state);
 }
 export function allianceScore(state, a, b) {
@@ -1355,6 +1372,22 @@ export function cede(state, i, to) {
   note(state, `${TOWNS[i].name} passes from ${the(from)} to ${the(to)} by treaty.`, to === PLAYER ? 'good' : from === PLAYER ? 'bad' : '', i);
   (state.ceded ??= {})[from] = state.turn;
   afterOwnership(state);
+}
+/** Towns, and armies if `armies`, pass from one power to another with everyone in them: a governor takes over a province, or gives one up. */
+export function handOver(state, from, to, towns = townsOf(state, from), armies = true) {
+  for (const i of towns) { const t = state.towns[i]; t.owner = to; if (t.siege?.by === to) t.siege = null; }
+  for (const a of state.armies.slice()) if (a.f === from && (armies || (isTown(a.at) && towns.includes(a.at)))) {
+    if (!state.armies.includes(a)) continue;
+    const s = isTown(a.at) ? state.towns[a.at].siege : null; if (s && s.by === from) s.by = to;
+    a.f = to; delete a.goal; setDown(state, a, a.at);
+  }
+  afterOwnership(state);
+}
+/** Puts units into a town, or into the nearest of the same power with room. Returns those there was no room for. */
+export function station(state, i, units) {
+  const f = state.towns[i].owner, near = [i, ...NEIGHBOURS[i].map((n) => n.to), ...townsOf(state, f)].filter((j) => state.towns[j].owner === f && !state.towns[j].siege), left = [];
+  for (const u of units) { const j = near.find((k) => state.towns[k].units.length < STACK_LIMIT); if (j === undefined) left.push(u); else state.towns[j].units.push(u); }
+  return left;
 }
 export function mood(state, a, b) {
   const s = state.standing[b][a];

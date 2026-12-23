@@ -36,7 +36,7 @@ const T = [
 export const PROVINCES = ['Latium', 'Apulia', 'Cisalpine Gaul', 'Provence', 'Belgica', 'Aquitania', 'Britannia', 'Africa', 'Baetica', 'Hispania', 'Lusitania', 'Sicilia', 'Achaea', 'Thrace', 'Macedonia', 'Dalmatia', 'Dacia', 'Pannonia', 'Germania', 'Numidia', 'Galatia', 'Scythia', 'Gaul', 'Brigantia'];
 export const WILDS = 24;
 /** A power's name inside a sentence ("the Celtic Tribes"), and a verb that agrees with it. */
-export const the = (f, start = false) => (FACTIONS[f].plural ? (start ? 'The ' : 'the ') : '') + FACTIONS[f].name;
+export const the = (f, start = false) => (FACTIONS[f].plural || FACTIONS[f].the ? (start ? 'The ' : 'the ') : f === PLAYER && AGE === 'career' ? (start ? 'Your ' : 'your ') : '') + (f === PLAYER && AGE === 'career' ? 'command' : FACTIONS[f].name);
 export const verb = (f, v) => (FACTIONS[f].plural ? v : v === 'have' ? 'has' : v === 'are' ? 'is' : v + (/(ch|sh|s|x)$/.test(v) ? 'es' : 's'));
 
 export const TOWNS = T.map(([name, lon, lat, owner, income, strength, blurb], id) => { const [x, y] = px(lon, lat); return { id, name, x, y, owner, income, strength, blurb }; });
@@ -169,7 +169,7 @@ export const NAMES = [
 export const STACK_LIMIT = 8;
 export const WIN_TOWNS = 14;
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
-export const START_YEAR = -280;
+export let START_YEAR = -280;
 
 const BARBARIAN = { cavalry: ['horseman', 'horseman_b'], archer: ['archer_gaul', 'archer_gaul_b'] };
 /** Cloth and shield colours for each power's soldiers on the field. */
@@ -186,3 +186,33 @@ export function hiredLook(kind, f) {
   const culture = Object.keys(COMPANIES).find((c) => COMPANIES[c].some(([k]) => k === kind)), home = { roman: 0, barbarian: 1, civilised: 2 }[culture];
   return home === undefined || home === f ? LOOKS[f] : { ...LOOKS[home], accent: LOOKS[f].accent, bearer: LOOKS[f].bearer };
 }
+
+// ---------- the two ages the game is set in ----------
+// The old campaign opens in 280 BC with Rome against the world. A career (see src/career) opens in 100 BC: Carthage is long gone,
+// and its place among the powers is taken by the Republic itself, of which the player commands only what he is given.
+export const REPUBLIC = 2;
+const AGES = {
+  campaign: { year: START_YEAR, powers: FACTIONS.map((f) => ({ ...f })), names: NAMES.slice(), looks: LOOKS.slice() },
+  career: {
+    year: -100,
+    powers: [
+      { name: 'Your command', people: 'your', colour: '#d09a35', culture: 'roman', capital: -1 },
+      { name: 'Gauls', plural: true, people: 'Gallic', colour: '#1f7a6c', culture: 'barbarian', capital: 4 },
+      { name: 'Republic', the: true, people: 'Roman', colour: '#a32c22', culture: 'roman', capital: 0 },
+      { name: 'Pontus', people: 'Pontic', colour: '#5b4a9c', culture: 'civilised', capital: 20 },
+      { name: 'Danube Tribes', plural: true, people: 'tribal', colour: '#96601f', culture: 'barbarian', capital: 16 },
+      { name: 'Rebels', plural: true, people: 'rebel', colour: '#6b665c', culture: 'barbarian', capital: -1 },
+    ],
+    names: [NAMES[0], NAMES[1], NAMES[0], { first: ['Archelaos', 'Dorylaos', 'Neoptolemos', 'Taxiles', 'Diophantos', 'Metrophanes', 'Menandros', 'Pelopidas', 'Gordios', 'Kallistratos'], second: ['of Amisos', 'of Sinope', 'the Cappadocian', 'the Eunuch', 'son of Philip', 'the King’s cousin', 'of Amaseia', 'the Tall'] }, NAMES[4], NAMES[5]],
+    looks: [LOOKS[0], LOOKS[1], { ...LOOKS[0], cloth: [0x9aa0a4, 0x8d9296, 0xa7a59a, 0x848b92], accent: [0x3a4f6e, 0x33475f] }, LOOKS[3], LOOKS[4], LOOKS[5]],
+  },
+};
+export let AGE = 'campaign';
+/** Dress the powers for one age or the other. Everything that reads FACTIONS, NAMES, LOOKS or START_YEAR sees the change. */
+export function setAge(age) {
+  if (age === AGE) return;
+  AGE = age; const A = AGES[age]; START_YEAR = A.year;
+  A.powers.forEach((p, f) => { for (const k in FACTIONS[f]) delete FACTIONS[f][k]; Object.assign(FACTIONS[f], p); NAMES[f] = A.names[f]; LOOKS[f] = A.looks[f]; });
+}
+/** Which power's miniatures stand for this one: the Republic's men are painted as Rome's. */
+export const dressOf = (f) => (AGE === 'career' && f === REPUBLIC ? PLAYER : f);

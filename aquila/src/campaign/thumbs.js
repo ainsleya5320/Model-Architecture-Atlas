@@ -1,5 +1,5 @@
 // Where each miniature is on the sprite sheets that tools/build-thumbs.mjs makes, and which one a thing on the map or in a panel is shown by.
-import { UNITS, FACTIONS } from './data.js';
+import { UNITS, FACTIONS, dressOf } from './data.js';
 import { GEAR, SLOTS } from './hero.js';
 
 const raisedBy = (kind) => FACTIONS.map((_, f) => f).filter((f) => FACTIONS[f].culture === UNITS[kind].culture);
@@ -14,11 +14,11 @@ export const SHEETS = {
   works: { file: 'works.webp', w: 144, h: 108, cols: 5, shots: CULTURES.flatMap((culture) => WORKS.map((key) => ({ what: 'building', key, culture }))) },
 };
 /** The troops of a kind as a power dresses them; hired men and captured drill grounds show the people they come from. */
-export const cardOf = (kind, f) => { const l = SHEETS.cards.shots, own = l.findIndex((s) => s.kind === kind && s.f === f); return own >= 0 ? own : l.findIndex((s) => s.kind === kind); };
+export const cardOf = (kind, f) => { f = dressOf(f); const l = SHEETS.cards.shots, own = l.findIndex((s) => s.kind === kind && s.f === f); return own >= 0 ? own : l.findIndex((s) => s.kind === kind); };
 /** A commander keeps his face for life: it goes by his name. */
-export const faceOf = (g, f) => { let h = 7; for (const c of g.name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return f * FACES + (h % FACES); };
+export const faceOf = (g, f) => { let h = 7; for (const c of g.name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return dressOf(f) * FACES + (h % FACES); };
 export const gearOf = (slot, tier) => SHEETS.gear.shots.findIndex((s) => s.slot === slot && s.tier === tier);
-export const armyOf = (f, led) => f * 2 + (led ? 1 : 0);
+export const armyOf = (f, led) => dressOf(f) * 2 + (led ? 1 : 0);
 export const townOf = (culture, size, walls) => CULTURES.indexOf(culture) * 9 + size * 3 + walls;
 export const workOf = (key, culture) => CULTURES.indexOf(culture) * WORKS.length + WORKS.indexOf(key);
 /** How a town looks from afar: villages, towns and cities, by how many live there. */

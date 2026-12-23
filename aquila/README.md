@@ -1,12 +1,49 @@
 # Aquila
 
-An ancient-warfare strategy game in two layers, in the spirit of the classics of the genre: a
-turn-based **campaign** over a map of Europe and the Mediterranean, and third-person **battles** in
-which you fight in person as a centurion, on horseback or on foot in the line, while giving orders
-to your cohorts.
+An ancient-warfare game in the spirit of the classics of the genre. There are two ways to play it:
+
+- **A career** (the main game): one ambitious man in the last century of the Republic, from borrowed
+  sword to consul, and perhaps further than a consul should go.
+- **The old campaign**: Rome as a whole, in 280 BC, against the world.
+
+Both are played over the same turn-based map of Europe and the Mediterranean, and their **battles**
+are fought in the third person, on horseback or on foot in the line, while you give orders to your men.
 
 It is a rebuild of an earlier single-file prototype. The painted campaign map, the town list and the
 road network come from that prototype; everything else was rewritten.
+
+## A career
+
+You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, a name and a family
+(old and broke, rich and new, or up from the ranks), and climb.
+
+- **Offices.** Military tribune, quaestor (from 25), aedile (28), praetor (31), consul (34). A war
+  record brings each age down a little. Elections are held in the autumn: four blocs of voters (the great
+  houses, the knights, the city crowd, the country towns) weigh reputation, money, clients and
+  friends, and the count is read out bloc by bloc. Losing one is a setback, not the end.
+- **Seasons in Rome** give you a few days to spend: speak in the Forum, defend or prosecute, give
+  dinners and games, canvass, buy votes (at your own risk), look for good men, stay at home.
+- **Commands.** Office brings a province, towns and legions on the map, with orders from the Senate
+  and a date by which you must come home. Dispatches, bounties and the war chest are yours to use
+  or abuse, and there are people in Rome who keep count.
+- **Two reputations.** Auctoritas is what the Senate thinks of you, popularity what the crowd does.
+  Most things that please one annoy the other. A third number is how far your soldiers are yours.
+- **Money.** Your own purse is separate from the army's. Debt is allowed, and remembered.
+- **People.** Rivals and patrons with opinions of you; clients who bring votes and money and ask
+  favours; a wife, children and a household; and up to six companions, who can lead armies for you
+  and who ride beside you in battle. They are drawn with their own faces, and they can be hurt, or lost.
+- **Your house** can be walked through (WASD, E to use things, Esc to leave). It begins as four
+  rooms and your ancestors' wax masks, and grows as you pay for it: a garden, a dining room, a
+  trophy hall, a library, a guardroom, a shrine, baths, a statue. What you take in war hangs there.
+- **The river.** When a command runs out you can go home and face your enemies in court, or keep the
+  army. If you march, towns, legions and senators choose sides by how you have treated them. Win and
+  you are dictator, which is harder to put down than to pick up.
+- Scenes with choices come up as you go, and six moments are played as cut scenes.
+
+The rules are in `src/career/career.js`, the scenes in `scenes.js`, the cast in `people.js`; none of
+them touch the screen. `ui.js` draws the pages, `theatre.js`, `places.js`, `villa.js` and `cast.js`
+build and light the rooms and people behind them, and `walk.js` is the walk through the house.
+A career is saved apart from the old campaign.
 
 ## The campaign
 
@@ -92,10 +129,11 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   units under arms) and votes you money if you carry it out in time.
 - **Builders' list.** A town builds one thing at a time, but up to four more can be put on its list; each is
   paid for when work on it begins, and waits if the money is not there.
-- **Companies for hire.** Up to nine companies at a time look for work somewhere on the map. One in a town of yours can
-  be hired at once, whatever the town's barracks: it costs about twice what such men cost at home and three
-  quarters more to keep, its losses are never made good, and it is the first to leave when pay runs out. The other powers
-  hire them too.
+- **Companies for hire.** Up to nine companies at a time look for work somewhere on the map, each in its own
+  country: javelins in Spain, Illyria and Thrace, falxmen on the Danube, armoured horse in the East, bowmen from
+  Crete. One in a town of yours can be hired at once, whatever the town's barracks. It costs about twice what such men cost at
+  home, its losses are not made good, and it is the first to leave when the pay stops. Each has a captain with a
+  character: some are cheap and shaky, some proud and dear, some send you a share of the loot. The other powers hire them too.
 - **Winter.** When spring comes, an army in the open with no town of its own within a march (and no ally's walls to camp
   by) has lost about one man in eight; siege lines count as the open if nobody feeds them. Nearly half of all winter
   crossings meet storms, which drown some of the men. The panel warns you from autumn on.
@@ -318,6 +356,16 @@ men down like any other. The price is the horse: about two blows in five meant f
 instead, men braced to receive you can get a blade into it, and if it is killed you are thrown and
 fight on where you land. E gets you down (reining in first if need be); the horse waits where you
 leave it and comes to your whistle (Q), shouldering through whoever is in the way.
+
+### Hired men and old soldiers
+
+- **Light javelinmen** told to advance come within a cast, throw, and run back as the enemy comes on, until
+  the javelins are gone or somebody catches them. They wear down slow, heavy foot; bowmen beat them.
+- **Falxmen** carry hooked blades that come over a shield's rim and through mail. They wear little themselves.
+- **Armoured horse** are slower than other horse and very hard to kill.
+- **Veterans** (legionaries with two or more marks of experience) wear plumes, so you can find them in a crowd.
+- **Your companions** (in a career) keep either side of you, take on whoever threatens you, and need no orders.
+  Their faces are under the small map. In a storm they are on foot: behind you if you attack, behind the gate if you defend.
 
 ## How it is put together
 

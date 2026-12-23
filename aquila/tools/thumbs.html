@@ -63,7 +63,7 @@ const ground = {}; for (const [k, url] of [['dry', ASSETS.dryCol], ['grass', ASS
 const SHOTS = {
   /** A troop kind in a power's colours: a man to the fore, two of his fellows behind. Drawn on a ground of its own. */
   unit({ kind, f }) {
-    const u = UNITS[kind], pool = modelsFor(u.type, f), horseman = u.role === 'horse', bow = u.role === 'bows';
+    const u = UNITS[kind], pool = kind === 'veterans' ? ['veteran', 'veteran_b'] : modelsFor(u.type, f), horseman = u.role === 'horse', bow = u.role === 'bows';
     if (horseman) {
       man({ type: pool[0], f, i: 0, x: 0, z: 0, yaw: -0.62, ride: 'hIdle', pose: 'ready', coat: f + 1 });
       man({ type: pool[1 % pool.length], f, i: 1, x: 1.7, z: -2.3, yaw: -0.62, ride: 'hIdle', ht: 1.1, pose: 'stand', coat: f + 4 });

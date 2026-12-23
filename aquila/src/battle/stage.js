@@ -38,6 +38,8 @@ const $ = (id) => document.getElementById(id);
 const AUTO = params.has('auto'); // test mode: no pointer lock, starts at once
 const STEP = 1 / 60;
 const LOW = (params.get('q') || settings.quality) === 'low';
+/** How each of the player's companions turns out: mounted, and on foot. */
+const MATES = { ferox: ['veteran', 'veteran'], labeo: ['chief_civ', 'chief_civ'], varenus: ['eques', 'legionary'], dagomar: ['horseman', 'noble'], bostar: ['rider', 'auxiliary'] };
 const DEFAULT_LOOK = [
   { cloth: [0x8a2a22, 0x92302a, 0x7e2620, 0x8d2c1e], accent: [0x7d2a22], bearer: 'aquilifer', faces: [0, 1, 2, 2, 3, 3, 5, 6, 7, 7] },
   { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x9a8a70, 0x5a6a5a, 0x7a4038], accent: [0x9a4a3a, 0x4a6a8a, 0xb09050, 0x5a7a4a, 0xa8a090, 0x70402c], bearer: 'standard_gaul', models: { cavalry: ['horseman', 'horseman_b'], lighthorse: ['horseman_b'], archer: ['archer_gaul', 'archer_gaul_b'] }, faces: [0, 1, 3, 4, 4, 4, 5, 6, 6] },
@@ -82,7 +84,7 @@ export async function createStage() {
   status('Drilling…', 0.6); await nextFrame();
   const bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]);
   status('Issuing arms…', 0.75); await nextFrame();
-  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' || t.startsWith('chief') ? 8 : TYPES[t].standard ? 24 : 420])) });
+  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' || t.startsWith('chief') ? 12 : TYPES[t].standard ? 24 : 420])) });
   world.scene.add(crowd.group);
   let worn = outfit(newHero()), myHorse = horseOf(worn.horse);
   const figure = await makeFigure(rig, 'centurion', { tints: { cloth: worn.cloth, accent: worn.accent, skin: 0xf0d6be }, face: 3, def: worn.def });
@@ -676,6 +678,8 @@ export async function createStage() {
     models = battle.agents.map((a) => {
       const lk = a.unit?.look || DEFAULT_LOOK[a.team];
       if (a.chief && !a.st.bow) return (lk.bearer || DEFAULT_LOOK[a.team].bearer) === 'standard_gaul' ? 'chief_gaul' : 'chief_civ';
+      if (a.mate) return MATES[a.mate]?.[a.mounted ? 0 : 1] || (a.mounted ? 'eques' : 'centurion');
+      if (a.type === 'legionary' && !a.bearer && a.unit.quality >= 1.19) return a.seed < 0.7 ? 'veteran' : 'veteran_b'; // (men who have seen it all before put their plumes on for it)
       if (a.bearer) return lk.bearer || DEFAULT_LOOK[a.team].bearer;
       const list = lk.models?.[a.type] || MODELS[a.type];
       return list ? list[Math.floor(a.seed * 9973) % list.length] : a.type;

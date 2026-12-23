@@ -42,6 +42,10 @@ export const TYPES = {
   archer_gaul_b: { faction: 'gaul', armour: 'tunic', hair: { color: RED }, beard: { color: RED, length: 0.02 }, bow: true, sword: 'knife' },
   archer_civ: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.014 }, bow: true, sword: 'knife', plain: true },
   // standard bearers: one to a unit
+  // legionaries who have been through it all before
+  veteran: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial', crest: 'fore-aft' }, shield: 'scutum', sword: 'gladius', greaves: true },
+  veteran_b: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.09, 0.08, 0.08] }, beard: { color: BLACK, length: 0.012 }, shield: 'scutum', sword: 'gladius', greaves: true },
+
   // hired men: light javelinmen in caps and little shields, falxmen with their hooked blades, and horsemen in iron
   skirmisher: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.014 }, shield: 'small', sword: 'gladius', plain: true },
   skirmisher_b: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BROWN, length: 0.012 }, shield: 'small', sword: 'gladius', plain: true },

@@ -163,7 +163,7 @@ async function quickBattle() {
     if (params.get('field')) {
       // test: field=heavy,levy|cavalry,tribesman puts any troops on the field, ours | theirs (side=defend: they come to us; look=2|1: whose colours each wears)
       const { battleFromArmies } = await import('./battle/scenario.js'), [a, b] = params.get('field').split('|'), [la, lb] = (params.get('look') || '0|1').split('|');
-      const army = (l, f) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: l.split(',').map((type, i) => ({ type, men: { cavalry: 16, lighthorse: 16, archer: 24, noble: 36, tribesman: 46 }[type] || 40, xp: 0, name: `${type[0].toUpperCase()}${type.slice(1)} ${i + 1}`, fury: type === 'tribesman', look: LOOKS[f] })) });
+      const army = (l, f) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: l.split(',').map((type, i) => ({ type, men: { cavalry: 16, lighthorse: 16, cataphract: 14, archer: 24, skirmisher: 30, falxman: 32, noble: 36, tribesman: 46 }[type] || 40, xp: +(params.get('xp') || 0), name: `${type[0].toUpperCase()}${type.slice(1)} ${i + 1}`, fury: type === 'tribesman', look: LOOKS[f] })) });
       await s.run({ build: (o) => battleFromArmies({ ...o, mine: army(a, +la), theirs: army(b, +lb), enemyAttacks: params.get('side') === 'defend' }), field: { terrain, snow: lying, weather }, intro: { sub: 'A trial of arms', fine: '' } });
       return showMenu();
     }

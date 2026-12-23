@@ -9,8 +9,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Old enough to be left a house, and old enough to be sent out from it. */
 export const LEAST = 9, READY = 18;
 export const ageIn = (state, k) => Math.floor((state.turn - k.born) / 4);
+const nextFace = (c, k) => (c.me.face + (k.adopted ? 3 : 1 + (c.lives || []).length % 2)) % 4; // (an adopted son looks like nobody in the family)
 /** The face of one of his children, who grows up; and which of them still live at home. */
-export const faceOf = (state, k) => (!k.boy ? 'girl' : ageIn(state, k) >= 17 ? 'hero' + (state.career.me.face + 1 + (state.career.lives || []).length % 2) % 4 : 'boy');
+export const faceOf = (state, k) => (!k.boy ? 'girl' : ageIn(state, k) >= 17 ? 'hero' + nextFace(state.career, k) : 'boy');
 export const atHome = (state) => state.career.children.filter((k) => !k.dead && state.turn - k.born > 11 && (!k.wed || k.wed.who === 'nobody, yet')).slice(0, 2);
 
 // ---------- those who come after the great men ----------
@@ -56,7 +57,7 @@ export function succeed(state, k) {
   const works = (old.works || []).length, fame = Math.min(26, 5 + old.rank * 2 + old.rec.triumphs * 3 + works * 2);
   const taught = k.taught, T = { greek: { voice: 1 }, soldier: { love: 14 }, you: { auct: 6, voice: 1 } }[taught] || {};
   const c = state.career = {
-    v: 1, me: { first: k.name.split(' ')[0], family: old.me.family, last: old.me.last, stock: 'heir', face: (old.me.face + 1 + (lives.length - 1) % 2) % 4, born }, since: state.turn,
+    v: 1, me: { first: k.name.split(' ')[0], family: old.me.family, last: old.me.last, stock: 'heir', face: nextFace(old, k), born }, since: state.turn,
     auct: (how === 'ruined' ? 4 : fame) + (T.auct || 0), pop: how === 'murdered' ? 30 : how === 'ruined' ? 8 : 10 + works * 2, love: clamp((how === 'murdered' ? 34 : 14) + (T.love || 0) + (k.blooded === 'brave' ? 12 : k.blooded ? 5 : 0), 0, 70),
     purse: Math.round(how === 'ruined' ? 180 : Math.max(250, old.purse * 0.6)), debts: how === 'ruined' ? [] : old.debts.map((d) => ({ ...d })), voice: clamp(2 + (T.voice || 0), 1, 6),
     rank: 1, held: [], place: 'rome', post: null, race: null, elect: null, days: 3, people, next, clients: how === 'ruined' ? old.clients.slice(0, 1) : old.clients, favours: [], retinue: [], wife: null, children: [], mother: true, adopted: null,

@@ -130,7 +130,7 @@ export const CASES = {
     lines: { law: 'You read the statute. In the gallery someone calls out to ask if Felix is married.', tears: 'You speak of the treasury, stripped and weeping.', anger: '“He is not a thief,” you say. “He is something newer. He is a man who has never been told that anything was not his.”' } },
   naso: { role: 'accuse', name: 'Two thousand clubs', base: -4, charge: 'breaking up an election with a mob', apt: 'tears',
     text: 'On voting day a wooden bridge was thrown down with people on it. Naso says that wood is wood. There are two thousand of his friends in the Forum this morning. They have brought their lunch, and have been told to look interested.',
-    who: [W('A man who was on the bridge', 'man1', 'His arm is in a sling. He keeps glancing at the crowd, and each time his voice gets smaller. He lives, you happen to know, three doors down from one of them.',
+    who: [W('A man who was on the bridge', 'man1', 'He is favouring one arm, which was broken. He keeps glancing at the crowd, and each time his voice gets smaller. He lives, you happen to know, three doors down from one of them.',
       ['Press him for names', -2, 'He says that he slipped. He has a family. You ought to have thought of it.'],
       ['Go and stand between him and the crowd', 2, 'You do not say anything. You only move, so that he cannot see them, and he can see you. He takes a breath, and tells it from the beginning, and names eleven men.'],
       ['Ask which arm he writes with', 1, '“This one,” he says. He is a clerk. He was a clerk.']),

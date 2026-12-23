@@ -8,7 +8,7 @@ import * as H from '../campaign/hero.js';
 import * as C from './career.js';
 import * as S from './scenes.js';
 import { STOCKS, FORENAMES, FAMILIES, SURNAMES, OFFICES, rankOf, BLOCS, WEIGHTS, CAST, COMPANIONS, BRIDES, ROOMS, RETINUE_MOST } from './people.js';
-import { BACK, CUTS, WEAR, settingOf, clientFace } from './backdrops.js';
+import { BACK, CUTS, WEAR, IN_TOWN, settingOf, clientFace } from './backdrops.js';
 import { faceStyle, viewStyle } from './pictures.js';
 import './career.css';
 
@@ -44,7 +44,7 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
     try {
       if (theatre) await sleep(FAST ? 0 : 160); await t.set(b.at[0], opts, home ? houseKey(c()) : b.at[2] || b.at[0]); if (mine !== token) return; t.setLight(light || b.light, b.over); t.walk = null; const cast = [];
       const civil = !/^(camp|river)$/.test(name), h = { id: heroFace(c()), name: 'hero', dress: b.hero?.dress || (civil ? dressFor(c(), 'rome') : 'officer'), ...b.hero, ...(who ? { look: who } : {}), ...(face ? { mood: face } : {}) };
-      if (!b.none) cast.push(h); if (who && b.who && (WEAR[who] || who.startsWith('hero'))) cast.push({ id: who, dress: b.who.dress || WEAR[who], ...b.who, look: 'hero', mood }); for (const e of b.extra || []) if (e.id !== who) cast.push(e); for (const e of extra || []) cast.push(e);
+      if (!b.none) cast.push(h); if (who && b.who && (WEAR[who] || who.startsWith('hero'))) cast.push({ id: who, dress: b.who.dress || (civil && IN_TOWN[who]) || WEAR[who], ...b.who, look: 'hero', mood }); for (const e of b.extra || []) if (e.id !== who) cast.push(e); for (const e of extra || []) cast.push(e);
       await t.cast(cast); if (mine !== token) return; const cam = { ...b[mode] }; if (mode === 'scene') cam.eye = cam.eye.map((v, i) => v + (cam.at[i] - v) * 0.27); t.frame({ ...cam, side: mode === 'page' ? 0.34 : 0, to: { eye: cam.eye.map((v, i) => v + (cam.at[i] - v) * 0.06 + (i === 0 ? 0.12 : 0)), at: cam.at }, t: 26 }); t.start();
     } catch (e) { console.error('stage', e); }
     if (mine !== token) return; load.classList.remove('on'); fade(false); if (who && mode === 'scene') t.person(who)?.say(3.2); });

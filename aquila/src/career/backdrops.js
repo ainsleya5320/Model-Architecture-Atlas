@@ -8,6 +8,8 @@ export const WEAR = {
   ferox: { base: 'officer', metal: '#8f8b84', leather: '#7a4f30', wrap: ['#4d1712'], sash: '#3a2a20' }, dagomar: { base: 'tunic', tunic: ['#4c5440'] }, hermes: { base: 'robe', tunic: ['#c9bda0', { color: '#3d5a6e', from: 0, to: 12 }] }, labeo: { base: 'officer', metal: '#a9793f', leather: '#8f7a5a', wrap: ['#3c3a2c'], sash: '#5b3d24' }, varenus: { base: 'tunic', tunic: ['#7a2438', { color: '#c29a4a', from: 0, to: 14 }] }, philon: 'greek', bostar: { base: 'tunic', tunic: ['#cfc6b2'] }, sabinus: { base: 'tunic', tunic: ['#6d6a58'] }, chelidon: { base: 'stola', tunic: ['#3f5f6a', { color: '#b58a3c', from: 0, to: 16 }] },
   boy: { base: 'tunic', tunic: ['#ddd3be', { color: '#5b1c3c', from: 0, to: 16 }] }, girl: { base: 'stola', tunic: ['#c9a36a'] }, old1: 'robe', man1: 'tunic', woman1: 'palla',
 };
+/** What the soldiers wear inside the city, where nobody goes about in armour. */
+export const IN_TOWN = { felix: 'toga', ferox: { base: 'tunic', tunic: ['#7d2018'] }, labeo: { base: 'tunic', tunic: ['#6f6448'] } };
 /** The faces of clients: people not otherwise in the story, and never the player's own. */
 export function clientFace(kind, mine) {
   const spare = [0, 1, 2, 3].filter((i) => i !== mine).map((i) => 'hero' + i), T = (a, more = {}) => ({ base: 'tunic', tunic: [a], ...more });

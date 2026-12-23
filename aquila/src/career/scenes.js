@@ -289,7 +289,7 @@ export const SCENES = {
     options: () => [
       { label: 'Fall on your sword', hint: '', go: (s) => { record(s, 'Dies by his own hand after the last defeat.', 'bad'); C.finish(s, 'fallen'); return 'They were not, as it turns out, for you.'; } },
       { label: 'Wait for them', hint: '', go: (s) => { if (s.career.people.felix.rel > 20 || roll(s, 0.35)) { record(s, 'Is pardoned by his enemies.', ''); C.finish(s, 'pardoned'); return 'It is Felix, alone. He sits down across from you and says nothing for a while. “She would have wanted it,” he says finally. You live to be very old, in Massilia, and are pointed out to visitors.'; } record(s, 'Is killed after the last defeat.', 'bad'); C.finish(s, 'fallen'); return 'You put on a clean toga. It matters, how one is found.'; } }] },
-  weary: { pic: 'camp', title: 'The fifth winter', text: (s) => `Nobody under twenty can remember what it is about. There is no corn in Italy, and the same fields have been burned by both sides, in turn, very fairly.
+  weary: { pic: 'camp', who: 'claudia', title: 'The fifth winter', text: (s) => `Nobody under twenty can remember what it is about. There is no corn in Italy, and the same fields have been burned by both sides, in turn, very fairly.
 
 Claudia has come out from Rome in a closed carriage with a proposal, because no man on either side could be found who was willing to be seen carrying it.`,
     options: (s) => { const n = R.townsOf(s, PLAYER).length, m = R.townsOf(s, REPUBLIC).length, strong = n >= m; return [

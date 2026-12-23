@@ -40,7 +40,7 @@ function skinGeometry(K, part, points, scale, { keep = null, bones = null } = {}
   for (let i = 0; i < n * 3; i++) P[i] = points[i] * scale;
   for (let t = 0; t < all.length; t += 3) { const a = corner[all[t]] * 3, b = corner[all[t + 1]] * 3, c = corner[all[t + 2]] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const k of [a, b, c]) { nor[k] += x; nor[k + 1] += y; nor[k + 2] += z; } }
   const m = corner.length, pos = new Float32Array(m * 3), nn = new Float32Array(m * 3), uu = new Float32Array(m * 2);
-  for (let i = 0; i < m; i++) { const k = corner[i] * 3, l = Math.hypot(nor[k], nor[k + 1], nor[k + 2]) || 1; for (let q = 0; q < 3; q++) { pos[i * 3 + q] = P[k + q]; nn[i * 3 + q] = nor[k + q] / l; } uu[i * 2] = uv[i * 2] / 65535; uu[i * 2 + 1] = uv[i * 2 + 1] / 65535; }
+  for (let i = 0; i < m; i++) { const k = corner[i] * 3, l = Math.hypot(nor[k], nor[k + 1], nor[k + 2]) || 1; const sink = part === 'skin' && P[k + 1] > 1.34 && P[k + 1] < 1.5 && Math.abs(P[k]) < 0.26 ? 0.013 * Math.min(1, Math.max(0, (Math.hypot(P[k], P[k + 2] + 0.02) - 0.075) / 0.05)) : 0; for (let q = 0; q < 3; q++) { pos[i * 3 + q] = P[k + q] - nor[k + q] / l * sink; nn[i * 3 + q] = nor[k + q] / l; } uu[i * 2] = uv[i * 2] / 65535; uu[i * 2 + 1] = uv[i * 2 + 1] / 65535; }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uu, 2));
   if (p.bone !== undefined) {
     const b = K.people.get(p.bone), w = K.people.get(p.weight), si = new Uint16Array(m * 4), sw = new Float32Array(m * 4);
@@ -80,7 +80,7 @@ function band(cloth, y, high, rig, thick = 0.006) {
 function shoes(skin, K, scale, points, bones, top) {
   const p = K.people.meta.parts.skin, corner = K.people.get(p.corner), tri = K.people.get(p.tri), n = p.points, P = Float32Array.from(points, (v) => v * scale), low = (i) => P[i * 3 + 1] < top, nb = Array.from({ length: n }, () => []), T = [];
   for (let t = 0; t < tri.length; t += 3) { const v = [0, 1, 2].map((k) => corner[tri[t + k]]); if (!v.every(low)) continue; T.push(...v); for (let k = 0; k < 3; k++) nb[v[k]].push(v[(k + 1) % 3], v[(k + 2) % 3]); }
-  for (let it = 0; it < 26; it++) { const o = P.slice(); for (let i = 0; i < n; i++) if (nb[i].length > 6 && P[i * 3 + 2] > 0.04) for (let q = 0; q < 3; q++) { let s = 0; for (const j of nb[i]) s += o[j * 3 + q]; P[i * 3 + q] = o[i * 3 + q] * 0.4 + s / nb[i].length * 0.6; } }
+  for (let it = 0; it < 90; it++) { const o = P.slice(); for (let i = 0; i < n; i++) if (nb[i].length > 6 && P[i * 3 + 2] > 0.04) for (let q = 0; q < 3; q++) { let s = 0; for (const j of nb[i]) s += o[j * 3 + q]; P[i * 3 + q] = o[i * 3 + q] * 0.4 + s / nb[i].length * 0.6; } }
   const map = new Map(), pos = [], idx = [], from = []; for (const v of T) { if (!map.has(v)) { map.set(v, from.length); from.push(v); pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); } idx.push(map.get(v)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const N = g.attributes.normal, A = g.attributes.position; for (let i = 0; i < A.count; i++) { const f = A.getZ(i) > 0.08 ? 0.013 : 0.007; A.setXYZ(i, A.getX(i) + N.getX(i) * f, Math.max(0.002, A.getY(i) + N.getY(i) * f), A.getZ(i) + N.getZ(i) * f); }
   const b = K.people.get(p.bone), w = K.people.get(p.weight), si = new Uint16Array(from.length * 4), sw = new Float32Array(from.length * 4); from.forEach((v, i) => { let s = 0; for (let q = 0; q < 4; q++) s += w[v * 4 + q]; for (let q = 0; q < 4; q++) { si[i * 4 + q] = bones[b[v * 4 + q]]; sw[i * 4 + q] = w[v * 4 + q] / s; } });
@@ -110,15 +110,15 @@ export function clothMaterial(K, { color = '#d9d0bd', stripe = null, rough = 0.9
 }
 
 // ---------- what they wear ----------
-export const PURPLE = '#5b1c3c', WHITE = '#e6dfcf';
+export const PURPLE = '#5b1c3c', WHITE = '#d2c8b4';
 /** Named outfits: which suit of clothes, its colours, and what else. */
 export const DRESS = {
-  toga: { suit: 'toga', tunic: ['#ece5d6', { color: PURPLE, from: 0, to: 20 }], wrap: [WHITE], shoe: '#6b2a1c' },
-  praetexta: { suit: 'toga', tunic: ['#ece5d6', { color: PURPLE, from: 0, to: 26 }], wrap: [WHITE, { color: PURPLE, from: 4, to: 62 }], shoe: '#7c2018' },
-  candida: { suit: 'toga', tunic: ['#f3efe6', { color: PURPLE, from: 0, to: 20 }], wrap: ['#f6f3ec'], shoe: '#6b2a1c' },
+  toga: { suit: 'toga', tunic: ['#dbd1bd', { color: PURPLE, from: 0, to: 20 }], wrap: [WHITE], shoe: '#4a2016' },
+  praetexta: { suit: 'toga', tunic: ['#dbd1bd', { color: PURPLE, from: 0, to: 26 }], wrap: [WHITE, { color: PURPLE, from: 4, to: 62 }], shoe: '#5e1a12' },
+  candida: { suit: 'toga', tunic: ['#f3efe6', { color: PURPLE, from: 0, to: 20 }], wrap: ['#f1ece2'], shoe: '#4a2016' },
   pulla: { suit: 'toga', tunic: ['#6d6558'], wrap: ['#4a443d'], shoe: '#2c211a' },
-  picta: { suit: 'toga', tunic: ['#5e1a3a', { color: '#a87b2e', from: 0, to: 22 }], wrap: ['#5a1636', { color: '#a87b2e', from: 3, to: 46 }], stars: 1, shoe: '#8c2a1c', wreath: '#c29a3a' },
-  robe: { suit: 'robe', tunic: ['#e2d8c4', { color: PURPLE, from: 0, to: 24 }], belt: '#5b3d24', shoe: '#6b2a1c' },
+  picta: { suit: 'toga', tunic: ['#5e1a3a', { color: '#a87b2e', from: 0, to: 22 }], wrap: ['#5a1636', { color: '#a87b2e', from: 3, to: 46 }], stars: 1, shoe: '#6e1f14', wreath: '#c29a3a' },
+  robe: { suit: 'robe', tunic: ['#e2d8c4', { color: PURPLE, from: 0, to: 24 }], belt: '#5b3d24', shoe: '#4a2016' },
   tunic: { suit: 'tunic', tunic: ['#b7a27c'], belt: '#4b3422', shoe: '#4e3826' },
   dark: { suit: 'tunic', tunic: ['#5a4a3a'], belt: '#2f2218', shoe: '#33261b' },
   greek: { suit: 'robe', tunic: ['#c9bfa9', { color: '#3d5a6e', from: 0, to: 9 }], belt: '#6b5236', shoe: '#5a4230' },
@@ -138,19 +138,19 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
 
   // skin: what the clothes leave bare
   const long = D.suit && !/^(tunic|robe)$/.test(D.suit), top = D.armour ? 9 : 0, mainOf = K.people.get(K.people.meta.parts.skin.bone), nameOf = K.people.meta.bones;
-  const keep = D.armour ? (v, P) => /^(Head|neck_01)$/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.41 && Math.abs(P[v * 3]) < 0.13) : (v, P) => !(P[v * 3 + 1] < 0.115 && D.shoe) && !(long && P[v * 3 + 1] < 0.3 && P[v * 3 + 1] > 0.2) && (P[v * 3 + 1] < 1.0 || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.42 && Math.abs(P[v * 3]) < 0.14)); void top;
+  const keep = D.armour ? (v, P) => /^(Head|neck_01)$/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.41 && Math.abs(P[v * 3]) < 0.13) : (v, P) => !(P[v * 3 + 1] < 0.115 && D.shoe) && !(long && P[v * 3 + 1] < 0.3 && P[v * 3 + 1] > 0.2) && (P[v * 3 + 1] < 1.0 || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.4 && Math.abs(P[v * 3]) < 0.175)); void top;
   const skinMat = new THREE.MeshPhysicalMaterial({ map: await K.tex('skin_' + who.skin), roughness: 0.56, specularIntensity: 0.55, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new THREE.Color('#c98a6a') });
   const skin = add(skinGeometry(K, 'skin', points, scale, { keep, bones }), skinMat); morphs.push(skin);
 
   // what sits on the head turns with it
   const head = new THREE.Group(), H = bone('Head'), inv = rig.boneMat.Head.clone().invert(); head.applyMatrix4(inv); H.add(head);
-  const cut = async (key, extra = {}) => new THREE.MeshStandardMaterial({ map: await K.tex(key), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.62, ...extra }), tint = new THREE.Color(opts.hair || who.tint);
+  const cut = async (key, extra = {}) => new THREE.MeshStandardMaterial({ map: await K.tex(key), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, ...extra }), tint = new THREE.Color(opts.hair || who.tint);
   const wear = (part, m) => { const o = new THREE.Mesh(skinGeometry(K, part, K.people.get(who.at[part === who.hair ? 'hair' : /^brow/.test(part) ? 'brow' : part]), scale), m); o.castShadow = part === who.hair; o.receiveShadow = true; head.add(o); if (o.geometry.morphAttributes.position) morphs.push(o); return o; };
   const eyes = wear('eyes', new THREE.MeshPhysicalMaterial({ map: await K.tex('eyes_' + who.eyes), roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 0.7 })), balls = splitEyes(eyes, head);
   wear('lash', await cut('lash', { color: 0x1a120c, alphaTest: 0.3 })); wear(who.brows, await cut(who.brows, { color: tint.clone().multiplyScalar(0.75), alphaTest: 0.28 }));
   const covered = D.armour && (D.def?.helmet ?? true) && !D.bareheaded;
   if (!covered) {
-    const m = await cut('hair_' + who.hair, { color: tint, roughness: 0.5, alphaTest: 0.36 }); // the greys were spread about the middle, so the dye must be strong
+    const m = await cut('hair_' + who.hair, { color: tint, roughness: 0.68, alphaTest: 0.3 }); // the greys were spread about the middle, so the dye must be strong
     m.color.multiplyScalar(2.1); const o = wear(who.hair, m); if (opts.bald) o.visible = false; o.userData.hair = true;
   }
   if (who.beard && !opts.shaven) head.add(beardOf(K, points, scale, who.beard, bones));
@@ -175,11 +175,11 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
   const size = opts.size ?? (id === 'boy' ? 0.68 : id === 'girl' ? 0.66 : who.sex === 'f' ? 0.93 : 1); root.scale.setScalar(size); if (id === 'boy' || id === 'girl') bone('Head').scale.setScalar(1.22);
 
   // ---------- life ----------
-  const mixer = new THREE.AnimationMixer(body), seed = (count++ * 0.6180339) % 1; let now = null, blink = 1 + seed * 4, talk = 0, t = seed * 60, gaze = null; const mood = {}, want = {}, turn = { y: 0, x: 0 }, qa = new THREE.Quaternion(), e = new THREE.Euler();
+  const mixer = new THREE.AnimationMixer(body), seed = (count++ * 0.6180339) % 1; let now = null, blink = 1 + seed * 4, talk = 0, t = seed * 60, gaze = null; const mood = {}, want = {}, turn = { y: 0, x: 0 }, qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qe = new THREE.Quaternion(), rootQ = new THREE.Quaternion(), e = new THREE.Euler(), legs = ['thigh_l', 'thigh_r'].map(bone);
   const person = {
     id, root, head, mixer, skeleton, meshes, paint, sex: who.sex, size, bone,
     /** Moves him into one of the motions in civic.glb. */
-    play(name, { fade = 0.35, speed = 1, once = false, at = null } = {}) { const c = K.clips[name]; if (!c) return person; const a = mixer.clipAction(c); if (now === a) { a.timeScale = speed; return person; } a.reset(); a.timeScale = speed; a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.time = at ?? (once ? 0 : seed * c.duration); a.fadeIn(now ? fade : 0).play(); now?.fadeOut(fade); now = a; person.clip = name; return person; },
+    play(name, { fade = 0.35, speed = 1, once = false, at = null } = {}) { const c = K.clips[name]; if (!c) return person; const a = mixer.clipAction(c); if (now === a) { a.timeScale = speed; return person; } a.reset(); a.timeScale = speed; a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.time = at ?? (once ? 0 : seed * c.duration); a.fadeIn(now ? fade : 0).play(); now?.fadeOut(fade); now = a; person.clip = name; person.close = /^(Idle|Spell|Yes)/.test(name) ? 0.075 : 0; return person; },
     face(m) { for (const k of MOODS) want[k] = m?.[k] || 0; return person; },
     say(seconds) { talk = seconds; return person; },
     /** Looks at a point in the world, or straight ahead. */
@@ -187,10 +187,12 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
     settle() { for (const k of MOODS) mood[k] = want[k] || 0; person.update(0.0001); person.update(0.4, true); return person; },
     update(dt, snap = false) {
       t += dt; mixer.update(dt); if (hold && !person.free) for (const [b, q] of hold) b.quaternion.slerp(q, 0.94);
+      if (person.close) legs.forEach((b, i) => { b.parent.getWorldQuaternion(qp); root.getWorldQuaternion(rootQ); qe.setFromAxisAngle(V(0, 0, 1).applyQuaternion(rootQ), (i ? 1 : -1) * person.close); const q = qe.multiply(b.getWorldQuaternion(qa)); b.quaternion.copy(qp.invert().multiply(q)); }); // the motions stand like fighting men: feet nearer together
       const k = snap ? 1 : 1 - Math.exp(-dt * 5); let wy = Math.sin(t * 0.31 + seed * 9) * 0.05, wx = Math.sin(t * 0.23 + seed * 5) * 0.025;
       if (gaze) { root.updateWorldMatrix(true, false); const h = V(0, 1.68, 0).applyMatrix4(root.matrixWorld), d = gaze.clone().sub(h), inv = root.getWorldQuaternion(qa).invert(); d.applyQuaternion(inv); wy = Math.atan2(d.x, d.z); wx = -Math.atan2(d.y, Math.hypot(d.x, d.z)); if (Math.abs(wy) > 2) wy = 0; }
       turn.y += (wy - turn.y) * k; turn.x += (wx - turn.x) * k; const hy = THREE.MathUtils.clamp(turn.y * 0.75, -0.95, 0.95), hx = THREE.MathUtils.clamp(turn.x * 0.7, -0.4, 0.45); body.updateWorldMatrix(true, false);
-      for (const [n, s] of [['neck_01', 0.4], ['Head', 0.6]]) { const b = bone(n), p = b.parent.getWorldQuaternion(new THREE.Quaternion()), r = root.getWorldQuaternion(new THREE.Quaternion()), world = r.clone().multiply(new THREE.Quaternion().setFromEuler(e.set(hx * s, hy * s, 0, 'YXZ'))).multiply(r.clone().invert()), w = b.getWorldQuaternion(new THREE.Quaternion()); b.quaternion.copy(p.invert().multiply(world).multiply(w)); b.updateWorldMatrix(false, false); }
+      root.getWorldQuaternion(rootQ); // his head is held level, whatever his back is doing, and turned to what he looks at
+      for (const [n, s, own] of [['neck_01', 0.45, 0.6], ['Head', 1, 0.86]]) { const b = bone(n); b.parent.getWorldQuaternion(qp); qa.copy(rootQ).multiply(qe.setFromEuler(e.set(hx * s + (n === 'Head' ? -0.02 : 0.06), hy * s, 0, 'YXZ'))).multiply(rig.boneQuat[n]); qa.premultiply(qp.invert()); b.quaternion.slerp(qa, own); b.updateWorldMatrix(false, false); }
       for (const b of balls) b.rotation.set(THREE.MathUtils.clamp(turn.x * 0.3, -0.25, 0.25), THREE.MathUtils.clamp(turn.y * 0.3, -0.35, 0.35) + Math.sin(t * 0.7 + seed * 20) * 0.03 * (gaze ? 0.3 : 1), 0, 'YXZ');
       blink -= dt; if (blink < -0.16) blink = 1.6 + ((t * 7.13 + seed) % 1) * 4.2; if (talk > 0) talk -= dt;
       const shut = blink < 0 ? Math.sin(-blink / 0.16 * Math.PI) : 0, jaw = talk > 0 ? Math.max(0, Math.sin(t * 13 + seed) * 0.35 + Math.sin(t * 21.7) * 0.25 + Math.sin(t * 5.3) * 0.2 + 0.18) : 0;

@@ -121,3 +121,11 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind }) {
   };
   return group;
 }
+
+/** A few trees where they are wanted, for the career's scenes. list: {x, y, z, kind 0-3, height, tint}. */
+export function plantTrees(maps, list, wind = { value: 0 }) {
+  const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), n = list.length, where = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), kind = new THREE.InstancedBufferAttribute(new Float32Array(n), 1), m = new THREE.Matrix4(), col = new THREE.Color();
+  card.setAttribute('iTree', where); card.setAttribute('iKind', kind); const mesh = new THREE.InstancedMesh(card, material(maps, wind), n), patch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade(), n), group = new THREE.Group(); mesh.frustumCulled = patch.frustumCulled = false; patch.renderOrder = 1; group.add(patch, mesh);
+  list.forEach((t, i) => { const size = t.height * SHEET.trees[t.kind].frame, v = t.tint ?? 1.2; where.setXYZW(i, t.x, (t.y || 0) - 0.05, t.z, i * 2.4); kind.setX(i, t.kind); mesh.setMatrixAt(i, m.makeScale(size, size, size)); mesh.setColorAt(i, col.setRGB(v, v, v * 0.95)); patch.setMatrixAt(i, m.makeScale(t.height, 1, t.height).setPosition(t.x, (t.y || 0) + 0.03, t.z)); });
+  return group;
+}

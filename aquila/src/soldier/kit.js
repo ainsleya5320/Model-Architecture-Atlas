@@ -36,21 +36,21 @@ const drape = (r, t, th, top, slope = 0.3) => { let out = r(t, th); for (let y =
 
 // ---------------------------------------------------------------- cloth
 /** Knee-length tunic skirt hanging from the waist. */
-export function tunicSkirt(mb, { top = 1.07, hem = 0.67, flare = 0.05, ease = 0.02, tint = TINT.cloth, tile = 'cloth' } = {}) {
+export function tunicSkirt(mb, { top = 1.07, hem = 0.67, flare = 0.05, ease = 0.02, tint = TINT.cloth, tile = 'cloth', follow = 0.3 } = {}) {
   const { hips, torso } = ctx(mb);
   const B = mb.rig.boneIndex;
   const hemR = (th) => hips(0.86, th) + ease; // widest girth, kept constant below the hips so the skirt hangs
   loft(mb, {
-    origin: ZERO, axis: UP, ref: FRONT, t0: top, t1: hem, rows: 9, segs: 32, tile, tint, uv: [5, 3],
+    origin: ZERO, axis: UP, ref: FRONT, t0: top, t1: hem, rows: 9, segs: 44, tile, tint, uv: tile === 'cloth' ? [11, 5] : [5, 3],
     radius: (t, th) => {
       const fall = clamp((top - t) / (top - hem), 0, 1);
       const body = t > 0.9 ? Math.max(hips(t, th), torso(t, th)) + ease : hemR(th);
-      const folds = 0.006 * Math.sin(th * 11) * fall;
+      const folds = (0.0085 * Math.sin(th * 11 + 1.6 * Math.sin(th * 2 + 1)) + 0.004 * Math.sin(th * 19 + 2)) * smooth(fall, 0.05, 0.9);
       return Math.max(body, lerp(body, hemR(th), smooth(fall, 0.25, 0.6))) + flare * fall * fall * (1 - 0.35 * smooth(Math.cos(th), 0.3, 1)) + folds;
     },
     weights: (p, t) => {
       if (t > 0.98) return upper(mb)(p);
-      const leg = clamp((0.95 - t) / 0.3, 0, 0.82), l = smooth(p.x, -0.07, 0.07);
+      const leg = clamp((0.95 - t) / follow, 0, 0.82), l = smooth(p.x, -0.07, 0.07);
       return [[B.pelvis, 1 - leg], [B.thigh_l, leg * l], [B.thigh_r, leg * (1 - l)]];
     },
   });
@@ -63,7 +63,7 @@ export function sleeves(mb, { from = 0.15, to = 0.33, ease = 0.013, tint = TINT.
     const axis = new V3(s, 0, 0), origin = new V3(0, 1.441, -0.062);
     const arm = bodyProfile(mb.rig, { origin, axis, ref: UP, bones: ['upperarm_' + L, 'clavicle_' + L], segs: 20, slab: 0.04 });
     loft(mb, {
-      origin, axis, ref: UP, t0: from, t1: to, rows: 6, segs: 18, tile, tint, uv: [2, 1],
+      origin, axis, ref: UP, t0: from, t1: to, rows: 6, segs: 18, tile, tint, uv: tile === 'cloth' ? [5, 3] : [2, 1],
       radius: (t, th) => { const k = (t - from) / (to - from); return Math.min(arm(t, th), lerp(0.072, 0.062, k)) + ease + 0.007 * k + 0.0025 * Math.sin(th * 6 + t * 30) * k; },
       weights: upper(mb),
     });
@@ -71,25 +71,10 @@ export function sleeves(mb, { from = 0.15, to = 0.33, ease = 0.013, tint = TINT.
 }
 
 /** Neck scarf (focale): hides the join between head and body. */
-/** Smooth skin over the mannequin's elbow joints (the rig's ball-joint seams read as a toy otherwise). */
-export function elbows(mb, { from = 0.36, to = 0.6, thick = 0.052 } = {}) {
-  for (const s of [1, -1]) {
-    const L = s > 0 ? 'l' : 'r';
-    const axis = new V3(s, 0, 0), origin = new V3(0, 1.441, -0.067);
-    const arm = bodyProfile(mb.rig, { origin, axis, ref: UP, bones: ['upperarm_' + L, 'lowerarm_' + L], segs: 20, slab: 0.03 });
-    const smooth = (t, th) => (arm(t - 0.05, th) + arm(t - 0.025, th) + arm(t, th) + arm(t + 0.025, th) + arm(t + 0.05, th)) / 5;
-    loft(mb, {
-      origin, axis, ref: UP, t0: from, t1: to, rows: Math.round((to - from) / 0.03), segs: 16, tile: 'skin', tint: TINT.skin, uv: [1, 1],
-      radius: (t, th) => { const k = Math.min(1, (t - from) / 0.05, (to - t) / 0.05); return Math.min(smooth(t, th), t < 0.36 ? thick : 0.052) + 0.004 * k - 0.005 * (1 - k); },
-      weights: upper(mb),
-    });
-  }
-}
-
 export function scarf(mb, { tint = TINT.cloth } = {}) {
   const B = mb.rig.boneIndex;
   loft(mb, {
-    origin: new V3(0, 0, -0.012), axis: UP, ref: FRONT, t0: 1.452, t1: 1.552, rows: 4, segs: 20, tile: 'cloth', tint, uv: [2, 0.6],
+    origin: new V3(0, 0, -0.012), axis: UP, ref: FRONT, t0: 1.452, t1: 1.552, rows: 4, segs: 20, tile: 'cloth', tint, uv: [5, 1.4],
     radius: (t, th) => {
       const k = (t - 1.452) / 0.1, bulge = Math.sin(k * Math.PI);
       const rx = lerp(0.098, 0.068, k), rz = lerp(0.09, 0.078, k);
@@ -126,7 +111,7 @@ export function breeches(mb, { to = 0.4, color = [0.36, 0.3, 0.24] } = {}) {
     const origin = new V3(0.089 * s, 0, -0.005);
     const leg = bodyProfile(mb.rig, { origin, axis: UP, ref: FRONT, bones: ['thigh_' + L, 'calf_' + L], segs: 20, slab: 0.04 });
     loft(mb, {
-      origin, axis: UP, ref: FRONT, t0: 0.69, t1: to, rows: 8, segs: 16, tile: 'cloth', color, uv: [2, 2], uvOffset: [s * 0.3, 0],
+      origin, axis: UP, ref: FRONT, t0: 0.69, t1: to, rows: Math.round((0.69 - to) / 0.036), segs: 16, tile: 'cloth', color, uv: [4, 5], uvOffset: [s * 0.3, 0],
       radius: (t, th) => (leg(t - 0.03, th) + leg(t, th) + leg(t + 0.03, th)) / 3 + lerp(0.013, 0.002, smooth(t, 0.48, 0.6)) + 0.002 * Math.sin(th * 5 + t * 50), // (close where the skirt covers them, or they come through it)
       weights: legwear(mb, L),
     });
@@ -137,7 +122,7 @@ export function breeches(mb, { to = 0.4, color = [0.36, 0.3, 0.24] } = {}) {
 export function tunicBody(mb, { top = 1.395, bottom = 1.05, ease = 0.016, tint = TINT.cloth, tile = 'cloth' } = {}) {
   const { chest, torso } = ctx(mb);
   loft(mb, {
-    origin: ZERO, axis: UP, ref: FRONT, t0: top, t1: bottom, rows: 9, segs: 32, tile, tint, uv: [5, 3],
+    origin: ZERO, axis: UP, ref: FRONT, t0: top, t1: bottom, rows: 9, segs: 32, tile, tint, uv: tile === 'cloth' ? [11, 5] : [5, 3],
     radius: (t, th) => lerp(shirt(t, th, chest, torso), hang(t, th, torso), smooth(1.38 - t, 0, 0.08)) + ease + (0.003 + 0.004 * smooth(1.3 - t, 0, 0.2)) * Math.sin(th * 9 + 1.5 * Math.sin(th * 2) + t * 3) * smooth(1.4 - t, 0, 0.1),
     weights: upper(mb),
   });
@@ -176,13 +161,6 @@ function shoulderTop(mb) {
     }
     return best || nearY;
   });
-}
-
-/** Bare skin over the trunk, in one piece: the body beneath is jointed like a doll at the waist and shoulders. */
-export function bareTrunk(mb) {
-  const { chest, torso } = ctx(mb), even = (t, th) => { let r = 0; for (const d of [-0.03, -0.015, 0, 0.015, 0.03]) r += t + d > 1.36 ? Math.min(chest(t + d, th), torsoCap(t + d, th, torso)) : torso(t + d, th); return r / 5; };
-  loft(mb, { origin: ZERO, axis: UP, ref: FRONT, t0: 1.415, t1: 0.99, rows: 20, segs: 40, tile: 'skin', tint: TINT.skin, uv: [2, 1.2], radius: (t, th) => even(t, th) + 0.003, weights: upper(mb) });
-  yoke(mb, { tile: 'skin', tint: TINT.skin, lift: 0.004, under: 0.005, uv: [2, 0.6] });
 }
 
 /** Collar piece spanning neck to shoulder tips, closing the gap between a garment's body and its sleeves. */
@@ -267,7 +245,7 @@ export function segmentata(mb) {
 /** Mail shirt (lorica hamata) to the upper thigh with short sleeves. */
 export function mail(mb) {
   tunicBody(mb, { bottom: 1.04, ease: 0.024, tint: TINT.none, tile: 'mail' });
-  tunicSkirt(mb, { top: 1.06, hem: 0.8, flare: 0.012, ease: 0.026, tint: TINT.none, tile: 'mail' });
+  tunicSkirt(mb, { top: 1.06, hem: 0.8, flare: 0.022, ease: 0.032, follow: 0.18, tint: TINT.none, tile: 'mail' });
   sleeves(mb, { from: 0.14, to: 0.29, ease: 0.024, tint: TINT.none, tile: 'mail' });
 }
 
@@ -278,10 +256,10 @@ export function cuirass(mb, gilt = null) {
 }
 
 /** Belt, optionally with the legionary's studded apron straps. */
-export function belt(mb, { y = 1.02, apron = false, width = 0.05 } = {}) {
-  const { torso } = ctx(mb);
+export function belt(mb, { y = 1.02, apron = false, width = 0.05, over = 0.043 } = {}) {
+  const { torso, hips } = ctx(mb);
   const B = mb.rig.boneIndex;
-  const r = (t, th) => torso(t, th) + 0.043;
+  const r = (t, th) => Math.max(torso(y, th), hips(y, th)) + over;
   loft(mb, { origin: ZERO, axis: UP, ref: FRONT, t0: y + width / 2, t1: y - width / 2, rows: 1, segs: 28, tile: 'leather', uv: [3, 0.3], radius: r, weights: nearest(mb, torso) });
   // buckle plate
   addProp(mb, new THREE.BoxGeometry(0.05, 0.042, 0.008), place([0, y, r(y, 0) + 0.003]), 'pelvis', 'bronze', { uvScale: [0.3, 0.3] });
@@ -295,9 +273,46 @@ export function belt(mb, { y = 1.02, apron = false, width = 0.05 } = {}) {
   }
 }
 
-/** Leather footwear following the foot and ankle. */
-export function shoes(mb, { height = 0.17 } = {}) {
-  addShell(mb, (bone, x, y) => (/^(foot|ball)_/.test(bone) || /^calf_/.test(bone)) && y < height, 0.007, 'leather', { uvScale: 5 });
+// The foot points along +z, its sole on the ground; its middle runs a little outside the line of the shin.
+const SOLE = 0.012, footOf = (mb, L, s) => bodyProfile(mb.rig, { origin: new V3(0.103 * s, 0.025, 0), axis: FRONT, ref: UP, bones: ['foot_' + L, 'ball_' + L], segs: 24, slab: 0.016 });
+const ankleOf = (mb, L, s) => bodyProfile(mb.rig, { origin: new V3(0.096 * s, 0, -0.035), axis: UP, ref: FRONT, bones: ['calf_' + L, 'foot_' + L], segs: 20, slab: 0.02 });
+const footwear = (mb, L) => { const r = mb.region('foot_' + L, new RegExp(`^(foot|ball|calf)_${L}$`)); return (p) => mb.softWeights(p, r, 0.02); };
+/** A leather sole cut to the outline of the foot. */
+function sole(mb, L, s, color) {
+  const { position: P, dominant, count } = mb.rig.body, foot = [mb.rig.boneIndex['foot_' + L], mb.rig.boneIndex['ball_' + L]], Z0 = -0.097, Z1 = 0.168, N = 9, rows = Array.from({ length: N + 1 }, () => [9, -9]);
+  for (let i = 0; i < count; i++) if (foot.includes(dominant[i]) && P[i * 3 + 1] < 0.04) { const x = P[i * 3], j = Math.round(((P[i * 3 + 2] - Z0) / (Z1 - Z0)) * N); if (rows[j]) { rows[j][0] = Math.min(rows[j][0], x); rows[j][1] = Math.max(rows[j][1], x); } }
+  const side = (z, k) => { const f = clamp((z - Z0) / (Z1 - Z0), 0, 1) * N, j = Math.min(N - 1, Math.floor(f)); return lerp(rows[j][k], rows[j + 1][k], f - j); };
+  // from the middle of the top, out to the rim, down, and in again underneath
+  const IN = [0, 1, 1, 0], Y = [SOLE - 0.004, SOLE, -0.006, -0.006];
+  surface(mb, { rows: 3, segs: 26, tile: 'leather', color, uv: [2, 0.4], weights: footwear(mb, L), point: (u, v, out) => {
+    const a = u * TAU, k = v * 3, n = Math.min(2, Math.floor(k)), f = k - n, wide = lerp(IN[n], IN[n + 1], f), z = lerp(Z0, Z1, 0.5 + 0.5 * Math.cos(a)), mid = (side(z, 0) + side(z, 1)) / 2, half = (side(z, 1) - side(z, 0)) / 2;
+    return out.set(mid + Math.sign(Math.sin(a)) * Math.min(1, Math.abs(Math.sin(a)) * 1.7) * (half + 0.004) * wide, lerp(Y[n], Y[n + 1], f), lerp(0.03, z + 0.004 * Math.cos(a), wide));
+  } });
+}
+/** A soldier's open boots (caligae): a sole, a cup at the heel, and straps laced up the instep and about the ankle. */
+export function caligae(mb, { color = [1, 0.86, 0.72] } = {}) {
+  for (const s of [1, -1]) {
+    const L = s > 0 ? 'l' : 'r', bare = footOf(mb, L, s), foot = (t, th) => Math.max(bare(t - 0.008, th), bare(t, th), bare(t + 0.008, th), bare(t, th - 0.2), bare(t, th + 0.2)), ankle = ankleOf(mb, L, s), W = footwear(mb, L), leather = { tile: 'leather', color, weights: W };
+    sole(mb, L, s, color);
+    const strap = (z, wide, lean, arc = 2.05) => surface(mb, { ...leather, rows: 1, segs: 12, uv: [1, 0.1], point: (u, v, out) => { const th = lerp(-arc, arc, u), t = z + (v - 0.5) * wide - lean * Math.abs(th), r = foot(t, th) + 0.0035 + 0.002 * Math.sin(v * Math.PI); return out.set(0.103 * s - Math.sin(th) * r, 0.025 + Math.cos(th) * r, t); } });
+    strap(0.112, 0.014, 0.004); strap(0.086, 0.013, 0.012); strap(0.06, 0.013, 0.018); strap(0.036, 0.013, 0.022, 1.9);
+    for (const [y, wide] of [[0.1, 0.014], [0.128, 0.013], [0.157, 0.016]]) loft(mb, { ...leather, origin: new V3(0.096 * s, 0, -0.035), axis: UP, ref: FRONT, t0: y + wide / 2, t1: y - wide / 2, rows: 1, segs: 16, uv: [2, 0.1], radius: (t, th) => ankle(t, th) + 0.004 });
+    // the lace up the middle, and the strip up the heel
+    surface(mb, { ...leather, rows: 6, segs: 2, uv: [0.12, 1], point: (u, v, out) => { const t = lerp(0.118, 0.012, v), th = (u - 0.5) * 0.36, r = foot(t, th) + 0.0055; return out.set(0.103 * s - Math.sin(th) * r, 0.025 + Math.cos(th) * r, t); } });
+    for (const th0 of [0, Math.PI]) loft(mb, { ...leather, origin: new V3(0.096 * s, 0, -0.035), axis: UP, ref: FRONT, t0: 0.165, t1: th0 ? 0.05 : 0.092, rows: 4, segs: 2, arc: [th0 - 0.2, th0 + 0.2], uv: [0.12, 1], radius: (t, th) => ankle(t, th) + 0.0055 });
+    addShell(mb, (bone, x, y, z) => Math.sign(x) === s && /^(foot|calf)_/.test(bone) && y < 0.07 && y > 0.004 && z < -0.045 + y * 0.35, 0.004, 'leather', { uvScale: 5, color });
+  }
+}
+/** Closed shoes of soft hide, drawn in at the ankle. */
+export function shoes(mb, { height = 0.185, color } = {}) {
+  for (const s of [1, -1]) {
+    const L = s > 0 ? 'l' : 'r', foot = footOf(mb, L, s), ankle = ankleOf(mb, L, s), W = footwear(mb, L), Z0 = -0.104, Z1 = 0.176;
+    const even = (t, th) => { let r = 0; for (const d of [-0.016, 0, 0.016]) for (const a of [-0.3, 0, 0.3]) r += Math.min(foot(clamp(t + d, -0.09, 0.15), th + a), 0.075); return r / 9; };
+    sole(mb, L, s, color);
+    loft(mb, { origin: new V3(0.103 * s, 0.025, 0), axis: FRONT, ref: UP, t0: Z1, t1: Z0, rows: 12, segs: 16, tile: 'leather', color, uv: [2, 2], weights: W,
+      radius: (t, th) => { const end = t > 0.13 ? (t - 0.13) / (Z1 - 0.13) : t < -0.07 ? (-0.07 - t) / (-0.07 - Z0) : 0; return (even(t, th) + 0.0075 + 0.0015 * Math.sin(t * 160 + th)) * Math.sqrt(Math.max(0.002, 1 - end * end)); } });
+    loft(mb, { origin: new V3(0.096 * s, 0, -0.035), axis: UP, ref: FRONT, t0: height, t1: 0.06, rows: 6, segs: 16, tile: 'leather', color, uv: [2, 1], weights: W, radius: (t, th) => (ankle(t - 0.01, th) + ankle(t + 0.01, th)) / 2 * (t < 0.08 ? 0.93 : 1) + 0.008 + 0.0025 * Math.sin(t * 190 + th * 2) + 0.004 * smooth(t, height - 0.02, height) });
+  }
 }
 
 /** Bronze greaves: a shaped plate round each shin, highest over the knee, with a rolled edge. */
@@ -305,7 +320,7 @@ export function greaves(mb) {
   for (const s of [1, -1]) {
     const L = s > 0 ? 'l' : 'r', origin = new V3(0.089 * s, 0, -0.005), calf = 'calf_' + L;
     const leg = bodyProfile(mb.rig, { origin, axis: UP, ref: FRONT, bones: [calf], segs: 20, slab: 0.04 });
-    const point = (th, t, out, extra = 0) => { const r = leg(clamp(t, 0.13, 0.44), th) + 0.013 + extra; return out.set(origin.x + Math.sin(th) * r, t, origin.z + Math.cos(th) * r); };
+    const point = (th, t, out, extra = 0) => { const r = (leg(clamp(t - 0.02, 0.13, 0.41), th) + leg(clamp(t + 0.02, 0.13, 0.41), th)) / 2 + 0.008 + extra; return out.set(origin.x + Math.sin(th) * r, t, origin.z + Math.cos(th) * r); };
     const top = (th) => 0.425 + 0.075 * smooth(Math.cos(th), 0.1, 1), low = (th) => 0.12 + 0.012 * (1 - Math.cos(th));
     surface(mb, { rows: 9, segs: 22, weights: calf, tile: 'bronze', uv: [2, 1], point: (u, v, out) => { const th = u * TAU; return point(th, lerp(top(th), low(th), v), out, 0.004 * smooth(Math.cos(th), 0.75, 1)); } });
     for (const [edge, d] of [[top, -0.012], [low, 0.012]]) surface(mb, { rows: 2, segs: 22, weights: calf, tile: 'bronze', uv: [2, 0.05], point: (u, v, out) => { const th = u * TAU; return point(th, edge(th) + d * (d < 0 ? v : 1 - v), out, 0.005 * Math.sin(v * Math.PI) + 0.003); } });
@@ -344,7 +359,7 @@ export function helmet(mb, { style = 'imperial', tile = 'steel', crest = null, c
     return out.set(c.x + Math.sin(th) * r, y, c.z + Math.cos(th) * r);
   };
   // bowl
-  surface(mb, { rows: 9, segs: 28, weights: 'Head', tile, uv: [2, 1], point: (u, v, out) => { const th = u * TAU; return shell(th, lerp(c.y + ry * 0.999, rim(th), v), out); } });
+  surface(mb, { rows: 9, segs: 28, weights: 'Head', tile, uv: [2, 1], point: (u, v, out) => { const th = u * TAU; return shell(th, lerp(c.y + ry * 0.999, rim(th), v ** 1.6), out); } });
   // brow reinforcement and rim trim
   surface(mb, { rows: 2, segs: 28, weights: 'Head', tile: 'bronze', uv: [2, 0.1], point: (u, v, out) => { const th = u * TAU; return shell(th, rim(th) + 0.014 * (1 - v), out, 0.004 + 0.003 * Math.sin(v * Math.PI)); } });
   // neck guard: flange sweeping out and down from the back rim
@@ -407,7 +422,7 @@ export function hair(mb, { length = 0.03, color = [0.2, 0.14, 0.09], hang = 0, l
   const head = [[mb.rig.boneIndex.Head, 1]], nape = [[mb.rig.boneIndex.Head, 0.55], [mb.rig.boneIndex.neck_01, 0.45]];
   const weights = length > 0.08 ? (p) => (p.y < 1.53 ? nape : head) : () => head;
   const cap = (u, v, out) => {
-      const th = u * TAU, y = lerp(c.y + ry * 0.999, line(th), v), k = clamp((y - c.y) / ry, -1, 1);
+      const th = u * TAU, y = lerp(c.y + ry * 0.999, line(th), v ** 1.5), k = clamp((y - c.y) / ry, -1, 1);
       const ring = Math.sqrt(Math.max(0, 1 - Math.max(0, k) ** 2));
       const below = y < c.y ? clamp((c.y - y) / 0.12, 0, 1) : 0, back = (1 - Math.cos(th)) / 2;
       const locks = spikes * (0.5 + 0.5 * Math.sin(th * 9 + v * 4)) * smooth(v, 0.1, 0.5) * (0.4 + 0.6 * back);
@@ -416,12 +431,12 @@ export function hair(mb, { length = 0.03, color = [0.2, 0.14, 0.09], hang = 0, l
   };
   surface(mb, { rows: length > 0.08 ? 12 : 9, segs: 28, weights, tile: 'hair', color, uv: [3, 1 + length * 6], point: cap });
   // The cap by itself ends like a cut mat. Locks of uneven length lie over its edge and run out to points.
-  const N = 34, A = new V3(), Z = new V3(), D = new V3(), OUT = new V3(), SIDE = new V3();
+  const N = 64, A = new V3(), Z = new V3(), D = new V3(), OUT = new V3(), SIDE = new V3();
   const chance = (i, k) => { const s = Math.sin(i * 57.3 + k * 91.1 + length * 700) * 4373.1; return s - Math.floor(s); };
   for (let i = 0; i < N; i++) {
-    const u = (i + 0.7 * chance(i, 1)) / N, back = (1 - Math.cos(u * TAU)) / 2, from = 0.68 + 0.12 * chance(i, 2);
+    const u = (i + 0.7 * chance(i, 1)) / N, back = (1 - Math.cos(u * TAU)) / 2, from = 0.62 + 0.24 * chance(i, 2);
     cap(u, from, A); cap(u, 1, Z); D.subVectors(Z, A);
-    const run = D.length() + 0.007 + chance(i, 3) * lerp(0.012, 0.022 + length * 0.12, back), w = lerp(0.009, 0.0135, chance(i, 4));
+    const run = D.length() + 0.007 + chance(i, 3) * lerp(0.012, 0.022 + length * 0.12, back), w = lerp(0.0045, 0.0085, chance(i, 4));
     D.normalize(); OUT.set(Math.sin(u * TAU), 0, Math.cos(u * TAU)); SIDE.crossVectors(D, OUT).normalize(); OUT.crossVectors(SIDE, D).normalize();
     const sway = (chance(i, 5) - 0.5) * 0.022, tone = 0.8 + 0.4 * chance(i, 6);
     surface(mb, {
@@ -648,12 +663,13 @@ export function spear(mb, matrix, bone) {
 
 /** The empty scabbard at his hip, and in it the hilt that shows only while the sword is put away. */
 export function scabbard(mb, { side = -1, length = 0.5, sword = 'gladius', kept = false, style = {} } = {}) {
-  const at = place([side * 0.175, 1.0 - length / 2, -0.01], [0.1, 0, side * -0.06]);
+  const at = place([side * 0.19, 1.0 - length / 2, -0.01], [0.1, 0, side * 0.03]);
+  const hung = [...mb.bone('pelvis').map(([b]) => [b, 0.45]), [mb.rig.boneIndex[side > 0 ? 'thigh_l' : 'thigh_r'], 0.55]], hangs = () => hung; // it swings with the leg it hangs beside
   const M = (pos, rot, scale) => new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().multiplyMatrices(at, place([0, length / 2 + 0.065, 0], [Math.PI, 0, 0])), place(pos, rot, scale));
   mb.hold = kept ? HELD.kept : HELD.hilt; // (a spearman's stays where it is until his spear is gone)
-  hilt(mb, M, 'pelvis', sword, style);
+  hilt(mb, M, hangs, sword, style);
   mb.hold = 0;
-  const metal = style.hilt === 'steel' ? 'steel' : 'bronze', part = (g, y, tile, uvScale) => addProp(mb, g, new THREE.Matrix4().multiplyMatrices(at, place([0, y, 0])), 'pelvis', tile, { uvScale });
+  const metal = style.hilt === 'steel' ? 'steel' : 'bronze', part = (g, y, tile, uvScale) => addProp(mb, g, new THREE.Matrix4().multiplyMatrices(at, place([0, y, 0])), hangs, tile, { uvScale });
   part(new THREE.BoxGeometry(0.058, length, 0.02), 0, 'leather', [0.2, 1]);
   mb.wash = style.color || null;
   part(new THREE.BoxGeometry(0.064, 0.03, 0.026), length / 2 - 0.015, metal, [0.2, 0.1]);

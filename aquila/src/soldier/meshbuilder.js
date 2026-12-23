@@ -92,6 +92,33 @@ export class MeshBuilder {
     return this;
   }
 
+  /**
+   * Darkens what little light reaches: under the skirt and the cheek-guards, inside the collar, behind the belt. The figure
+   * is cut into small cubes, and each point looks out along a fan of lines for others in the way. What he holds or slings is left out.
+   */
+  shade(cell = 0.02, reach = 6) {
+    const N = 128, at = (x, y, z) => (x + 64) + N * (y + N * (z + 64)), full = new Uint8Array(N * N * N), n = this.count, P = this.pos, q = [0, 0, 0];
+    const key = (x) => Math.round(x / cell), fits = (x, y, z) => x > -64 && x < 64 && y >= 0 && y < N && z > -64 && z < 64;
+    for (let t = 0; t < this.idx.length; t += 3) { // points alone would leave holes in the larger faces
+      if (this.held[this.idx[t]]) continue;
+      for (const [a, b] of [[1, 0], [0, 1], [0, 0], [0.5, 0.5], [0.5, 0], [0, 0.5], [0.33, 0.33]]) { for (let k = 0; k < 3; k++) { const o = P[this.idx[t] * 3 + k]; q[k] = key(o + (P[this.idx[t + 1] * 3 + k] - o) * a + (P[this.idx[t + 2] * 3 + k] - o) * b); } if (fits(...q)) full[at(...q)] = 1; }
+    }
+    const fan = []; for (let i = 0; i < 22; i++) { const y = 1 - (2 * i + 1) / 22, r = Math.sqrt(1 - y * y), a = i * 2.39996; fan.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+    for (let i = 0; i < n; i++) {
+      if (this.held[i]) continue;
+      const nx = this.nor[i * 3], ny = this.nor[i * 3 + 1], nz = this.nor[i * 3 + 2], px = P[i * 3] / cell + nx * 1.6, py = P[i * 3 + 1] / cell + ny * 1.6, pz = P[i * 3 + 2] / cell + nz * 1.6; let open = 0, all = 0;
+      for (const [x, y, z] of fan) {
+        const w = x * nx + y * ny + z * nz; if (w < 0.12) continue; all += w; let see = 1;
+        for (let k = 1; k <= reach; k++) { const X = Math.round(px + x * k * 1.3), Y = Math.round(py + y * k * 1.3), Z = Math.round(pz + z * k * 1.3); if (fits(X, Y, Z) && full[at(X, Y, Z)]) { see = (k - 1) / reach; break; } }
+        open += w * see;
+      }
+      let lit = 0.42 + 0.58 * Math.min(1, (all ? open / all : 1) * 1.12);
+      const X = P[i * 3], Y = P[i * 3 + 1]; if (Y > 1.44 && Y < 1.57 && Math.abs(X) < 0.1) lit = Math.max(lit, 0.9); // (the neck is two skins, one inside the other)
+      for (let k = 0; k < 3; k++) this.col[i * 3 + k] *= lit;
+    }
+    return this;
+  }
+
   toGeometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));

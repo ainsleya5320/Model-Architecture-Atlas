@@ -5,7 +5,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { buildSoldierGeometry } from './types.js';
 import { makeSoldierMaterial, STOWED } from './material.js';
 
-const LOD_RATIO = [0.7, 0.3, 0.14];
+const LOD_RATIO = [0.6, 0.255, 0.12];
 export const LOD_BUDGET = [26, 110]; // how many soldiers may use the best and the middle detail level at once
 export const LOD_DIST = [10, 30]; // metres: best detail inside the first, lowest beyond the second
 

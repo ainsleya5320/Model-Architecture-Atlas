@@ -370,6 +370,14 @@ The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in
 `npm run horse` trims it to the clips the game uses. The coat is worked out in the material (`COAT` in
 `src/soldier/material.js`); the mane, tail, tack and saddle are built in `src/soldier/horse.js` when the game loads.
 
+The soldiers' bodies are MakeHuman's, which its authors gave to the public domain. `tools/build-body.mjs` shapes a fit man from
+it, lays him over the animation library's skeleton limb by limb and closes his fingers round a grip, and writes `src/assets/body.glb`;
+`tools/build-skin.mjs` makes his skin (`skin_col.jpg`) to match the neck of the head scan. Both read the npm package `ara3d-data`
+1.4.0, unpacked in `assets-src/npm/ara/x/`, through `tools/makehuman.mjs`. The scan was taken with its eyes shut: `tools/build-head.mjs`
+presses the lids back and sets in an eyeball with lids round it, and `tools/eyes.mjs` paints the eye it wears. After changing the shape
+of the eye there, run `build-head`, `build-faces` and `build-textures`, all three. The folds in cloth are worked out in the shader
+(`src/soldier/material.js`), and the shade under a skirt or a cheek-guard is baked into each model as it is built (`shade` in `meshbuilder.js`).
+
 The sheet of faces (`src/assets/faces_col.jpg`) is built by `npm run faces` from the head scan's
 texture and seven edits of it in `assets-src/faces/` (the files named in that script, 2048² each). The
 edits were made with an image model, asked to repaint the scan's flattened texture as a different
@@ -440,11 +448,11 @@ On a slow machine the game steps down by itself: cheaper shade, then lower resol
   a town is holding its province. The borders are the game's own, not a map of 280 BC.
 - A power's plans take a general's stars into account, not his traits.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
-- Bodies are a neutral rig dressed in generated kit. There are eight faces (the scan and seven
-  variants painted onto it), but one head shape: the faces differ in skin, brows, stubble, scars and
-  eye colour, not in the bones underneath, and the wrinkles in the relief are the scan's own. A set
-  of proper body meshes on the same rig (Quaternius "Universal Base Characters") would be a drop-in
-  upgrade.
+- Every man has the same body, whatever his troop type, and his hands are closed for good: fingers do not open to let go of a thing.
+  There are eight faces (the scan and seven variants painted onto it), but one head shape: the faces differ in skin, brows, stubble,
+  scars and eye colour, not in the bones underneath. Eyes do not blink or follow anything, and faces keep one expression, dying included.
+- Cloth has folds but does not swing: tunics and trousers move only as the legs under them do. Hair is still made of flat locks.
+- On a bare-chested man the join between the scanned neck and the body shows at the throat from very close.
 - There is no music, and horses have no voice: only hooves.
 - A spearman draws his sword only when his spear is gone, not because the sword would serve him better.
 - A man draws his sword with a proper motion if he is standing or walking, but on the run it is simply in his hand; a second
@@ -454,6 +462,6 @@ On a slow machine the game steps down by itself: cheaper shade, then lower resol
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
 - Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and men do not leave footprints.
-- Close up there is a crease at the wrist and at a bare shoulder, and a corner of the tunic can show through a shield held in the deepest crouch.
+- A corner of the tunic can show through a shield held in the deepest crouch.
 
 See `CREDITS.md` for asset licences.

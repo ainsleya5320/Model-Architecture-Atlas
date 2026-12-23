@@ -10,7 +10,7 @@ import { tileUV } from './atlas.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion, M4 = THREE.Matrix4;
 const NOCK_BONE = 'pinky_04_leaf_l', ARROW_BONE = 'ring_04_leaf_l';
-const GRIP = new V3(0.826, 1.437, -0.052); // the bow hand's palm in the bind pose (arm straight out along +X)
+const GRIP = new V3(0.8, 1.441, -0.036); // the bow hand's palm in the bind pose (arm straight out along +X)
 const BRACE = 0.15, HALF = 0.6; // string's distance from the grip, and half the bow's height
 const ARROW = 0.74;
 export const SHOOT = { duration: 2.2, hit: 1.25 };

@@ -2,15 +2,16 @@ import { BOUNCE, WET } from '../world/bounce.js';
 import { MOTION } from '../render/chunks.js';
 import * as THREE from 'three';
 import { ASSETS } from '../assets.js';
+import { tileUV } from './atlas.js';
 
 let maps;
 export async function loadSoldierMaps(urls = ASSETS) {
   if (maps) return maps;
   const L = new THREE.TextureLoader();
-  const [col, nor, orm, faces] = await Promise.all([urls.atlasCol, urls.atlasNor, urls.atlasOrm, urls.facesCol].map((f) => L.loadAsync(f)));
-  col.colorSpace = faces.colorSpace = THREE.SRGBColorSpace;
-  for (const t of [col, nor, orm, faces]) { t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
-  maps = { col, nor, orm, faces };
+  const [col, nor, orm, faces, skin] = await Promise.all([urls.atlasCol, urls.atlasNor, urls.atlasOrm, urls.facesCol, urls.skinCol].map((f) => L.loadAsync(f)));
+  col.colorSpace = faces.colorSpace = skin.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [col, nor, orm, faces, skin]) { t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+  maps = { col, nor, orm, faces, skin };
   return maps;
 }
 
@@ -61,7 +62,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     tintCloth: { value: new THREE.Color(tints?.cloth ?? 0x8a2a22) },
     tintAccent: { value: new THREE.Color(tints?.accent ?? 0xffffff) },
     tintSkin: { value: new THREE.Color(tints?.skin ?? 0xffffff) },
-    faceMap: { value: maps.faces },
+    faceMap: { value: maps.faces }, skinMap: { value: maps.skin },
     faceIndex: { value: face },
     stow: { value: 0 },
     wear: { value: new THREE.Vector2(0, 0) }, // how dirty, how bloodied
@@ -75,7 +76,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
       .replace('#include <common>', `#include <common>
         attribute vec3 tintMask;
         ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held;'}
-        varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear;
+        varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; varying vec3 vSkin;
         uniform mat4 uNowVP, uWasVP; varying vec3 vNowAt, vWasAt; vec4 wasAt;
         ${instanced ? '' : 'uniform highp sampler2D wasBones; mat4 wasBone(float i) { int w = textureSize(wasBones, 0).x, j = int(i) * 4, x = j % w, y = j / w; return mat4(texelFetch(wasBones, ivec2(x, y), 0), texelFetch(wasBones, ivec2(x + 1, y), 0), texelFetch(wasBones, ivec2(x + 2, y), 0), texelFetch(wasBones, ivec2(x + 3, y), 0)); }'}
         ${hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : ''}
@@ -85,15 +86,21 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
         ${hide ? 'vHide = tintMask.z; vMark = iTintSkin.w; vHideC = iTintSkin.rgb; vManeC = iTintAccent;' : ''}
         vRest = position; vWear = ${instanced ? 'iWear.xy' : 'wear'};
         float faceN = ${instanced ? 'iTintSkin.w' : 'faceIndex'}, faceRow = floor(faceN / 4.0 + 0.01);
-        vFace = uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0) : vec3(0.5, 0.5, 0.0);`);
+        vFace = uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0) : vec3(0.5, 0.5, 0.0);
+        vSkin = vec3(uv.x - 2.0, uv.y, 1.0); if (uv.x > 1.5) vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('skin', 0.5, 0.5).map((x) => x.toFixed(5))}); else vSkin = vec3(0.5, 0.5, 0.0); // the body has a picture of its own`);
     if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `transformed *= ${STOWED('stow')};
+      #ifdef USE_SKINNING
       { vec4 at = bindMatrix * vec4(position, 1.0); wasAt = vec4((wasBone(skinIndex.x) * at * skinWeight.x + wasBone(skinIndex.y) * at * skinWeight.y + wasBone(skinIndex.z) * at * skinWeight.z + wasBone(skinIndex.w) * at * skinWeight.w).xyz, 1.0); }
+      #else
+      wasAt = vec4(position, 1.0);
+      #endif
       #include <project_vertex>`);
     // how far this point has moved on the screen since the last frame
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNowAt = (uNowVP * modelMatrix * vec4(transformed, 1.0)).xyw; vWasAt = (uWasVP * wasAt).xyw;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; varying vec3 vNowAt, vWasAt; uniform float uMoving, uWet; uniform sampler2D faceMap;' + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; uniform float uMoving, uWet; uniform sampler2D faceMap, skinMap;' + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL)
       .replace('#include <map_fragment>', `vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
+if (vSkin.z > 0.5) atlasColor = texture2D(skinMap, vSkin.xy);
 diffuseColor *= atlasColor;
 diffuseColor.rgb *= vTint;
 ${hide ? COAT : ''}
@@ -103,6 +110,18 @@ ${hide ? COAT : ''}
         float gore = vWear.y < 0.01 ? 0.0 : smoothstep(0.0, 0.16, sn * 0.62 + sf * 0.38 - mix(0.8, 0.52, vWear.y)) * smoothstep(0.2, 0.75, vRest.y) * (vFace.z > 0.5 ? 0.5 : 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.115, 0.075) * (0.7 + 0.6 * sf), mud);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.092, 0.009, 0.007) * (0.6 + 0.8 * sf), gore);`);
+    // cloth hangs in folds: long ones where it falls, short ones where it is gathered at the belt. Worked out from the place on the man
+    if (!hide) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec2 tile = floor(vMapUv * 4.0); float cloth = vSkin.z > 0.5 || vFace.z > 0.5 ? 0.0 : (tile.x > 2.5 && tile.y > 2.5) ? 1.0 : (tile.x == 1.0 && tile.y == 0.0) ? 0.9 : (tile.x == 1.0 && tile.y == 1.0) ? 0.5 : 0.0;
+        cloth *= smoothstep(26.0, 10.0, length(vViewPosition));
+        float gather = smoothstep(0.22, 0.0, abs(vRest.y - 1.03)), sway = soil(vRest * 6.0 + 9.0);
+        float fold = soil(vec3(vRest.x * 21.0 + sway * 3.0, (vRest.y - 1.03) * 5.0 + sway * 2.0, vRest.z * 21.0)); fold = mix(fold, 1.0 - abs(2.0 * fold - 1.0), 0.55) + mix(0.2, 0.75, gather) * soil(vRest * vec3(38.0, 30.0, 38.0) + 2.0);
+        if (cloth > 0.01) {
+          vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), across = cross(dy, normal), down = cross(normal, dx); float det = dot(dx, across);
+          vec2 slope = vec2(dFdx(fold), dFdy(fold)) * 0.017 * cloth;
+          normal = normalize(abs(det) * normal - sign(det) * (slope.x * across + slope.y * down));
+          diffuseColor.rgb *= mix(1.0, 0.72 + 0.4 * fold, cloth);
+        } }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) roughnessFactor = 0.56; else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore) * (1.0 - 0.45 * uWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) metalnessFactor = 0.0;\n' : '') + 'metalnessFactor *= (1.0 - mud) * (1.0 - gore);');

@@ -24,7 +24,7 @@ export async function createFitting() {
   Object.assign(sun.shadow.camera, { left: -1.3, right: 1.3, top: 1.6, bottom: -1.6, near: 1, far: 12 }); scene.add(sun);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(0.64, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a3c28, roughness: 1 })); floor.receiveShadow = true; scene.add(floor);
   let on = outfit(newHero());
-  const man = await makeFigure(rig, 'centurion', { tints: { cloth: on.cloth, accent: on.accent, skin: 0xffffff }, face: 3, def: on.def }); scene.add(man);
+  const man = await makeFigure(rig, 'centurion', { tints: { cloth: on.cloth, accent: on.accent, skin: 0xf0d6be }, face: 3, def: on.def }); scene.add(man);
   const mixer = new THREE.AnimationMixer(man); mixer.clipAction(buildActionClips(rig).stand).play();
   let yaw = 0.8, held = null, last = 0, going = false;
   canvas.onpointerdown = (e) => { held = e.clientX; canvas.setPointerCapture(e.pointerId); };

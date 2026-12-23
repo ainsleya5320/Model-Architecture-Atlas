@@ -1,6 +1,8 @@
 // Every binary asset goes through here so the bundler can fingerprint it (or inline it for the
 // single-file build).
 import soldier from './assets/soldier.glb?url';
+import body from './assets/body.glb?url';
+import skinCol from './assets/skin_col.jpg?url';
 import head from './assets/head.glb?url';
 import horse from './assets/horse.glb?url';
 import atlasCol from './assets/atlas_col.jpg?url';
@@ -20,4 +22,4 @@ import treesCol from './assets/trees_col.webp?url';
 import treesNor from './assets/trees_nor.webp?url';
 import sounds from './assets/sounds.mp3?url';
 
-export const ASSETS = { soldier, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, sounds };
+export const ASSETS = { soldier, body, skinCol, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, sounds };

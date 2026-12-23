@@ -24,3 +24,5 @@ export function headUV(u, v, out = [0, 0]) {
   out[1] = 0.5 + v * 0.5;
   return out;
 }
+/** The body's own UVs, which lie on a picture of his whole skin (skin_col.jpg): set two to the right, where no tile of the atlas is, so that the shader can tell. */
+export function skinUV(u, v, out = [0, 0]) { out[0] = u + 2; out[1] = v; return out; }

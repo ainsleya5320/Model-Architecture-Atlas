@@ -41,7 +41,7 @@ const DEFAULT_LOOK = [
   { cloth: [0x8a2a22, 0x92302a, 0x7e2620, 0x8d2c1e], accent: [0x7d2a22], bearer: 'aquilifer', faces: [0, 1, 2, 2, 3, 3, 5, 6, 7, 7] },
   { cloth: [0x6b7a4a, 0x7a5a3a, 0x4a5a70, 0x8a7a55, 0x6a4a3a, 0x9a8a70, 0x5a6a5a, 0x7a4038], accent: [0x9a4a3a, 0x4a6a8a, 0xb09050, 0x5a7a4a, 0xa8a090, 0x70402c], bearer: 'standard_gaul', models: { cavalry: ['horseman', 'horseman_b'], lighthorse: ['horseman_b'], archer: ['archer_gaul', 'archer_gaul_b'] }, faces: [0, 1, 3, 4, 4, 4, 5, 6, 6] },
 ];
-const SKIN = [0xffffff, 0xf2dccb, 0xe6cbb5, 0xfff0e6];
+const SKIN = [0xf6dfca, 0xeed2b8, 0xe2c0a2, 0xf0d6be], FAIR = [0xfff2e6, 0xf8e4d4, 0xf2dccb]; // men of the south, and of the north
 const ANY_FACE = Array.from({ length: FACES }, (_, i) => i); // a look may name its own mix of faces (see tools/build-faces.mjs for who is who)
 const LOOSE = 1; // the reins lie knotted on the horse's neck. Always, so far: every rider has a sword in one hand and a shield in the other (0 would run them to his left hand)
 const GROUP_LABEL = { all: 'All troops', foot: 'Infantry', bows: 'Archers', horse: 'Cavalry' };
@@ -84,7 +84,7 @@ export async function createStage() {
   const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'centurion' || t.startsWith('chief') ? 8 : TYPES[t].standard ? 24 : 420])) });
   world.scene.add(crowd.group);
   let worn = outfit(newHero()), myHorse = horseOf(worn.horse);
-  const figure = await makeFigure(rig, 'centurion', { tints: { cloth: worn.cloth, accent: worn.accent, skin: 0xffffff }, face: 3, def: worn.def });
+  const figure = await makeFigure(rig, 'centurion', { tints: { cloth: worn.cloth, accent: worn.accent, skin: 0xf0d6be }, face: 3, def: worn.def });
   /** Puts the player into what he owns: his figure is made afresh when any of it has changed since the last battle. */
   const dress = (o) => {
     if (o.key === worn.key) return;
@@ -645,7 +645,7 @@ export async function createStage() {
     for (const [i, name] of ['--rome', '--gaul'].entries()) { if (battle.colours?.[i]) hud.el.style.setProperty(name, battle.colours[i]); else hud.el.style.removeProperty(name); }
     tints = battle.agents.map((a) => {
       const h = (n) => Math.floor(((a.seed * 9973 * n) % 1) * 1000), lk = a.unit?.look || DEFAULT_LOOK[a.team];
-      return { cloth: a.chief ? lin(lk.bearer && lk.bearer !== 'standard_gaul' ? 0xe4dcc6 : 0xb5852e) : lin(lk.cloth[h(1) % lk.cloth.length], 0.82 + (h(2) % 32) / 100), accent: lin(lk.accent[h(4) % lk.accent.length]), skin: lin(SKIN[h(3) % SKIN.length]), face: (lk.faces || ANY_FACE)[h(5) % (lk.faces || ANY_FACE).length] };
+      return { cloth: a.chief ? lin(lk.bearer && lk.bearer !== 'standard_gaul' ? 0xe4dcc6 : 0xb5852e) : lin(lk.cloth[h(1) % lk.cloth.length], 0.82 + (h(2) % 32) / 100), accent: lin(lk.accent[h(4) % lk.accent.length]), skin: lin((lk.bearer === 'standard_gaul' ? FAIR : SKIN)[h(3) % (lk.bearer === 'standard_gaul' ? FAIR : SKIN).length]), face: (lk.faces || ANY_FACE)[h(5) % (lk.faces || ANY_FACE).length] };
     });
     // which model each man wears: the unit's standard bearer, or one of the variants of his troop type
     models = battle.agents.map((a) => {

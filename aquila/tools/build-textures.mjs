@@ -3,7 +3,7 @@
 //   src/assets/sky.jpg, src/assets/terrain_*.jpg (terrain_rough.jpg: how rough each kind of ground is)
 import sharp from 'sharp';
 import fs from 'node:fs';
-import { eyesSvg } from './eyes.mjs';
+import { eyesPng, eyesMask } from './eyes.mjs';
 const PH = 'assets-src/polyhaven/';
 const A = 2048, T = 512;
 // Tile slots (column,row). Keep in sync with src/soldier/atlas.js
@@ -54,11 +54,12 @@ const put = (list, buf, slot, size = T) => list.push({ input: buf, left: slot[0]
 // ---------- head scan (1024² top-left) ----------
 {
   // open eyes are painted over the scan's closed lids: see eyes.mjs
-  const eyes = eyesSvg();
+  const eyes = await eyesPng(undefined, 0.85);
   const head = await sharp('assets-src/head/Map-COL.jpg').composite([{ input: eyes }]).modulate({ saturation: 0.92 }).png().toBuffer();
   col.push({ input: head, left: 0, top: 0 });
-  nor.push({ input: await sharp('assets-src/head/Infinite-Level_02_Tangent_SmoothUV.jpg').png().toBuffer(), left: 0, top: 0 });
-  orm.push({ input: await constTile(1024, [255, 150, 0]), left: 0, top: 0 });
+  // the eyeballs are smooth and wet; and the scan's shut lids leave no mark on them
+  nor.push({ input: await sharp('assets-src/head/Infinite-Level_02_Tangent_SmoothUV.jpg').composite([{ input: await eyesMask('#8080ff', 7) }]).png().toBuffer(), left: 0, top: 0 });
+  orm.push({ input: await sharp(await constTile(1024, [255, 150, 0])).composite([{ input: await eyesMask('#ff3800', -1) }]).png().toBuffer(), left: 0, top: 0 });
 }
 // average neck/skin tone from the scan, so body skin matches the head
 const tone = await sharp('assets-src/head/Map-COL.jpg').extract({ left: 380, top: 760, width: 260, height: 120 }).stats();
@@ -76,7 +77,7 @@ console.log('skin tone', skinTone.map(Math.round));
 {
   const g = await (await grey(src('hessian_230', 'Diffuse'))).raw().toBuffer();
   const n = noiseTile(T, 5, 3);
-  put(col, await rgb(T, (x, y) => { const v = 150 + (g[y * T + x] - 128) * 0.55 + 70 * (n[y * T + x] - 0.3); return [v, v, v]; }), TILES.cloth);
+  put(col, await rgb(T, (x, y) => { const v = 178 + (g[y * T + x] - 128) * 0.55 + 30 * (n[y * T + x] - 0.3); return [v, v, v]; }), TILES.cloth);
   put(nor, await src('hessian_230', 'nor_gl').png().toBuffer(), TILES.cloth);
   put(orm, await constTile(T, [255, 240, 0]), TILES.cloth);
 }

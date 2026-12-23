@@ -4,13 +4,30 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS } from '../assets.js';
 import { prepareArchery } from './archery.js';
 
-export async function loadRig(url = ASSETS.soldier, headUrl = ASSETS.head) {
+export async function loadRig(url = ASSETS.soldier, headUrl = ASSETS.head, bodyUrl = ASSETS.body) {
   const loader = new GLTFLoader();
-  const [gltf, headGltf] = await Promise.all([loader.loadAsync(url), headUrl ? loader.loadAsync(headUrl) : null]);
+  const [gltf, headGltf, bodyGltf] = await Promise.all([loader.loadAsync(url), headUrl ? loader.loadAsync(headUrl) : null, bodyUrl ? loader.loadAsync(bodyUrl) : null]);
   const rig = prepareRig(gltf);
+  if (bodyGltf) wearBody(rig, bodyGltf);
   prepareArchery(rig);
   if (headGltf) headGltf.scene.traverse((o) => { if (o.isMesh) rig.head = o.geometry; });
   return rig;
+}
+
+/** Puts a man's body on the skeleton in place of the jointed mannequin it came with (see tools/build-body.mjs). */
+function wearBody(rig, gltf) {
+  let mesh; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse((o) => { if (o.isMesh) mesh = o; });
+  const g = mesh.geometry, A = g.attributes, count = A.position.count, names = mesh.userData.bones, p = new THREE.Vector3(), turn = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+  const body = { count, position: new Float32Array(count * 3), normal: new Float32Array(count * 3), uv: new Float32Array(count * 2), skinIndex: new Uint16Array(count * 4), skinWeight: new Float32Array(count * 4), index: new Uint32Array(g.index.array), dominant: new Uint16Array(count) };
+  for (let i = 0; i < count; i++) {
+    p.fromBufferAttribute(A.position, i).applyMatrix4(mesh.matrixWorld).toArray(body.position, i * 3);
+    p.fromBufferAttribute(A.normal, i).applyMatrix3(turn).normalize().toArray(body.normal, i * 3);
+    body.uv[i * 2] = A.uv.getX(i); body.uv[i * 2 + 1] = A.uv.getY(i);
+    let sum = 0; for (let k = 0; k < 4; k++) sum += A._weight.getComponent(i, k);
+    for (let k = 0; k < 4; k++) { body.skinIndex[i * 4 + k] = rig.boneIndex[names[A._bone.getComponent(i, k)]]; body.skinWeight[i * 4 + k] = A._weight.getComponent(i, k) / sum; }
+    body.dominant[i] = body.skinIndex[i * 4]; // (written heaviest first)
+  }
+  rig.body = body;
 }
 
 export function prepareRig(gltf) {

@@ -38,7 +38,7 @@ scene.add(crowd.group);
 const props = new THREE.Group(); scene.add(props);
 const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 900);
 const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
-const SKIN = [0xffffff, 0xf3e4d6, 0xe8d2be, 0xfff4ea];
+const SKIN = [0xf6dfca, 0xeed2b8, 0xe2c0a2, 0xf0d6be];
 
 /** One man for the picture: { type, x, z, yaw, pose, t, f: whose colours, i: which of them, ride, face, stow } */
 function man(m) {

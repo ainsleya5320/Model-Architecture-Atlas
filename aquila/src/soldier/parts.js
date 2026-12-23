@@ -1,18 +1,21 @@
 // Low-level builders used to dress the body: body skin, head scan, lofted garments that wrap the
 // body's own cross-section, and rigid props attached to a single bone. Everything is in bind space.
 import * as THREE from 'three';
-import { tileUV, headUV } from './atlas.js';
+import { tileUV, headUV, skinUV } from './atlas.js';
 import { TINT } from './meshbuilder.js';
 
 const V3 = THREE.Vector3;
 const TAU = Math.PI * 2;
+const WRIST = new V3(0, 1.441, -0.065), OUT = new V3(1, 0, 0);
 
-const LIMBS = /^(pelvis|spine_|clavicle|upperarm|lowerarm|thigh|calf)/; // what bends smoothly: hands and feet keep their own weights
+// The scanned neck and the body's own cross in one clean line round the throat, along the slope a torc lies at: above it
+// the body's is drawn in out of sight, below it the scan's.
+const above = (y, z) => y - (1.503 - 0.3 * (z + 0.022));
+const drawIn = (p, by) => { const r = Math.hypot(p.x, p.z + 0.022), k = Math.max(0.3, 1 - by / Math.max(r, 0.001)); p.x *= k; p.z = (p.z + 0.022) * k - 0.022; };
 
 /** Body skin. `hide(boneName, x, y, z)` drops vertices covered by clothing or replaced (head). */
-export function addBody(mb, hide = () => false) {
-  const limbs = mb.region('limbs', LIMBS), limb = new Set(limbs);
-  const { position: P, normal: N, index, dominant, count } = mb.rig.body;
+export function addBody(mb, hide = () => false, { bowHand = false } = {}) {
+  const { position: P, normal: N, uv: U, index, dominant, count } = mb.rig.body;
   const names = mb.rig.bones.map((b) => b.name);
   const map = new Int32Array(count).fill(-1), dead = new Uint8Array(count);
   for (let i = 0; i < count; i++) dead[i] = hide(names[dominant[i]], P[i * 3], P[i * 3 + 1], P[i * 3 + 2]) ? 1 : 0;
@@ -20,7 +23,9 @@ export function addBody(mb, hide = () => false) {
   const get = (i) => {
     if (map[i] < 0) {
       p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); n.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
-      map[i] = mb.vertex(p, n, tileUV('skin', p.x * 2.2 + p.z, p.y * 2.2, uv), limb.has(i) ? mb.softWeights(p, limbs) : mb.bodyWeights(i), TINT.skin);
+      if (p.y > 1.45 && Math.abs(p.x) < 0.1) { const up = above(p.y, p.z) - 0.008 - 0.045 * THREE.MathUtils.smoothstep(-p.z, 0.03, 0.07); if (up > 0) drawIn(p, Math.min(0.03, up * 1.6)); }
+      if (bowHand && p.x > 0.5) { const roll = -(Math.PI / 2) * THREE.MathUtils.smoothstep(p.x, 0.5, 0.735); p.sub(WRIST).applyAxisAngle(OUT, roll).add(WRIST); n.applyAxisAngle(OUT, roll); } // he turns his forearm so that his palm meets the stave
+      map[i] = mb.vertex(p, n, skinUV(U[i * 2], U[i * 2 + 1], uv), mb.bodyWeights(i), TINT.skin);
     }
     return map[i];
   };
@@ -48,6 +53,7 @@ export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.0
       n.fromBufferAttribute(N, i);
       const r = reach(i);
       if (r > COLUMN) { p.x *= COLUMN / r; p.z = (p.z + 0.012) * (COLUMN / r) - 0.012; n.set(p.x, 0, p.z + 0.012).normalize(); p.y -= (r - COLUMN) * 0.8; }
+      { const up = above(p.y, p.z); if (up < 0) drawIn(p, Math.min(0.045, -up * 1.6)); }
       // lower neck follows the neck bone so the collar doesn't tear when the head turns
       const k = THREE.MathUtils.clamp((p.y - cutY) / neckBlend, 0, 1);
       map[i] = mb.vertex(p, n, headUV(U.getX(i), U.getY(i), uv), [[iHead, k], [iNeck, 1 - k]], TINT.skin);
@@ -173,7 +179,7 @@ export function loft(mb, { origin, axis, ref, t0, t1, rows = 8, segs = 28, radiu
 }
 
 /** Copies part of the body surface, pushed out along its normals (close-fitting layers like sandals). */
-export function addShell(mb, select, offset, tile, { tint = TINT.none, uvScale = 4 } = {}) {
+export function addShell(mb, select, offset, tile, { tint = TINT.none, uvScale = 4, color } = {}) {
   const { position: P, normal: N, index, dominant, count } = mb.rig.body;
   const names = mb.rig.bones.map((b) => b.name);
   const map = new Int32Array(count).fill(-1), on = new Uint8Array(count);
@@ -183,7 +189,7 @@ export function addShell(mb, select, offset, tile, { tint = TINT.none, uvScale =
     if (map[i] < 0) {
       n.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
       p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).addScaledVector(n, offset);
-      map[i] = mb.vertex(p, n, tileUV(tile, (p.x + p.z) * uvScale, p.y * uvScale, uv), mb.bodyWeights(i), tint);
+      map[i] = mb.vertex(p, n, tileUV(tile, (p.x + p.z) * uvScale, p.y * uvScale, uv), mb.bodyWeights(i), tint, color);
     }
     return map[i];
   };

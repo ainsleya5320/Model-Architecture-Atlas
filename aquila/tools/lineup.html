@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Dev page: a row of soldiers up close, to check kit. Served by `npm run dev` at /tools/lineup.html
-     ?types=legionary,tribesman  &def={"armour":"none"} (override the kit)  &pose=stand|block|…  &t=seconds  &view=front|back|side  &zoom=head|body -->
+     ?types=legionary,tribesman  &def={"armour":"none"} (override the kit)  &pose=stand|block|…  &t=seconds  &view=front|back|side  &zoom=head|body  &eye=from x,y,z,to x,y,z,fov -->
 <meta charset="utf-8">
 <title>Line-up</title>
 <style>html, body { margin: 0; height: 100%; background: #8f9aa8; } canvas { display: block; width: 100%; height: 100%; }</style>
@@ -35,7 +35,7 @@ if (hero) types.splice(0, 99, ...hero.map(() => 'centurion'));
 const gap = +(q.get('gap') || (q.get('zoom') === 'head' ? 0.55 : 0.9)), pose = q.get('pose') || 'stand', t = +(q.get('t') || 0);
 for (const [i, type] of types.entries()) {
   const [cloth, accent] = hero ? [hero[i].cloth, hero[i].accent] : looks[i % looks.length];
-  const fig = await makeFigure(rig, type, { tints: { cloth, accent, skin: 0xffffff }, face: hero ? 3 : 0, def: hero ? hero[i].def : q.get('def') ? JSON.parse(q.get('def')) : undefined });
+  const fig = await makeFigure(rig, type, { tints: { cloth, accent, skin: 0xf0d6be }, face: hero ? 3 : 0, def: hero ? hero[i].def : q.get('def') ? JSON.parse(q.get('def')) : undefined });
   if (q.has('stow')) fig.userData.mesh.material.userData.uniforms.stow.value = +q.get('stow');
   fig.position.x = (i - (types.length - 1) / 2) * gap;
   scene.add(fig);
@@ -50,6 +50,8 @@ const half = Math.tan((camera.fov * Math.PI) / 360), d = Math.max(span / 2 / (ha
 const dir = view === 'back' ? [0.25, 0, -1] : view === 'side' ? [-1, 0, 0.1] : view === 'left' ? [0.7, 0, 0.8] : view === 'front' ? [0, 0, 1] : [-0.55, 0, 0.85];
 const n = Math.hypot(dir[0], dir[2]);
 camera.position.set((dir[0] / n) * d, y + (head ? 0.03 : 0.3), (dir[2] / n) * d); camera.lookAt(0, y, 0);
+if (q.has('eye')) { const [ex, ey, ez, tx, ty, tz, fov] = q.get('eye').split(',').map(Number); camera.position.set(ex, ey, ez); camera.fov = fov || 20; camera.near = 0.02; camera.updateProjectionMatrix(); camera.lookAt(tx, ty, tz); } // eye=x,y,z,x,y,z,fov: look from one place at another
+if (q.has('near')) { const [bone, dx, dy, dz, fov, lift = 0] = q.get('near').split(','), at = new THREE.Vector3(); scene.updateMatrixWorld(true); let b; scene.traverse((o) => { if (o.name === bone) b ??= o; }); b.getWorldPosition(at); at.y += +lift; camera.position.set(at.x + +dx, at.y + +dy, at.z + +dz); camera.fov = +fov || 14; camera.near = 0.02; camera.updateProjectionMatrix(); camera.lookAt(at); } // near=bone,dx,dy,dz,fov: close to a bone
 renderer.render(scene, camera);
 window.DONE = true;
 </script>

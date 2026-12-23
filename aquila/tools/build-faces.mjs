@@ -6,7 +6,7 @@
 //   3. blended into the scan through a soft mask over the face, which keeps the scan's ears, scalp and neck,
 // and then given open eyes like the scan (eyes.mjs). Keep the slot count in sync with FACES in src/soldier/atlas.js.
 import sharp from 'sharp';
-import { eyesSvg, EYES } from './eyes.mjs';
+import { eyesPng, EYES } from './eyes.mjs';
 
 const N = 1024, SRC = 'assets-src/head/Map-COL.jpg', DIR = 'assets-src/faces/';
 const TARGET = { eyes: [440, EYES[1]], lash: 303, mouth: 477 }; // lash line under the painted lower lid
@@ -72,9 +72,9 @@ async function build(f) {
   return sharp(Buffer.from(Uint8Array.from(out, (v) => Math.max(0, Math.min(255, Math.round(v))))), { raw: { width: N, height: N, channels: 3 } }).png().toBuffer();
 }
 
-const tiles = [{ skin: await sharp(SRC).resize(N, N).png().toBuffer(), iris: '#4b3725' }];
+const tiles = [{ skin: await sharp(SRC).resize(N, N).png().toBuffer(), iris: '#4b3725', duct: 0.85 }];
 for (const f of FACES) tiles.push({ skin: await build(f), iris: f.iris });
 const placed = [];
-for (const [i, t] of tiles.entries()) placed.push({ input: await sharp(t.skin).composite([{ input: eyesSvg(t.iris) }]).modulate({ saturation: 0.92 }).png().toBuffer(), left: (i % 4) * N, top: Math.floor(i / 4) * N });
+for (const [i, t] of tiles.entries()) placed.push({ input: await sharp(t.skin).composite([{ input: await eyesPng(t.iris, t.duct) }]).modulate({ saturation: 0.92 }).png().toBuffer(), left: (i % 4) * N, top: Math.floor(i / 4) * N });
 await sharp({ create: { width: N * 4, height: N * 2, channels: 3, background: '#d9a98f' } }).composite(placed).jpeg({ quality: 84 }).toFile('src/assets/faces_col.jpg');
 console.log('faces_col.jpg', tiles.length, 'faces');

@@ -138,7 +138,7 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
 
   // skin: what the clothes leave bare
   const long = D.suit && !/^(tunic|robe)$/.test(D.suit), top = D.armour ? 9 : 0, mainOf = K.people.get(K.people.meta.parts.skin.bone), nameOf = K.people.meta.bones;
-  const keep = D.armour ? (v, P) => /^(Head|neck_01)$/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.41 && Math.abs(P[v * 3]) < 0.13) : (v, P) => !(P[v * 3 + 1] < 0.115 && D.shoe) && !(long && P[v * 3 + 1] < 0.3 && P[v * 3 + 1] > 0.2) && (P[v * 3 + 1] < 1.0 || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.4 && Math.abs(P[v * 3]) < 0.175)); void top;
+  const keep = D.armour ? (v, P) => /^(Head|neck_01)$/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.41 && Math.abs(P[v * 3]) < 0.13) : (v, P) => !(P[v * 3 + 1] < 0.115 && D.shoe) && !(long && P[v * 3 + 1] < 0.3 && P[v * 3 + 1] > 0.2) && (P[v * 3 + 1] < 1.0 || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.37 && Math.abs(P[v * 3]) < 0.2)); void top;
   const skinMat = new THREE.MeshPhysicalMaterial({ map: await K.tex('skin_' + who.skin), roughness: 0.56, specularIntensity: 0.55, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new THREE.Color('#c98a6a') });
   const skin = add(skinGeometry(K, 'skin', points, scale, { keep, bones }), skinMat); morphs.push(skin);
 

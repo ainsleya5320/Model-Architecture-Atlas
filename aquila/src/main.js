@@ -3,6 +3,10 @@ import { starsIn } from './campaign/traits.js';
 import { WEATHER, weatherFor, snowAt, winterDay } from './world/weather.js';
 import { NAMES, FACTIONS, UNITS, LOOKS, hiredLook, TOWNS, BUILDINGS, PLAYER, the, isTown, nearestTown, nodeName } from './campaign/data.js';
 import * as R from './campaign/rules.js';
+import { setAge } from './campaign/data.js';
+import * as C from './career/career.js';
+import { createCareerUI } from './career/ui.js';
+import { COMPANIONS } from './career/people.js';
 import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
 import { openSettings, LEVELS } from './settings.js';
@@ -10,13 +14,13 @@ import mapUrl from './assets/campaign_map.jpg?url';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
-const SAVE = 'aquila.campaign.v1';
+const SAVE = 'aquila.campaign.v1', LIFE = 'aquila.career.v1'; // (a career and a campaign are saved side by side)
 const NUMERAL = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
 const store = {
-  load() { try { return R.migrate(JSON.parse(localStorage.getItem(SAVE))); } catch { return null; } },
-  save(state) { try { localStorage.setItem(SAVE, JSON.stringify(state)); } catch { /* private mode: play on without saving */ } },
-  clear() { try { localStorage.removeItem(SAVE); } catch { /* nothing to clear */ } },
+  load(key = SAVE) { try { const raw = JSON.parse(localStorage.getItem(key)); if (!raw) return null; setAge(raw.career ? 'career' : 'campaign'); return R.migrate(raw); } catch { return null; } },
+  save(state) { try { localStorage.setItem(state.career ? LIFE : SAVE, JSON.stringify(state)); } catch { /* private mode: play on without saving */ } },
+  clear(key = SAVE) { try { localStorage.removeItem(key); } catch { /* nothing to clear */ } },
 };
 
 // ---------- the battlefield, loaded the first time it is needed ----------
@@ -77,14 +81,14 @@ async function fight(ctx) {
     }[ctx.kind || 'assault'];
     battle = await s.run({
       field: { terrain, snow: lying, weather: params.get('weather') || winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null, storm: walled ? { breach, works: kit, defences: ctx.guards || null } : null },
-      hero: campaign.state.hero,
+      hero: campaign.state.hero, mates: general?.me ? withYou(campaign.state.career) : [],
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
       intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ${walled && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${walled && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);
     const out = battleOutcome(battle), left = (list) => list.map((x) => x.men), { kills, playerFell, chiefFell, ownChief, withdrawn } = out;
-    const you = { won: out.won, kills, fell: playerFell, chiefFell, ownChief, withdrawn, foe: theirGeneral?.name }; // what the player did himself
+    const you = { won: out.won, kills, fell: playerFell, chiefFell, ownChief, withdrawn, foe: theirGeneral?.name, mates: out.mates || {} }; // what the player did himself
     return attacking ? { you, attackerWon: out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.mine), def: left(out.theirs) } : { you, attackerWon: !out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.theirs), def: left(out.mine) };
   } catch (err) {
     console.error(err);
@@ -97,23 +101,44 @@ async function fight(ctx) {
 // ---------- screens ----------
 const menu = $('menu');
 menu.style.setProperty('--map', `url("${mapUrl}")`);
-const campaign = createCampaignUI({ root: $('campaign'), fight, save: store.save, onMenu: (lost) => { if (lost) store.clear(); campaign.show(false); showMenu(); } });
+const campaign = createCampaignUI({ root: $('campaign'), fight, save: store.save, onMenu: (lost) => { if (lost) store.clear(campaign.state?.career ? LIFE : SAVE); campaign.show(false); showMenu(); }, life: () => life });
+const life = createCareerUI({ root: $('career'), save: store.save, onMenu: (over) => { if (over) store.clear(LIFE); campaign.show(false); showMenu(); }, endSeason: () => { campaign.show(true); campaign.endSeason(); }, toMap: () => campaign.show(true), skirmish,
+  self: async () => { $('career').hidden = true; campaign.show(true); await campaign.me(); campaign.show(false); $('career').hidden = false; } });
+
+/** A fight that is part of a scene. Resolves to { won, kills, fell, mates }. */
+async function skirmish(b) {
+  try {
+    const s = await getStage(), { battleFromArmies, battleOutcome } = await import('./battle/scenario.js'), c = campaign.state.career;
+    const side = (list, name, colour, look) => ({ name, colour, units: list.map((u) => ({ type: u.type, men: u.men, xp: u.xp || 0, name: u.name, fury: !!u.fury, look: u.look || LOOKS[look], leader: u.leader || null })) });
+    const mine = side(b.mine, 'Your men', FACTIONS[PLAYER].colour, PLAYER), foes = b.theirs.map((u, i) => ({ ...u, leader: i ? null : b.foe.chief || null })), theirs = side(foes, b.foe.name, b.foe.colour || '#7d6a4c', b.foe.look ?? 1);
+    const battle = await s.run({ hero: campaign.state.hero, mates: withYou(c), build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !!b.defend }), field: { terrain: b.terrain || 'meadow', snow: 0, weather: b.weather || 'fair', seed: campaign.state.turn + 7 }, intro: { sub: b.title, fine: b.fine || '' }, exit: 'Go on', withdraw: b.defend ? 'Get away' : 'Call it off' });
+    const out = battleOutcome(battle); return { won: out.won, kills: out.kills, fell: out.playerFell, mates: out.mates || {} };
+  } catch (err) { console.error(err); $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true; return { won: Math.random() < 0.6, kills: 0, fell: false, mates: {} }; }
+}
+/** The companions who take the field beside him. */
+function withYou(c) { return c ? c.retinue.filter((m) => COMPANIONS[m.id].fights && !m.leads && !m.hurt).map((m) => ({ id: m.id, name: COMPANIONS[m.id].name, skill: m.skill })) : []; }
 
 function showMenu() {
-  menu.hidden = false;
-  const saved = store.load();
-  $('continue').hidden = !saved;
-  if (saved) $('continue').firstElementChild.textContent = `${R.dateOf(saved.turn)} · ${R.townsOf(saved, PLAYER).length} towns · ${LEVELS[saved.level ?? 1].toLowerCase()}`;
+  menu.hidden = false; const mine = store.load(LIFE); $('life').hidden = !mine; const c = mine?.career;
+  if (c) { $('life').childNodes[0].textContent = `Continue as ${C.fullName(c)}`; $('life').querySelector('small').textContent = `${R.dateOf(mine.turn)} · aged ${C.ageOf(mine)} · ${c.phase === 'war' ? 'at war with the Senate' : c.phase === 'dictator' ? 'dictator' : c.held.length ? 'has been ' + c.held[c.held.length - 1] : 'on the lowest rung'}`; }
+  $('newlife').classList.toggle('lead', !mine);
+  const saved = store.load(); $('continue').hidden = !saved;
+  if (saved) $('continue').querySelector('small').textContent = `${R.dateOf(saved.turn)} · ${R.townsOf(saved, PLAYER).length} towns · ${LEVELS[saved.level ?? 1].toLowerCase()}`;
   choose(false);
 }
-function startCampaign(state) { menu.hidden = true; campaign.start(state); store.save(state); }
+function startCampaign(state) { setAge(state.career ? 'career' : 'campaign'); menu.hidden = true; campaign.start(state); store.save(state); if (state.career) { campaign.show(false); life.start(state); } }
 /** Show the choice of difficulty for a new campaign in place of the menu's buttons, or put them back. */
 function choose(on) { menu.classList.toggle('choosing', on); $('levels').hidden = !on; $('levels').firstElementChild.textContent = store.load() ? 'This starts over: the saved campaign will be lost.' : 'How hard should it be?'; }
 $('new').addEventListener('click', () => choose(true));
 $('levels').addEventListener('click', (e) => {
   const level = e.target.closest('button')?.dataset.level;
-  if (level === '') choose(false); else if (level) startCampaign(R.newCampaign(+(params.get('seed') || 0) || (Date.now() % 1e9), +level));
+  if (level === '') choose(false); else if (level) { setAge('campaign'); startCampaign(R.newCampaign(+(params.get('seed') || 0) || (Date.now() % 1e9), +level)); }
 });
+$('newlife').addEventListener('click', async () => {
+  if (store.load(LIFE) && !$('newlife').dataset.sure) { $('newlife').dataset.sure = 1; $('newlife').querySelector('small').textContent = 'The life you have begun will be lost. Click again if you mean it.'; return; }
+  delete $('newlife').dataset.sure; menu.hidden = true; const me = await life.create(+(params.get('seed') || 0) || (Date.now() % 1e9)); if (!me) return showMenu(); startCampaign(C.newCareer(me));
+});
+$('life').addEventListener('click', () => { const s = store.load(LIFE); if (s) startCampaign(s); });
 $('setup').addEventListener('click', openSettings);
 $('continue').addEventListener('click', () => { const s = store.load(); if (s) startCampaign(s); });
 $('quick').addEventListener('click', quickBattle);
@@ -143,7 +168,7 @@ async function quickBattle() {
       return showMenu();
     }
     const chief = NAMES[1], one = (l) => l[Math.floor(Math.random() * l.length)], lord = params.has('auto') ? params.get('chief') : `${one(chief.first)} ${one(chief.second)}`;
-    await s.run({ hero: params.has('auto') ? undefined : store.load()?.hero, build: (o) => { const b = standardBattle(o); if (lord) b.crown(lord); return b; }, field: { terrain, snow: lying, weather }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, ${WEATHER[weather].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.${lord ? ` ${lord} leads them: look for the crest.` : ''}` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
+    await s.run({ hero: params.has('auto') ? undefined : (store.load(LIFE) || store.load())?.hero, build: (o) => { const b = standardBattle(o); if (lord) b.crown(lord); return b; }, field: { terrain, snow: lying, weather }, intro: { sub: 'A field battle in Gaul', fine: `Three centuries are drawn up on ${s.terrains[terrain].label}, ${WEATHER[weather].label}, with archers behind them and allied horse on the right. Four warbands are coming on, with hunters and noble horse of their own.${lord ? ` ${lord} leads them: look for the crest.` : ''}` }, exit: 'Back to the menu', withdraw: 'Quit the field' });
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true;
@@ -153,8 +178,10 @@ async function quickBattle() {
 }
 
 // test and deep-link entry points
-window.__app = { campaign, store, R, march, attackHere, engage };
+window.__app = { campaign, life, store, R, C, startCampaign, skirmish, march, attackHere, engage };
 if (params.has('auto') && !params.has('campaign')) quickBattle();
+else if (params.get('career') === 'new') startCampaign(C.newCareer({ seed: +(params.get('seed') || 1), level: +(params.get('level') ?? 1), stock: params.get('stock') || 'old', face: +(params.get('face') || 0) }));
+else if (params.get('career') === 'continue' && store.load(LIFE)) startCampaign(store.load(LIFE));
 else if (params.get('campaign') === 'new') startCampaign(R.newCampaign(+(params.get('seed') || 1), +(params.get('level') ?? 1)));
 else if (params.get('campaign') === 'continue' && store.load()) startCampaign(store.load());
 else showMenu();

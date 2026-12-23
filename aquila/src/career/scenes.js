@@ -17,7 +17,7 @@ const wrongs = (c) => c.crimes.reduce((n, k) => n + k.n, 0);
 
 export const SCENES = {
   // ---------- the first steps ----------
-  prologue: { cut: 'prologue', pic: 'atrium', title: 'The masks', text: (s) => `Your father’s wax face goes up on the wall between his father’s and a nail. The nail is for you. Your mother watches you look at it.\n\n“They will send you north,” she says. “There is a legion at Mediolanum with nobody’s name on it. Come back with yours.”`,
+  prologue: { cut: 'prologue', pic: 'atrium', who: 'mother', title: 'The masks', text: (s) => `Your father’s wax face goes up on the wall between his father’s and a nail. The nail is for you. Your mother watches you look at it.\n\n“They will send you north,” she says. “There is a legion at Mediolanum with nobody’s name on it. Come back with yours.”`,
     options: () => [
       { label: '“I will come back consul, or not at all.”', hint: 'Your mother approves of ambition.', go: (s) => { fx(s, { auct: 3 }); return 'She straightens your cloak. “Your father said that,” she says, and does not say the rest of it.'; } },
       { label: '“I will come back with the men who went.”', hint: 'The soldiers will hear of it.', go: (s) => { fx(s, { love: 10, pop: 2 }); return 'An old slave who served with your father turns away to see to a lamp that does not need it.'; } },

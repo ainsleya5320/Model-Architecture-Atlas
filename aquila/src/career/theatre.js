@@ -9,6 +9,8 @@ import { loadTreeMaps, plantTrees } from '../world/trees.js';
 import { settings } from '../settings.js';
 import { makePerson, loadCast, bakeCrowd } from './cast.js';
 import { buildPlace } from './places.js';
+import { jet, steam } from './spray.js';
+import { ANCESTORS } from './villa.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 // ---------- light ----------
@@ -72,16 +74,17 @@ function ripples() { const N = 256, c = document.createElement('canvas'); c.widt
 
 export async function createTheatre(canvas) {
   const LOW = !HDR, renderer = new THREE.WebGLRenderer({ canvas, antialias: LOW, powerPreference: 'high-performance' });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = EXPOSURE; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = EXPOSURE; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.localClippingEnabled = true;
   const camera = new THREE.PerspectiveCamera(42, 1, 0.08, 900), scene = new THREE.Scene(), sunDir = V(0, 1, 0), clock = { t: 0, last: 0 }, loader = new THREE.TextureLoader();
   const [hdr, skyTex, treeMaps] = await Promise.all([new RGBELoader().setDataType(THREE.FloatType).loadAsync(ASSETS.skyHdr), loader.loadAsync(ASSETS.sky), loadTreeMaps(), loadCast()]); skyTex.colorSpace = THREE.SRGBColorSpace; skyTex.wrapS = THREE.RepeatWrapping;
   hdr.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(hdr).texture; pm.dispose(); hdr.dispose(); scene.fog = new THREE.FogExp2(0x999999, 0.004);
   const sky = dome(skyTex), sun = new THREE.DirectionalLight(0xffffff, 3), post = HDR ? new Post(renderer, { sun: sunDir }) : null, wave = ripples(), wind = { value: 0 }; scene.add(sky, sun, sun.target); sun.castShadow = true; sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; if (post) post.blur = false;
   const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffa050, 0, 10, 1.7); scene.add(l); return l; });
+  const fill = new THREE.PointLight(0xffe9d0, 0, 11, 1.1); scene.add(fill); // a little light from beside the camera, so that nobody's face is lost
   let place = null, held = new Map(), people = [], extras = [], light = null, look = 'day', running = false, fade = null, still = 0, shot = null, walk = null, onFrame = null, frames = 0;
   const target = V(0, 1.4, 0);
 
-  function resize() { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, most = 2.6e6, pr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(most / (w * h))) * (api.scale || 1); if (w === resize.w && h === resize.h && pr === resize.p) return; Object.assign(resize, { w, h, p: pr }); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut(); }
+  function resize() { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, most = 2.6e6, pr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(most / (w * h))) * api.scale; if (w === resize.w && h === resize.h && pr === resize.p) return; Object.assign(resize, { w, h, p: pr }); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut(); }
   function setLight(name, over = {}) {
     const L = light = { ...LIGHT[name], ...over }; look = name; sunDir.set(...L.sun).normalize(); sun.intensity = L.power; sun.color.set(L.sunCol); scene.environmentIntensity = L.sky; scene.fog.color.set(L.haze); if (HDR) unfilmic(scene.fog.color); scene.fog.density = L.fog;
     const c = new THREE.Color(L.sunCol), A = ATMO.value, u = sky.material.uniforms, k = HDR ? L.glow || 0 : 0; A.set([sunDir.x, sunDir.y, sunDir.z, 0.03, c.r * k * 0.5, c.g * k * 0.5, c.b * k * 0.5, L.grey || 0]); u.top.value.set(L.top); u.low.value.set(L.low); u.photo.value = L.photo; u.stars.value = L.stars || 0; u.grey.value = L.grey || 0; u.sun.value.copy(sunDir); u.glow.value.copy(c).multiplyScalar(L.stars ? 0 : L.glow || 0);
@@ -92,7 +95,7 @@ export async function createTheatre(canvas) {
 
   /** Sets the stage: { place, key, opts, light }. A place already standing is used again. */
   async function set(name, opts = {}, key = name) {
-    if (place?.key === key) return place; if (place) { place.group.visible = false; }
+    if (place?.key === key) return place;
     let P = held.get(key);
     if (!P) {
       if (name === 'villa') for (const [k, p] of held) if (p.name === 'villa') { drop(p); held.delete(k); }
@@ -102,11 +105,12 @@ export async function createTheatre(canvas) {
       for (const w of S.water || []) { const m = new THREE.MeshPhysicalMaterial({ color: w.color || 0x2c4a48, roughness: 0.07, metalness: 0, transparent: true, opacity: w.deep ? 1 : 0.72, normalMap: wave.clone(), normalScale: new THREE.Vector2(0.12, 0.12).multiplyScalar(w.rough || 1), envMapIntensity: 1.4 }); m.normalMap.repeat.set(w.w / (w.wave || 2), w.d / (w.wave || 2)); const o = new THREE.Mesh(new THREE.PlaneGeometry(w.w, w.d, w.deep ? 60 : 1, w.deep ? 60 : 1).rotateX(-Math.PI / 2), m); o.position.set(w.x, w.y, w.z); o.receiveShadow = true; P.group.add(o); P.ticks.push((dt, t) => m.normalMap.offset.set(t * 0.012 * (w.flow || 1), t * 0.02 * (w.flow || 1))); }
       if (S.trees?.length) P.group.add(plantTrees(treeMaps, S.trees, wind));
       if (S.crowd) { const g = await bakeCrowd(S.crowd, LOW ? 0.5 : 1); P.group.add(g); }
-      for (const h of S.heads || []) { const p = await makePerson(h.id, 'tunic', h.opts); p.settle(); const H = p.head; H.updateMatrixWorld(true); void H; p.dispose(); }
+      for (const [f, at] of [[jet, S.jet], [steam, S.steam]]) if (at) { const q = f(at); P.group.add(q.o); P.ticks.push((dt, t) => { q.lit(0.15 + 0.85 * Math.min(1, light.sky + light.power * 0.08)); q.tick(dt, t, camera, renderer.domElement.height); }); }
+      if (name === 'villa') for (const [i, id] of ['facundus', 'old1', 'rufinus'].entries()) { const p = await makePerson(id, 'tunic', {}), [x, y, z] = ANCESTORS[i], cut = new THREE.Plane(V(0, 1, 0), -(y - 0.04)); p.root.position.set(x, y - 0.04 - 1.475 * p.root.scale.y, z); p.root.rotation.y = Math.PI / 2; p.play('Idle_Loop', { fade: 0, at: 0.4 + i }); p.settle(); turnToStone(p, 'wax'); p.root.traverse((q) => { for (const m of [].concat(q.material || [])) { m.clippingPlanes = [cut]; m.clipShadows = true; } }); P.group.add(p.root); }
       for (const f of S.figures || []) { const p = await makePerson(f.id, f.dress, { ...f.opts }); p.root.position.set(f.x, f.y, f.z); p.root.rotation.y = f.ry || 0; p.root.scale.multiplyScalar(f.size || 1); p.play(f.clip || 'Idle_Loop', { fade: 0, at: f.at ?? 0.5 }); p.settle(); if (f.stone) turnToStone(p, f.stone); P.group.add(p.root); }
       P.group.traverse((o) => { for (const m of [].concat(o.material || [])) roofed(m); }); held.set(key, P); scene.add(P.group);
     } else { held.delete(key); held.set(key, P); }
-    P.group.visible = true; place = P; const rooms = P.S.rooms || []; U.uRoomN.value = Math.min(ROOMS, rooms.length); rooms.slice(0, ROOMS).forEach((r, i) => { U.uRoomLo.value[i].set(...r.lo, r.level); U.uRoomHi.value[i].set(...r.hi, r.soft); }); post?.cut(); return P;
+    for (const q of held.values()) q.group.visible = q === P; place = P; const rooms = P.S.rooms || []; U.uRoomN.value = Math.min(ROOMS, rooms.length); rooms.slice(0, ROOMS).forEach((r, i) => { U.uRoomLo.value[i].set(...r.lo, r.level); U.uRoomHi.value[i].set(...r.hi, r.soft); }); post?.cut(); return P;
   }
   function drop(p) { p.group.traverse((o) => { if (o.geometry && !o.isSkinnedMesh) o.geometry.dispose(); }); scene.remove(p.group); }
   function clearPeople() { for (const p of people) p.dispose(); people = []; }
@@ -121,11 +125,13 @@ export async function createTheatre(canvas) {
   const A = V(0, 0, 0), B = V(0, 0, 0);
   function aim(dt) {
     if (!shot) return; shot.age += dt; const k0 = shot.to ? Math.min(1, shot.age / (shot.t || 8)) : 0, k = shot.ease === false ? k0 : k0 * k0 * (3 - 2 * k0), e = shot.eye, a = shot.at, E = shot.to?.eye || e, T = shot.to?.at || a, n = clock.t;
-    A.set(e[0] + (E[0] - e[0]) * k, e[1] + (E[1] - e[1]) * k, e[2] + (E[2] - e[2]) * k); B.set(a[0] + (T[0] - a[0]) * k, a[1] + (T[1] - a[1]) * k, a[2] + (T[2] - a[2]) * k); const s = (shot.shake ?? 1) * A.distanceTo(B) * 0.0016; B.x += Math.sin(n * 0.53) * s; B.y += Math.sin(n * 0.71 + 1) * s; if (shot.rise !== false) { const f = shot.fov || 38, wide = Math.max(1, 1.6 / camera.aspect); camera.fov = Math.min(75, (f + ((shot.to?.fov || f) - f) * k) * wide); camera.updateProjectionMatrix(); }
+    A.set(e[0] + (E[0] - e[0]) * k, e[1] + (E[1] - e[1]) * k, e[2] + (E[2] - e[2]) * k); B.set(a[0] + (T[0] - a[0]) * k, a[1] + (T[1] - a[1]) * k, a[2] + (T[2] - a[2]) * k); const s = (shot.shake ?? 1) * A.distanceTo(B) * 0.0016; B.x += Math.sin(n * 0.53) * s; B.y += Math.sin(n * 0.71 + 1) * s; if (shot.rise !== false) { const f = shot.fov || 38, wide = shot.wide === false ? 1 : Math.max(1, 1.6 / camera.aspect); camera.fov = Math.min(75, (f + ((shot.to?.fov || f) - f) * k) * wide); camera.updateProjectionMatrix(); }
     camera.position.copy(A); if (shot.side) shift(shot.side); camera.lookAt(B);
   }
   /** Moves what is looked at off to one side of the picture, clear of a panel. */
   function shift(s) { const d = B.clone().sub(A), r = V(-d.z, 0, d.x).normalize().multiplyScalar(d.length() * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * s); B.sub(r); }
+  const FILL = { villa: 2.6, curia: 3.6, camp: 2.2, river: 2.4, sea: 1.6, studio: 0, forum: 1.1, arena: 0.8 };
+  function fillIn() { const d = V(B.x - camera.position.x, 0, B.z - camera.position.z).normalize(); fill.position.copy(camera.position).addScaledVector(V(-d.z, 0, d.x), look === 'night' ? -0.9 : 0.7); fill.position.y += 0.35; const far = Math.min(6, camera.position.distanceTo(walk ? walk.at : B)); fill.intensity = (shot?.fill ?? FILL[place?.name] ?? 1) * (look === 'night' ? 0.42 : look === 'dusk' ? 0.8 : 1) * (0.35 + far * 0.42) * (walk ? 0.55 : 1); fill.color.set(look === 'night' ? 0xffc890 : 0xffecd8); }
   function lampsNear(p, dt) { const L = place?.S.lamps || [], day = 1; const near = L.map((l) => [Math.hypot(l.x - p.x, l.z - p.z), l]).sort((a, b) => a[0] - b[0]).slice(0, lamps.length); lamps.forEach((o, i) => { const n = near[i]; if (!n) { o.intensity = 0; return; } const l = n[1], f = 0.86 + 0.1 * Math.sin(clock.t * 11 + l.x * 7) * Math.sin(clock.t * 7.3 + l.z * 3) + 0.05 * Math.sin(clock.t * 23 + l.x); o.position.set(l.x, l.y + 0.05, l.z); o.color.set(l.color); o.distance = l.reach; const far = near.length > lamps.length - 1 ? THREE.MathUtils.clamp((near[lamps.length - 1][0] - n[0]) / 3, i === lamps.length - 1 ? 0 : 0.0, 1) : 1; o.intensity = l.power * f * day * (i === lamps.length - 1 && L.length > lamps.length ? 0 : far > 0 ? Math.min(1, far + 0.25) : 0.25); }); }
 
   function step(now) {
@@ -134,11 +140,12 @@ export async function createTheatre(canvas) {
     clock.t += dt; wind.value = clock.t; resize(); walk?.step(dt); if (!walk) aim(dt); onFrame?.(dt);
     for (const p of people) { const l = p.info.look; if (l === 'camera') p.look(camera.position); p.update(dt); }
     for (const f of place?.ticks || []) f(dt, clock.t, camera);
-    sky.position.copy(camera.position); target.copy(walk ? walk.at : B); lampsNear(target, dt); const r = shot?.shadow || place?.S.shadow || (walk ? 14 : 16); shadowsAbout(target.x, target.z, r);
+    sky.position.copy(camera.position); target.copy(walk ? walk.at : B); fillIn(); lampsNear(target, dt); const r = shot?.shadow || place?.S.shadow || (walk ? 14 : 16); shadowsAbout(target.x, target.z, r);
     if (post) post.render(scene, camera, null, dt, false); else renderer.render(scene, camera); frames++;
   }
 
   const api = {
+    scale: +(new URLSearchParams(location.search).get('stage') || 1), // (a test may ask for a coarser picture)
     scene, camera, renderer, set, cast, frame, setLight, person, headOf, LIGHT, tick,
     get people() { return people; }, get place() { return place; }, get frames() { return frames; }, get running() { return running; }, get walking() { return walk; },
     set onFrame(f) { onFrame = f; },

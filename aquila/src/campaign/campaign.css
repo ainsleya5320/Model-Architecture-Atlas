@@ -10,7 +10,7 @@ button { font: inherit; color: var(--ink); }
 #menu button { display: block; width: 100%; margin: 10px 0 0; padding: 11px 16px; font-size: 18px; font-variant: small-caps; letter-spacing: 0.1em; background: rgba(40, 32, 22, 0.9); border: 1px solid var(--line); cursor: pointer; }
 #menu button:hover { border-color: var(--gold); background: rgba(70, 50, 28, 0.95); }
 #menu button small { display: block; margin-top: 2px; font-size: 13px; font-variant: normal; letter-spacing: 0; font-style: italic; color: var(--dim); }
-#menu #continue { background: rgba(120, 44, 34, 0.9); border-color: var(--gold); }
+#menu .lead { background: rgba(120, 44, 34, 0.9); border-color: var(--gold); }
 #menu button[hidden] { display: none; }
 
 /* ---------- campaign ---------- */

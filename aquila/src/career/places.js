@@ -127,5 +127,7 @@ function arena() {
   for (let k = 0; k < 8; k++) for (let i = 0; i < 74 + k * 4; i++) { if (r() > 0.36) continue; const a = i / (74 + k * 4) * TAU + r() * 0.04, [p, q] = ring(1.1 + k * 0.95), x = Math.cos(a) * p, z = Math.sin(a) * q; spots.push([x, 2.02 + k * 0.62, z, Math.atan2(-x, -z)]); }
   for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; S.put(WOOD, new THREE.CylinderGeometry(0.09, 0.11, 6, 8), Math.cos(a) * (A + 9.6), 9.6, Math.sin(a) * (B + 9.6)); } S.crowd = { kinds: CITIZENS, spots, tints: [...PLEBS, ...TOGAS, ...TOGAS] }; S.box('cloth:#5b1c3c', 0, 1.2, -12.05, 5, 1.6, 0.1); S.shadow = 26; return S;
 }
-const BUILD = { villa, forum, curia, camp, river, sea, arena };
+/** A plain wall, for having one's likeness taken. */
+function studio() { const S = new Site(); S.floor('plaster:#4a4038:0.6', -6, -6, 6, 6); S.box('plaster:#5a4a3c:0.6', 0, 0, -1.6, 12, 6, 0.2); S.shadow = 6; return S; }
+const BUILD = { studio, villa, forum, curia, camp, river, sea, arena };
 export async function buildPlace(name, opts) { const S = await BUILD[name](opts); if (!S.done) S.finish(); if (name === 'villa') { S.figures = []; if (opts?.statue) S.figures.push({ id: opts.statue, dress: 'toga', x: S.plinth[0], y: S.plinth[1], z: S.plinth[2], ry: 0, size: 1.12, stone: 'marble', clip: 'Idle_Talking_Loop', at: 0.9 }); } return S; }

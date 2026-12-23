@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{width:320px;height:400px;display:block}body.wide canvas{width:640px;height:360px}</style><canvas id="c"></canvas>
+<script type="module">
+// Takes the likenesses of the cast, and pictures of the places, for tools/build-portraits.mjs.
+import { createTheatre } from '../src/career/theatre.js';
+import { WEAR, BACK, settingOf } from '../src/career/backdrops.js';
+const t = await createTheatre(document.getElementById('c')), shot = async (n = 6) => { for (let i = 0; i < n; i++) t.tick(0.03); return t.renderer.domElement.toDataURL('image/png'); };
+const WARM = { power: 3.4, sun: [-0.5, 0.55, 0.8], sky: 0.42 };
+window.portrait = async (id, dress, mood) => {
+  document.body.className = ''; await t.set('studio'); t.setLight('dusk', { ...WARM, sunCol: 0xffe2bd, fog: 0, glow: 0 }); const small = id === 'boy' ? 0.68 : id === 'girl' ? 0.66 : /claudia|chelidon|mother|cornelia|vibia|aelia|woman1/.test(id) ? 0.93 : 1, y = 1.655 * small; t.frame({ eye: [0.12, y + 0.04, 1.42 * (small < 0.8 ? 0.92 : 1)], at: [0.0, y - 0.075, 0], fov: 21, wide: false, shake: 0, shadow: 4 }); await t.cast([{ id, dress: dress || WEAR[id] || 'toga', at: [0, 0], turn: 0.22, mood, look: 'camera' }]);
+  return shot();
+};
+window.view = async (pic, o = {}) => { document.body.className = 'wide'; const b = BACK[pic], [place, opts, key] = b.at, full = { has: { garden: 1, dining: 1, gallery: 1, library: 1, guard: 1, shrine: 1, baths: 1 }, rich: 2, trophies: ['arms', 'torc', 'statue', 'shield', 'eagle', 'wolf', 'triumph', 'arms', 'prow'].map((kind) => ({ kind })), statue: 'hero2' };
+  await t.set(place, place === 'villa' ? full : opts, place === 'villa' ? 'villa full' : key); t.setLight(o.light || b.light, b.over); t.clearPeople(); const cast = []; if (!b.none && !o.empty) cast.push({ id: 'hero2', dress: b.hero.dress || (place === 'camp' || place === 'river' ? { armour: 'centurion', bareheaded: true } : 'toga'), ...b.hero }); if (b.extra && !o.empty) cast.push(...b.extra); if (o.who) cast.push({ id: o.who, dress: WEAR[o.who], ...b.who }); if (cast.length) await t.cast(cast);
+  const c = o.cam || b.scene; t.frame({ ...c, at: o.cam ? c.at : [c.at[0], c.at[1] + 0.45, c.at[2]], shake: 0 }); return shot(7); };
+window.ready = true;
+</script>

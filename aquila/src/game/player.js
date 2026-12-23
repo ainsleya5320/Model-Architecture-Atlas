@@ -91,6 +91,7 @@ export class PlayerView {
       if (p.kind === 'bash' && !seat) { lower = 'bash'; lowerT = p.animT; }
     } else if (p.state === 'guard') {
       upper = 'block'; upperT = Math.min(0.3, p.stateT * 1.6);
+      if (p.roof && !seat) { upper = 'roof'; upperT = p.stateT; } // under a wall it goes over his head
     } else {
       upper = lower; upperT = lowerT;
     }

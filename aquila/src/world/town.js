@@ -1,5 +1,6 @@
 // A town behind the defenders' line: houses on a terrace, behind a palisade or stone walls with an open gate.
-// Everything is built from boxes, prisms and cylinders with painted textures, and merged into one mesh per material.
+// Everything is built from boxes, prisms and cylinders and merged into one mesh per material. Most
+// materials are scans (see loadTownTextures); the rest are painted here, as all are if nobody has loaded the scans.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rampartHeight, wallTop } from '../battle/rampart.js';
@@ -99,13 +100,24 @@ function mottle2(g, S, rnd, tone, n, alpha) {
   for (let i = 0; i < n; i++) { const x = rnd() * S, y = rnd() * S, r = 5 + rnd() * 20; g.fillStyle = rgb(...tone, 0.85 + rnd() * 0.3); g.globalAlpha = alpha * (0.4 + rnd() * 0.6); for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.ellipse(x + ox, y + oy, r, r * (0.5 + rnd() * 0.7), rnd() * 3, 0, 6.3); g.fill(); } }
   g.globalAlpha = 1;
 }
+const SCANS = {}, SCANNED = ['stone', 'tile', 'timber', 'thatch', 'plaster', 'earth'];
+/** Loads the scanned materials. To be waited for before the first town is built. */
+export async function loadTownTextures(urls) {
+  const L = new THREE.TextureLoader();
+  await Promise.all(SCANNED.flatMap((k) => ['Col', 'Nor'].map(async (m) => {
+    const t = await L.loadAsync(urls[k + m]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (m === 'Col') t.colorSpace = THREE.SRGBColorSpace;
+    (SCANS[k] ??= {})[m] = t;
+  })));
+}
 const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4, earth: 3, hide: 2.2 }; // world size of one texture repeat
+const SCAN_METRES = { stone: 3.6, tile: 2.6, timber: 1.7, thatch: 1.5, plaster: 3.4, earth: 3 }, DEEP = { stone: 1.15, tile: 1, timber: 1, thatch: 1.1, plaster: 1.3, earth: 1 };
+const metres = (k) => (SCANS[k]?.Nor ? SCAN_METRES[k] : METRES[k]);
 const BUMP = { thatch: 3, wattle: 3, plaster: 1, tile: 4, timber: 2.5, stone: 4, earth: 2, hide: 1 }; // how far the painted relief stands out in the light
 let mats = null;
 function materials() {
   if (mats) return mats;
   mats = {};
-  for (const k of Object.keys(PAINTERS)) { const map = paint(256, PAINTERS[k]); mats[k] = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: BUMP[k] ?? 2, vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 1.25, side: k === 'thatch' || k === 'tile' ? THREE.DoubleSide : THREE.FrontSide }); }
+  for (const k of Object.keys(PAINTERS)) { const scan = SCANS[k]?.Nor && SCANS[k], map = scan ? scan.Col : paint(256, PAINTERS[k]), n = DEEP[k]; mats[k] = new THREE.MeshStandardMaterial({ map, ...(scan ? { normalMap: scan.Nor, normalScale: new THREE.Vector2(n, n) } : { bumpMap: map, bumpScale: BUMP[k] ?? 2 }), vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 1.25, side: k === 'thatch' || k === 'tile' ? THREE.DoubleSide : THREE.FrontSide }); }
   return mats;
 }
 
@@ -116,15 +128,15 @@ class Builder {
   /** mapping: 'box' (by facing), 'roof' (rows run along local x), 'round' (keeps the geometry's own UVs, scaled) */
   add(mat, geo, { tint = [1, 1, 1], mapping = 'box', matrix = null, su = 1, sv = 1, grime = 1 } = {}) {
     const g = geo.index ? geo.toNonIndexed() : geo;
-    const P = g.attributes.position, N = g.attributes.normal, n = P.count, uv = g.attributes.uv ? g.attributes.uv.array : new Float32Array(n * 2), col = new Float32Array(n * 3), M = METRES[mat];
+    const P = g.attributes.position, N = g.attributes.normal, n = P.count, t = matrix && matrix.elements, uo = t ? t[12] + t[14] : 0, vo = t ? t[13] : 0, uv = g.attributes.uv ? g.attributes.uv.array : new Float32Array(n * 2), col = new Float32Array(n * 3), M = metres(mat);
     let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, P.getY(i));
     for (let i = 0; i < n; i++) {
       const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i));
-      if (mapping === 'roof') { uv[i * 2] = x / M; uv[i * 2 + 1] = Math.hypot(y, z) / M; }
+      if (mapping === 'roof') { uv[i * 2] = x / M; uv[i * 2 + 1] = Math.abs(z) / Math.max(0.3, ay) / M; } // (how far down the slope)
       else if (mapping === 'round') { uv[i * 2] *= su / M; uv[i * 2 + 1] *= sv / M; }
       else if (ay > 0.8) { uv[i * 2] = x / M; uv[i * 2 + 1] = z / M; }
-      else if (ax > az) { uv[i * 2] = z / M; uv[i * 2 + 1] = y / M; }
-      else { uv[i * 2] = x / M; uv[i * 2 + 1] = y / M; }
+      else if (ax > az) { uv[i * 2] = (z + uo) / M; uv[i * 2 + 1] = (y + vo) / M; }
+      else { uv[i * 2] = (x + uo) / M; uv[i * 2 + 1] = (y + vo) / M; } // (reckoned from where the piece stands, so that the courses run on from one to the next)
       const k = 1 - 0.3 * grime * Math.max(0, 1 - (y - lo) / 1.1) ** 2;
       col[i * 3] = tint[0] * k; col[i * 3 + 1] = tint[1] * k; col[i * 3 + 2] = tint[2] * k;
     }
@@ -237,6 +249,7 @@ export function makeTown(t) {
   if (walls >= 2) {
     // stone curtain wall with a parapet, square towers and a gatehouse
     const H = 5.6, T = 2.2;
+    const merlon = (m, x, y, z) => { B.add('stone', box(1.0, 0.8, 0.5, x, y, z), { matrix: m, grime: 0 }); B.add('stone', box(1.1, 0.1, 0.62, x, y + 0.8, z), { matrix: m, tint: [1.1, 1.08, 1.04], grime: 0 }); };
     const run = (ax, ad, bx, bd) => {
       const len = Math.hypot(bx - ax, bd - ad), along = Math.abs(bx - ax) > Math.abs(bd - ad), n = Math.max(1, Math.round(len / 12));
       for (let i = 0; i < n; i++) {
@@ -244,13 +257,30 @@ export function makeTown(t) {
         const f0 = i / n, f1 = (i + 1) / n, x = ax + (bx - ax) * (f0 + f1) / 2, d = ad + (bd - ad) * (f0 + f1) / 2, l = len / n + 0.05;
         const m = place(x, d, along ? 0 : Math.PI / 2, 1.2);
         B.add('stone', box(l, H + 1.2, T), { matrix: m, grime: 1.4 });
-        for (let k = 0; k < Math.floor(l / 1.9); k++) B.add('stone', box(1.0, 0.85, 0.5, -l / 2 + 0.95 + k * 1.9, H + 1.2, along ? -side * (T / 2 - 0.25) : (bx > 0 ? 1 : -1) * (T / 2 - 0.25)), { matrix: m, grime: 0 });
+        for (let k = 0; k < Math.floor(l / 1.9); k++) merlon(m, -l / 2 + 0.95 + k * 1.9, H + 1.2, along ? -side * (T / 2 - 0.25) : (bx > 0 ? 1 : -1) * (T / 2 - 0.25));
       }
     };
     const tower = (x, d, h = 8.6, w = 5.4) => {
-      const m = place(x, d, 0, 1.2);
+      const m = place(x, d, 0, 1.2), pale = [1.08, 1.06, 1.02], e = w / 2;
       B.add('stone', box(w, h + 1.2, w), { matrix: m, tint: [0.97, 0.97, 0.97], grime: 1.4 });
-      for (let k = 0; k < 3; k++) for (const [ox, oz, bw, bd] of [[(k - 1) * (w / 2 - 0.5) * 1, w / 2 - 0.25, 1.0, 0.5], [(k - 1) * (w / 2 - 0.5), -(w / 2 - 0.25), 1.0, 0.5], [w / 2 - 0.25, (k - 1) * (w / 2 - 0.5), 0.5, 1.0], [-(w / 2 - 0.25), (k - 1) * (w / 2 - 0.5), 0.5, 1.0]]) B.add('stone', box(bw, 0.9, bd, ox, h + 1.2, oz), { matrix: m, grime: 0 });
+      B.add('stone', box(w + 0.36, 1.2 + 0.85, w + 0.36), { matrix: m, tint: [0.82, 0.81, 0.79], grime: 1 }); // the footing it stands on
+      for (const y of [h * 0.62, h - 0.28]) B.add('stone', box(w + 0.26, 0.24, w + 0.26, 0, y + 1.2, 0), { matrix: m, tint: pale, grime: 0 });
+      // loopholes, towards the field and to either side
+      for (const [y, off] of [[h * 0.36, 0], [h * 0.76, -1.1], [h * 0.76, 1.1]]) for (const [ox, oz, bw, bd] of [[off, -side * e, 0.17, 0.05], [e, off, 0.05, 0.17], [-e, off, 0.05, 0.17]]) B.add('stone', box(bw, 1.05, bd, ox, y + 1.2, oz), { matrix: m, tint: [0.05, 0.05, 0.05], grime: 0 });
+      for (let k = 0; k < 3; k++) for (const [ox, oz, bw, bd] of [[(k - 1) * (e - 0.5), e - 0.25, 1.0, 0.5], [(k - 1) * (e - 0.5), -(e - 0.25), 1.0, 0.5], [e - 0.25, (k - 1) * (e - 0.5), 0.5, 1.0], [-(e - 0.25), (k - 1) * (e - 0.5), 0.5, 1.0]]) { B.add('stone', box(bw, 0.82, bd, ox, h + 1.2, oz), { matrix: m, grime: 0 }); B.add('stone', box(bw + 0.1, 0.1, bd + 0.1, ox, h + 2.02, oz), { matrix: m, tint: pale, grime: 0 }); }
+    };
+    /** The front of the gatehouse: an arch from tower to tower with its ring of wedge-shaped stones, a moulding and battlements. */
+    const archway = (hw, spring, crown, top, d0, deep) => {
+      const m = place(0, d0 + deep / 2, 0, 0), rise = crown - spring, r = (hw * hw + rise * rise) / (2 * rise), cy = crown - r, a0 = Math.asin(hw / r), N = 15;
+      const shape = new THREE.Shape(); shape.moveTo(-hw, spring); shape.lineTo(-hw, top); shape.lineTo(hw, top); shape.lineTo(hw, spring);
+      for (let i = 1; i < 24; i++) { const q = a0 - (2 * a0 * i) / 24; shape.lineTo(Math.sin(q) * r, cy + Math.cos(q) * r); }
+      B.add('stone', new THREE.ExtrudeGeometry(shape, { depth: deep, bevelEnabled: false }).translate(0, 0, -deep / 2), { matrix: m, grime: 0 });
+      for (let i = 0; i < N; i++) {
+        const q = -a0 + (2 * a0 * (i + 0.5)) / N, tall = i === (N - 1) / 2 ? 0.95 : 0.66, v = 1.02 + rnd() * 0.24;
+        B.add('stone', new THREE.BoxGeometry((2 * a0 * r) / N - 0.035, tall, 0.36).translate(0, r + tall / 2 - 0.03, 0).rotateZ(-q).translate(0, cy, -side * (deep / 2 + 0.0)), { matrix: m, tint: [v, v * 0.985, v * 0.95], mapping: 'round', su: 0.62, sv: 0.6, grime: 0 });
+      }
+      B.add('stone', box(hw * 2, 0.24, 0.16, 0, top - 0.5, -side * (deep / 2 + 0.06)), { matrix: m, tint: [1.08, 1.06, 1.02], grime: 0 });
+      for (let k = -1; k <= 1; k++) merlon(m, k * 1.95, top, -side * (deep / 2 - 0.25));
     };
     // the wall that is being stormed: built in short lengths, so that it can stand broken down at a breach
     // and leave an embrasure where each ladder will come up
@@ -261,7 +291,8 @@ export function makeTown(t) {
         if (k <= 0.03) continue;
         const m = place(x, 0, 0, 1.2), h = k < 1 ? H * Math.max(0.1, k - rnd() * 0.14) : H;
         B.add('stone', box(w + 0.03, h + 1.2, T), { matrix: m, grime: 1.4 });
-        if (k >= 1 && !R.lanes.some((l) => Math.abs(l.x - x) < 1.0)) B.add('stone', box(1.0, 0.85, 0.5, 0, H + 1.2, -side * (T / 2 - 0.25)), { matrix: m, grime: 0 });
+        if (k >= 1) B.add('stone', box(w + 0.03, 0.2, 0.16, 0, H + 1.2 - 0.3, -side * (T / 2 + 0.06)), { matrix: m, tint: [1.08, 1.06, 1.02], grime: 0 });
+        if (k >= 1 && !R.lanes.some((l) => Math.abs(l.x - x) < 1.0)) merlon(m, 0, H + 1.2, -side * (T / 2 - 0.25));
       }
     };
     const G = gate + 2.7;
@@ -275,7 +306,8 @@ export function makeTown(t) {
     for (const x of [-half, -half * 0.66, -half * 0.33, half * 0.33, half * 0.66, half]) tower(x, 0);
     for (const x of [-half, half]) for (const d of [depth * 0.5, depth]) tower(x, d);
     tower(-G, 0.4, 10.2, 5.8); tower(G, 0.4, 10.2, 5.8);
-    B.add('stone', box(gate * 2 + 0.2, 3.4, T + 1.2, 0, 4.4, 0), { matrix: place(0, 0.4, 0, 0), grime: 0 });
+    archway(gate + 0.1, 2.75, 4.42, 7.8, -1.3, 1.2);
+    B.add('stone', box(gate * 2 + 0.2, 3.4, 2.2, 0, 4.4, 0), { matrix: place(0, 1.0, 0, 0), grime: 0 });
     if (!R) for (const k of [-1, 1]) B.add('timber', box(0.22, 4.3, gate - 0.2, 0, 0, 0), { matrix: place(k * (gate - 0.15), 2.6 + gate / 2, 0, 0.1), tint: [0.7, 0.66, 0.6] });
   } else if (walls === 1) {
     // gate towers of a timber palisade: four posts, a fighting platform, a thatched cap
@@ -330,7 +362,7 @@ export function makeTown(t) {
     xs.forEach((x, i) => ds.forEach((d, j) => {
       const z = front + side * d, top = j === 0 || j === nd - 1 ? -0.2 : rampartHeight(R, x, Math.min(d, R.inside - 0.01));
       pos.push(x, heightAt(x, z) + top, z); uv.push(x / 3, (d + (j === 0 ? -top : 0)) / 3);
-      const v = j === 0 ? 0.62 : j <= 2 ? 0.95 : 0.85; col.push(v, v, v);
+      const v = j === 0 ? 0.62 : j <= 2 ? 0.95 : 0.85; { const q = SCANS.earth?.Nor ? [0.6, 0.6, 0.47] : [1, 1, 1]; col.push(v * q[0], v * q[1], v * q[2]); }
       if (i && j) { const a = (i - 1) * nd + j - 1, b = a + 1, c = a + nd, e = c + 1; if (side > 0) idx.push(a, b, c, b, e, c); else idx.push(a, c, b, b, c, e); }
     }));
     const bank = new THREE.BufferGeometry();
@@ -356,15 +388,59 @@ export function makeTown(t) {
 
     // --- the gate: two leaves that stand shut until it is broken or thrown open ---
     const gap = R.gaps[0], gh = R.stone ? 4.3 : 3.3, gd = R.stone ? 0.4 : 0.05;
-    const leafGeo = mergeGeometries([box(gate, gh, 0.16, gate / 2, 0, 0), box(gate - 0.1, 0.22, 0.24, gate / 2, gh * 0.28, 0), box(gate - 0.1, 0.22, 0.24, gate / 2, gh * 0.74, 0)]);
-    const LU = leafGeo.attributes.uv; for (let i = 0; i < LU.count; i++) LU.setXY(i, LU.getX(i) * 2.2, LU.getY(i) * 0.9);
-    const door = mats.timber.clone(); door.vertexColors = false; door.color.setRGB(0.72, 0.66, 0.58);
+    const door = mats.timber.clone(), iron = mats.timber.clone(); door.color.setRGB(0.95, 0.88, 0.78); iron.map = iron.normalMap = iron.bumpMap = null; iron.color.setRGB(0.05, 0.036, 0.026); iron.metalness = 0; iron.roughness = 0.9; iron.vertexColors = false;
+    // Where each plank gives, from the hinge to the middle, as the damage goes from none (0) to all it can take (1): the ones the ram strikes go first.
+    const GIVES = [0.93, 0.8, 0.62, 0.44, 0.27, 0.12], SPLIT = R.stone ? 1.75 : 1.5;
+    const quake = (p, j) => { const v = Math.sin(p * 37.7 + j * 91.3 + 4.1) * 43758.5; return (v - Math.floor(v)) * 2 - 1; };
+    /** One leaf, hinge at x = 0. `into`: which way along z the town lies. */
+    const leafGeo = (k, harm, into) => {
+      const wood = [], strap = [], n = GIVES.length, w = gate / n, e = new THREE.Euler(), Mx = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+      for (let p = 0; p < n; p++) {
+        const b = Math.max(0, Math.min(1, (harm - GIVES[p]) / 0.2)), cut = SPLIT + 0.35 * quake(p + k * 9, 1);
+        for (const up of [0, 1]) {
+          const h = up ? gh - cut : cut, g = new THREE.BoxGeometry(w - 0.012, h, 0.13, 3, 1, 1), P = g.attributes.position, V = g.attributes.uv, N = g.attributes.normal;
+          for (let i = 0; i < P.count; i++) {
+            const x = P.getX(i), y = P.getY(i), end = (up ? -y : y) > 0;
+            if (N.getY(i) ** 2 < 0.5) V.setXY(i, 0.027 + ((p + (k > 0 ? 3 : 0)) % 8 + (x / w + 0.5) * 0.98) * 0.1112, (y + (up ? cut + h / 2 : h / 2)) / 1.7); else V.setXY(i, 0.05, 0.05);
+            // where it breaks it breaks in long splinters, that fit together until it does
+            if (end) P.setY(i, y + 0.3 * quake(p * 5 + Math.round((x / w) * 3), 7 + k) * (b > 0 ? 1 : 0));
+          }
+          const v = 0.86 + 0.14 * quake(p + k * 5, 3), col = new Float32Array(P.count * 3);
+          for (let i = 0; i < P.count; i++) { const raw = b > 0 && ((up ? -P.getY(i) : P.getY(i)) > h / 2 - 0.35); for (let c = 0; c < 3; c++) col[i * 3 + c] = raw ? [1.9, 1.6, 1.15][c] : v; }
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+          // it hangs on by its far end, driven in and twisted
+          const pin = up ? h / 2 : -h / 2, lean = b * (0.3 + 0.28 * quake(p, 11 + up)) * (up ? 1 : -1);
+          g.translate(0, -pin, 0);
+          e.set(-into * lean * -1, 0, b * 0.16 * quake(p, 5 + up)); q.setFromEuler(e);
+          g.applyMatrix4(Mx.compose(new THREE.Vector3((p + 0.5) * w, up ? gh : 0, into * 0.04 * b), q, one));
+          wood.push(g);
+        }
+      }
+      // ledges across the back, and iron straps with their nails across the front
+      const bow = Math.max(0, harm - 0.35) * 0.3;
+      for (const y of [gh * 0.16, gh * 0.5, gh * 0.84]) {
+        const r = new THREE.BoxGeometry(gate - 0.06, 0.24, 0.12, 6, 1, 1), P = r.attributes.position, V = r.attributes.uv, mid = y > gh * 0.3 && y < gh * 0.7 ? 1 : 0.35;
+        for (let i = 0; i < P.count; i++) { V.setXY(i, 0.06 + P.getY(i) * 0.3, P.getX(i) / 1.7); const f = P.getX(i) / gate + 0.5; P.setZ(i, P.getZ(i) + into * bow * mid * f * f); }
+        r.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.count * 3).fill(0.75), 3)); r.translate(gate / 2, y, into * 0.12); wood.push(r);
+        if (y > gh * 0.3 && y < gh * 0.7) continue;
+        const s = new THREE.BoxGeometry(gate * 0.86, 0.13, 0.025, 6, 1, 1), Q2 = s.attributes.position; for (let i = 0; i < Q2.count; i++) { const f = Q2.getX(i) / gate + 0.5; Q2.setZ(i, Q2.getZ(i) + into * bow * mid * f * f); }
+        s.translate(gate * 0.43, y, -into * 0.075); strap.push(s);
+        for (let p = 0; p < 5; p++) strap.push(new THREE.BoxGeometry(0.07, 0.07, 0.05).translate((p + 0.5) * w, y, -into * 0.095));
+      }
+      return [mergeGeometries(wood), mergeGeometries(strap)];
+    };
     const leaves = [-1, 1].map((k) => {
-      const mesh = new THREE.Mesh(leafGeo, door), z = front + side * gd;
-      mesh.castShadow = true; mesh.receiveShadow = true; if (k < 0) mesh.userData.own = [leafGeo, door];
-      mesh.position.set(k * gate, heightAt(0, z) - 0.1, z); group.add(mesh);
-      return { k, mesh };
+      const z = front + side * gd, into = k < 0 ? side : -side, [g0, g1] = leafGeo(k, 0, into), mesh = new THREE.Mesh(g0, door), bands = new THREE.Mesh(g1, iron);
+      for (const o of [mesh, bands]) { o.castShadow = true; o.receiveShadow = true; } if (k < 0) { mesh.userData.own = [g0, door]; bands.userData.own = [g1, iron]; }
+      mesh.position.set(k * gate, heightAt(0, z) - 0.1, z); mesh.add(bands); group.add(mesh);
+      return { k, mesh, bands, into };
     });
+    let harmed = 0; // how much of the damage has been put into the picture, in eighths
+    const splinter = () => {
+      const now = gap.broken && gap.ram ? 8 : gap.hp === undefined ? 0 : Math.min(8, Math.floor(8.4 * (1 - gap.hp / gap.full)));
+      if (now <= harmed) return; harmed = now;
+      for (const l of leaves) { const [g0, g1] = leafGeo(l.k, now / 8, l.into); l.mesh.geometry.dispose(); l.bands.geometry.dispose(); l.mesh.geometry = g0; l.bands.geometry = g1; }
+    };
     // --- the engines, where the rules have got them to; dressed by the tilt of the ground under them ---
     const engines = R.engines.map((E) => {
       const m = (E.kind === 'ram' ? makeRam : makeTower)(E, R, () => new Builder()), pivot = new THREE.Group();
@@ -382,6 +458,12 @@ export function makeTown(t) {
       for (const { o, hide } of e.burn) { o.material.color.setRGB(v, v * (1 - 0.08 * k), v * (1 - 0.12 * k)); if (hide && k >= 0.85) o.visible = false; }
       m.group.scale.y = 1 - (E.kind === 'ram' ? 0.5 : 0.38) * f; m.group.rotation.z = (E.x > 0 ? -1 : 1) * 0.09 * f;
     };
+    // the way up to a bolt-thrower: a ladder at the back of its tower
+    if (R.stone && R.scorpions.length) for (const s of R.scorpions) {
+      const z = front + side * 3.45, y0 = heightAt(s.x, z) + rampartHeight(R, s.x, 3.45), top = heightAt(s.x, front + side * s.d) + s.y + 0.9, n = Math.floor((top - y0) / 0.32), bits = [box(0.07, top - y0, 0.07, -0.26, 0, 0), box(0.07, top - y0, 0.07, 0.26, 0, 0)];
+      for (let k = 1; k < n; k++) bits.push(box(0.56, 0.045, 0.045, 0, k * 0.32, 0));
+      const g = mergeGeometries(bits), mesh = new THREE.Mesh(g, wood); mesh.position.set(s.x, y0, z); mesh.castShadow = true; group.add(mesh);
+    }
     const scorpions = R.scorpions.map((s) => { const m = makeScorpion(() => new Builder()); m.group.position.set(s.x, heightAt(s.x, front + side * s.d) + s.y, front + side * s.d); group.add(m.group); return { s, m }; });
     const settle = ({ E, m, pivot }) => {
       const z = front + side * E.d, a = heightAt(E.x, z - side * E.hl * 0.8), b = heightAt(E.x, z + side * E.hl * 0.8);
@@ -402,6 +484,7 @@ export function makeTown(t) {
       }
       for (const e of engines) { settle(e); if (e.E.burning) char(e); }
       for (const { s, m } of scorpions) m.tick(s, side, dt);
+      splinter();
       if (gap.broken && gap.ram) {
         // beaten in: the bar gives, and the leaves are torn off their pins and thrown down inside
         fallen = Math.min(1, fallen + dt / 0.75);

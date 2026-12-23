@@ -40,7 +40,7 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, defen
   // openings at ground level: the gateway (shut unless the siege has broken it) and any breach
   const sign = seed % 2 ? 1 : -1;
   const mined = works ? works.mine > 0 : breach >= 0.59;
-  R.gaps = [{ x: 0, half: gate, open: !works && breach >= 0.39, broken: !works && breach >= 0.39, gate: true, hp: stone ? 130 : 80 }];
+  R.gaps = [{ x: 0, half: gate, open: !works && breach >= 0.39, broken: !works && breach >= 0.39, gate: true, hp: stone ? 130 : 80 , full: stone ? 130 : 80 }];
   if (mined) R.gaps.push({ x: sign * (stone ? 50 : 38), half: 3.4, open: true, gate: false });
   // towers a man on the wall has to go round the back of
   R.blocks = stone ? [gate + 2.7, -gate - 2.7, half * 0.33, -half * 0.33, half * 0.66, -half * 0.66].map((x, i) => ({ x, hw: i < 2 ? 3.1 : 2.9, d: i < 2 ? 1.5 : 3.1 })) : [];

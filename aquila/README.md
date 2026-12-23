@@ -105,8 +105,10 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   garrison mans the walkway either side of the gate, with bowmen further along and a reserve in
   the street behind. The attackers' foot carry ladders up with them, two men to a ladder (one
   ladder for every seven or so of the foot; a ladder whose bearers fall lies where it dropped
-  until someone takes it up). At the wall each is raised, the men file up behind it two abreast
-  and go up hand over hand a few at a time, and the men at the top fight for a footing. The wall
+  until someone takes it up). At the wall one man foots it and another walks it up; then the men file up behind it two abreast
+  and go up hand over hand a few at a time, and the men at the top fight for a footing. The men on the wall drop
+  stones on those who wait, who hold their shields over their heads (`ROOF` in `src/battle/sim.js`); you do the same
+  under a wall by holding guard, at a cost in wind. Past some twenty ladders thrown down the stormers begin to lose heart. The wall
   stops arrows and javelins that do not clear it, a shut gate included. Attackers who hold the gateway from inside
   throw the gate open. Nobody rides at a wall, so the horse of both sides fight on foot. You can
   climb too: get down (E), then E at a ladder on its way carries it to the wall, and E at one that is
@@ -232,7 +234,7 @@ Then open the printed address. Other commands:
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
-| `npm run siege` | Checks what the player can do with his own hands in a storm: pushing an engine, carrying a ladder, climbing |
+| `npm run siege` | Checks what the player can do with his own hands in a storm (pushing an engine, carrying a ladder, climbing), and the shields, stones and ladders under a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run realm` | Checks the running of the realm headless: the builders' list, companies for hire, leaking hoards, winter, and old saves |
@@ -426,6 +428,7 @@ not in the repository. Put them in `assets-src/`:
 - `trees/<name>/`: the glTF downloads of Poly Haven's `jacaranda_tree`, `tree_small_02`, `island_tree_02` and
   `searsia_lucida` (1k size); `npm run trees` turns them into the pictures in `src/assets/trees_*`.
 - `polyhaven/`: fetched by `node tools/fetch-polyhaven.mjs` (see the top of that file for the texture and HDRI ids).
+  `node tools/build-town.mjs` makes the stone, tiles, timber, thatch and plaster of towns from them (its first lines say which to fetch).
 
 Then run `npm run assets`.
 
@@ -513,10 +516,8 @@ A battle in which nobody calls runs exactly as it did before.
   Channel crossings) the route cuts across country. A long march cannot pass a town that is not
   yours, so it only reaches as far as your own territory and its edges. A power has one army in a
   place at most, of eight units.
-- On a wall: the climbing and work poses are made in code (the animation library has none). A sword
-  or shield is put away and taken out again in an instant, with no motion for it, and a ladder still
-  raises itself once its bearers are at the mark. A man sent up to a bolt-thrower, the player
-  included, does not climb the tower: he goes behind it and is on top. Only the two gate towers can
+- On a wall: the climbing and work poses are made in code (the animation library has none). The crew of a
+  bolt-thrower climb the back of their tower, but the player does not: he goes behind it and is on top. Only the two gate towers can
   be manned. Fire takes only on engines, never on the gate or a palisade. Only walled towns are
   stormed this way; an open town, an assault without a siege, a sally and a relief are still fought
   in front of the town. A siege by sea is treated like one by land.

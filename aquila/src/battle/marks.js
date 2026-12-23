@@ -17,6 +17,13 @@ export class Marks {
     this.dirt = new Float32Array(men).map((_, i) => 0.1 + 0.22 * hash(i)); this.blood = new Float32Array(men);
     this.pools = []; this.t = 0; this.dirty = false; this.sent = 0;
   }
+  /** Before a storm: the ground under the walls has been fought over for weeks already, most of all before the gate and where ladders have gone up. */
+  besieged(town) {
+    const R = town.rampart, Z = (d) => town.front + town.side * d; if (!R) return;
+    for (let x = -62, n = 0; x < 62; x += 1.7, n++) this.splat(this.churn, x + hash(n) * 2, Z(R.d0 - 0.6 - 3.2 * hash(n + 0.5)), 1.6 + 1.8 * hash(n * 3), 0.2 + 0.3 * hash(n * 7), 0.6);
+    for (const l of R.lanes) for (let k = 0; k < 7; k++) this.splat(this.churn, l.x + 3 * (hash(l.x + k) - 0.5), Z(R.d0 - 1.4 - k * 1.3), 1.9, 0.3 + 0.2 * hash(k + l.x * 3), 0.75);
+    for (let k = 0; k < 16; k++) this.splat(this.churn, 6 * (hash(k * 5) - 0.5), Z(R.d0 - 1 - k * 1.2), 2.2, 0.35, 0.8);
+  }
   toggle() { change({ blood: !settings.blood }); return this.gore; }
   bloodOn(id) { return this.gore ? this.blood[id] : 0; }
 
@@ -58,6 +65,8 @@ export class Marks {
       // feet that stand and shove dig deeper than feet that pass
       if (ground(a)) { if (a.mounted) tread(a.x, a.z, v, 0.022, 1.0); else tread(a.x, a.z, Math.min(v, 2.5) + (busy ? 3.5 : 0), 0.0085, 0.85); }
     }
+    // the wheels of an engine cut deep
+    const w = battle.rampart; if (w) for (const E of w.engines) if (E.v > 0.05) for (const s of [-1, 1]) for (const e of [-0.8, 0.8]) this.splat(this.churn, E.x + s * E.hw, battle.town.front + battle.town.side * (E.d + e * E.hl), 0.75, 0.9 * T * E.v, 0.95);
     for (const p of this.pools) if (p.t < 14) { p.t += T; this.splat(this.stain, p.x, p.z, p.r * Math.min(1, 0.45 + p.t / 16), 0.09 * T, 0.95); }
     this.pools = this.pools.filter((p) => p.t < 14);
   }

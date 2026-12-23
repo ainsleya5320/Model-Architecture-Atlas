@@ -129,12 +129,13 @@ export async function createStage() {
     world.scene.add(mesh);
     return tracked(mesh);
   })();
-  // stones pitched down from the gatehouse
+  // stones pitched down from the walls
+  const STONES = 240;
   const stones = (() => {
     const g = new THREE.IcosahedronGeometry(0.17, 1), P = g.attributes.position;
     for (let i = 0; i < P.count; i++) { const k = 0.85 + 0.3 * Math.abs(Math.sin(P.getX(i) * 91 + P.getY(i) * 57 + P.getZ(i) * 33)); P.setXYZ(i, P.getX(i) * k, P.getY(i) * k * 0.8, P.getZ(i) * k); }
     g.computeVertexNormals();
-    const mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x8d877a, roughness: 1, flatShading: true }), 40);
+    const mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x7a6f60, roughness: 1, flatShading: true }), STONES);
     mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0;
     world.scene.add(mesh);
     return tracked(mesh);
@@ -146,6 +147,7 @@ export async function createStage() {
   world.scene.add(fire.group, dust.group);
   const jm = new THREE.Matrix4(), jq = new THREE.Quaternion(), je = new THREE.Euler(0, 0, 0, 'YXZ'), jp = new THREE.Vector3(), js = new THREE.Vector3(1, 1, 1);
   const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1), heavy = new THREE.Vector3(2.6, 2.6, 1.7);
+  const rubble = []; // stones lying where they fell
   function drawJavelins() {
     let n = 0, k = 0;
     // how far a missile has come since it was last drawn
@@ -154,10 +156,11 @@ export async function createStage() {
     const arrow = (x, y, z, yaw, pitch, scale) => { if (k >= ARROWS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, scale); arrows.setMatrixAt(k, jm); arrows.moved(k++); };
     let r = 0;
     for (const m of battle.missiles) {
-      if (m.stone || m.pot) { if (r < 40) { je.set(m.t * 5 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r, jm); flown(stones, r++, m); } continue; }
+      if (m.stone || m.pot) { if (r < STONES) { je.set(m.t * 5 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r, jm); flown(stones, r++, m); } continue; }
       const yaw = Math.atan2(m.vx, m.vz), pitch = Math.atan2(-m.vy, Math.hypot(m.vx, m.vz));
       if (m.arrow || m.bolt) { arrow(m.x, m.y, m.z, yaw, pitch, m.bolt ? heavy : flying); flown(arrows, k - 1, m); } else { put(m.x, m.y, m.z, yaw, pitch); flown(javelins, n - 1, m); }
     }
+    for (let i = 0; i < rubble.length && r < STONES; i++) { const m = rubble[i]; je.set(m.a, m.b, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r, jm); stones.moved(r++); }
     for (const s of battle.stuck) {
       if (!s.arrow) { put(s.x, s.y + 0.55, s.z, s.yaw, Math.max(0.5, s.pitch)); continue; }
       // an arrow is modelled from its nock: set it back along its line so that only the head is buried
@@ -379,7 +382,13 @@ export async function createStage() {
         case 'overwall': hud.say(e.team === TEAM.GAUL ? 'Our men are on the wall!' : 'The enemy is over the wall!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'engine': if (!engineSaid) { engineSaid = true; hud.say(e.team === TEAM.ROME ? 'The engines are moving up.' : battle.rampart.engines.length > 1 ? 'Their engines are coming on.' : 'They are bringing up a ram.', e.team === TEAM.ROME ? '' : 'bad'); } break;
         case 'pot': fire.burst(e.x, e.y, e.z); break;
+        case 'stone': {
+          for (const E of battle.rampart?.engines || []) { // (off the roof of the ram they roll to one side or the other)
+            const d = battle.town.side * (e.z - battle.town.front); if (Math.abs(e.x - E.x) < E.hw + 0.2 && Math.abs(d - E.d) < E.hl + 0.2) e.x = E.x + (e.x < E.x ? -1 : 1) * (E.hw + 0.3 + 0.9 * Math.abs(Math.sin(e.z * 91)));
+          }
+          const y = heightAt(e.x, e.z); rubble.push({ x: e.x, y: y + 0.07, z: e.z, a: e.x * 7, b: e.z * 5 }); if (rubble.length > 200) rubble.shift(); if (!skipping) dust.thud(e.x, y, e.z, 0.8); break; }
         case 'alight': { const what = e.kind === 'ram' ? 'ram' : 'tower'; hud.say(e.team === TEAM.ROME ? `Our ${what} is well alight and lost! The crew have left it. The ladders are still yours to climb.` : `Their ${what} is burning!`, e.team === TEAM.ROME ? 'bad' : 'good'); break; }
+        case 'weary': hud.say(e.team === TEAM.ROME ? 'Ladder after ladder comes down. The men are losing heart: find another way in, or call it off.' : 'Ladder after ladder goes over. They are losing heart.', e.team === TEAM.ROME ? 'bad' : 'good'); break;
         case 'shoved': if (e.mine) { shake = Math.min(1, shake + 0.3); hud.say('Over it goes.', 'good'); } else if (!shovedSaid) { shovedSaid = true; hud.say(e.team === TEAM.ROME ? 'Our men have thrown a ladder down.' : 'They have thrown down a ladder! E beside it takes it up again.', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
         case 'work': hud.say(e.kind === 'ram' ? 'Shoulder to the ram! Men are coming to help. (E lets go.)' : e.kind === 'tower' ? 'Shoulder to the tower! Men are coming to help. (E lets go.)' : e.kind === 'ladder' ? 'You take the ladder to the wall. Once it is up, E climbs it.' : 'Up you go. You can strike and guard on the way.', 'good'); break;
         case 'shove': if (e.refused) hud.say('They are too near the top. Fight them off first.'); break;
@@ -388,7 +397,7 @@ export async function createStage() {
         case 'gun': hud.say(e.up ? 'Look where you want the bolt to go, and loose with the left button. E takes you down again.' : 'Back on the wall.'); break;
         case 'bolt': if (e.mine) shake = Math.min(1, shake + 0.25); else if (e.team === TEAM.GAUL && !boltSaid) { boltSaid = true; hud.say('Bolt-throwers on the gate towers! Do not stand about in the open.', 'bad'); } break;
         case 'bridge': hud.say(e.team === TEAM.ROME ? 'The tower is at the wall. The bridge is down!' : 'Their tower is at the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); break;
-        case 'ram': { const near = Math.hypot(e.x - p.x, e.z - p.z); if (near < 16) shake = Math.min(1, shake + 0.3 * (1 - near / 16)); if (!ramSaid) { ramSaid = true; hud.say(e.team === TEAM.ROME ? 'The ram is at the gate.' : 'The ram is at our gate!', e.team === TEAM.ROME ? 'good' : 'bad'); } break; }
+        case 'ram': { if (!skipping) dust.splinters(e.x, heightAt(e.x, e.z) + 1.5, e.z - battle.town.side * 0.2, -battle.town.side, e.left > 0 ? 14 : 60); const near = Math.hypot(e.x - p.x, e.z - p.z); if (near < 16) shake = Math.min(1, shake + 0.3 * (1 - near / 16)); if (!ramSaid) { ramSaid = true; hud.say(e.team === TEAM.ROME ? 'The ram is at the gate.' : 'The ram is at our gate!', e.team === TEAM.ROME ? 'good' : 'bad'); } break; }
         case 'gate': hud.say(e.broken ? (e.team === TEAM.GAUL ? 'The gate is down!' : 'They have broken the gate!') : e.team === TEAM.GAUL ? 'The gate is open!' : 'They have opened the gate!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'result': resultTimer = 6; if (!battle.withdrawn) gladden(e.result === 'victory' ? TEAM.ROME : TEAM.GAUL, 0, 0, 1e9, 60); break;
       }
@@ -720,7 +729,7 @@ export async function createStage() {
     hud.reset(battle); tips.reset(); command.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
     watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); pins.clear(); dust.clear(world.field.tint.map((v) => v * (1 + 1.1 * world.field.snow))); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); hands.clear(battle.agents, bake.clips);
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); rubble.length = 0; pins.clear(); dust.clear(world.field.tint.map((v) => v * (1 + 1.1 * world.field.snow))); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge

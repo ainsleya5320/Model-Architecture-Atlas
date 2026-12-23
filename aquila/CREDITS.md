@@ -13,6 +13,7 @@ The code in this folder was written for this project. It uses the following thir
 | Kloofendal 48d Partly Cloudy (Pure Sky) HDRI | Poly Haven | CC0 1.0 | Sky and lighting |
 | Forrest Ground 01, Brown Mud Dry, Grass Path 2 | Poly Haven | CC0 1.0 | Ground textures |
 | Jacaranda Tree, Tree Small 02, Island Tree 02, Searsia Lucida | Poly Haven | CC0 1.0 | Trees and bushes, as pictures taken of the models |
+| Sandstone Blocks 05, Clay Roof Tiles 02, Weathered Planks, Thatch Roof Angled, Yellow Plaster | Poly Haven | CC0 1.0 | Walls, roofs, timber and houses of towns, and siege engines |
 | Brown Leather, Hessian 230, Dark Wood, Rusty Metal 02 and other material scans | Poly Haven | CC0 1.0 | Source material for the soldier texture atlas |
 | "RPG Sound Pack" and "Swishes Sound Pack" (all sound is in `src/assets/sounds.mp3`) | artisticdude (OpenGameArt) | CC0 1.0 | Metal clashes, armour, cloth and drawn swords; sword swings |
 | "80 CC0 RPG SFX" | rubberduck (OpenGameArt) | CC0 1.0 | Blade clashes, blows on wood, mail |

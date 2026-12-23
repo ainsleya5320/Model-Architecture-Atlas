@@ -18,6 +18,7 @@ export class Hands {
     this.clips = clips; this.from = new Float64Array(agents.length).fill(-1); // when a man on the move began (or will begin) to draw, by the clock of his stride
     this.jav = new Uint8Array(agents.map((a) => (a.ammo > 0 && !a.bearer && !a.st.bow ? 1 : 0)));
     this.t = new Float32Array(agents.length).fill(-1); this.low = new Float32Array(agents.length); this.calm = new Float32Array(agents.length).fill(9);
+    this.hung = new Uint8Array(agents.length); // he is on a ladder, or was a moment ago, with his sword put up
     this.out = { stow: 0, draw: -1, pitch: null, carry: false, low: 0, knife: false, gait: '' };
   }
   /** He begins to draw: at once if he is standing, and if he is on the move, with his next stride. */
@@ -49,8 +50,10 @@ export class Hands {
       if (want !== this.jav[i]) { this.jav[i] = want; if (want) this.begin(a, i); else this.t[i] = this.from[i] = -1; }
       const yet = this.drawing(a, i, dt, o); o.stow = !want ? 1 : yet ? 3 : 2; o.knife = !!want; return o;
     }
+    // over the top of a ladder (or with his hands free again) he draws
+    const hung = !a.dead && (a.climb > 0 || a.raise != null || (!!STOW[a.anim] && !a.carry)) ? 1 : 0, off = this.hung[i] && !hung && !a.dead && !a.routing; this.hung[i] = hung;
     if (a.sword) { // the shaft is broken, or left at the foot of a ladder: out comes the sword
-      if (this.low[i] > -1) { this.low[i] = -1; if (!(a.climb > 0 || a.dead)) this.begin(a, i, 2.4); }
+      if (this.low[i] > -1) { this.low[i] = -1; if (!(a.climb > 0 || a.dead)) this.begin(a, i, 2.4); } else if (off) this.begin(a, i, 9);
       o.stow = this.drawing(a, i, dt, o) ? 1 : SECOND; return o;
     }
     if (a.st.spear) { // upright until there is somebody to point it at: then the front two ranks bring it down (and the rest as they are needed)
@@ -67,11 +70,11 @@ export class Hands {
       o.stow = 1; if (poised(a)) o.pitch = -0.22;
       return o;
     }
-    const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.climb > 0;
+    const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.climb > 0 || a.raise != null;
     const quiet = a.ammo > 0 && !a.target && !a.routing && !busy && a.state !== 'attack';
     if (this.jav[i] && !quiet) { this.jav[i] = 0; this.calm[i] = 0; if (!busy && !a.routing) this.begin(a, i); }
     else if (!this.jav[i] && quiet) { if ((this.calm[i] += dt) > CALM) { this.jav[i] = 1; this.t[i] = this.from[i] = -1; } } else this.calm[i] = 0;
-    if (busy || (this.t[i] >= 0 && Math.abs(a.speed) > 2.4)) this.t[i] = this.from[i] = -1; else o.stow = this.drawing(a, i, dt, o) ? 1 : 0;
+    if (busy || (this.t[i] >= 0 && Math.abs(a.speed) > 2.4)) this.t[i] = this.from[i] = -1; else { if (off && !this.jav[i]) this.begin(a, i, 9); o.stow = this.drawing(a, i, dt, o) ? 1 : 0; }
     if (this.jav[i]) { o.stow = 1; o.pitch = pitch; o.carry = true; }
     return o;
   }

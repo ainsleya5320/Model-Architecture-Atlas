@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS } from '../assets.js';
-import { makeTown } from './town.js';
+import { loadTownTextures, makeTown } from './town.js';
 import { makeRampart } from '../battle/rampart.js';
 
 const TILE = 5; // metres per ground-texture repeat
@@ -352,8 +352,19 @@ function makeGrass(count, radius) {
 function weathered(m) {
   if (m.userData.weathered) return; m.userData.weathered = true;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow, uWet;')
+    sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET; sh.uniforms.tNoise = NOISE;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOnField;').replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 onField = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        onField = instanceMatrix * onField;
+      #endif
+      vOnField = (modelMatrix * onField).xyz;`);
+    // no two stretches of it have weathered alike: broad patches of light and dark, and long stains where the water runs down
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float alongIt = vOnField.x + vOnField.z, patchy = texture2D(tNoise, vec2(alongIt, vOnField.y * 1.6) * 0.021).r * 0.6 + texture2D(tNoise, vec2(alongIt, vOnField.y) * 0.09 + 0.4).g * 0.4;
+        float runs = smoothstep(0.5, 0.85, texture2D(tNoise, vec2(alongIt * 0.23, vOnField.y * 0.018)).b);
+        diffuseColor.rgb *= (0.7 + 0.6 * patchy) * mix(vec3(1.0), vec3(0.74, 0.72, 0.68), runs * 0.8);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOnField; uniform sampler2D tNoise; uniform float uSnow, uWet;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * (1.06 - 0.32 * dot(diffuseColor.rgb, vec3(0.33))) * (1.0 - 0.45 * uWet), 0.0, 1.0); diffuseColor.rgb *= 1.0 - 0.25 * uWet;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float up = (vec4(normal, 0.0) * viewMatrix).y;
@@ -365,7 +376,7 @@ function weathered(m) {
 const LOWTREES = (grass) => (grass < 50000 ? 320 : 460);
 
 export async function createWorld(renderer, { assets = ASSETS, grass = 70000, shadowSize = 2048 } = {}) {
-  const [tex, treeMaps, hdr] = await Promise.all([loadTextures(assets), loadTreeMaps(), new RGBELoader().setDataType(THREE.FloatType).loadAsync(assets.skyHdr)]);
+  const [tex, treeMaps, hdr] = await Promise.all([loadTextures(assets), loadTreeMaps(), new RGBELoader().setDataType(THREE.FloatType).loadAsync(assets.skyHdr), loadTownTextures(assets)]);
   const scene = new THREE.Scene();
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer);

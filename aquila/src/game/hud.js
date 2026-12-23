@@ -184,7 +184,7 @@ export class Hud {
     // armed direction, and the direction of a blow that is on its way
     const aim = $('aimDir'), threat = $('threat');
     let stance = '';
-    if (p.state === 'guard') { aim.className = 'on block'; this.arrow(aim, p.blockDir, 26); stance = 'shield up'; }
+    if (p.state === 'guard') { aim.className = 'on block'; this.arrow(aim, p.blockDir, 26); stance = p.roof ? 'shield overhead' : 'shield up'; }
     else if (p.state === 'chamber' || p.state === 'attack') { const way = ATTACK_ARROW[p.kind]; aim.className = way ? 'on' : ''; if (way) this.arrow(aim, way, 26); stance = ATTACK_NAME[p.kind]; }
     else {
       aim.className = '';

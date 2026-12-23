@@ -24,5 +24,15 @@ import cast from './assets/cast.bin?url';
 import clothes from './assets/clothes.bin?url';
 import civic from './assets/civic.glb?url';
 import sounds from './assets/sounds.mp3?url';
+import stoneCol from './assets/town_stone_col.webp?url';
+import stoneNor from './assets/town_stone_nor.webp?url';
+import tileCol from './assets/town_tile_col.webp?url';
+import tileNor from './assets/town_tile_nor.webp?url';
+import timberCol from './assets/town_timber_col.webp?url';
+import timberNor from './assets/town_timber_nor.webp?url';
+import thatchCol from './assets/town_thatch_col.webp?url';
+import thatchNor from './assets/town_thatch_nor.webp?url';
+import plasterCol from './assets/town_plaster_col.webp?url';
+import plasterNor from './assets/town_plaster_nor.webp?url';
 
-export const ASSETS = { soldier, body, skinCol, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, sounds, cast, clothes, civic };
+export const ASSETS = { stoneCol, stoneNor, tileCol, tileNor, timberCol, timberNor, thatchCol, thatchNor, plasterCol, plasterNor, earthCol: dryCol, earthNor: dryNor, soldier, body, skinCol, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, sounds, cast, clothes, civic };

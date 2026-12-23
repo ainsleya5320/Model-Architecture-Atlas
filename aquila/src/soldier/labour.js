@@ -15,7 +15,7 @@ export const CARRY = { stand: 'c_stand', ready: 'c_stand', guard: 'c_stand', wal
 /** What a man with a spear levelled does in place of the ordinary clips: the shaft over his shoulder and past the rim of his shield. */
 export const LEVEL = Object.fromEntries(['ready', 'guard', 'walk', 'jog', 'sprint', 'crouch', 'creep', 'thrust', 'overhead', 'block', 'bash', 'hit', 'hitHead', 'stagger'].map((k) => [k, 'l_' + k]));
 /** Clips that need the sword put away (1), or the shield slung as well (3). */
-export const STOW = { climb: 1, c_stand: 1, c_walk: 1, c_jog: 1, push: 3, swing: 3, heave: 3, serve: 3, vault: 3, vaultR: 3 };
+export const STOW = { climb: 1, c_stand: 1, c_walk: 1, c_jog: 1, push: 3, swing: 3, heave: 3, serve: 3, vault: 3, vaultR: 3, raise: 3 };
 
 export function labourClips(rig, all) {
   const { guard, stand, walk, jog, sprint, b_stand: free, b_walk: freeWalk } = all;
@@ -74,6 +74,21 @@ export function labourClips(rig, all) {
     const s = 0.5 - 0.5 * Math.cos(u * Math.PI * 2), k = s * s;
     brace(o, 0.17, 0.02 + 0.14 * k, ankle, 0.34, 0.5); lean('spine_01', 0.42 + 0.14 * k); lean('neck_01', -0.3); hands(o, 0.98, 0.5 + 0.16 * k, 0.21);
   }, { duration: 0.85 });
+  // walking a ladder up: arms overhead, hands on the rails, hand over hand as he comes in towards its foot
+  over('raise', freeWalk, ['spine_01', 'neck_01', ...BOTH], (u, o) => {
+    lean('spine_01', 0.1); lean('neck_01', -0.42);
+    for (const [s, k, ph] of [['l', 1, 0], ['r', -1, Math.PI]]) { const r = Math.sin(u * Math.PI * 2 + ph); limb(...arm(s), new V3(o.x + k * 0.2, o.y + 1.93 + 0.05 * r, o.z + 0.3 + 0.12 * r), new V3(k * 0.9, -0.4, 0.5)); }
+  }, { data: { speed: 1.2 } });
+  // under a wall, shield overhead: the forearm across above the helmet, the shield lying on it, its front edge a little down
+  const roof = (u, o, y0) => {
+    lean('spine_01', 0.12); lean('spine_02', 0.05); lean('neck_01', 0.04);
+    const z = new V3(0, 0.13, -1).normalize(), y = new V3(-1, 0.02, 0), at = new V3(o.x + 0.06, o.y + y0, o.z + 0.2);
+    y.addScaledVector(z, -y.dot(z)).normalize();
+    limb(...arm('l'), at, new V3(1, -0.5, 0.55));
+    setWorld(B('hand_l'), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)));
+  };
+  over('roof', guard, ['spine_01', 'spine_02', 'neck_01', ...arm('l')], (u, o) => roof(u, o, 1.77 + 0.012 * Math.sin(u * Math.PI * 2)));
+  over('roofWalk', walk, ['spine_01', 'spine_02', 'neck_01', ...arm('l')], (u, o) => roof(u, o, 1.88 + 0.02 * Math.sin(u * Math.PI * 4)), { data: { speed: walk.userData.speed } });
   // winding back and laying a bolt-thrower: both hands on the windlass behind its slider
   over('serve', free, ['spine_01', 'neck_01', ...LEGS, ...BOTH], (u, o) => {
     const a = u * Math.PI * 2;

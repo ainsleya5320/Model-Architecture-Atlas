@@ -2,12 +2,14 @@
 // separately, so you can walk while winding up a cut or holding a block.
 import * as THREE from 'three';
 import { splitClip, RIDE_LEAN } from '../soldier/anim.js';
+import { VAULT as LEAP, vaultWay } from '../soldier/vault.js';
 import { STOW } from '../soldier/labour.js';
 import { DRAW, OUT } from '../battle/hands.js';
 
 const SHEATHE = 0.24; // seconds to put the sword up when he reaches for a javelin
 const FADE = 0.14, VAULT = 0.42; // seconds: blending between clips; getting into or out of the saddle
 const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3();
+const WAY = {}, HERE = new THREE.Vector3();
 const FULL_BODY = new Set(['hit', 'hitHead', 'stagger', 'death', 'deathBack']);
 
 export class PlayerView {
@@ -31,7 +33,7 @@ export class PlayerView {
     this.neck = figure.getObjectByName('neck_01');
     // the bones this view turns by hand, each with the pose the clips last gave it (see update)
     this.turned = [...this.spine, this.neck].filter(Boolean).map((bone) => ({ bone, pose: new THREE.Quaternion(), on: false }));
-    this.seated = null; this.vault = 1; this.from = new THREE.Vector3(); this.fromYaw = 0;
+    this.seated = null; this.vault = 1; this.from = new THREE.Vector3(); this.fromYaw = 0; this.leap = null; this.was = new THREE.Vector3(); this.wasYaw = 0;
     this.set('lower', 'stand', 0, 1); this.set('upper', 'stand', 0, 1);
   }
 
@@ -53,14 +55,21 @@ export class PlayerView {
   }
 
   /** seat: where the saddle is relative to the horse's feet, when the player is mounted. aim: where he is looking. */
-  update(p, dt, enemyNear, seat = null, aim = 0, tilt = null) {
+  update(p, dt, enemyNear, seat = null, aim = 0, tilt = null, perch = null) {
     // getting up or down (or being thrown) carries the body between the ground and the saddle in a short arc
     const up = !!seat || !!p.aloft;
-    if (this.seated !== null && this.seated !== up) { this.from.copy(this.root.position); this.fromYaw = this.root.rotation.y; this.vault = 0; }
+    if (this.seated !== null && this.seated !== up) { this.from.copy(this.root.position); this.fromYaw = this.root.rotation.y; this.vault = 0; this.leap = null;
+      if (p.saddling > 0 && perch && !p.dead) { // from whichever side of the horse he is on
+        const side = up ? Math.sign(Math.cos(perch.yaw) * (this.from.x - perch.x) - Math.sin(perch.yaw) * (this.from.z - perch.z)) || 1 : 1;
+        this.leap = { up, side, t: 0, ground: this.from.y, clip: side > 0 ? 'vault' : 'vaultR' };
+      }
+    }
     this.seated = up;
     this.root.position.set(p.x + (seat ? seat.x : 0), p.y + (seat ? seat.y : 0), p.z + (seat ? seat.z : 0));
     this.root.rotation.set(seat && tilt && !p.dead ? tilt.pitch : 0, p.yaw, seat && tilt && !p.dead ? tilt.roll : 0, 'YXZ'); // he goes over with his horse in a turn
-    if (this.vault < 1) {
+    if (this.leap && (p.dead || !perch || !(p.saddling > 0) && this.leap.t < 0.8 || p.state === 'hit' || p.state === 'stagger')) { this.from.copy(this.was); this.fromYaw = this.wasYaw; this.vault = 0; this.leap = null; } // knocked off it half way
+    if (this.leap) this.leapOn(p, dt, perch);
+    else if (this.vault < 1) {
       this.vault = Math.min(1, this.vault + dt / VAULT);
       const f = this.vault, e = f * f * (3 - 2 * f), turn = Math.atan2(Math.sin(p.yaw - this.fromYaw), Math.cos(p.yaw - this.fromYaw));
       this.root.position.lerpVectors(this.from, this.root.position, e);
@@ -94,26 +103,30 @@ export class PlayerView {
       if (p.aloft) { lower = upper = 'serve'; this.workT = p.aloft.t > 0.3 && p.aloft.bolts > 0 ? (this.workT || 0) + dt : 0; lowerT = upperT = this.workT; this.root.rotation.y = p.aloft.yaw; }
       else if (p.shove) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.shoveYaw; }
     }
+    if (this.leap) { lower = upper = this.leap.clip; lowerT = upperT = this.leap.u; }
     // the javelin gone, he draws his sword; and with the enemy running and nothing else to do, he raises it
     const threw = (p.state === 'attack' || p.state === 'chamber') && p.kind === 'throw';
     if (threw && !this.threw && !(this.drawT < DRAW * OUT)) this.sheathT = SHEATHE;
     this.threw = threw; this.sheathT = threw && p.state === 'chamber' ? Math.max(0, (this.sheathT || 0) - dt) : 0; // the sword goes home before the javelin comes up
-    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || upper === 'serve' || upper === 'heave' || upper === 'climb') this.drawT = 9;
+    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || this.leap || upper === 'serve' || upper === 'heave' || upper === 'climb') this.drawT = 9;
     const drawing = this.drawT < DRAW && !threw;
     if (this.sheathT > 0) { upper = 'drawR'; upperT = DRAW * (OUT + 0.35 * (this.sheathT / SHEATHE)); }
     else if (drawing) { upper = 'drawR'; upperT = this.drawT; this.drawT += dt; }
     else if (this.glad && !p.dead && p.state === 'idle' && Math.abs(p.speed) < 0.5 && (upper === 'stand' || upper === 'guard')) { upper = 'cheer'; upperT = this.cheerT = (this.cheerT || 0) + dt; }
     const stow = p.dead ? 0 : drawing && this.drawT < DRAW * OUT ? 1 : STOW[upper] || (threw && !(this.sheathT > 0) ? 1 : 0);
     this.root.userData.mesh.material.userData.uniforms.stow.value = stow;
-    this.set('lower', lower, lowerT, dt);
-    this.set('upper', upper, upperT, dt);
+    const cut = this.leap && this.leap.first ? 1 : dt; // (the clip begins where he stands, so it is not faded into)
+    this.set('lower', lower, lowerT, cut);
+    this.set('upper', upper, upperT, cut);
+    if (this.leap) { this.leap.first = false; if (this.leap.t >= 1) { this.leap = null; this.vault = 1; this.drawT = 0; } }
+    this.was.copy(this.root.position); this.wasYaw = this.root.rotation.y;
     // Take last frame's turns of the spine and neck off again before the clips are applied. The mixer writes a bone only
     // when its blended value has changed, so under a held pose (a guard, a block) it would leave last frame's turn in
     // place, the next one would go on top of it, and the rider's body would wind round and round.
     for (const t of this.turned) if (t.on) { t.bone.quaternion.copy(t.pose); t.on = false; }
     this.mixer.update(0);
     let want = 0;
-    if (seat && !p.dead && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = Math.max(-1.5, Math.min(1.5, d)); }
+    if (seat && !p.dead && !this.leap && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = Math.max(-1.5, Math.min(1.5, d)); }
     this.twist += (want - this.twist) * Math.min(1, dt * 9);
     // he leans into the gallop, less so with a blow in hand, and keeps his head up
     const fast = seat && !p.dead ? Math.max(0, Math.min(1, (Math.abs(p.speed) - 3.5) / 4.5)) : 0;
@@ -127,6 +140,17 @@ export class PlayerView {
       // a turn about the vertical, shared between the spine bones
       for (const b of this.spine) this.turn(b, UP, this.twist / this.spine.length);
     }
+  }
+
+  /** Carries his body up to the horse and into the saddle, or out of it and down again: the clip poses him, this moves him. */
+  leapOn(p, dt, perch) {
+    const L = this.leap; L.first = L.t === 0; L.t = Math.min(1, L.t + dt / (L.up ? LEAP.up : LEAP.down));
+    const u = L.u = L.up ? L.t : 1 - L.t, w = vaultWay(u, L.side, WAY), c = Math.cos(perch.yaw), s = Math.sin(perch.yaw), root = this.root;
+    // on the ground he goes between where he stood (or is to stand) and the horse's side
+    const g = L.up ? this.from : HERE.set(p.x, p.y, p.z), k = Math.max(0, 1 - u / 0.26), near = k * k * (3 - 2 * k), low = L.up ? L.ground : p.y;
+    root.position.set(perch.x + c * w.x + s * w.z, low + (perch.y - low) * w.h, perch.z - s * w.x + c * w.z).lerp(g, near);
+    const yaw = perch.yaw + w.yaw, to = L.up ? this.fromYaw : p.yaw;
+    root.rotation.set(0, yaw + Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)) * near, 0, 'YXZ');
   }
 
   /** Turns a bone about an axis given in the world, on top of whatever the clips have just set. Only for the bones in this.turned. */

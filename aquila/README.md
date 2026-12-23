@@ -415,14 +415,14 @@ On a slow machine the game steps down by itself: cheaper shade, then lower resol
 - The player's character has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
   change, and the finer swords differ mostly at the hilt.
 - Reins lie knotted on the horse's neck: a rider with a sword and a shield has no hand for them.
-- Getting up and down is a quick vault, not a proper animation of a man climbing into the saddle.
-  Your horse cannot jump, and is not attacked while it stands
+- You vault into the saddle and out of it (`vault.js`), about a second each way, and can do nothing else meanwhile; your shield jumps to your
+  back and your sword to its scabbard as you begin. The enemy's riders never get down. Your horse cannot jump, and is not attacked while it stands
   riderless.
 - The trot is made out of the walk and the canter out of the gallop (`regait` in `horse.js`); a horse backs up by playing the walk in
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
   off beside his horse. The whistle is synthesised. No horse
   archers, slingers or elephants.
-- Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee. On the run the change is instant.
+- Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee.
 - Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes, forts or bridges. The roads and halts are traced from the painted map, but the sea
@@ -450,15 +450,15 @@ On a slow machine the game steps down by itself: cheaper shade, then lower resol
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Every man has the same body, whatever his troop type, and his hands are closed for good: fingers do not open to let go of a thing.
   There are eight faces (the scan and seven variants painted onto it), but one head shape: the faces differ in skin, brows, stubble,
-  scars and eye colour, not in the bones underneath. Men turn their heads to whoever they are fighting, but eyes do not
-  move by themselves or blink, and faces keep one expression, dying included.
+  scars and eye colour, not in the bones underneath. Men turn their heads to whoever they are fighting, blink, and
+  shut their eyes when they are hit or killed, but the eyes do not move by themselves and faces keep one expression.
 - Skirts, crests, flags, manes and tails blow about by rule, from a man's speed and a light breeze (`LOOSE_CLOTH` in `material.js`): they do not touch
   anything, so a flag can pass through its pole. Trousers and sleeves do not swing. Hair is still made of flat locks.
 - On a bare-chested man the join between the scanned neck and the body shows at the throat from very close.
 - There is no music, and horses have no voice: only hooves.
 - A spearman draws his sword only when his spear is gone, not because the sword would serve him better.
-- A man draws his sword with a proper motion if he is standing or walking, but on the run it is simply in his hand; a second
-  javelin likewise appears in the fist once the first has gone. The player puts his sword away before the javelin comes up.
+- A man draws his sword with a proper motion, standing or on the run, unless he has to strike first; but a second
+  javelin appears in the fist once the first has gone. The player puts his sword away before the javelin comes up.
 - Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.
 - No music, no horse voices (only hooves), and the sound has not been mixed by ear.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and

@@ -9,31 +9,49 @@ const CALM = 3.5; // seconds without an enemy near before he takes up a javelin 
 /** What a man with a javelin at the upright does in place of the ordinary gaits. */
 export const UPRIGHT = { stand: 'j_stand', ready: 'j_stand', guard: 'j_stand', walk: 'j_walk', jog: 'j_jog', sprint: 'j_jog' };
 
+const RUNNING = new Set(['walk', 'jog', 'sprint']);
 const SECOND = 5; // his spear is gone and the sword is in his hand
 
 export class Hands {
-  clear(agents) {
+  /** clips: how long the gaits are, by name. */
+  clear(agents, clips) {
+    this.clips = clips; this.from = new Float64Array(agents.length).fill(-1); // when a man on the move began (or will begin) to draw, by the clock of his stride
     this.jav = new Uint8Array(agents.map((a) => (a.ammo > 0 && !a.bearer && !a.st.bow ? 1 : 0)));
     this.t = new Float32Array(agents.length).fill(-1); this.low = new Float32Array(agents.length); this.calm = new Float32Array(agents.length).fill(9);
-    this.out = { stow: 0, draw: -1, pitch: null, carry: false, low: 0, knife: false };
+    this.out = { stow: 0, draw: -1, pitch: null, carry: false, low: 0, knife: false, gait: '' };
+  }
+  /** He begins to draw: at once if he is standing, and if he is on the move, with his next stride. */
+  begin(a, i, still = 1.6) {
+    this.t[i] = this.from[i] = -1; if (a.state !== 'idle') return;
+    if (Math.abs(a.speed) < still || a.mounted || !RUNNING.has(a.anim)) { if (Math.abs(a.speed) < still) this.t[i] = 0; return; }
+    const d = this.clips[a.anim].duration; this.from[i] = Math.ceil(a.animT / d) * d;
+  }
+  /** Moves a draw on: true while the blade is still to come out. */
+  drawing(a, i, dt, o) {
+    if (this.from[i] >= 0) {
+      const u = (a.animT - this.from[i]) / DRAW;
+      if (u >= 1 || u < -3 || a.state !== 'idle' || a.climb > 0) { this.from[i] = -1; return false; }
+      if (u >= 0) { o.draw = u; o.gait = RUNNING.has(a.anim) ? '_' + a.anim : ''; } return u < OUT;
+    }
+    if (this.t[i] < 0) return false;
+    this.t[i] += dt / DRAW; if (this.t[i] >= 1 || a.state !== 'idle' || a.climb > 0) { this.t[i] = -1; return false; }
+    o.draw = this.t[i]; return o.draw < OUT;
   }
   /** Moves one man on by dt and says how to draw him: what is put away, how far through a draw he is, and the pitch of the javelin in his fist (null: none). */
   step(a, dt) {
-    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0; o.knife = false;
+    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0; o.knife = false; o.gait = '';
     if (a.bearer) return o;
     if (a.st.bow) { // the bow, until somebody is close enough to be past arguing with: then it goes over his shoulder and out comes the knife
       if (a.dead) { o.stow = this.jav[i] ? 2 : 1; return o; }
       const near = !a.routing && a.kind !== 'shoot' && a.target && (a.target.x - a.x) ** 2 + (a.target.z - a.z) ** 2 < 14, blow = a.state === 'attack' && a.kind !== 'shoot';
       this.calm[i] = near || blow ? 0 : this.calm[i] + dt;
       const want = !(a.state === 'attack' && a.kind === 'shoot') && !STOW[a.anim] && (near || blow || (this.jav[i] && this.calm[i] < 1.6)) ? 1 : 0;
-      if (want !== this.jav[i]) { this.jav[i] = want; this.t[i] = want && a.state === 'idle' && Math.abs(a.speed) < 1.6 ? 0 : -1; }
-      if (this.t[i] >= 0) { this.t[i] += dt / DRAW; if (this.t[i] >= 1 || a.state !== 'idle') this.t[i] = -1; else o.draw = this.t[i]; }
-      o.stow = !want ? 1 : o.draw >= 0 && o.draw < OUT ? 3 : 2; o.knife = !!want; return o;
+      if (want !== this.jav[i]) { this.jav[i] = want; if (want) this.begin(a, i); else this.t[i] = this.from[i] = -1; }
+      const yet = this.drawing(a, i, dt, o); o.stow = !want ? 1 : yet ? 3 : 2; o.knife = !!want; return o;
     }
     if (a.sword) { // the shaft is broken, or left at the foot of a ladder: out comes the sword
-      if (this.low[i] > -1) { this.low[i] = -1; this.t[i] = a.climb > 0 || a.dead ? -1 : 0; }
-      if (this.t[i] >= 0) { this.t[i] += dt / DRAW; if (this.t[i] >= 1 || a.state !== 'idle' || a.climb > 0) this.t[i] = -1; else o.draw = this.t[i]; }
-      o.stow = o.draw >= 0 && o.draw < OUT ? 1 : SECOND; return o;
+      if (this.low[i] > -1) { this.low[i] = -1; if (!(a.climb > 0 || a.dead)) this.begin(a, i, 2.4); }
+      o.stow = this.drawing(a, i, dt, o) ? 1 : SECOND; return o;
     }
     if (a.st.spear) { // upright until there is somebody to point it at: then the front two ranks bring it down (and the rest as they are needed)
       const u = a.unit, near = u && !u.routed && (a.target || (a.slot < u.cols * 2 && u.enemyDist < (u.order === 'charge' ? 16 : 32)));
@@ -45,19 +63,15 @@ export class Hands {
     const pitch = -1.42 + 0.09 * Math.min(5, Math.abs(a.speed || 0));
     if (a.dead) { if (this.jav[i] && a.ammo > 0) { o.stow = 1; o.pitch = pitch * Math.max(0, 1 - a.stateT * 1.6); } return o; }
     if (a.state === 'attack' && a.kind === 'throw') {
-      this.jav[i] = 1; this.t[i] = -1; this.calm[i] = 0;
+      this.jav[i] = 1; this.t[i] = this.from[i] = -1; this.calm[i] = 0;
       o.stow = 1; if (poised(a)) o.pitch = -0.22;
       return o;
     }
     const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.climb > 0;
     const quiet = a.ammo > 0 && !a.target && !a.routing && !busy && a.state !== 'attack';
-    if (this.jav[i] && !quiet) { this.jav[i] = 0; this.calm[i] = 0; if (a.state === 'idle' && Math.abs(a.speed) < 1.6 && !busy && !a.routing) this.t[i] = 0; }
-    else if (!this.jav[i] && quiet) { if ((this.calm[i] += dt) > CALM) { this.jav[i] = 1; this.t[i] = -1; } } else this.calm[i] = 0;
-    if (this.t[i] >= 0) {
-      this.t[i] += dt / DRAW;
-      if (this.t[i] >= 1 || a.state !== 'idle' || Math.abs(a.speed) > 2.4 || busy) this.t[i] = -1;
-      else { o.draw = this.t[i]; o.stow = o.draw < OUT ? 1 : 0; }
-    }
+    if (this.jav[i] && !quiet) { this.jav[i] = 0; this.calm[i] = 0; if (!busy && !a.routing) this.begin(a, i); }
+    else if (!this.jav[i] && quiet) { if ((this.calm[i] += dt) > CALM) { this.jav[i] = 1; this.t[i] = this.from[i] = -1; } } else this.calm[i] = 0;
+    if (busy || (this.t[i] >= 0 && Math.abs(a.speed) > 2.4)) this.t[i] = this.from[i] = -1; else o.stow = this.drawing(a, i, dt, o) ? 1 : 0;
     if (this.jav[i]) { o.stow = 1; o.pitch = pitch; o.carry = true; }
     return o;
   }

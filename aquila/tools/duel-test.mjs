@@ -26,7 +26,7 @@ const run = (D, secs, each) => { const log = []; for (let t = 0; t < secs; t += 
 // the same from the saddle: the horse is put at a man from a halt
 {
   const ridden = (seed, order, d) => {
-    const D = duel({ seed, d }), { b, p, I, foe } = D; Object.assign(p.horse, { x: 0, z: 0, yaw: 0 }); I.mount = true; b.step(DT); b.events.length = 0;
+    const D = duel({ seed, d }), { b, p, I, foe } = D; Object.assign(p.horse, { x: 0, z: 0, yaw: 0 }); I.mount = true; b.step(DT); p.saddling = 0; b.events.length = 0; // (he is up already: getting up is tried below)
     p.x = p.z = p.yaw = p.speed = 0; foe.unit.order = order; I.bash = true; const log = run(D, 0.8), e = log.find((v) => v.type === 'bash' && v.b === foe);
     return { mounted: p.mounted, got: !e ? 'missed' : e.braced ? 'stood' : 'thrown', back: foe.z - d, z: p.z };
   };
@@ -35,6 +35,12 @@ const run = (D, secs, each) => { const log = []; for (let t = 0; t < secs; t += 
   ok(hold.thrown === 40 && hold.back > 0.6, `from the saddle: a man in front is thrown aside ${hold.thrown} times in 40, ${hold.back.toFixed(1)} m`);
   ok(wall.stood > 8 && wall.thrown > 8, `from the saddle: one in a shield wall stands ${wall.stood} times in 40`);
   ok(far.missed === 40, 'from the saddle: one out of reach is not touched');
+  // getting up takes a second, in which he can neither ride nor strike; a blow puts an end to it
+  const D = duel({ seed: 1, d: 30 }), { b, p, I } = D, secs = (t) => { for (let i = 0; i < t / DT; i++) b.step(DT); };
+  Object.assign(p.horse, { x: p.x + 1.2, z: p.z, yaw: 0 }); I.mount = true; b.step(DT); const at = p.z; I.fwd = 1; I.attack = true; secs(0.8);
+  ok(p.mounted && p.state === 'idle' && Math.abs(p.z - at) < 0.05, 'climbing into the saddle he can neither ride nor strike');
+  I.attack = false; secs(1.2); ok(p.z - at > 1, `and once he is up he rides away (${(p.z - at).toFixed(1)} m)`);
+  I.fwd = 0; p.rein = p.speed = 0; I.mount = true; b.step(DT); ok(!p.mounted && p.saddling > 0.7, 'getting down takes him nearly as long'); p.state = 'stagger'; p.stateT = 0; b.step(DT); ok(p.saddling === 0, 'and being struck cuts it short');
 }
 // on a wall under storm, barging and cutting at everyone who gets up it: nobody may be knocked through the stonework
 for (const walls of [2, 1]) {

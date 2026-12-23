@@ -10,7 +10,7 @@ import { Post } from '../render/post.js';
 import { FRONT } from '../world/rain.js';
 import { createWorld, heightAt, coverAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
-import { loadSoldierMaps } from '../soldier/material.js';
+import { loadSoldierMaps, lidded } from '../soldier/material.js';
 import { FACES } from '../soldier/atlas.js';
 import { gapAt } from './rampart.js';
 import { outOf } from './houses.js';
@@ -27,6 +27,7 @@ import { makeFigure } from '../soldier/figure.js';
 import { TEAM, ORDERS, GROUPS } from './sim.js';
 import { Input } from '../game/input.js';
 import { PlayerView } from '../game/player.js';
+import { vaultClips } from '../soldier/vault.js';
 import { Hud } from '../game/hud.js';
 import { Tips } from '../game/tips.js';
 import { Command } from '../game/command.js';
@@ -93,7 +94,7 @@ export async function createStage() {
     u.tintCloth.value.set(o.cloth); u.tintAccent.value.set(o.accent); myHorse = horseOf(o.horse); worn = o;
   };
   world.scene.add(figure);
-  const view = new PlayerView(figure, clips);
+  const view = new PlayerView(figure, { ...clips, ...vaultClips(rig, clips) });
 
   // javelins, in flight and stuck in the turf: one instanced mesh
   const JAVELINS = 1100;
@@ -393,7 +394,7 @@ export async function createStage() {
     return markAt;
   }
 
-  const focus = new THREE.Vector3(), look = new THREE.Vector3(), tmpV = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 };
+  const focus = new THREE.Vector3(), look = new THREE.Vector3(), tmpV = new THREE.Vector3(), seat = { x: 0, y: 0, z: 0 }, seatWas = { x: 0, y: 0, z: 0 }, perch = { x: 0, y: 0, z: 0, yaw: 0 };
   const JOLT = 0.045;
   /** Where a horse's saddle is just now (into `seat`), carried smoothly through a change of gait. */
   // Horses lean into a turn, the more the faster they go, and stand to the slope of the ground.
@@ -538,7 +539,14 @@ export async function createStage() {
       if (Number.isNaN(looks[a.id])) return (looks[a.id] = to);
       return (looks[a.id] += (to - looks[a.id]) * Math.min(1, (mode === 'play' ? dt || 0.016 : 0) * quick));
     };
-    const show = (a, x, y, z, rowA, rowB, blend, stow) => { crowd.look = glance(a); const yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw; crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : 0, rider ? tilt.pitch : 0); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
+    /** How far his eyes are shut: a blink every few seconds, screwed up at a blow, and closed (or nearly) when he is dead. */
+    const lid = (a) => {
+      if (a.dead) return Math.min(1, a.stateT * 1.3) * (own(a.id, 12) < 0.3 ? 0.5 : 1);
+      if (a.state === 'hit' || a.state === 'stagger') return 0.8;
+      const every = 2.2 + 3.4 * own(a.id, 13), t = ((battle.time / every + own(a.id, 14)) % 1) * every, wink = Math.max(0, 1 - Math.abs(t - 0.09) / 0.09);
+      return Math.max(wink, a.state === 'attack' ? 0.3 : 0);
+    };
+    const show = (a, x, y, z, rowA, rowB, blend, stow) => { crowd.look = glance(a); crowd.lid = lid(a); const yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw; crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : 0, rider ? tilt.pitch : 0); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
     const C = bake.clips;
     for (const a of battle.agents) {
       if (a.gone || a === p) continue;
@@ -587,7 +595,7 @@ export async function createStage() {
         show(a, x, y, z, clipRow(c, battle.time * (0.85 + 0.3 * own(a.id, 5)) + own(a.id, 6) * 3), clipRow(now, a.animT), 1 - joy[a.id], stow); continue;
       }
       if (hand.draw >= 0 && a.blend <= 0) { // eased in from whatever he was doing, and out again
-        const c = C[(a.mounted ? 'm_' : '') + (TYPES[models[a.id]]?.faction === 'rome' ? 'drawR' : 'drawL')], u = hand.draw;
+        const c = C[(a.mounted ? 'm_' : '') + (TYPES[models[a.id]]?.faction === 'rome' ? 'drawR' : 'drawL') + hand.gait], u = hand.draw;
         show(a, x, y, z, clipRow(c, u * c.duration), clipRow(now, a.animT), Math.max(0, 1 - u * 7, (u - 0.82) / 0.18), stow); continue;
       }
       const rowA = clipRow(now, a.animT);
@@ -599,19 +607,20 @@ export async function createStage() {
       lie(ph, ph.tilt ||= { roll: 0, pitch: 0 }, mode === 'play' ? dt : 0, 0.3);
       const k = HORSE_SCALE * 1.03, row = clipRow(C[ph.hAnim], ph.hT);
       crowd.who = 4095; crowd.add('horse', ph.x, ph.y ?? heightAt(ph.x, ph.z), ph.z, ph.yaw, row, ph.hBlend > 0 ? clipRow(C[ph.hPrev], ph.hPrevT) : row, ph.hBlend, k, myHorse, LOOSE, marks.dirt[p.id] * 0.9, marks.bloodOn(p.id) * 0.4, tilt.roll, tilt.pitch);
-      if (p.mounted) { saddle(ph, ph.yaw, k, 1); sway(ph.yaw); }
+      saddle(ph, ph.yaw, k, 1); sway(ph.yaw); perch.x = ph.x + seat.x; perch.y = (ph.y ?? heightAt(ph.x, ph.z)) + seat.y; perch.z = ph.z + seat.z; perch.yaw = ph.yaw;
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
       const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const row = clipRow(type.startsWith('archer') ? C.b_stand : C.stand, 0.5);
-      for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * 0.62; crowd.add(type, x, heightAt(x, +lz), +lz, Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
+      for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * 0.62; if (params.has('lids')) crowd.lid = f / (FACES - 1); crowd.add(type, x, heightAt(x, +lz), +lz, Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
     }
     crowd.end(); { const u = figure.userData.mesh.material.userData.uniforms.pace, go = Math.min(1, Math.abs(p.speed) / 9); u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
     marks.send(performance.now() / 1000);
     figure.userData.mesh.material.userData.uniforms.wear.value.set(marks.dirt[p.id], marks.bloodOn(p.id));
     drawFire(mode === 'play' ? Math.min(dt, 0.1) : 0);
     drawDust(mode === 'play' ? Math.min(dt, 0.1) : 0);
+    figure.userData.mesh.material.userData.uniforms.faceIndex.value = lidded(3, lid(p));
     view.glad = joyT[p.id] > battle.time;
-    view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw, tilt);
+    view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw, tilt, ph && !ph.dead ? perch : null);
     const up = poised(p) && !(view.sheathT > 0); if (up || pins.has(p.id)) pins.figure(p.id, figure, p.y, figure.userData.mesh.material.userData.uniforms.stow.value, up ? p.yaw : null);
     drawJavelins();
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
@@ -680,7 +689,7 @@ export async function createStage() {
     hud.reset(battle); tips.reset(); command.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
     watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); pins.clear(); dust.clear(world.field.tint.map((v) => v * (1 + 1.1 * world.field.snow))); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); hands.clear(battle.agents);
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); pins.clear(); dust.clear(world.field.tint.map((v) => v * (1 + 1.1 * world.field.snow))); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); hands.clear(battle.agents, bake.clips);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge

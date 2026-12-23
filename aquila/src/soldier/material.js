@@ -60,6 +60,22 @@ const COAT = `
     diffuseColor.rgb = coat;
   }`;
 
+// The upper lid drawn down over the painted eye, `c` of the way: 1 is shut. The shapes are those of upper() and lower() in tools/eyes.mjs, in
+// pixels of a 1024-pixel face; the lid takes its colour from the skin just above the eye. How far down rides with the face's number (see lidded).
+const LIDS = `
+float lids(inout vec3 col, float c) {
+  vec2 q = vec2(fract(vFace.x * 4.0), 1.0 - fract(vFace.y * 2.0)) * 1024.0; bool left = q.x < 516.0;
+  float t = left ? (q.x - 446.0) / 29.0 : (586.0 - q.x) / 29.0, y = q.y - 293.0; if (abs(t) > 1.0 || abs(y) > 24.0) return 0.0;
+  float in1 = min(1.0, (1.0 - abs(t)) * 8.0), up = 0.5 + 1.25 * (t + 1.0) - 13.0 * (1.0 - pow(abs(t + 0.05), 2.3)) * in1, lo = 0.5 + 1.25 * (t + 1.0) + 8.0 * (1.0 - pow(abs(t - 0.05), 2.2)) * in1;
+  float rim = mix(up, lo + 0.6, c), on = smoothstep(up - 4.0, up - 2.5, y) * (1.0 - smoothstep(rim - 0.5, rim + 0.5, y)); 
+  float row = 293.0 + up - 5.5 - 3.0 * (y - up) / max(4.0, lo - up); vec2 from = vec2(vFace.x, vFace.y + (q.y - row) / 2048.0);
+  vec3 skin = textureLod(faceMap, from, 1.0).rgb * (0.9 + 0.1 * smoothstep(up - 3.0, up + 5.0, y));
+  float lash = (1.0 - smoothstep(0.6, 2.2, abs(y - rim))) * smoothstep(0.1, 0.5, c);
+  col = mix(mix(col, skin, on), vec3(0.035, 0.02, 0.014), lash * 0.8); return on;
+}`;
+/** The number of a face with its lids so far down (0 to 1), as the shader wants it. */
+export const lidded = (face, lid) => face + 0.9 * Math.max(0, Math.min(1, lid));
+
 /**
  * One PBR material for every soldier. Per-vertex `tintMask` (cloth, accent, skin) is multiplied by
  * three colours that come from uniforms (single figure) or instance attributes (crowd).
@@ -98,8 +114,8 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
         vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, tintMask.y) * mix(vec3(1.0), ${instanced ? 'iTintSkin.rgb' : 'tintSkin'}, tintMask.z);
         ${hide ? 'vHide = tintMask.z; vMark = iTintSkin.w; vHideC = iTintSkin.rgb; vManeC = iTintAccent;' : ''}
         vRest = position; vWear = ${instanced ? 'mod(iWear.xy, 2.0)' : 'wear'};
-        float faceN = ${instanced ? 'iTintSkin.w' : 'faceIndex'}, faceRow = floor(faceN / 4.0 + 0.01);
-        vFace = uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0) : vec3(0.5, 0.5, 0.0);
+        float faceLid = ${instanced ? 'iTintSkin.w' : 'faceIndex'}, faceN = floor(faceLid + 0.001), faceRow = floor(faceN / 4.0 + 0.01);
+        vFace = uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0 + max(0.0, faceLid - faceN) / 0.9) : vec3(0.5, 0.5, 0.0);
         vSkin = vec3(uv.x - 2.0, uv.y, 1.0); if (uv.x > 1.5) vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('skin', 0.5, 0.5).map((x) => x.toFixed(5))}); else vSkin = vec3(0.5, 0.5, 0.0); // the body has a picture of its own`);
     if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `transformed *= ${STOWED('stow')};
       vec3 blown = looseTo(looseOf(held), vec3(0.0, 0.0, 1.0), vec3(0.0, -0.3, uBreeze.z), pace, 1.0); transformed += blown;
@@ -112,8 +128,10 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     // how far this point has moved on the screen since the last frame
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNowAt = (uNowVP * modelMatrix * vec4(transformed, 1.0)).xyw; vWasAt = (uWasVP * wasAt).xyw;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; uniform float uMoving, uWet; uniform sampler2D faceMap, skinMap;' + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; uniform float uMoving, uWet; uniform sampler2D faceMap, skinMap;' + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, shut);')
       .replace('#include <map_fragment>', `vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
+float shut = vFace.z > 1.02 && vFace.z < 2.1 ? lids(atlasColor.rgb, vFace.z - 1.0) : 0.0;
 if (vSkin.z > 0.5) atlasColor = texture2D(skinMap, vSkin.xy);
 diffuseColor *= atlasColor;
 diffuseColor.rgb *= vTint;

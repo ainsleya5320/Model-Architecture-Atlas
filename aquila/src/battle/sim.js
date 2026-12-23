@@ -61,6 +61,7 @@ export const GROUPS = ['all', 'foot', 'bows', 'horse'];
 /** How each arm is drawn up: files across, and room per man (or horse). */
 export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 } };
 const MOUNT_REACH = 3;
+const SADDLE = { up: 1, down: 0.85 }; // seconds the player needs to get up or down, with his hands full (see vault.js)
 const HORSE = { hp: 130, walk: 2.2, canter: 6.2, gallop: 9.4, reach: 0.5, share: 0.38 }; // the player's own mount; share = how many blows aimed at him land on it
 const CONTACT = new Set(['wound', 'death', 'block', 'parry', 'impact']);
 const groupOf = (type) => (STATS[type].mounted ? 'horse' : STATS[type].bow ? 'bows' : 'foot');
@@ -178,7 +179,7 @@ export class Battle {
     this.player = p;
     // the commander's horse: ridden at the start. It keeps its own place, pace and stride, so that it can be left, called and ridden again
     p.horse = { x, z, yaw, speed: 0, hp: HORSE.hp, maxHp: HORSE.hp, dead: false, called: false, hAnim: 'hIdle', hT: 0, hPrev: 'hIdle', hPrevT: 0, hBlend: 0, seed: 0.37, r: 0.8, mounted: true, team: p.team };
-    p.rein = 0; p.getDown = false; p.hitch = 0; p.bashWait = 0; p.landed = null; p.worth = PLAIN;
+    p.rein = 0; p.getDown = false; p.saddling = 0; p.hitch = 0; p.bashWait = 0; p.landed = null; p.worth = PLAIN;
     p.mounted = true; p.r = 0.8; p.mountWait = 0;
     this.hasMounted = true;
     // afoot = { x, z }: he starts on his feet, with the horse waiting there
@@ -192,8 +193,8 @@ export class Battle {
     h.x = p.x; h.z = p.z; h.yaw = p.yaw; h.called = false;
     if (how === 'thrown') { h.dead = true; h.speed = 0; h.hAnim = 'hDeath'; h.hT = 0; h.hBlend = 0; }
     else { h.speed = Math.max(0, p.speed); h.hAnim = p.hAnim; h.hT = p.hT; h.hPrev = p.hPrev; h.hPrevT = p.hPrevT; h.hBlend = p.hBlend; } // a horse that loses its rider at speed runs on a little
-    p.mounted = false; p.r = 0.36; p.speed = 0; p.vx = p.vz = 0; p.mountWait = 0.7; p.rein = 0; p.getDown = false;
-    if (how === 'down') this.events.push({ type: 'dismount' });
+    p.mounted = false; p.r = 0.36; p.speed = 0; p.vx = p.vz = 0; p.mountWait = 0.7; p.rein = 0; p.getDown = false; p.saddling = 0;
+    if (how === 'down') { p.saddling = SADDLE.down; p.mountWait = SADDLE.down; this.events.push({ type: 'dismount' }); }
     p.x += Math.cos(p.yaw) * side; p.z -= Math.sin(p.yaw) * side; // to the near (left) side
     if (how === 'thrown') {
       p.hp = Math.max(1, p.hp - 14); p.state = 'stagger'; p.stateT = 0; this.setAnim(p, 'stagger', 0);
@@ -444,7 +445,7 @@ export class Battle {
         }
         continue;
       }
-      if (a.isPlayer) this.updatePlayer(a, dt); else if (a.mounted) this.updateRider(a, dt); else this.updateSoldier(a, dt);
+      if (a.isPlayer) this.playerTurn(a, dt); else if (a.mounted) this.updateRider(a, dt); else this.updateSoldier(a, dt);
       if (a.aloft) { a.y = this.heightAt(a.aloft.x, a.aloft.z) + a.aloft.y; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.18); continue; }
       if (this.town) this.townEdge(a, dt);
       if (this.houses) this.houseEdge(a, dt);
@@ -1959,6 +1960,14 @@ export class Battle {
   }
 
   // ---------- player ----------
+  playerTurn(p, dt) {
+    if (!(p.saddling > 0)) return this.updatePlayer(p, dt);
+    // getting up or down he can do nothing else, unless a blow puts an end to it
+    const I = this.input; p.saddling = p.state === 'hit' || p.state === 'stagger' ? 0 : p.saddling - dt;
+    I.mount = I.throw = I.bash = false; I.strike = 0;
+    this.input = { ...I, mx: 0, mz: 0, fwd: p.mounted && p.speed > 0.4 ? -1 : 0, turn: 0, sprint: false, attack: false, block: false, poise: false, rally: false, call: false };
+    this.updatePlayer(p, dt); this.input = I;
+  }
   updatePlayer(p, dt) {
     const I = this.input, T = this.T, w = p.worth;
     if (p.hitch > 0) p.hitch -= dt; else p.stateT += dt; // (the blade drags for an instant in whatever it met)
@@ -2027,7 +2036,7 @@ export class Battle {
     else if (wants && h && p.mountWait <= 0 && (p.state === 'idle' || p.state === 'guard')) {
       if (p.mounted) { if (Math.abs(p.speed) < 3) this.unhorse(p, 'down'); else { p.getDown = true; this.events.push({ type: 'mount', reining: true }); } }
       else if (!h.dead && (h.x - p.x) ** 2 + (h.z - p.z) ** 2 < MOUNT_REACH * MOUNT_REACH) {
-        p.mounted = true; p.r = 0.8; p.x = h.x; p.z = h.z; p.yaw = h.yaw; p.speed = Math.min(h.speed, 2); p.rein = 0; p.getDown = false; p.vx = p.vz = 0; p.mountWait = 0.7;
+        p.mounted = true; p.r = 0.8; p.x = h.x; p.z = h.z; p.yaw = h.yaw; p.speed = Math.min(h.speed, 2); p.rein = 0; p.getDown = false; p.vx = p.vz = 0; p.mountWait = SADDLE.up; p.saddling = SADDLE.up; p.state = 'idle'; p.stateT = 0;
         p.hAnim = h.hAnim; p.hT = h.hT; p.hPrev = h.hPrev; p.hPrevT = h.hPrevT; p.hBlend = h.hBlend; h.called = false;
         this.events.push({ type: 'mount' });
       } else this.events.push({ type: 'mount', refused: h.dead ? 'dead' : 'far' });

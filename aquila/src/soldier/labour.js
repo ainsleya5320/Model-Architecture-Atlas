@@ -15,10 +15,10 @@ export const CARRY = { stand: 'c_stand', ready: 'c_stand', guard: 'c_stand', wal
 /** What a man with a spear levelled does in place of the ordinary clips: the shaft over his shoulder and past the rim of his shield. */
 export const LEVEL = Object.fromEntries(['ready', 'guard', 'walk', 'jog', 'sprint', 'crouch', 'creep', 'thrust', 'overhead', 'block', 'bash', 'hit', 'hitHead', 'stagger'].map((k) => [k, 'l_' + k]));
 /** Clips that need the sword put away (1), or the shield slung as well (3). */
-export const STOW = { climb: 1, c_stand: 1, c_walk: 1, c_jog: 1, push: 3, swing: 3, heave: 3, serve: 3 };
+export const STOW = { climb: 1, c_stand: 1, c_walk: 1, c_jog: 1, push: 3, swing: 3, heave: 3, serve: 3, vault: 3, vaultR: 3 };
 
 export function labourClips(rig, all) {
-  const { guard, stand, walk, jog, b_stand: free, b_walk: freeWalk } = all;
+  const { guard, stand, walk, jog, sprint, b_stand: free, b_walk: freeWalk } = all;
   const { B, worldQ, worldP, setWorld, limb, borrow } = poser(rig);
   const out = {};
 
@@ -127,9 +127,11 @@ export function labourClips(rig, all) {
     over('l_' + key, src, ['hand_r'], (u) => { z.set(0, 0, 1).applyQuaternion(worldQ(B('hand_r'))); z.y *= 1 - ease(u * 1.7); if (z.lengthSq() < 0.05) z.set(0.5, 0, 1); aim(z.normalize()); }, { data: { ...src.userData, name: 'l_' + key } });
   }
   // drawing the sword: hand to the hilt, up and out, and round to the guard. From the right hip (Romans) or the left.
-  for (const [name, side] of [['drawR', -1], ['drawL', 1]]) {
+  /** The first `secs` of a gait, over and over if need be. */
+  const cutOf = (src, secs) => { const at = Array.from({ length: Math.ceil(secs * 24) + 1 }, (_, i) => (i / Math.ceil(secs * 24)) * secs); return new THREE.AnimationClip(src.name, secs, src.tracks.map((t) => { const f = t.createInterpolant(); return new t.constructor(t.name, at, at.flatMap((x) => Array.from(f.evaluate(x % src.duration)))); })); };
+  for (const [name, side, src] of [['drawR', -1, guard], ['drawL', 1, guard], ...[['walk', walk], ['jog', jog], ['sprint', sprint]].flatMap(([k, g]) => [['drawR_' + k, -1, cutOf(g, 0.62)], ['drawL_' + k, 1, cutOf(g, 0.62)]])]) {
     const P0 = new V3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), P = new V3();
-    over(name, guard, ['spine_01', 'neck_01', ...arm('r')], (u, o) => {
+    over(name, src, ['spine_01', 'neck_01', ...arm('r')], (u, o) => {
       P0.copy(worldP(B('hand_r'))); Q0.copy(worldQ(B('hand_r')));
       const to = ease(u / 0.34), up = ease((u - 0.4) / 0.24), on = ease((u - 0.6) / 0.4);
       const hilt = new V3(o.x + side * 0.19, o.y + 1.06, o.z + (side < 0 ? 0.03 : 0.1)), clear = hilt.clone().add(new V3(side < 0 ? -0.1 : -0.12, 0.42, 0.16));

@@ -35,7 +35,8 @@ if (hero) types.splice(0, 99, ...hero.map(() => 'centurion'));
 const gap = +(q.get('gap') || (q.get('zoom') === 'head' ? 0.55 : 0.9)), pose = q.get('pose') || 'stand', t = +(q.get('t') || 0);
 for (const [i, type] of types.entries()) {
   const [cloth, accent] = hero ? [hero[i].cloth, hero[i].accent] : looks[i % looks.length];
-  const fig = await makeFigure(rig, type, { tints: { cloth, accent, skin: 0xf0d6be }, face: hero ? 3 : 0, def: hero ? hero[i].def : q.get('def') ? JSON.parse(q.get('def')) : undefined });
+  const face = +(q.get('face') ?? (hero ? 3 : 0)) + (q.has('lids') ? 0.9 * i / Math.max(1, types.length - 1) : 0); // lids: from open to shut, along the row
+  const fig = await makeFigure(rig, type, { tints: { cloth, accent, skin: 0xf0d6be }, face, def: hero ? hero[i].def : q.get('def') ? JSON.parse(q.get('def')) : undefined });
   if (q.has('stow')) fig.userData.mesh.material.userData.uniforms.stow.value = +q.get('stow');
   fig.position.x = (i - (types.length - 1) / 2) * gap;
   scene.add(fig);

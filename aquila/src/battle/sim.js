@@ -77,6 +77,10 @@ const groupOf = (type) => (STATS[type].mounted ? 'horse' : STATS[type].bow ? 'bo
 const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 0, tribesman: 1, levy: 0, heavy: 0, noble: 0, cavalry: 0, lighthorse: 3, archer: 0, skirmisher: 7, falxman: 0, cataphract: 0 };
 /** The enemy's commander: how much tougher than his men, how far they see him, what seeing him is worth, and what losing him costs. */
 const CHIEF = { hp: 1.8, near: 24, heart: 2, loss: 9 };
+/** Fire on an engine: what an arrow and a pot add to it (1 and it is lost), how fast it dies down by itself and for each man at hand to beat it out, and the seconds between pots. */
+export const FIRE = { arrow: 0.007, pot: 0.18, dies: 0.004, beaten: 0.0018, every: 3.4 };
+/** Where the player takes hold of an engine, from its middle: behind the ram, or in place of one of a tower's crew. */
+const HAND = { ram: { x: 0, d: -3.45 }, tower: { x: -0.45, d: -2.75, post: 2 } };
 const BOW = { speed: 42, range: 78, min: 12, arrows: 24 };
 const MISSILE = { speed: 21, range: 27, min: 8, gravity: 9.8 };
 const BOLT = 42, GUN_FOOT = 2.4; // how fast a bolt flies (m/s, level); how far behind the wall line the foot of the way up a gate tower is
@@ -891,7 +895,7 @@ export class Battle {
   /** Nobody walks through a ram or a siege tower, except its own crew, and those going in at the back of a tower that has reached the wall. */
   engineEdge(a, d, dt) {
     const E = engineAt(this.rampart, a.x, d, a.r);
-    if (!E || a.crew === E) return d;
+    if (!E || a.crew === E || a.work?.E === E) return d;
     const back = E.d - E.hl - a.r, ax = Math.abs(a.x - E.x);
     if (E.kind === 'tower' && E.done && !E.burning && ax < 1.7 && d > E.d - E.hl + 0.4) { a.x = E.x + (a.x < E.x ? -1.29 : 1.29); return d; } // inside it, its walls keep him in
     const front = E.d + E.hl + a.r, sign = a.x < E.x ? -1 : 1;
@@ -922,6 +926,7 @@ export class Battle {
       o.via = true; o.x = x; o.z = Z(d);
       return o;
     }
+    if (a.bear != null && !ain && R.lanes[a.bear].b0?.isPlayer) { const l = R.lanes[a.bear], back = R.ladder * 0.55; o.via = true; o.x = l.fx - Math.sin(l.yaw) * back; o.z = l.fz - Math.cos(l.yaw) * back; return o; }
     if (gin === ain) {
       // along the wall, a tower is gone round by the back
       if (ain) for (const k of R.blocks) {
@@ -1021,8 +1026,8 @@ export class Battle {
       // at the mark, with a second man there to help, it goes up
       let n = 0;
       if (l.grip && Math.hypot(l.fx - l.x, l.fz - Z(foot - 0.6)) < 1.4) this.near(l.x, Z(foot - 0.8), 2.8, (b) => { if (b.team !== this.home && !b.mounted && !b.routing && !b.dead) n++; });
-      if (n >= 2) {
-        l.t += dt;
+      if (n >= 2 || (n && a?.isPlayer)) {
+        l.t += n >= 2 ? dt : dt * 0.5;
         if (l.t > 1.6) { l.up = true; for (const b of [l.b0, l.b1]) if (b) b.bear = null; l.b0 = l.b1 = null; this.events.push({ type: 'ladder', lane: l, x: l.x, z: Z(foot), team: this.home === TEAM.GAUL ? TEAM.ROME : TEAM.GAUL }); }
       } else l.t = Math.max(0, l.t - dt * 0.5);
     }
@@ -1054,11 +1059,11 @@ export class Battle {
     for (const E of R.engines) {
       if (E.done) continue;
       for (let k = 0; k < E.want; k++) {
-        if (E.crew[k]) continue;
+        if (E.crew[k] || (E.mate && E.kind === 'tower' && k === HAND.tower.post)) continue;
         const s = E.stations[k], a = nearest(E.x + s[0], Z(E.d + s[1]), 70);
         if (!a) break;
         // (men told to hold where they are do not go and push; the engine waits for the order to go in)
-        if (a.unit.order !== 'advance' && a.unit.order !== 'charge') break;
+        if (!E.mate && a.unit.order !== 'advance' && a.unit.order !== 'charge') break;
         a.crew = E; a.post = k; a.station = false; E.crew[k] = a;
       }
     }
@@ -1100,11 +1105,11 @@ export class Battle {
         continue;
       }
       // its crew beat out what fire they can
-      if (E.heat > 0) E.heat = Math.max(0, E.heat - dt * (0.004 + 0.0012 * E.hands));
+      if (E.heat > 0) E.heat = Math.max(0, E.heat - dt * (FIRE.dies + FIRE.beaten * E.hands));
       if (R.pots > 0 && (E.kind === 'tower' || !E.done) && E.d + E.hl > R.d0 - 11) {
         E.potT -= dt;
         if (E.potT <= 0) {
-          E.potT = 1.6 + this.rand() * 1.8;
+          E.potT = FIRE.every * (0.7 + 0.6 * this.rand());
           const up = this.agents.filter((a) => a.team === this.home && !a.dead && !a.gone && !a.routing && !a.isPlayer && a.in && !a.aloft && a.state === 'idle' && Math.abs(a.x - E.x) < 16 && a.y - this.heightAt(a.x, a.z) > 1);
           if (up.length) this.throwPot(up[Math.floor(this.rand() * up.length)], E);
         }
@@ -1114,10 +1119,14 @@ export class Battle {
       for (let k = 0; k < E.crew.length; k++) {
         const a = E.crew[k];
         if (!a) continue;
-        if (a.dead || a.gone || a.routing || a.in || (a.unit.order !== 'advance' && a.unit.order !== 'charge')) { a.crew = null; a.station = false; E.crew[k] = null; }
+        if (a.dead || a.gone || a.routing || a.in || (!E.mate && a.unit.order !== 'advance' && a.unit.order !== 'charge')) { a.crew = null; a.station = false; E.crew[k] = null; }
         else if (a.station) E.hands++;
       }
-      const share = E.hands >= 3 ? Math.min(1, E.hands / E.want) : 0;
+      // the player at it is worth three: enough to start it by himself, and men come to help him whatever their orders are
+      if (E.mate && E.mate.dead) this.leaveWork(E.mate);
+      if (E.mate && E.mate.work?.E !== E) E.mate = null;
+      if (E.mate && E.mate.station) E.hands = Math.min(E.want || E.need, E.hands + 3);
+      const share = E.hands >= 3 ? Math.min(1, E.hands / (E.want || E.need)) : 0;
       const pace = E.at ? 0 : E.pace * share;
       E.v += clamp(pace - E.v, -dt * 1.5, dt * 0.6);
       if (!E.at) {
@@ -1206,7 +1215,7 @@ export class Battle {
     if (!held) this.near(l.x, t.front + t.side * (R.d0 + 0.9), 1.9, (b) => { if (b.dead || b.gone || b.routing || !b.in) return; if (b.team !== this.home) held = true; else if (!b.isPlayer && !b.aloft && b.state !== 'hit' && b.state !== 'stagger') { if (hands < 2) pair[hands] = b; hands++; } });
     const mine = p && p.shove === l;
     if (mine && (held || p.dead || Math.abs(p.x - l.x) > 1.8)) { p.shove = null; if (held) this.events.push({ type: 'shove', refused: true }); }
-    const rate = held ? 0 : (hands >= 2 ? 1 / (TUNE.shove * (R.stone ? 0.75 : 4)) : 0) + (mine ? 1 / 1.1 : 0);
+    const rate = held ? 0 : (hands >= 2 ? 1 / (TUNE.shove * (R.stone ? 0.75 : 4)) : 0) * (p && !p.dead && p.team !== this.home && (p.ladder === i || p.work?.climb === i) ? 0.35 : 1) + (mine ? 1 / 1.1 : 0);
     // two of them put their shoulders to it
     if (!held && hands >= 2 && l.push > 0) { const f = pair[0].x <= pair[1].x ? -1 : 1; pair.forEach((b, k) => { b.heave = i; b.heaveT = this.time + 0.3; b.heaveX = 0.33 * (k ? -f : f); }); }
     l.push = rate ? (l.push || 0) + rate * dt : Math.max(0, (l.push || 0) - dt * 0.08);
@@ -1321,10 +1330,10 @@ export class Battle {
   }
   /** Burning pitch bursts: on an engine, or on the ground and whoever is by it. */
   burst(m, E) {
-    if (E) this.scorch(E, 0.21);
+    if (E) this.scorch(E, FIRE.pot);
     this.events.push({ type: 'pot', x: m.x, y: m.y, z: m.z, hit: !!E });
     this.near(m.x, m.z, 1.6, (b) => {
-      if (b.dead || b.team === m.team || b.in || (b.crew && b.crew.kind === 'ram')) return;
+      if (b.dead || b.team === m.team || b.in || ((b.crew || b.work?.E)?.kind === 'ram')) return;
       const dmg = (18 + this.rand() * 28) * (b.isPlayer ? 0.5 : 1);
       b.hp -= dmg; b.lastHitBy = m.by; if (b.unit) b.unit.shock += 0.35;
       this.events.push({ type: 'wound', a: m.by, b, dmg, side: 'front', kind: 'throw', missile: true });
@@ -1339,6 +1348,7 @@ export class Battle {
     E.done = true;
     for (const a of E.crew) if (a) { a.crew = null; a.station = false; a.via = undefined; }
     E.crew = [];
+    if (E.mate) { E.mate.work = null; E.mate.station = false; E.mate = null; }
   }
 
   move(a, gx, gz, maxSpeed, face, dt, arrive) {
@@ -1352,7 +1362,7 @@ export class Battle {
     const acc = 9 * dt;
     a.vx += clamp(wantX - a.vx, -acc, acc); a.vz += clamp(wantZ - a.vz, -acc, acc);
     a.x += a.vx * dt; a.z += a.vz * dt;
-    if (!(a.climb > 0) && !a.crew && a.bear == null) this.solid(a, push, dt);
+    if (!(a.climb > 0) && !a.crew && a.bear == null && !a.work?.E) this.solid(a, push, dt);
     a.speed = Math.hypot(a.vx, a.vz);
     const turn = (a.state === 'attack' ? 2.5 : 7) * dt;
     a.yaw = wrap(a.yaw + clamp(wrap(face - a.yaw), -turn, turn));
@@ -1724,7 +1734,7 @@ export class Battle {
         // so do the hides and planks of an engine (a stone breaks through a ram's roof often enough to be worth throwing)
         if (R.engines.length && !m.stone) {
           const E = R.engines.find((e) => Math.abs(m.x - e.x) < e.hw && Math.abs(d - e.d) < e.hl), under = !!E && m.y < this.heightAt(E.x, m.z) + (E.kind === 'ram' ? 2.5 : R.H + 1.1);
-          if (under && was !== undefined && !m.within) { list.splice(i, 1); if (m.pot) this.burst(m, E); else if (m.fire) this.scorch(E, 0.017); continue; }
+          if (under && was !== undefined && !m.within) { list.splice(i, 1); if (m.pot) this.burst(m, E); else if (m.fire) this.scorch(E, FIRE.arrow); continue; }
           m.within = under; // (thrown from inside a tower, it flies clear)
         }
         if (!m.stone && !m.pot && was !== undefined && (was - R.face) * (d - R.face) < 0 && !gapAt(R, m.x, 0) && m.y < this.heightAt(m.x, m.z) + R.top * wallTop(R, m.x)) {
@@ -1737,7 +1747,7 @@ export class Battle {
       }
       if (m.bolt) {
         this.near(m.x, m.z, 0.85, (b) => {
-          if (b.team === m.team || b.dead || m.struck.length >= 3 || m.struck.includes(b) || Math.abs(b.y + 1 - m.y) > 1.1 || (b.crew && b.crew.kind === 'ram')) return;
+          if (b.team === m.team || b.dead || m.struck.length >= 3 || m.struck.includes(b) || Math.abs(b.y + 1 - m.y) > 1.1 || ((b.crew || b.work?.E)?.kind === 'ram')) return;
           m.struck.push(b);
           const dmg = (62 + this.rand() * 60) * (1 - b.st.armour * 0.3) * (b.isPlayer ? 0.5 : 1) * (1 - 0.2 * (m.struck.length - 1));
           b.hp -= dmg; if (b.unit) b.unit.shock += 0.5;
@@ -2093,6 +2103,9 @@ export class Battle {
     p.mountWait -= dt;
     const h = p.horse, wants = I.mount, call = I.call; I.mount = I.call = false;
     if (call && h && !p.mounted) { if (!h.dead) h.called = true; this.events.push({ type: 'call', refused: h.dead ? 'dead' : null }); }
+    const task = wants && (p.work ? null : p.mountWait <= 0 && this.taskBy(p));
+    if (wants && p.work) { this.leaveWork(p); p.mountWait = 0.3; return; }
+    if (task) { p.mountWait = 0.4; this.takeWork(p, task); return; }
     const lad = wants && this.ladderBy(p);
     const gun = wants && !lad && p.mountWait <= 0 && this.gunBy(p);
     if (gun) { p.mountWait = 0.6; return this.takeGun(p, gun); }
@@ -2106,6 +2119,7 @@ export class Battle {
       } else this.events.push({ type: 'mount', refused: h.dead ? 'dead' : 'far' });
     }
     if (p.mounted) return this.ridePlayer(p, dt);
+    if (p.work && this.workStep(p, dt)) return;
 
     const moving = Math.hypot(I.mx, I.mz) > 0.05;
     let max = I.sprint && p.stamina > 5 && p.state === 'idle' ? 5.0 : 3.1;
@@ -2184,6 +2198,60 @@ export class Battle {
     const R = this.rampart;
     if (!R || p.mounted || p.aloft || p.team !== this.home || !p.in || this.depth(p.z) > R.d0 + 2.6 || p.y - this.heightAt(p.x, p.z) < 1) return null;
     return R.lanes.find((l) => l.up && !l.tower && Math.abs(l.x - p.x) < 1.5) || null;
+  }
+  /**
+   * What the player, storming a wall on foot, could put his hands to here with E: { E } an engine, to push it with its
+   * crew; { climb } a ladder that is up; { bear } one on its way to the wall or lying where it fell.
+   */
+  taskBy(p) {
+    const R = this.rampart;
+    if (!R || p.mounted || p.aloft || p.dead || p.in || p.ladder != null || p.team === this.home || (p.state !== 'idle' && p.state !== 'guard')) return null;
+    const d = this.depth(p.z);
+    for (let i = 0, best = null, bd = 9; i <= R.lanes.length; i++) {
+      const l = R.lanes[i]; if (!l) { if (best) return best; break; }
+      const dx = Math.abs(p.x - l.x);
+      if (l.up && dx < (l.tower ? 2 : 3) && dx < bd && d > l.foot - (l.tower ? 4 : 5) && d < l.foot + 1.2) { best = { climb: i }; bd = dx; }
+    }
+    for (const E of R.engines) if (!E.done && !E.burning && Math.hypot(Math.max(0, Math.abs(p.x - E.x) - E.hw), Math.max(0, Math.abs(d - E.d) - E.hl)) < 2.2) return { E };
+    for (let i = 0; i < R.lanes.length; i++) {
+      const l = R.lanes[i]; if (l.tower || !l.placed || l.up || l.k > 0) continue;
+      const s = Math.sin(l.yaw), c = Math.cos(l.yaw), along = clamp((l.fx - p.x) * s + (l.fz - p.z) * c, 0, R.ladder);
+      if (Math.hypot(l.fx - s * along - p.x, l.fz - c * along - p.z) < 1.6) return { bear: i };
+    }
+    return null;
+  }
+  takeWork(p, task) {
+    const R = this.rampart; p.work = task; p.station = false; p.state = 'idle'; p.stateT = 0;
+    if (task.E) task.E.mate = p;
+    else if (task.bear != null) {
+      const l = R.lanes[task.bear], had = l.b0; if (l.b1) l.b1.bear = null;
+      l.rest = 0; l.b1 = had || null; l.b0 = p; // (thrown down, others take a while to get hold of it again; not he)
+       p.bear = task.bear; l.grip = false;
+    }
+    this.events.push({ type: 'work', kind: task.E ? task.E.kind : task.climb != null ? 'climb' : 'ladder' });
+  }
+  leaveWork(p) { p.work = null; p.station = false; p.bear = null; }
+  /** Pushing, carrying or climbing, he needs only be left to it: stepping back, or raising sword or shield, lets go. True while he is at it. */
+  workStep(p, dt) {
+    const R = this.rampart, t = this.town, I = this.input, w = p.work, Z = (d) => t.front + d * t.side, inward = t.side > 0 ? 0 : Math.PI, d = this.depth(p.z);
+    const l = w.climb != null ? R.lanes[w.climb] : w.bear != null ? R.lanes[w.bear] : null;
+    const back = I.mz * t.side < -0.5, busy = w.climb == null && (I.attack || I.block || I.strike > 0 || p.state === 'attack' || p.state === 'chamber' || p.state === 'guard');
+    const over = w.E ? w.E.done || w.E.burning : w.climb != null ? !l.up || p.in : l.up || l.b0 !== p;
+    if (p.dead || back || busy || over || p.state === 'stagger') { this.leaveWork(p); return false; }
+    let gx, gz, max = 3.4, face = inward;
+    if (w.E) {
+      const h = HAND[w.E.kind]; gx = w.E.x + h.x; gz = Z(w.E.d + h.d);
+      p.station = Math.hypot(gx - p.x, gz - p.z) < 1.2;
+    } else if (w.climb != null) {
+      const dx = Math.abs(p.x - l.x); gx = l.x;
+      gz = p.ladder != null ? Z(R.d0 + 1.6) : dx < 0.4 && d > l.foot - 1.6 && l.k >= 1 ? Z(l.foot + 0.3) : Z(l.foot - 0.9);
+    } else if (l.grip) { gx = l.x; gz = Z(R.d0 - R.run - 0.6); max = 3; face = l.yaw; }
+    else { gx = l.fx; gz = l.fz; face = Math.atan2(gx - p.x, gz - p.z); }
+    p.forward = 1;
+    this.move(p, gx, gz, p.state === 'hit' ? 0.5 : max, face, dt, 0.05);
+    if (p.station) { const k = Math.min(1, dt * 9); p.x += (gx - p.x) * k; p.z += (gz - p.z) * k; }
+    p.carry = w.bear != null && l.grip;
+    return true;
   }
   /** The engine the player, on the wall with fire pots to hand, would throw one at. */
   potMark(p, aim) {

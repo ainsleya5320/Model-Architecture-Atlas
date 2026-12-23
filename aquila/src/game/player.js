@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { splitClip, RIDE_LEAN } from '../soldier/anim.js';
 import { VAULT as LEAP, vaultWay } from '../soldier/vault.js';
-import { STOW } from '../soldier/labour.js';
+import { STOW, CARRY } from '../soldier/labour.js';
 import { DRAW, OUT } from '../battle/hands.js';
 
 const SHEATHE = 0.24; // seconds to put the sword up when he reaches for a javelin
@@ -103,12 +103,18 @@ export class PlayerView {
       if (p.aloft) { lower = upper = 'serve'; this.workT = p.aloft.t > 0.3 && p.aloft.bolts > 0 ? (this.workT || 0) + dt : 0; lowerT = upperT = this.workT; this.root.rotation.y = p.aloft.yaw; }
       else if (p.shove) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.shoveYaw; }
     }
+    // pushing an engine, or with a ladder on his arm
+    if (!p.dead && !seat && p.state === 'idle' && p.work) {
+      const E = p.work.E;
+      if (E && p.station) { const beat = E.at && E.kind === 'ram'; lower = upper = beat ? 'swing' : 'push'; if (!beat) this.workT = (this.workT || 0) + (dt * E.v) / 1.25; lowerT = upperT = beat ? (E.swing + 1) / 2 : this.workT; }
+      else if (p.carry && CARRY[lower]) { lower = upper = CARRY[lower]; upperT = lowerT; }
+    }
     if (this.leap) { lower = upper = this.leap.clip; lowerT = upperT = this.leap.u; }
     // the javelin gone, he draws his sword; and with the enemy running and nothing else to do, he raises it
     const threw = (p.state === 'attack' || p.state === 'chamber') && p.kind === 'throw';
     if (threw && !this.threw && !(this.drawT < DRAW * OUT)) this.sheathT = SHEATHE;
     this.threw = threw; this.sheathT = threw && p.state === 'chamber' ? Math.max(0, (this.sheathT || 0) - dt) : 0; // the sword goes home before the javelin comes up
-    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || this.leap || upper === 'serve' || upper === 'heave' || upper === 'climb') this.drawT = 9;
+    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || this.leap || upper === 'serve' || upper === 'heave' || upper === 'climb' || p.work) this.drawT = 9;
     const drawing = this.drawT < DRAW && !threw;
     if (this.sheathT > 0) { upper = 'drawR'; upperT = DRAW * (OUT + 0.35 * (this.sheathT / SHEATHE)); }
     else if (drawing) { upper = 'drawR'; upperT = this.drawT; this.drawT += dt; }

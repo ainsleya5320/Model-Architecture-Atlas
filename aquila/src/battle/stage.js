@@ -379,8 +379,9 @@ export async function createStage() {
         case 'overwall': hud.say(e.team === TEAM.GAUL ? 'Our men are on the wall!' : 'The enemy is over the wall!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'engine': if (!engineSaid) { engineSaid = true; hud.say(e.team === TEAM.ROME ? 'The engines are moving up.' : battle.rampart.engines.length > 1 ? 'Their engines are coming on.' : 'They are bringing up a ram.', e.team === TEAM.ROME ? '' : 'bad'); } break;
         case 'pot': fire.burst(e.x, e.y, e.z); break;
-        case 'alight': { const what = e.kind === 'ram' ? 'ram' : 'tower'; hud.say(e.team === TEAM.ROME ? `Our ${what} is on fire! The crew have left it.` : `Their ${what} is burning!`, e.team === TEAM.ROME ? 'bad' : 'good'); break; }
-        case 'shoved': if (e.mine) { shake = Math.min(1, shake + 0.3); hud.say('Over it goes.', 'good'); } else if (!shovedSaid) { shovedSaid = true; hud.say(e.team === TEAM.ROME ? 'Our men have thrown a ladder down.' : 'They have thrown down a ladder!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
+        case 'alight': { const what = e.kind === 'ram' ? 'ram' : 'tower'; hud.say(e.team === TEAM.ROME ? `Our ${what} is well alight and lost! The crew have left it. The ladders are still yours to climb.` : `Their ${what} is burning!`, e.team === TEAM.ROME ? 'bad' : 'good'); break; }
+        case 'shoved': if (e.mine) { shake = Math.min(1, shake + 0.3); hud.say('Over it goes.', 'good'); } else if (!shovedSaid) { shovedSaid = true; hud.say(e.team === TEAM.ROME ? 'Our men have thrown a ladder down.' : 'They have thrown down a ladder! E beside it takes it up again.', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
+        case 'work': hud.say(e.kind === 'ram' ? 'Shoulder to the ram! Men are coming to help. (E lets go.)' : e.kind === 'tower' ? 'Shoulder to the tower! Men are coming to help. (E lets go.)' : e.kind === 'ladder' ? 'You take the ladder to the wall. Once it is up, E climbs it.' : 'Up you go. You can strike and guard on the way.', 'good'); break;
         case 'shove': if (e.refused) hud.say('They are too near the top. Fight them off first.'); break;
         case 'flanking': hud.say(`They are working round our ${e.side}!`, 'bad'); break;
         case 'reserve': hud.say('The enemy sends in his reserve.', 'bad'); break;
@@ -402,9 +403,9 @@ export async function createStage() {
     if (battle.rampart && wallHint < 7 && !p.dead && p.team !== battle.home) {
       // the first time he rides up under a wall, and the first time he stands by a ladder: how it is done
       const R = battle.rampart, d = battle.depth(p.z);
-      if (!(wallHint & 1) && p.mounted && d > R.face - 12 && d < R.face && !gapAt(R, p.x, -8)) { wallHint |= 1; hud.say('A horse cannot climb. Rein in and press E to get down, then make for a ladder.'); }
-      if (!(wallHint & 2) && !p.mounted && d > R.face - R.run - 5 && d < R.face && R.lanes.some((l) => l.up && !l.tower && Math.abs(l.x - p.x) < 4)) { wallHint |= 2; hud.say('Walk onto the foot of a ladder to climb it. You can strike and guard from it.'); }
-      if (!(wallHint & 4) && !p.mounted && d > R.face - 13 && d < R.face - 4 && R.lanes.some((l) => l.up && l.tower && Math.abs(l.tower.x - p.x) < 5)) { wallHint |= 4; hud.say('Go in at the back of the tower and walk onto a ladder; the bridge at the top leads onto the wall.'); }
+      if (!(wallHint & 1) && p.mounted && d > R.face - 12 && d < R.face && !gapAt(R, p.x, -8)) { wallHint |= 1; hud.say('A horse cannot climb. E gets you down; then E again, beside a ram or a ladder, puts your hands to it.'); }
+      if (!(wallHint & 2) && !p.mounted && d > R.face - R.run - 5 && d < R.face && R.lanes.some((l) => l.up && !l.tower && Math.abs(l.x - p.x) < 4)) { wallHint |= 2; hud.say('E climbs the ladder. You can strike and guard from it.'); }
+      if (!(wallHint & 4) && !p.mounted && d > R.face - 13 && d < R.face - 4 && R.lanes.some((l) => l.up && l.tower && Math.abs(l.tower.x - p.x) < 5)) { wallHint |= 4; hud.say('E at the back of the tower takes you up inside it; the bridge at the top leads onto the wall.'); }
     }
   }
 

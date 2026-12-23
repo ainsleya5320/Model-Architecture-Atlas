@@ -138,3 +138,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #overlay .card { box-sizing: border-box; max-height: 96vh; overflow: auto; } #overlay .card:not(.report) { width: min(900px, 95vw); }
 #helpbox { max-height: calc(96vh - 290px); min-height: 90px; overflow: auto; margin-bottom: 18px; } #helpbox #help { margin-bottom: 0; }
 @media (max-height: 820px) { #overlay .card { padding: 16px 30px 14px; } #overlay .card h1 { font-size: 32px; } #overlay .card .sub { margin-bottom: 10px; } #help { font-size: 13px; line-height: 1.35; } #help th, #help td { padding-top: 2px; padding-bottom: 2px; } #helpbox { max-height: calc(96vh - 215px); } }
+/* a storm: how the engines, the gate and the ladders stand */
+#siege { position: absolute; right: 16px; top: 14px; width: 236px; padding: 8px 12px 9px; background: rgba(22, 20, 14, 0.66); border: 1px solid rgba(196, 164, 104, 0.45); font-size: 13px; line-height: 1.35; pointer-events: none; box-sizing: border-box; }
+#siege[hidden] { display: none; } #siege p { margin: 3px 0; color: var(--ink); } #siege b { font-weight: normal; font-variant: small-caps; letter-spacing: 0.05em; font-size: 15px; color: var(--gold); } #siege p.gone { color: #e2a08f; }
+#siege div { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; } #siege span { flex: 1; height: 5px; background: rgba(0, 0, 0, 0.55); } #siege i { display: block; height: 100%; background: #c9a45c; } #siege .fire i { background: #d8622a; }
+@media (max-width: 900px) { #siege { width: 190px; font-size: 12px; } }
+@media (max-width: 1180px) { #siege { top: 118px; width: 200px; } }

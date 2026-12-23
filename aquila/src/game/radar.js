@@ -27,6 +27,7 @@ export class Radar {
       const a = at(-120, t.front), b = at(120, t.front), d = at(120, t.front + t.side * 90), e = at(-120, t.front + t.side * 90);
       c.fillStyle = 'rgba(190, 160, 110, 0.16)'; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.lineTo(...d); c.lineTo(...e); c.fill();
       c.strokeStyle = '#cbb48a'; c.lineWidth = 3; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke();
+      for (const E of battle.rampart.engines) { const [x, y] = at(E.x, t.front + t.side * E.d); c.fillStyle = E.burning ? '#d8622a' : '#e8d6a4'; c.strokeStyle = '#1a140a'; c.lineWidth = 1; c.save(); c.translate(x, y); c.rotate(eye.yaw); c.beginPath(); c.rect(-3.2, -5.5, 6.4, 11); c.fill(); c.stroke(); c.restore(); }
     }
     for (const u of battle.units) {
       if (u.alive === 0) continue;

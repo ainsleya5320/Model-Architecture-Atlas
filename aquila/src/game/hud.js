@@ -54,6 +54,26 @@ export class Hud {
 
   show(on) { this.el.hidden = !on; }
 
+  /** At a wall: what has become of each engine, of the gate and of the ladders, so that nobody has to guess it from the smoke. */
+  siege(battle, dt) {
+    const R = battle.rampart, el = this.siegeEl ??= this.el.appendChild(Object.assign(document.createElement('div'), { id: 'siege' }));
+    if (!R) { el.hidden = true; return; }
+    if ((this.siegeT = (this.siegeT || 0) - dt) > 0) return;
+    this.siegeT = 0.25; el.hidden = false;
+    const mine = battle.home !== TEAM.ROME, gate = R.gaps[0], full = R.stone ? 130 : 80, bar = (k, c) => `<span class="${c}"><i style="width:${Math.round(100 * Math.max(0, Math.min(1, k)))}%"></i></span>`;
+    let h = '';
+    for (const E of R.engines) {
+      const ram = E.kind === 'ram', hands = E.hands, few = hands < 3;
+      const how = E.burning ? 'on fire and lost' : ram && gate.open ? 'the gate is down' : !ram && E.done ? 'at the wall, bridge down' : few ? (mine ? (E.mate ? 'men are coming to help you' : 'nobody pushing: order Advance, or push it (E)') : 'nobody pushing it') : E.at ? 'breaking the gate' : `${hands} of ${E.want || E.need} pushing, ${Math.max(1, Math.round(E.stop - E.d))} m to go`;
+      h += `<p class="${E.burning ? 'gone' : ''}"><b>${mine ? '' : 'Their '}${ram ? 'Ram' : 'Siege tower'}</b> ${how}</p>`;
+      if (!E.burning && E.heat > 0.05) h += `<div>Fire ${bar(E.heat, 'fire')}</div>`;
+      if (ram && E.at && !gate.open && !E.burning) h += `<div>Gate ${bar(gate.hp / full, 'gate')}</div>`;
+    }
+    const all = R.lanes.filter((l) => !l.tower && l.placed), up = all.filter((l) => l.up).length;
+    if (all.length) h += `<p><b>${mine ? '' : 'Their '}Ladders</b> ${up} up, ${all.length - up} ${battle.player.work?.bear != null ? 'to come, one of them in your hands' : mine && !up && battle.units.every((u) => u.team !== TEAM.ROME || u.bow || u.order === 'hold') ? 'waiting for Advance' : 'to come'}</p>`;
+    if (this.siegeWas !== h) { this.siegeWas = h; el.innerHTML = h; }
+  }
+
   reset(battle) {
     this.cards.reset(battle.units.filter((u) => u.team === TEAM.ROME && !u.mates));
     this.mates = battle.units.find((u) => u.mates)?.agents || []; this.matesEl ??= $('self').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'mates' })); this.matesEl.innerHTML = this.mates.map((a) => `<div title="${a.name}"><span style="${faceStyle(a.mate)}"></span><i><b></b></i></div>`).join('');
@@ -120,14 +140,20 @@ export class Hud {
     }
     this.foe.hidden = !D.phase || !battle.chief; this.el.classList.toggle('duel', !this.foe.hidden);
     if (D.phase) { const C = battle.chief; this.foe.firstChild.textContent = C.name; this.foe.querySelector('i').style.width = Math.max(0, (C.hp / C.maxHp) * 100) + '%'; }
-    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), gun = p.dead ? null : p.aloft || battle.gunBy(p);
+    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), gun = p.dead ? null : p.aloft || battle.gunBy(p), task = p.dead ? null : p.work || battle.taskBy(p);
+    this.siege(battle, dt);
     this.pila.lastChild.textContent = mark ? `Fire pot × ${battle.rampart.pots}` : `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', !mark && p.ammo === 0);
     // the horse: how it is, and what E would do just now
     const h = p.horse;
     $('horseMeter').style.display = h && !h.dead ? '' : 'none';
-    this.mount.style.display = (h || lad || gun) && !p.dead ? '' : 'none';
+    this.mount.style.display = (h || lad || gun || task) && !p.dead ? '' : 'none';
     if (lad) {
       const text = p.shove ? 'Heaving…' : 'Throw down ladder';
+      if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
+      if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
+      this.mount.classList.remove('cool');
+    } else if (task) {
+      const what = task.E ? (task.E.kind === 'ram' ? 'ram' : 'tower') : 'ladder', text = p.work ? (task.climb != null ? 'Stop climbing' : `Let go of the ${what}`) : task.climb != null ? 'Climb the ladder' : task.E ? `Push the ${what}` : 'Carry the ladder';
       if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
       if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
       this.mount.classList.remove('cool');

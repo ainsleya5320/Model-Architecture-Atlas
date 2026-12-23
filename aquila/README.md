@@ -101,14 +101,17 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   and go up hand over hand a few at a time, and the men at the top fight for a footing. The wall
   stops arrows and javelins that do not clear it, a shut gate included. Attackers who hold the gateway from inside
   throw the gate open. Nobody rides at a wall, so the horse of both sides fight on foot. You can
-  climb too: get down (E), walk onto the foot of a ladder and keep going; when you hold the wall
+  climb too: get down (E), then E at a ladder on its way carries it to the wall, and E at one that is
+  up climbs it (E again, or a step back, stops; one thrown down can be taken up again at once); when you hold the wall
   you start on the walkway with your horse in the street. By the headless test, ladders alone
   want about a third more men than an even fight in the open, and a great deal of nerve.
 - **Siege engines.** Each season in the lines the besiegers' engineers build one thing, chosen in the
   siege panel: a **ram** (one season), a **siege tower** (one season, stone walls only, up to two) or
   a **mine** (two seasons under stone, one against a palisade). The ram and the towers have to be
   pushed to the wall on the day by men of the foot, who go to them once ordered to advance or
-  charge; fallen men are replaced, and an engine with fewer than three hands on it stands still. The
+  charge; fallen men are replaced, and an engine with fewer than three hands on it stands still. E beside
+  one, on foot, puts your own shoulder to it: you count for three, and men come to help you even if
+  their orders are to hold. A panel at the top right says how each engine, the gate and the ladders stand. The
   ram beats the gate in, a stroke every two and a half seconds, while the garrison drops stones on
   its crew. A tower drops a bridge on the wall and lets two files climb inside under cover; you can
   go up it too. A mine has opened its breach before the storm begins. By the headless test, at even
@@ -118,9 +121,11 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
   ready, chosen in the same panel when the town is yours: **pitch** (fire pots for the men on the
   wall), **bolt-throwers** on the two gate towers, or a **countermine** (an unfinished mine takes a
   season longer). Pitch and bolt-throwers each win back a tenth of what the walls are worth when a
-  storm is settled off the field. On it, an engine that catches well alight is lost: its crew leave
+  storm is settled off the field. On it, fire takes hold of an engine bit by bit while the men at it
+  beat it out, so a well-manned one lasts longer; patches of its roof burn, and the panel shows how far
+  it has got. Once well alight it is lost: its crew leave
   it and it burns down to its frame. Archers on the wall shoot burning arrows at engines, which do
-  little by themselves. Two men at the head of a ladder heave it off if none of the enemy is near the
+  little by themselves; pots of pitch do the harm (`FIRE` in `src/battle/sim.js`). Two men at the head of a ladder heave it off if none of the enemy is near the
   top, and it is a while before it goes up again. You do the same with E, and throw fire pots with F.
   Each bolt-thrower has a crew of two from the garrison, who can be shot down (two more come up from
   the wall in their place) and sixteen bolts. E behind a gate tower puts you at it: it is laid on
@@ -219,6 +224,7 @@ Then open the printed address. Other commands:
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
+| `npm run siege` | Checks what the player can do with his own hands in a storm: pushing an engine, carrying a ladder, climbing |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run realm` | Checks the running of the realm headless: the builders' list, companies for hire, leaking hoards, winter, and old saves |

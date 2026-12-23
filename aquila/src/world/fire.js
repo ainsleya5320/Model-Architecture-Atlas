@@ -29,7 +29,7 @@ class Pool {
       fragmentShader: `${AUX}#include <display_pars_fragment>
       uniform sampler2D map; uniform vec3 tone; varying vec3 vDat; void main() {
         vec2 c = gl_PointCoord - 0.5; float s = sin(vDat.z), k = cos(vDat.z); float a = texture2D(map, vec2(c.x * k - c.y * s, c.x * s + c.y * k) + 0.5).a * vDat.x; float t = vDat.y;
-        ${flame ? 'vec3 col = mix(vec3(1.0, 0.62, 0.2), vec3(0.8, 0.16, 0.02), smoothstep(0.0, 0.7, t)) * 1.7;' : tone ? 'vec3 col = tone;' : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
+        ${flame ? 'vec3 col = mix(vec3(1.0, 0.44, 0.1), vec3(0.8, 0.15, 0.02), smoothstep(0.0, 0.7, t)) * 1.6;' : tone ? 'vec3 col = tone;' : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
         gl_FragColor = vec4(col, a);
         #include <display_fragment>
         outAux = vec4(0.0);
@@ -81,12 +81,22 @@ export class Fire {
   }
   /** An engine: licked by flames as its heat rises, then well alight, then a smouldering heap. (x, y, z) is the middle of its base. */
   engine(E, i, x, y, z, height, dt) {
-    let k = E.burnt ? Math.max(0.12, 0.9 - (E.burn - 14) * 0.05) : E.burning ? 0.35 + 0.65 * Math.min(1, E.burn / 3) : E.heat > 0.12 ? E.heat * 0.28 : 0;
+    let k = E.burnt ? Math.max(0.12, 0.9 - (E.burn - 14) * 0.05) : E.burning ? 0.35 + 0.65 * Math.min(1, E.burn / 3) : 0;
+    if (!E.burning && E.heat > 0.05) this.singe(E, i, x, y, z, height, dt);
     if (!k) return;
     const h = E.burnt ? height * 0.4 : height, big = E.burning ? 1 : 0.6;
     const spot = () => [x + R(E.hw), y + (E.burning ? Math.random() ** 1.3 : 0.6 + 0.4 * Math.random()) * h, z + R(E.hl)];
     for (let n = this.count('f' + i, 330 * k * (E.kind === 'tower' ? 1.25 : 1), dt); n > 0; n--) { const [a, b, c] = spot(); this.flame.add(a, b, c, R(0.35), 1.6 + Math.random() * 2.4, R(0.35), 0.6 + Math.random() * 0.75, (1.1 + Math.random() * 0.9) * big, 0.3, 0.6); }
     for (let n = this.count('s' + i, 26 * Math.max(k, E.burnt ? 0.5 : 0), dt); n > 0; n--) { const [a, , c] = spot(); this.smoke.add(a, y + h * (0.7 + Math.random() * 0.4), c, R(0.4), 1.8 + Math.random() * 1.3, R(0.4), 5 + Math.random() * 3, 1.3 * big, 6, 0.42); }
+  }
+  /** Not yet alight: here and there a patch has caught and is being beaten out, more of them and bigger the nearer it is to being lost. */
+  singe(E, i, x, y, z, height, dt) {
+    const n = Math.ceil(E.heat * 5);
+    for (let k = 0; k < n; k++) {
+      const size = Math.min(1, E.heat * 5 - k), a = x + Math.sin(k * 2.4 + 1) * E.hw * 0.75, c = z + Math.cos(k * 1.9 + 0.6) * E.hl * 0.8, b = E.kind === 'ram' ? y + 2.86 - 0.56 * Math.abs(a - x) : y + height * (0.72 + 0.2 * Math.sin(k * 3.1)); // (on the slope of a ram's roof; on the face of a tower)
+      for (let m = this.count(`g${i}.${k}`, 46 * (0.3 + 0.7 * size), dt); m > 0; m--) this.flame.add(a + R(0.2 + 0.2 * size), b - 0.05, c + R(0.2 + 0.3 * size), R(0.12), 0.5 + Math.random() * 1.1, R(0.12), 0.3 + Math.random() * 0.45, 0.3 + 0.3 * size, 0.06, 0.26);
+      for (let m = this.count(`h${i}.${k}`, 2.2 * size, dt); m > 0; m--) this.smoke.add(a, b + 0.3, c, R(0.2), 1 + Math.random() * 0.6, R(0.2), 2.4 + Math.random(), 0.35, 1.7, 0.2);
+    }
   }
   tick(dt, camera, height) {
     const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360));

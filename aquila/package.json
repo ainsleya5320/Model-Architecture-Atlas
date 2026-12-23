@@ -24,6 +24,8 @@
     "weather": "node tools/weather-test.mjs",
     "duel": "node tools/duel-test.mjs",
     "storm": "node tools/storm-test.mjs",
+    "siege": "node tools/siege-test.mjs",
+    "challenge": "node tools/challenge-test.mjs rules",
     "realm": "node tools/realm-test.mjs",
     "generals": "node tools/generals-test.mjs",
     "hero": "node tools/hero-test.mjs",

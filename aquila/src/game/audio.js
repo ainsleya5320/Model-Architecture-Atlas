@@ -165,6 +165,7 @@ export class BattleAudio {
       case 'pot': this.play('block', e.x, e.z, 0.8, { rate: 1.6, must: true }); this.play('swing', e.x, e.z, 1.1, { rate: 0.4, delay: 0.03, must: true }); break;
       case 'alight': for (let i = 0; i < 4; i++) this.play(i % 2 ? 'cry' : 'hurt', e.x + (Math.random() - 0.5) * 6, e.z, 1, { delay: i * 0.2, must: true }); break;
       case 'burnt': this.play('block', e.x, e.z, 1.2, { rate: 0.35, must: true }); this.play('block', e.x, e.z, 0.9, { rate: 0.5, delay: 0.3, must: true }); break;
+      case 'work': this.play('effort', undefined, undefined, 0.6, { must: true }); break;
       case 'shove': if (!e.refused) this.play('effort', undefined, undefined, 0.7, { must: true }); break;
       case 'shoved': this.play('effort', e.x, e.z, 1, { must: true }); this.play('hurt', e.x, e.z, 0.9, { delay: 0.3, must: true }); this.play('block', e.x, e.z, 1.1, { rate: 0.5, delay: 0.75, must: true }); break;
       case 'bolt': this.play('block', e.x, e.z, 1, { rate: 0.85, must: true }); this.play('swing', e.x, e.z, 1, { rate: 1.3, delay: 0.03, must: true }); break;

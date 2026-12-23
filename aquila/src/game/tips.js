@@ -4,7 +4,10 @@ import { settings, change } from '../settings.js';
 import { TEAM } from '../battle/sim.js';
 
 const foes = (b, p, r) => { let n = 0; b.near(p.x, p.z, r, (a) => { if (a.team !== p.team && !a.routing && !a.dead) n++; }); return n; };
+const storming = (b, p) => b.rampart && p.team !== b.home;
 const TIPS = [
+  { id: 'works', when: (b, p, t) => storming(b, p) && t > 3 && !b.melee && b.units.some((u) => u.team === TEAM.ROME && !u.bow && !u.routed && u.order === 'hold'), text: '<kbd>3</kbd> Advance or <kbd>4</kbd> Charge sends your foot to push up the ram and raise the ladders. On Hold they leave them where they are.' },
+  { id: 'shoulder', when: (b, p) => storming(b, p) && b.rampart.engines.some((E) => !E.done && !E.burning && Math.hypot(E.x - p.x, b.town.front + b.town.side * E.d - p.z) < 9), text: 'You can push it yourself: on foot, press <kbd>E</kbd> beside it. Men come to help you whatever their orders. (If you are mounted, <kbd>E</kbd> gets you down first.)' },
   { id: 'orders', when: (b, p, t) => t > 9 && !b.melee, text: '<kbd>1</kbd> to <kbd>5</kbd> give orders to your men, and <kbd>Tab</kbd> picks which of them listen.' },
   { id: 'view', when: (b, p, t) => t > 22 && !b.rampart && foes(b, p, 9) === 0, text: '<kbd>V</kbd> lifts you above the field and slows time. Click a unit, then right-click where it should go.' },
   { id: 'called', when: (b) => b.duel.phase === 'called', text: 'He is calling you out. <kbd>G</kbd> takes him up on it: the two of you alone, with both armies watching. Leave him standing there and your men will think less of you.' },

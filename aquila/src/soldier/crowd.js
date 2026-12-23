@@ -36,7 +36,8 @@ const SKIN_PARS = LOOSE_CLOTH + `
   }
   mat4 standing(vec4 at, float k) {
     float c = cos(at.w), s = sin(at.w);
-    mat4 inst = mat4(c * k, 0.0, -s * k, 0.0, 0.0, k, 0.0, 0.0, s * k, 0.0, c * k, 0.0, at.x, at.y, at.z, 1.0);
+    float g = k * (1.0 + 0.055 * sin(k * 157.0)); // broad men and spare ones: it goes with his height by no rule anyone could see
+    mat4 inst = mat4(c * g, 0.0, -s * g, 0.0, 0.0, k, 0.0, 0.0, s * g, 0.0, c * g, 0.0, at.x, at.y, at.z, 1.0);
     if (iWear.z != 0.0 || iWear.w != 0.0) {
       float cr = cos(iWear.z), sr = sin(iWear.z), cp = cos(iWear.w), sp = sin(iWear.w);
       inst = inst * mat4(cr, cp * sr, sp * sr, 0.0, -sr, cp * cr, sp * cr, 0.0, 0.0, -sp, cp, 0.0, 0.0, 0.0, 0.0, 1.0);

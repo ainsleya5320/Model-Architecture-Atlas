@@ -23,6 +23,10 @@ export class Hud {
     this.rally = document.createElement('div');
     this.rally.className = 'order'; this.rally.innerHTML = '<kbd>R</kbd>Rally';
     $('orders').appendChild(this.rally);
+    this.defy = document.createElement('div');
+    this.defy.className = 'order'; this.defy.innerHTML = '<kbd>G</kbd>Challenge'; this.defy.style.display = 'none';
+    $('orders').appendChild(this.defy);
+    this.foe = $('foe') || $('chief').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'foe', hidden: true, innerHTML: '<b></b><div class="bar"><i></i></div>' }));
     this.fire = document.createElement('div');
     this.fire.className = 'order'; this.fire.innerHTML = '<kbd>T</kbd>Hold fire';
     $('orders').appendChild(this.fire);
@@ -86,7 +90,7 @@ export class Hud {
   /** The enemy commander's name over his head, when he is near enough to make out or the field is seen from above. */
   chief(a, camera, p, above) {
     const el = $('chief');
-    let on = !!a && !a.dead && !a.gone && (above || Math.hypot(a.x - p.x, a.z - p.z) < 60);
+    let on = !!a && !a.dead && !a.gone && (above || Math.hypot(a.x - p.x, a.z - p.z) < (a.champion || this.foe.hidden === false ? 200 : 60));
     if (on) { this.v ||= camera.position.clone(); this.v.set(a.x, a.y + (a.mounted ? 3.1 : 2.25), a.z).project(camera); on = this.v.z < 1 && Math.abs(this.v.x) < 1 && Math.abs(this.v.y) < 1; }
     el.hidden = !on; if (!on) return;
     if (el.textContent !== a.name) el.textContent = a.name;
@@ -108,8 +112,14 @@ export class Hud {
     this.rally.classList.toggle('cool', battle.rallyCooldown > 0);
     this.rally.lastChild.textContent = battle.rallyCooldown > 0 ? `Rally ${Math.ceil(battle.rallyCooldown)}` : 'Rally';
 
-    const p = battle.player;
+    const p = battle.player, D = battle.duel;
     this.el.classList.toggle('fallen', p.dead);
+    if ((this.defyT = (this.defyT || 0) - dt) <= 0) { // (looked at now and then)
+      this.defyT = 0.3; const text = D.phase === 'called' ? 'Answer him' : D.on ? 'Break off' : 'Challenge', can = !!D.phase || (!battle.withdrawn && D.open());
+      this.defy.style.display = can ? '' : 'none'; this.defy.classList.toggle('on', D.phase === 'called'); if (this.defy.lastChild.textContent !== text) this.defy.lastChild.textContent = text;
+    }
+    this.foe.hidden = !D.phase || !battle.chief; this.el.classList.toggle('duel', !this.foe.hidden);
+    if (D.phase) { const C = battle.chief; this.foe.firstChild.textContent = C.name; this.foe.querySelector('i').style.width = Math.max(0, (C.hp / C.maxHp) * 100) + '%'; }
     const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), gun = p.dead ? null : p.aloft || battle.gunBy(p);
     this.pila.lastChild.textContent = mark ? `Fire pot × ${battle.rampart.pots}` : `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', !mark && p.ammo === 0);
     // the horse: how it is, and what E would do just now
@@ -139,7 +149,7 @@ export class Hud {
       this.fireT = 0.25;
       const armed = battle.units.filter((u) => u.team === TEAM.ROME && !u.routed && (this.group === 'all' || u.group === this.group) && u.agents.some((a) => !a.dead && !a.isPlayer && (a.arrows > 0 || a.ammo > 0)));
       const kept = armed.length > 0 && armed.every((u) => u.kept), text = kept ? 'Loose' : 'Hold fire';
-      this.fire.style.display = armed.length ? '' : 'none'; this.fire.classList.toggle('on', kept);
+      this.fire.style.display = armed.length && !D.on ? '' : 'none'; this.fire.classList.toggle('on', kept);
       if (this.fire.lastChild.textContent !== text) this.fire.lastChild.textContent = text;
     }
     $('hp').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';

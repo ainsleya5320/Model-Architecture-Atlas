@@ -127,3 +127,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #mates div { width: 38px; } #mates span { display: block; width: 38px; height: 47px; border: 1px solid rgba(201, 164, 92, 0.55); }
 #mates i { display: block; height: 3px; margin-top: 2px; background: rgba(0, 0, 0, 0.55); } #mates b { display: block; height: 100%; background: #c9a45c; }
 #mates .down span { filter: grayscale(1) brightness(0.45); } #mates .down i { visibility: hidden; }
+/* the man he is fighting between the lines, and how much of him is left */
+#foe { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); width: min(300px, 34vw); text-align: center; pointer-events: none; }
+#foe[hidden] { display: none; }
+#foe b { display: block; font-weight: normal; font-variant: small-caps; letter-spacing: 0.08em; font-size: 16px; color: #f0d9a8; text-shadow: 0 1px 3px #000; }
+#foe .bar { height: 7px; background: rgba(16, 11, 8, 0.72); border: 1px solid rgba(194, 80, 60, 0.65); }
+#foe .bar i { display: block; height: 100%; background: #a93a28; transition: width 0.15s; }
+#hud.duel #feed { top: 88px; }

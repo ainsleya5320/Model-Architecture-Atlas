@@ -83,6 +83,7 @@ export function lessonsOf(b) {
   if (b.won) lines.push([hard < 0.6 ? 'A victory nobody doubted' : hard > 1.15 ? 'A victory against the odds' : 'The victory', Math.round(EARNS.won * hard)]);
   else if (!b.withdrawn) lines.push(['What defeat has to teach', Math.round(EARNS.lost * Math.min(1, hard))]);
   if (b.chiefFell) lines.push([b.ownChief ? 'Their commander, dead at your feet' : 'Their commander dead', EARNS.chief + (b.ownChief ? EARNS.own : 0)]);
+  if (b.duel === 'won') lines.push(['Single combat, with both armies watching', b.fair ? 30 : 12]);
   let total = lines.reduce((s, l) => s + l[1], 0);
   if (b.fell && total) { const cost = -Math.floor(total / 2); lines.push(['You were carried from the field', cost]); total += cost; }
   return { lines, total };

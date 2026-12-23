@@ -201,6 +201,15 @@ export class BattleAudio {
       }
       case 'charge': for (let i = 0; i < 4; i++) this.play('cry', e.unit.cx + (Math.random() - 0.5) * 10, e.unit.cz, 1, { delay: i * 0.17 + Math.random() * 0.1, must: true }); break;
       case 'order': this.play('shout', undefined, undefined, 0.55, { must: true }); if (e.name === 'charge') this.horn([[196, 0.15, 0.45], [294, 0.62, 1.0]]); else if (e.name === 'advance') this.horn([[220, 0.15, 0.7]], 0.07); break;
+      case 'duel': {
+        const C = e.a, side = (n, team, group = 'cry') => { const U = battle.units.filter((u) => u.team === team && u.alive > 0 && !u.routed); if (U.length) for (let i = 0; i < n; i++) { const u = U[i % U.length]; this.play(group, u.cx + (Math.random() - 0.5) * 12, u.cz, 1, { delay: 0.2 + i * 0.13 + Math.random() * 0.1, must: true }); } };
+        if (e.what === 'called') { this.horn([[165, 0.1, 0.6], [196, 0.8, 0.9]]); this.play('shout', C.x, C.z, 1, { delay: 1.3, must: true }); side(5, C.team); }
+        else if (e.what === 'accepted' || e.what === 'taken') { this.horn([[196, 0.1, 0.4], [294, 0.55, 0.9]]); side(4, 0, 'shout'); side(4, C.team); }
+        else if (e.what === 'refused') { this.play('shout', undefined, undefined, 0.8, { must: true }); side(6, 0, 'shout'); }
+        else if (e.what === 'begin') { side(4, 0); side(4, C.team); }
+        else if (e.what === 'won') { side(9, 0); this.horn([[196, 0.5, 0.3], [247, 0.85, 0.3], [294, 1.2, 1.1]]); } else if (e.what === 'lost' || e.what === 'fled' || e.what === 'ignored') side(8, C.team); else if (e.what === 'parted') { side(5, 0, 'shout'); side(5, C.team); }
+        break;
+      }
       case 'rally': this.play('shout', undefined, undefined, 0.8, { must: true }); for (let i = 0; i < 4; i++) this.play('shout', p.x + (Math.random() - 0.5) * 12, p.z + (Math.random() - 0.5) * 12, 0.9, { delay: 0.5 + i * 0.14, must: true }); break;
       case 'standard': this.play('cry', e.unit.cx, e.unit.cz, 1.0, { must: true }); this.play('hurt', e.unit.cx, e.unit.cz, 0.8, { delay: 0.3, must: true }); break;
       case 'rout': for (let i = 0; i < 3; i++) this.play('hurt', e.unit.cx + (Math.random() - 0.5) * 8, e.unit.cz, 0.9, { delay: i * 0.2, must: true }); break;

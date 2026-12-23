@@ -170,7 +170,7 @@ function makeTerrain(tex) {
         vec3 cGrass = mix(texture2D(map, tuv).rgb, texture2D(map, tuv * 0.19 + 0.3).rgb, 0.45);
         vec3 cDry = mix(texture2D(tDry, tuv * 0.8).rgb, texture2D(tDry, tuv * 0.17 + 0.6).rgb, 0.45);
         vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
-        vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * vec3(0.6, 0.56, 0.5), wDirt);
+        vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * mix(vec3(0.6, 0.52, 0.41), vec3(0.5, 0.37, 0.24), smoothstep(0.03, 0.3, mk.r)), wDirt);
         ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r) * uTint;
         // snow lies in drifts, thin at their edges, is trodden to slush where men and horses have been and swept off the roads
         float fine = texture2D(tNoise, tuv * 0.7 + 0.4).g;
@@ -178,7 +178,7 @@ function makeTerrain(tex) {
         lying *= 1.0 - smoothstep(0.05, 0.5, mk.r * (0.6 + n2 * 0.9)) * 0.88;
         if (uTown.y != 0.0) lying *= 1.0 - wDirt * 0.55;
         ground = mix(ground, vec3(0.37, 0.4, 0.45) * (0.62 + 0.4 * fine + 0.34 * n2), lying * 0.95);
-        ground = mix(ground, ground * vec3(0.42, 0.16, 0.13) + vec3(0.006, 0.0, 0.0), wet * 0.85);
+        ground = mix(ground, ground * vec3(0.5, 0.24, 0.17) + vec3(0.006, 0.0, 0.0), wet * 0.8);
         // rain stands in the hollows, and more where the ground has been churned up
         float pool = 0.0;
         if (uWet > 0.0) {
@@ -188,9 +188,11 @@ function makeTerrain(tex) {
         diffuseColor.rgb *= ground;`)
       .replace('#include <roughnessmap_fragment>', `
         float roughnessFactor = mix(mix(texture2D(tRough, tuv).r, texture2D(tRough, tuv * 0.8).b, wDry), texture2D(tRough, tuv * 0.7).g, wDirt);
-        roughnessFactor = mix(clamp(roughnessFactor * 1.1, 0.76, 1.0), 0.62, max(lying * 0.7, wet * 0.6));
+        roughnessFactor = mix(clamp(roughnessFactor * 1.1, 0.76, 1.0), 0.62, max(lying * 0.7, wet * 0.6 * uWet));
         roughnessFactor = mix(roughnessFactor * (1.0 - 0.1 * uWet), 1.0, smoothstep(50.0, 160.0, length(vViewPosition))); // far off, bare earth would gleam like a lake
         roughnessFactor = mix(roughnessFactor, 0.06, pool);`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.specularColor *= mix(1.0 - 0.8 * max(wDirt, wet), 1.0, max(uWet, lying)); // dry earth has no sheen: without this the blue of the sky lies on it like a film`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (pool > 0.0) { // still water, but for the drops falling in it
           vec2 rip = (texture2D(tNoise, tuv * 2.3 + vec2(uWind * 0.31, uWind * 0.17)).rg + texture2D(tNoise, tuv * 3.1 - vec2(uWind * 0.23, uWind * 0.37)).gb - 1.0) * 0.16;

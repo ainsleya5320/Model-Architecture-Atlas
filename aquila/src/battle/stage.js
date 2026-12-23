@@ -213,9 +213,11 @@ export async function createStage() {
   /** Test helper: drives the player at the nearest enemy and swings. */
   function bot() {
     const p = battle.player, I = battle.input;
+    if (params.has('duel') && battle.time > +params.get('duel') && !battle.duel.done && !battle.duel.phase) battle.duel.call();
     let best = null, bd = 1e9;
     for (const a of battle.agents) if (a.team !== p.team && !a.dead && !a.gone) { const d = (a.x - p.x) ** 2 + (a.z - p.z) ** 2; if (d < bd) { bd = d; best = a; } }
-    if (!best || bd > 14 * 14) { I.mx = I.mz = 0; I.attack = I.block = false; return; }
+    if (battle.duel.on) { best = battle.chief; bd = (best.x - p.x) ** 2 + (best.z - p.z) ** 2; }
+    else if (!best || bd > 14 * 14) { I.mx = I.mz = 0; I.attack = I.block = false; return; }
     const d = Math.sqrt(bd), yaw = Math.atan2(best.x - p.x, best.z - p.z);
     input.yaw = I.aim = yaw;
     I.mx = d > 1.4 ? Math.sin(yaw) : 0; I.mz = d > 1.4 ? Math.cos(yaw) : 0; I.sprint = d > 8;
@@ -311,6 +313,23 @@ export async function createStage() {
     }
   }
 
+  /** Single combat between the lines (see challenge.js): what is said of it, and the two armies looking on. */
+  let barredSaid = -9;
+  function duelling(e) {
+    const C = battle.chief, name = C?.name, all = (team, secs) => gladden(team, 0, 0, 1e9, secs), us = TEAM.ROME, them = TEAM.GAUL;
+    const say = {
+      called: [`${name} rides out between the lines and shouts for you by name. G to answer him.`, 'bad'], accepted: [`${name} comes out to meet you. Go to him: both armies are standing back.`, 'good'], taken: ['You will meet him. Both armies stand back.', 'good'],
+      refused: [`You call ${name} out in front of everybody. He finds that he is needed elsewhere.`, 'good'], begin: [`You and ${name}, and nobody else.${C && !C.mounted && battle.player.mounted ? ' He is on foot. It will count for more if you are too: E to get down.' : ''}`, ''], straying: ['You are backing away from him, and both armies can see it.', 'bad'],
+      won: [battle.duel.fair ? `${name} is dead between the lines, by your hand. There is no sound at all from his side.` : `${name} is dead. Your men cheer, though some of them had noticed you were on a horse.`, 'good'], lost: [`${name} stands over you with his arms up, and his whole army roars.`, 'bad'], ignored: [`${name} waits, laughs, and goes back. Your men look at the ground.`, 'bad'],
+      fled: ['You have broken it off. Nobody says anything, which is worse.', 'bad'], parted: ['Neither of you can finish it. The heralds call you both back, to cheers.', 'good'], barred: ['Your men will not stir while the two of you fight. G breaks it off.', ''],
+    }[e.what];
+    if (e.what === 'barred') { if (battle.time - barredSaid < 4) return; barredSaid = battle.time; }
+    if (e.what === 'called' && !C.mounted) say[0] = say[0].replace('rides', 'walks');
+    if (say) hud.say(...say);
+    if (e.what === 'called' || e.what === 'begin' || e.what === 'accepted') all(them, 3); if (e.what === 'begin' || e.what === 'taken' || e.what === 'refused') all(us, 3);
+    if (e.what === 'won') { all(us, 9); shake = Math.min(1, shake + 0.3); } else if (e.what === 'lost') all(them, 9); else if (e.what === 'ignored' || e.what === 'fled') all(them, 5); else if (e.what === 'parted') { all(us, 4); all(them, 4); }
+  }
+
   function handleEvents() {
     const p = battle.player;
     for (const e of battle.events) {
@@ -343,13 +362,14 @@ export async function createStage() {
         case 'call': hud.say(e.refused ? 'Your horse is dead.' : 'You whistle for your horse.'); break;
         case 'spent': hud.say(`${e.unit.name} have thrown the last of their javelins.`); break;
         case 'mate': hud.say(`${e.a.name} is down!`, 'bad'); break;
-        case 'chief': gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
+        case 'duel': duelling(e); break;
+        case 'chief': if (battle.duel.phase || battle.duel.outcome === 'won') break; gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
         case 'charge': if (!chargeAnnounced) { chargeAnnounced = true; hud.say('The enemy breaks into a charge.'); } break;
         case 'rally': hud.say('The men take heart at your call.', 'good'); break;
-        case 'wound': mark(e); if (e.b === p) { shake = Math.min(1, shake + 0.25 + e.dmg / 60); hurtFrom(e); } break;
+        case 'wound': if (battle.duel.on) for (const a of battle.agents) if (a.team === e.a.team && !a.dead && own(a.id + Math.floor(battle.time) * 3.1, 12) < 0.4) joyT[a.id] = Math.max(joyT[a.id], battle.time + 0.7 + own(a.id, 13)); mark(e); if (e.b === p) { shake = Math.min(1, shake + 0.25 + e.dmg / 60); hurtFrom(e); } break;
         case 'bash': if (e.b === p) { shake = 1; hud.say('He has barged you off your guard. Keep moving, or strike first.', 'bad'); } break;
         case 'block': mark(e); if (e.b === p) shake = Math.min(1, shake + 0.08); break;
         case 'parry': if (e.b === p) hud.say('Turned aside — strike now.', 'good'); break;
@@ -449,8 +469,9 @@ export async function createStage() {
         if (code === 'KeyT') {
           const up = command.on && command.picked(), { n, on } = battle.keepFire(up && up.length ? up : null, command.on ? 'all' : group);
           hud.fireT = 0;
-          hud.say(!n ? 'Nobody there has anything left to throw.' : on ? 'Hold! Keep your shafts for the word.' : 'Loose when you have a mark.');
+          if (n >= 0) hud.say(!n ? 'Nobody there has anything left to throw.' : on ? 'Hold! Keep your shafts for the word.' : 'Loose when you have a mark.');
         }
+        if (code === 'KeyG' && !command.deploying && !p.dead && !battle.duel.call()) hud.say(battle.duel.done ? 'That has been settled for today.' : battle.melee ? 'It is too late for that. The lines have met.' : battle.rampart ? 'Nobody comes out from behind a wall for that.' : !battle.chief || battle.chief.dead ? 'There is nobody over there to call out.' : 'The lines are too close for that now.');
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
         if (code === 'KeyF') battle.input.throw = true;
@@ -535,6 +556,7 @@ export async function createStage() {
     const glance = (a) => {
       let to = 0, quick = 3;
       if (a.dead) to = looks[a.id] || (own(a.id, 8) - 0.5) * 1.5;
+      else if (battle.duel.on && !a.isPlayer && a !== battle.chief) { const m = own(a.id, 14) < 0.5 ? battle.chief : battle.player, d = Math.atan2(m.x - a.x, m.z - a.z) - a.yaw; to = Math.max(-1, Math.min(1, Math.atan2(Math.sin(d), Math.cos(d)))); } // (nobody is looking at anything else)
       else if (a.target && !a.routing) { const d = Math.atan2(a.target.x - a.x, a.target.z - a.z) - a.yaw; to = Math.atan2(Math.sin(d), Math.cos(d)); to = Math.abs(to) > 2.2 ? 0 : Math.max(-1, Math.min(1, to)); quick = 7; }
       else if (a.state === 'idle' && !(a.climb > 0) && !a.crew) {
         const k = battle.time / (2.2 + 3 * own(a.id, 9)) + own(a.id, 10) * 50, n = Math.floor(k), r = own(a.id + n * 7.3, 11); // each keeps his own time: half of it straight ahead
@@ -668,6 +690,7 @@ export async function createStage() {
     const mates = options.mates || (params.get('mates') ? params.get('mates').split(',').map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), skill: 3 })) : []); if (mates.length) battle.addMates(mates); // (test: mates=ferox,dagomar)
     dress(outfit(hero)); battle.equip(worth(hero));
     battle.setLevel(params.has('level') ? +params.get('level') : settings.battle);
+    battle.fame = hero.level; battle.heralds = !AUTO || params.has('heralds'); // (the enemy's commander may call out a player who is there to hear it)
     battle.sides ??= ['Rome', 'Gauls'];
     for (const [i, name] of ['--rome', '--gaul'].entries()) { if (battle.colours?.[i]) hud.el.style.setProperty(name, battle.colours[i]); else hud.el.style.removeProperty(name); }
     tints = battle.agents.map((a) => {

@@ -391,10 +391,13 @@ export function afterBattle(state, ctx, res, you) {
   if (won) {
     fx(state, { pop: clamp(Math.round(killed / 45), 0, 5) * share, auct: (killed > 60 ? 1 : 0) + (res.captured ? 1 : 0), love: 2 + brave + (killed > lost * 3 ? 2 : 0) });
     if (res.captured) { c.rec.towns++; const mine = Math.round((res.loot || 0) * 0.3); if (mine) fx(state, { purse: mine }); if (res.sack) fx(state, { purse: Math.round((res.loot || 0) * 0.3), auct: -1, love: 4, crime: ['The sack of ' + where, 1] }); }
-    const T = SPOILS[foe]; if (you?.chiefFell && chief) trophy(state, 'arms', `The arms of ${chief.name}`, `${you.ownChief ? 'Taken with your own hand' : 'Taken'} at ${where}`, foe);
+    const T = SPOILS[foe]; if (you?.chiefFell && chief) trophy(state, 'arms', `The arms of ${chief.name}`, `${you.duel === 'won' ? 'Taken in single combat, with both armies watching, at' : you.ownChief ? 'Taken with your own hand at' : 'Taken at'} ${where}`, foe);
     else if (T && (res.captured || killed > 90) && c.trophies.filter((t) => t.kind === T[0]).length < 3) trophy(state, T[0], T[1], `Taken at ${where}`, foe);
     if (killed > 150) record(state, `Beats ${the(foe)} at ${where}: ${killed} of them killed.`, 'good');
   } else { fx(state, { auct: -2, pop: -2, love: -5 }); if (lost > 100) record(state, `Beaten by ${the(foe)} at ${where}. ${lost} men lost.`, 'bad'); }
+  // single combat is talked about in Rome whatever became of the battle, and so is running away from it
+  if (you?.duel === 'won') { fx(state, you.fair ? { auct: 5, pop: 7, love: 6 } : { auct: 1, pop: 3, love: 2 }); c.rec.duels = (c.rec.duels || 0) + 1; record(state, `Kills ${you.foe || 'their commander'} in single combat between the armies${you.fair ? '' : ', from the saddle'}.`, 'good'); }
+  else if (you?.duel === 'fled' || you?.duel === 'ignored') fx(state, { love: -4, auct: you.duel === 'fled' ? -2 : -1 });
   if (you?.fell) c.hurt = state.turn;
   for (const m of c.retinue) if (COMPANIONS[m.id].fights && !m.leads && you) { m.battles++; const k = you.mates?.[m.id]; if (k) { m.kills += k.kills || 0; if (k.fell) { if (rand(state) < 0.3) (c.slain ??= []).push(m.id); else m.hurt = 2; } else m.loyal = clamp(m.loyal + 1, 0, 100); } }
   bury(state);

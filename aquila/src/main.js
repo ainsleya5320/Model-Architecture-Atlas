@@ -87,8 +87,8 @@ async function fight(ctx) {
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);
-    const out = battleOutcome(battle), left = (list) => list.map((x) => x.men), { kills, playerFell, chiefFell, ownChief, withdrawn } = out;
-    const you = { won: out.won, kills, fell: playerFell, chiefFell, ownChief, withdrawn, foe: theirGeneral?.name, mates: out.mates || {} }; // what the player did himself
+    const out = battleOutcome(battle), left = (list) => list.map((x) => x.men), { kills, playerFell, chiefFell, ownChief, withdrawn, duel, fair } = out;
+    const you = { won: out.won, kills, fell: playerFell, chiefFell, ownChief, withdrawn, duel, fair, foe: theirGeneral?.name, mates: out.mates || {} }; // what the player did himself
     return attacking ? { you, attackerWon: out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.mine), def: left(out.theirs) } : { you, attackerWon: !out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.theirs), def: left(out.mine) };
   } catch (err) {
     console.error(err);
@@ -163,7 +163,7 @@ async function quickBattle() {
     if (params.get('field')) {
       // test: field=heavy,levy|cavalry,tribesman puts any troops on the field, ours | theirs (side=defend: they come to us; look=2|1: whose colours each wears)
       const { battleFromArmies } = await import('./battle/scenario.js'), [a, b] = params.get('field').split('|'), [la, lb] = (params.get('look') || '0|1').split('|');
-      const army = (l, f) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: l.split(',').map((type, i) => ({ type, men: { cavalry: 16, lighthorse: 16, cataphract: 14, archer: 24, skirmisher: 30, falxman: 32, noble: 36, tribesman: 46 }[type] || 40, xp: +(params.get('xp') || 0), name: `${type[0].toUpperCase()}${type.slice(1)} ${i + 1}`, fury: type === 'tribesman', look: LOOKS[f] })) });
+      const army = (l, f) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: l.split(',').map((type, i) => ({ type, men: { cavalry: 16, lighthorse: 16, cataphract: 14, archer: 24, skirmisher: 30, falxman: 32, noble: 36, tribesman: 46 }[type] || 40, xp: +(params.get('xp') || 0), name: `${type[0].toUpperCase()}${type.slice(1)} ${i + 1}`, fury: type === 'tribesman' || type === 'noble', look: LOOKS[f], leader: f !== +la && !i ? params.get('chief') : null })) });
       await s.run({ build: (o) => battleFromArmies({ ...o, mine: army(a, +la), theirs: army(b, +lb), enemyAttacks: params.get('side') === 'defend' }), field: { terrain, snow: lying, weather }, intro: { sub: 'A trial of arms', fine: '' } });
       return showMenu();
     }

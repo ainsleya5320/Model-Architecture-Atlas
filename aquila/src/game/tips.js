@@ -7,6 +7,8 @@ const foes = (b, p, r) => { let n = 0; b.near(p.x, p.z, r, (a) => { if (a.team !
 const TIPS = [
   { id: 'orders', when: (b, p, t) => t > 9 && !b.melee, text: '<kbd>1</kbd> to <kbd>5</kbd> give orders to your men, and <kbd>Tab</kbd> picks which of them listen.' },
   { id: 'view', when: (b, p, t) => t > 22 && !b.rampart && foes(b, p, 9) === 0, text: '<kbd>V</kbd> lifts you above the field and slows time. Click a unit, then right-click where it should go.' },
+  { id: 'called', when: (b) => b.duel.phase === 'called', text: 'He is calling you out. <kbd>G</kbd> takes him up on it: the two of you alone, with both armies watching. Leave him standing there and your men will think less of you.' },
+  { id: 'defy', when: (b, p, t) => t > 13 && b.duel.open(), text: '<kbd>G</kbd> calls their commander out to fight you man to man before the lines meet. Kill him and his army loses heart; fall, and yours does.' },
   { id: 'pilum', when: (b, p) => p.ammo > 0 && p.state === 'idle' && foes(b, p, 24) > 2 && foes(b, p, 7) === 0, text: 'Hold <kbd>F</kbd> to aim a javelin, look at your man, and let go when the ring closes.' },
   { id: 'kept', when: (b, p, t) => t > 14 && b.units.some((u) => u.team === TEAM.ROME && u.bow && !u.kept && u.mark && !u.routed), text: 'Your archers have only so many arrows. <kbd>T</kbd> tells men to hold their fire, and again to let fly.' },
   { id: 'chief', when: (b, p) => b.chief && !b.chief.dead && Math.hypot(b.chief.x - p.x, b.chief.z - p.z) < 45, text: 'The man with the crest and the name commands them. Kill him and his whole army loses heart.' },

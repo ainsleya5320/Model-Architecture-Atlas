@@ -253,6 +253,7 @@ Add `?q=low` to the address on a weak GPU, or choose Lighter under Settings (few
 | Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
 | V | The commander's view: the field from above with time slowed (see below), and back |
 | T | Hold fire, or loose again: archers keep their arrows and foot their javelins. It goes to whoever Tab has chosen, or to the units picked out in the commander's view |
+| G | Call the enemy's commander out to fight you between the lines, answer him when he calls you, or break it off |
 | R | Rally nearby men (30 s cooldown) |
 | M | Sound on or off |
 | B | Blood shown or hidden (the choice is remembered) |
@@ -464,6 +465,16 @@ a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or th
 On a slow machine the game steps down by itself: cheaper shade, then lower resolution, then no shade or blur. `?settle=0` (with
 `auto` and `freeze`) shows a test frame as it was in motion; otherwise a still picture is left to settle first.
 
+## Single combat
+
+Before the lines meet you can call their commander out (`src/battle/challenge.js`). Tribal chiefs nearly always come; others weigh it, and all of
+them think harder about it once you have made a name. If he comes, both armies stand where they are and watch, no orders are heard, and
+he fights better than he does in the press: he guards well, answers a blow he has stopped, and sometimes strikes twice (`CHAMPION`, by level of
+difficulty). What comes of it lasts for the rest of the battle (`HEART`): kill him and your men gain heart and his lose it, on top of
+what the death of a commander always costs; refuse his call, or run, and it goes the other way. Killing a man on foot from the saddle counts for less.
+In a career it is worth auctoritas, popularity, the army's love and a better story to go with the trophy; everywhere it is worth experience.
+A battle in which nobody calls runs exactly as it did before.
+
 ## Known limits
 
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
@@ -505,7 +516,9 @@ On a slow machine the game steps down by itself: cheaper shade, then lower resol
   a town is holding its province. The borders are the game's own, not a map of 280 BC.
 - A power's plans take a general's stars into account, not his traits.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
-- Every man has the same body, whatever his troop type, and his hands are closed for good: fingers do not open to let go of a thing.
+- Single combat: only in the open, only before the lines meet, only against an army that has a commander, and once in a battle. Nobody interferes, on either side,
+  and there is no yielding: one of you dies, or you break it off, or the heralds part you after two and a half minutes.
+- Every man has the same body, broader or sparer and up to six in a hundred taller or shorter, whatever his troop type, and his hands are closed for good: fingers do not open to let go of a thing.
   There are eight faces (the scan and seven variants painted onto it), but one head shape: the faces differ in skin, brows, stubble,
   scars and eye colour, not in the bones underneath. Men turn their heads to whoever they are fighting, blink, and
   shut their eyes when they are hit or killed, but the eyes do not move by themselves and faces keep one expression.

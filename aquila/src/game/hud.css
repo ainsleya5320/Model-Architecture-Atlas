@@ -121,3 +121,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #command .pointer.foe::before { background: #e8775e; }
 @media (max-width: 1180px) { #orders { gap: 4px; } .order { padding-left: 7px; padding-right: 7px; font-size: 12px; } .order kbd { margin-right: 3px; } }
 @media (max-width: 960px) { .order { padding-left: 5px; padding-right: 5px; font-size: 11px; } }
+
+/* the companions beside him: a face and how much is left of each */
+#mates { position: absolute; left: 16px; top: 196px; display: flex; gap: 6px; }
+#mates div { width: 38px; } #mates span { display: block; width: 38px; height: 47px; border: 1px solid rgba(201, 164, 92, 0.55); }
+#mates i { display: block; height: 3px; margin-top: 2px; background: rgba(0, 0, 0, 0.55); } #mates b { display: block; height: 100%; background: #c9a45c; }
+#mates .down span { filter: grayscale(1) brightness(0.45); } #mates .down i { visibility: hidden; }

@@ -217,6 +217,7 @@ export class Battle {
   }
 
   slotPos(unit, i, out = {}) {
+    if (unit.mates && !unit.garrison) { const k = (Math.floor(i / 2) + 1) * (unit.mounted ? 2.7 : 1.5) * (i % 2 ? -1 : 1), b = Math.floor(i / 2) * 0.9, sn = Math.sin(unit.facing), cs = Math.cos(unit.facing); out.x = unit.anchor.x + cs * k - sn * b; out.z = unit.anchor.z - sn * k - cs * b; return out; } // (either side of him, turn about)
     const col = i % unit.cols, rank = Math.floor(i / unit.cols);
     const rowCount = Math.min(unit.cols, unit.alive - rank * unit.cols);
     const lx = (col - (Math.max(1, rowCount) - 1) / 2) * unit.spacing * (unit.order === 'wall' ? 0.78 : 1), lz = -rank * unit.rankSpacing * (unit.order === 'wall' ? 0.85 : 1);
@@ -254,7 +255,7 @@ export class Battle {
 
   // ---------- orders ----------
   order(name, units = null, group = 'all') {
-    for (const u of units || this.units.filter((u) => u.team === TEAM.ROME && (group === 'all' || u.group === group))) {
+    for (const u of units || this.units.filter((u) => u.team === TEAM.ROME && !u.mates && (group === 'all' || u.group === group))) {
       if (u.routed) continue;
       let o = name;
       u.prey = u.dest = u.guard = null; u.posted = false;
@@ -278,7 +279,7 @@ export class Battle {
   }
   /** Tells men with something to throw or shoot to keep it (or, if they all are keeping it, to use it again). Returns how many units heard, and which it was. */
   keepFire(units = null, group = 'all') {
-    const list = (units || this.units.filter((u) => u.team === TEAM.ROME && (group === 'all' || u.group === group))).filter((u) => !u.routed && u.agents.some((a) => !a.dead && !a.isPlayer && (a.arrows > 0 || a.ammo > 0)));
+    const list = (units || this.units.filter((u) => u.team === TEAM.ROME && !u.mates && (group === 'all' || u.group === group))).filter((u) => !u.routed && u.agents.some((a) => !a.dead && !a.isPlayer && (a.arrows > 0 || a.ammo > 0)));
     const on = list.some((u) => !u.kept);
     for (const u of list) { u.kept = on; u.markWait = 0; if (!on && u.volleyWait > 1.5) u.volleyWait = 0.5 + this.rand(); }
     return { n: list.length, on };
@@ -409,6 +410,23 @@ export class Battle {
    * Put the enemy's commander on the field, in the rear rank of this unit (or of the best they have). He is harder to
    * kill than the men about him; they stand the firmer for seeing him, and the whole army feels it if he falls.
    */
+  /**
+   * The player's own companions: list of { id, name, skill }. They keep beside him, go at whoever comes near him, take no orders
+   * and do not run. On horseback with him in the open; on foot in a storm (behind the gate, if it is his wall).
+   */
+  addMates(list) {
+    const p = this.player, R = this.rampart, home = R && this.home === TEAM.ROME, foot = !!R, kind = (m) => (foot ? { dagomar: 'noble', bostar: 'auxiliary', varenus: 'legionary' }[m.id] || 'centurion' : m.id === 'bostar' ? 'lighthorse' : 'cavalry');
+    const x = home ? 4 : p.x, z = home ? this.town.front - (R.inside + 9) : p.z - 0.8, u = this.addUnit({ team: TEAM.ROME, name: 'Your companions', type: foot ? 'centurion' : 'cavalry', count: 0, cols: Math.max(2, Math.min(4, list.length)), x, z, facing: p.yaw, spacing: foot ? 1.4 : 2.4, rankSpacing: foot ? 1.5 : 3.4, order: home ? 'hold' : 'follow' });
+    u.mates = true; u.group = 'mates'; u.start = u.alive = list.length; if (home) { u.garrison = true; u.auto = true; }
+    list.forEach((m, i) => { const a = this.spawn(kind(m), TEAM.ROME, 0, 0, p.yaw, 1 + 0.08 * (m.skill || 1)), s = this.slotPos(u, i); a.unit = u; a.slot = i; a.mate = m.id; a.name = m.name; a.jx = a.jz = 0; a.hp = a.maxHp = Math.round(a.maxHp * 1.6); a.x = s.x; a.z = s.z; u.agents.push(a); });
+    return u;
+  }
+  /** What the companions do from moment to moment: stay by him, and take on whatever threatens him. */
+  heel(u) {
+    const p = this.player; u.shock = 0; if (u.garrison) return; if (!p || p.dead) { if (u.order === 'follow') u.order = 'charge'; return; }
+    if (this.rampart) { u.order = this.depth(u.cz) > -30 || p.climb > 0 ? 'charge' : 'follow'; return; }
+    u.order = 'follow'; u.cav = null; // (in the open they fight round him, and never go off on a charge of their own)
+  }
   crown(name, unit = null) {
     const U = unit || this.units.filter((u) => u.team === TEAM.GAUL && !u.bow).sort((p, q) => q.start * q.baseMorale * (q.mounted ? 2.5 : 1) - p.start * p.baseMorale * (p.mounted ? 2.5 : 1))[0];
     const rear = U && Math.floor((U.agents.length - 1) / U.cols) * U.cols, mid = rear + Math.floor((U?.agents.length - 1 - rear) / 2), a = U?.agents[mid]?.bearer ? U.agents[mid - 1] || U.agents[mid + 1] : U?.agents[mid];
@@ -484,6 +502,7 @@ export class Battle {
       this.updateMorale(u);
     }
     if (u.routed) return;
+    if (u.mates) this.heel(u);
 
     const enemy = this.nearestEnemyUnit(u);
     const dist = enemy ? Math.hypot(enemy.cx - u.cx, enemy.cz - u.cz) : 1e9;
@@ -511,11 +530,11 @@ export class Battle {
     if (u.mounted && u.order === 'charge') return this.updateCavalry(u, dt);
     const p = this.player;
     if (u.order === 'follow' && p && !p.dead) {
-      const idx = this.units.filter((x) => x.team === u.team).indexOf(u), row = (idx - 1) * 11;
+      const idx = this.units.filter((x) => x.team === u.team).indexOf(u), row = u.mates ? 0 : (idx - 1) * 11;
       u.facing = p.yaw;
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
-      const tx = p.x - s * 4 + c * row, tz = p.z - c * 4 - s * row;
-      this.moveAnchor(u, tx, tz, 4.2, dt);
+      const back = u.mates ? 0.8 : 4, tx = p.x - s * back + c * row, tz = p.z - c * back - s * row;
+      this.moveAnchor(u, tx, tz, u.mates && u.mounted ? 11 : 4.2, dt);
     } else if (u.order === 'go') {
       // on the march they face the way they are going; close to, or falling back a little way, they keep their front
       const g = u.dest, dx = g.x - u.anchor.x, dz = g.z - u.anchor.z, d = Math.hypot(dx, dz), want = d > 14 ? Math.atan2(dx, dz) : g.facing;
@@ -560,6 +579,7 @@ export class Battle {
   }
 
   updateMorale(u) {
+    if (u.mates) { u.morale = 95; u.engaged = u.agents.some((a) => !a.dead && a.target && !a.target.dead); u.wavering = false; return; }
     const base = u.baseMorale + (this.moraleBonus?.[u.team] || 0) + (u.team === TEAM.GAUL ? this.levelNerve || 0 : 0);
     const lost = 1 - u.alive / u.start;
     let allies = 0, foes = 0, engaged = 0;
@@ -1556,6 +1576,7 @@ export class Battle {
     if (by) { by.kills++; if (by.unit && by.team !== b.team) by.unit.kills = (by.unit.kills || 0) + 1; }
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; b.unit.alive--; }
     if (b.bearer && b.unit && !b.unit.routed) { b.unit.shock += TUNE.standardShock; this.events.push({ type: 'standard', unit: b.unit, team: b.team }); }
+    if (b.mate) this.events.push({ type: 'mate', a: b, by });
     if (b.chief) { b.slayer = by; this.events.push({ type: 'chief', a: b, by }); }
     this.events.push({ type: 'death', a: by, b, cause });
   }
@@ -1808,7 +1829,7 @@ export class Battle {
 
     if (a.think <= 0) {
       a.think = 0.25 + this.rand() * 0.15;
-      const range = phase === 'flank' || phase === 'withdraw' ? 0 : phase === 'charge' ? 3.2 : phase === 'melee' ? 9 : u.order === 'advance' ? 9 : 5;
+      const range = phase === 'flank' || phase === 'withdraw' ? 0 : phase === 'charge' ? 3.2 : phase === 'melee' ? 9 : u.mates ? 10 : u.order === 'advance' ? 9 : 5;
       let best = null, bd = Infinity;
       if (range) this.near(a.x, a.z, range, (b, d2) => { if (b.team === a.team) return; const sc = d2 + (b === a.target ? -2 : 0); if (sc < bd) { bd = sc; best = b; } });
       a.target = best;
@@ -1824,7 +1845,7 @@ export class Battle {
       // every rider holds his place in the line and rides for a point beyond the enemy
       gx = c.gx + (slot.x - u.anchor.x); gz = c.gz + (slot.z - u.anchor.z); max = st.speed; arrive = 2;
     } else if (phase === 'flank' || phase === 'withdraw') max = ds > 3 ? st.speed : 6;
-    else if (t && (phase === 'melee' || Math.hypot(slot.x - t.x, slot.z - t.z) < (u.order === 'advance' ? 8 : 4))) {
+    else if (t && (phase === 'melee' || Math.hypot(slot.x - t.x, slot.z - t.z) < (u.mates ? 9 : u.order === 'advance' ? 8 : 4))) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3, stand = st.reach * 0.8 + (t.mounted ? 0.5 : 0);
       gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand; max = d > 6 ? st.speed * 0.7 : 3.4; arrive = 0.35; face = Math.atan2(dx, dz);
       if (t.mounted) {
@@ -1834,7 +1855,7 @@ export class Battle {
         if (d < 2) { face = a.yaw; if (Math.abs(wrap(Math.atan2(dx, dz) - a.yaw)) > 0.9) { gx = a.x; gz = a.z; } }
       }
       if (d < 9 && d > stand + 0.4 && this.horseAhead(a, dx / d, dz / d)) max = 0; // (no room: he sits his horse behind the others until there is)
-    } else max = u.order === 'follow' ? (ds > 4 ? 7 : 3) : u.order === 'go' ? (u.dest.run ? (ds > 2 ? st.speed : 6) : ds > 3 ? 6 : 3.4) : ds > 9 ? st.speed * 0.8 : ds > 2.5 ? 4 : 1.7;
+    } else max = u.order === 'follow' ? (u.mates && ds > 5 ? st.speed + 1 : ds > 4 ? 7 : 3) : u.order === 'go' ? (u.dest.run ? (ds > 2 ? st.speed : 6) : ds > 3 ? 6 : 3.4) : ds > 9 ? st.speed * 0.8 : ds > 2.5 ? 4 : 1.7;
     if (content) { gx = a.x; gz = a.z; max = 0; face = a.yaw; }
 
     const busy = a.state !== 'idle';
@@ -2203,14 +2224,14 @@ export class Battle {
       }
     }
     let rome = 0, gaul = 0;
-    for (const u of this.units) if (!u.routed && u.alive > 0) { if (u.team === TEAM.ROME) rome++; else gaul++; }
+    for (const u of this.units) if (!u.routed && u.alive > 0 && !u.mates) { if (u.team === TEAM.ROME) rome++; else gaul++; }
     if (gaul === 0) { this.endedAt = this.time; this.result = 'victory'; this.events.push({ type: 'result', result: 'victory' }); }
     else if (rome === 0) { this.endedAt = this.time; this.result = 'defeat'; this.events.push({ type: 'result', result: 'defeat' }); }
   }
 
   count(team) {
     let n = 0, start = 0, morale = 0, units = 0;
-    for (const u of this.units) if (u.team === team) { start += u.start; if (!u.routed) { n += u.alive; morale += u.morale; units++; } }
+    for (const u of this.units) if (u.team === team && !u.mates) { start += u.start; if (!u.routed) { n += u.alive; morale += u.morale; units++; } }
     return { alive: n, start, morale: units ? morale / units : 0 };
   }
 }

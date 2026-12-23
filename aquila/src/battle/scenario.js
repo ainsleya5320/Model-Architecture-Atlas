@@ -108,7 +108,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
 /** The unit of the player's that did most for its size, if it stood its ground and has something to show for it. */
 export function bestUnit(b) {
   if (b.result !== 'victory') return null;
-  const rate = (u) => (u.kills || 0) / Math.max(12, u.start), list = b.units.filter((u) => u.team === TEAM.ROME && !u.routed && u.alive > 0 && (u.kills || 0) >= 8);
+  const rate = (u) => (u.kills || 0) / Math.max(12, u.start), list = b.units.filter((u) => u.team === TEAM.ROME && !u.mates && !u.routed && u.alive > 0 && (u.kills || 0) >= 8);
   return list.sort((p, q) => rate(q) - rate(p))[0] || null;
 }
 
@@ -118,10 +118,10 @@ export function bestUnit(b) {
  */
 export function battleOutcome(b) {
   const won = b.result === 'victory';
-  const tally = (team, winner) => b.units.filter((u) => u.team === team).map((u) => {
+  const tally = (team, winner) => b.units.filter((u) => u.team === team && !u.mates).map((u) => {
     const standing = u.agents.filter((a) => !a.dead).length, fallen = u.start - standing;
     const kept = winner ? standing + fallen * 0.3 : standing * (b.withdrawn ? 0.85 : 0.65);
     return { ref: u.ref, men: Math.max(0, Math.round(kept * b.scale)), start: Math.round(u.start * b.scale) };
   });
-  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, ownChief: !!b.chief?.dead && b.chief.slayer === b.player, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
+  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, ownChief: !!b.chief?.dead && b.chief.slayer === b.player, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mates: Object.fromEntries((b.units.find((u) => u.mates)?.agents || []).map((a) => [a.mate, { kills: a.kills, fell: !!a.dead }])), mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
 }

@@ -238,8 +238,8 @@ export async function createStage() {
       sub.textContent = kind === 'victory' ? 'Victory — the enemy is broken' : battle.withdrawn ? 'You quit the field' : 'Defeat — your line has broken';
       help.style.display = 'none';
       const tally = document.createElement('div'); tally.id = 'tally'; tally.className = 'tally';
-      const best = bestUnit(battle), of = (n) => Math.round(n * scale), side = (t) => `<table><caption>${battle.sides[t]}<b>${dead(t)} dead</b></caption><tr><th></th><th>Went in</th><th>Fell</th><th>Killed</th></tr>${battle.units.filter((u) => u.team === t).map((u) => `<tr${u === best ? ' class="best"' : ''}><td>${u.name}${u.routed ? ' <i>broke</i>' : ''}</td><td>${of(u.start)}</td><td>${of(u.agents.filter((a) => a.dead).length)}</td><td>${of(u.kills || 0)}</td></tr>`).join('')}</table>`;
-      tally.innerHTML = `<div class="sides">${side(TEAM.ROME)}${side(TEAM.GAUL)}</div><p>${p.kills ? `You killed ${p.kills} with your own hand.` : 'You drew no blood yourself.'}${p.dead ? ' You were carried from the field.' : ''}${best ? ` The day belongs to ${best.name}.` : ''}</p>`;
+      const best = bestUnit(battle), of = (n) => Math.round(n * scale), side = (t) => `<table><caption>${battle.sides[t]}<b>${dead(t)} dead</b></caption><tr><th></th><th>Went in</th><th>Fell</th><th>Killed</th></tr>${battle.units.filter((u) => u.team === t && !u.mates).map((u) => `<tr${u === best ? ' class="best"' : ''}><td>${u.name}${u.routed ? ' <i>broke</i>' : ''}</td><td>${of(u.start)}</td><td>${of(u.agents.filter((a) => a.dead).length)}</td><td>${of(u.kills || 0)}</td></tr>`).join('')}</table>`;
+      tally.innerHTML = `<div class="sides">${side(TEAM.ROME)}${side(TEAM.GAUL)}</div><p>${p.kills ? `You killed ${p.kills} with your own hand.` : 'You drew no blood yourself.'}${p.dead ? ' You were carried from the field.' : ''}${best ? ` The day belongs to ${best.name}.` : ''}</p>${battle.units.some((u) => u.mates) ? `<p class="beside">Beside you: ${battle.units.find((u) => u.mates).agents.map((a) => `${a.name} killed ${a.kills || 'nobody'}${a.dead ? ' and was carried off' : ''}`).join(', ')}.</p>` : ''}`;
       overlay.firstElementChild.classList.add('report'); btn.before(tally);
       btn.textContent = opts.exit || 'Leave the field'; fine.textContent = '';
     }
@@ -339,6 +339,7 @@ export async function createStage() {
         case 'unhorsed': shake = 1; hud.say('Your horse is killed under you.', 'bad'); break;
         case 'mount': if (e.reining) hud.say('You rein in to get down.'); else if (e.refused === 'far') hud.say('Your horse is too far off. Q to call it.'); break;
         case 'call': hud.say(e.refused ? 'Your horse is dead.' : 'You whistle for your horse.'); break;
+        case 'mate': hud.say(`${e.a.name} is down!`, 'bad'); break;
         case 'chief': gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
@@ -661,6 +662,7 @@ export async function createStage() {
     battle.setTown(town); battle.setWeather(WEATHER[world.field.weather]);
     let hero = options.hero || newHero();
     if (params.get('hero')) { const [g, k = 0] = params.get('hero').split(','); hero = newHero(); SLOTS.forEach((s, i) => (hero.gear[s] = +(g[i] ?? g[0]))); for (const s in SKILLS) hero.skills[s] = +k; } // test: hero=33333,2 sword, shield, armour, helmet and horse, and a rank in every skill
+    const mates = options.mates || (params.get('mates') ? params.get('mates').split(',').map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), skill: 3 })) : []); if (mates.length) battle.addMates(mates); // (test: mates=ferox,dagomar)
     dress(outfit(hero)); battle.equip(worth(hero));
     battle.setLevel(params.has('level') ? +params.get('level') : settings.battle);
     battle.sides ??= ['Rome', 'Gauls'];

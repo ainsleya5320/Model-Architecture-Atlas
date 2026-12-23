@@ -2,6 +2,7 @@
 import { TEAM, ORDERS, BLOCK_FOR } from '../battle/sim.js';
 import { Cards } from './cards.js';
 import { Radar } from './radar.js';
+import { faceStyle } from '../career/pictures.js';
 
 const $ = (id) => document.getElementById(id);
 const ORDER_LABEL = { hold: 'Hold', follow: 'Follow me', advance: 'Advance', charge: 'Charge', wall: 'Shield wall' };
@@ -50,7 +51,8 @@ export class Hud {
   show(on) { this.el.hidden = !on; }
 
   reset(battle) {
-    this.cards.reset(battle.units.filter((u) => u.team === TEAM.ROME));
+    this.cards.reset(battle.units.filter((u) => u.team === TEAM.ROME && !u.mates));
+    this.mates = battle.units.find((u) => u.mates)?.agents || []; this.matesEl ??= $('self').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'mates' })); this.matesEl.innerHTML = this.mates.map((a) => `<div title="${a.name}"><span style="${faceStyle(a.mate)}"></span><i><b></b></i></div>`).join('');
     $('feed').innerHTML = ''; this.feed = [];
     this.markT = this.blowT = this.hurtT = 0; this.watching = null; $('hurt').style.opacity = $('hitmark').style.opacity = $('blow').style.opacity = 0;
     $('nameA').textContent = battle.sides?.[0] || 'Rome'; $('nameB').textContent = battle.sides?.[1] || 'Gauls';
@@ -93,6 +95,7 @@ export class Hud {
 
   update(battle, input, dt) {
     const r = battle.count(TEAM.ROME), g = battle.count(TEAM.GAUL);
+    this.mates.forEach((m, i) => { const d = this.matesEl.children[i]; d.classList.toggle('down', !!m.dead); d.querySelector('b').style.width = Math.max(0, (m.hp / m.maxHp) * 100) + '%'; });
     $('romeCount').textContent = r.alive; $('gaulCount').textContent = g.alive;
     const total = r.alive + g.alive || 1;
     $('romeBar').style.width = (r.alive / total) * 100 + '%'; $('gaulBar').style.width = (g.alive / total) * 100 + '%';

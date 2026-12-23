@@ -128,7 +128,7 @@ export class Command {
     }
   }
   calls(units) { return units.length === 1 ? units[0].name : units.length === this.mine().length ? 'All troops' : `${units.length} units`; }
-  mine() { return this.battle.units.filter((u) => u.team === TEAM.ROME && u.alive > 0 && !u.routed); }
+  mine() { return this.battle.units.filter((u) => u.team === TEAM.ROME && !u.mates && u.alive > 0 && !u.routed); }
   foes() { return this.battle.units.filter((u) => u.team === TEAM.GAUL && u.alive > 0 && !u.routed); }
   picked() { for (const u of this.selected) if (u.alive <= 0 || u.routed) this.selected.delete(u); return [...this.selected]; }
   /** The order keys speak to whoever is picked out; to everybody if nobody is. */

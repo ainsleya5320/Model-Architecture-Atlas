@@ -1,5 +1,6 @@
 // The other powers' turns, and the round that runs after the player ends theirs.
 import { nextAffair } from './affairs.js';
+import { tempted } from '../career/raiders.js';
 import { NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost, isTown, nodeName } from './data.js';
 import * as R from './rules.js';
 import * as T from './treaty.js';
@@ -267,6 +268,8 @@ export async function endTurn(state, hooks = NONE, { autoPlayer = false } = {}) 
   for (let f = 1; f < FACTIONS.length && !state.over; f++) {
     R.beginTurn(state, f);
     await aiTurn(state, f, hooks);
+    // (in a career: raiders who find a town open)
+    if (f === REBELS) for (const a of state.armies.filter((x) => x.band && tempted(state, x))) if (state.armies.includes(a)) { await engage(state, R.prepareAssault(state, a, a.band.town), hooks); delete a.band; if (isTown(a.at) || !state.armies.includes(a)) continue; state.armies.splice(state.armies.indexOf(a), 1); }
   }
   state.turn++;
   if (!state.over) R.marketTurn(state);

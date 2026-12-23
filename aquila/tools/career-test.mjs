@@ -1,6 +1,6 @@
 // Headless careers: a man who takes chances plays his whole life through, and every rule is checked after every season.
 // usage: node tools/career-test.mjs [careers] [seasons] [bold|meek|any] [first seed]
-import { TOWNS, UNITS, REPUBLIC, PLAYER, STACK_LIMIT, isTown } from '../src/campaign/data.js';
+import { TOWNS, UNITS, REPUBLIC, PLAYER, STACK_LIMIT, LINKS, isTown } from '../src/campaign/data.js';
 import * as R from '../src/campaign/rules.js';
 import { endTurn, aiTurn, marchToward, engage } from '../src/campaign/ai.js';
 import * as C from '../src/career/career.js';
@@ -9,7 +9,7 @@ import { OFFICES, CAST, COMPANIONS, ROOMS } from '../src/career/people.js';
 
 const N = +(process.argv[2] || 6), LONG = +(process.argv[3] || 120), way = process.argv[4] || 'any', seed0 = +(process.argv[5] || 1);
 const EDGE = +(process.argv[6] || 1.6); // how much better he fights than the arithmetic
-let bad = 0; const ends = {}, seen = {}, tops = {}, offices = {};
+let bad = 0, bands = 0, broken = 0, fights = 0; const posts = []; const ends = {}, seen = {}, tops = {}, offices = {};
 const rnd = Math.random, one = (l) => l[Math.floor(rnd() * l.length)];
 const check = (s, at) => {
   const c = s.career, fail = (m) => { bad++; console.log(`  !! ${at}: ${m}`); };
@@ -30,6 +30,7 @@ const check = (s, at) => {
   const again = JSON.parse(JSON.stringify(s)); if (again.career.queue.length !== c.queue.length) fail('cannot be saved');
 };
 const show = (s, q, log) => {
+  if (q.id === 'homecoming') posts.push(`${s.career.back.kind}/${s.career.back.where}: ${s.career.back.won} won, ${s.career.back.killed} killed, ${s.career.back.taken} taken${q.x.won ? ' (triumph)' : ''}`);
   const set = S.stage(s, q); if (!set) { bad++; return console.log('  !! no such scene ' + q.id); }
   seen[q.id] = (seen[q.id] || 0) + 1;
   for (const [k, v] of Object.entries(set)) if (typeof v === 'string' && /undefined|NaN|\[object|null/.test(v)) { bad++; console.log(`  !! ${q.id}.${k}: ${v.slice(0, 160)}`); }
@@ -69,6 +70,13 @@ for (let g = 0; g < N; g++) {
           else if (s.towns[goal].owner !== 0) await marchToward(s, { army: a.id }, a.units.map((x) => x.id), goal, hooks);
         }
       }
+      for (const a of s.armies.filter((x) => x.band)) { // raiders: whoever is nearest marches out, fights and comes home
+        bands++; const was = c.rec.won, near = LINKS[a.at].map((l) => l.to), src = near.find((n) => isTown(n) && s.towns[n].owner === 0 && !s.towns[n].siege);
+        let me = s.armies.find((x) => x.f === 0 && near.includes(x.at) && R.marchesLeft(x.units) >= 1);
+        if (!me && src !== undefined && R.stackStrength(s.towns[src].units) * EDGE > R.stackStrength(a.units)) me = R.detach(s, { town: src }, s.towns[src].units.map((u) => u.id));
+        if (me) { if (R.stackStrength(me.units) * EDGE > R.stackStrength(a.units)) { await engage(s, R.prepareField(s, me, a), hooks); fights++; if (!s.armies.includes(a)) broken++; } if (s.armies.includes(me)) { if (isTown(me.at)) R.putBack(s, me); else if (src !== undefined) await marchToward(s, { army: me.id }, null, src, hooks); } }
+        else if (c.post && !s.towns[c.post.base].siege) { const u = s.towns[c.post.base].units; if (s.towns[c.post.base].owner === 0 && u.length > 3) await marchToward(s, { town: c.post.base }, u.slice(1).map((x) => x.id), a.band.town, hooks); }
+      }
       if (c.phase !== 'war' || s.turn % 3 === 0) await aiTurn(s, PLAYER, hooks);
     }
     drain(); if (c.phase === 'over') break;
@@ -80,4 +88,6 @@ for (let g = 0; g < N; g++) {
   if (g < 1) console.log(log.join('\n'));
 }
 console.log('ends', JSON.stringify(ends), '\nhighest', JSON.stringify(tops), '\nelections', JSON.stringify(offices), '\nnever seen:', Object.keys(S.SCENES).filter((k) => !seen[k]).join(' '));
+console.log('commands:\n  ' + posts.join('\n  '));
+console.log(`raiders: ${bands} seasons of them, ${fights} fights, ${broken} bands broken`);
 console.log(bad ? `${bad} problems` : 'no problems'); process.exit(bad ? 1 : 0);

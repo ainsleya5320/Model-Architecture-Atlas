@@ -1,6 +1,7 @@
 // A career: one man's climb from a borrowed command to the consulship, and what he does when the climb runs out. Pure rules, no page.
 // The world he climbs in is the campaign's own (see campaign/rules.js): the player is power 0, his command; the Republic is power 2,
 // bound to him in every war until he crosses into Italy. Everything that is his own is in state.career, called c throughout.
+import { raid } from './raiders.js';
 import { TOWNS, NEIGHBOURS, UNITS, FACTIONS, PLAYER, REBELS, REPUBLIC, STACK_LIMIT, isTown, speedOf, setAge, the } from '../campaign/data.js';
 import * as R from '../campaign/rules.js';
 import * as H from '../campaign/hero.js';
@@ -183,7 +184,8 @@ export function checkTask(state) {
 /** What he has done in this command so far. */
 export const sofar = (state) => { const t = R.tally(state), s = state.career.post.start; return { won: t.won - s.won, killed: t.killed - s.killed, taken: t.taken - s.taken }; };
 /** Could he ask for a triumph for it? Only a man with full powers may, with a great victory behind him. */
-export const triumphant = (state, did = sofar(state)) => ['praetor', 'consul'].includes(state.career.post?.kind) && did.killed >= 230 && did.taken >= 1;
+export const triumphant = (state, did = sofar(state)) => ['praetor', 'consul'].includes(state.career.post?.kind) && (did.killed >= (did.taken >= 1 ? 160 : 300));
+const FIELD = ['alexander', 'mutiny', 'chief', 'embassy', 'river', 'taxman', 'rivals', 'spear', 'home'];
 /** The command is over: the province and its army go back to the Republic, and he goes home. */
 export function endPost(state, quiet = false) {
   const c = state.career, p = c.post; if (!p) return null;
@@ -192,6 +194,7 @@ export function endPost(state, quiet = false) {
   const chest = Math.max(0, Math.round(state.treasury[PLAYER]));
   R.handOver(state, PLAYER, REPUBLIC);
   state.treasury[REPUBLIC] += chest; state.treasury[PLAYER] = 0;
+  c.queue = c.queue.filter((q) => !FIELD.includes(q.id)); // (nothing that was waiting for him there follows him home)
   c.place = 'rome'; c.post = null; c.days = daysOf(c); c.back = { ...did, where: p.where, kind: p.kind, chest };
   if (!quiet) { record(state, `Comes home from ${THEATRES[p.where].name}: ${did.won} battles won, ${did.taken} towns taken.`); c.queue.push({ id: 'homecoming', x: { won } }); }
   return c.back;
@@ -408,7 +411,7 @@ function bury(state) {
 /** He keeps his army and marches. Who follows him depends on how he has treated them. */
 export function cross(state) {
   const c = state.career, out = { left: 0, stayed: 0, came: [], went: [] };
-  c.split = true; c.phase = 'war'; c.race = c.elect = c.suit = null; if (c.post) { c.post.task = null; c.post.until = 9999; }
+  c.split = true; c.phase = 'war'; c.warFrom = state.turn; c.race = c.elect = c.suit = null; if (c.post) { c.post.task = null; c.post.until = 9999; }
   R.declareWar(state, PLAYER, REPUBLIC, { chain: false });
   for (const u of R.unitsOfFaction(state, PLAYER)) if (!u.gen && !u.merc && rand(state) * 100 > 45 + c.love * 0.8) u.goes = true; else out.stayed++;
   for (const holder of [...state.towns.filter((t) => t.owner === PLAYER), ...state.armies.filter((a) => a.f === PLAYER)]) { const n = holder.units.length; holder.units = holder.units.filter((u) => !u.goes); out.left += n - holder.units.length; }
@@ -456,7 +459,7 @@ export function season(state, pickScene) {
   if (has(c, 'sabinus')) for (const t of state.towns) if (t.siege?.by === PLAYER && t.siege.work > 0) t.siege.work++;
   // popularity fades faster than silver; auctoritas hardly at all
   if (c.pop > 30 && rand(state) < 0.5) c.pop--; if (s === 0 && c.rooms.garden) c.auct = clamp(c.auct + 1, 0, 100);
-  checkTask(state);
+  checkTask(state); raid(state, record);
   // the levee: a client or two with something on his mind
   if (c.clients.length && c.favours.length < 3 && c.place === 'rome' && rand(state) < 0.7) { const open = c.clients.filter((x) => !c.favours.some((f) => f.kind === x.kind)); if (open.length) c.favours.push({ kind: pick(state, open).kind, f: pickFavour(state) }); }
   // the calendar
@@ -472,6 +475,7 @@ export function season(state, pickScene) {
   // the provinces wait to see who has Rome, and then remember that they were always on his side
   if (c.phase === 'war') if (state.towns[ROMA].owner === PLAYER) for (const i of R.townsOf(state, REPUBLIC)) if (i !== ROMA && !state.towns[i].siege && !state.towns[i].units.some((u) => u.gen?.foe) && rand(state) < 0.12 + c.pop / 500 + 0.05 * (c.flags.mercy || 0)) { R.handOver(state, REPUBLIC, PLAYER, [i], false); R.note(state, `${TOWNS[i].name} sends you its keys, and its congratulations.`, 'good', i); }
   const w = warEnds(state); if (w === 'won') { submit(state); c.queue.push({ id: 'victory' }); } else if (w === 'lost') c.queue.push({ id: 'ruin' });
+  else if (c.phase === 'war') { const long = state.turn - (c.warFrom ??= state.turn); if (long >= 20 && (long - 20) % 8 === 0) c.queue.push({ id: 'weary' }); }
   for (const d of c.due.filter((x) => x.turn <= state.turn)) c.queue.push({ id: d.id, x: d.x }); c.due = c.due.filter((x) => x.turn > state.turn);
   if (pickScene && c.queue.length < 2) { const id = pickScene(state); if (id) c.queue.push(id); }
 }
@@ -482,4 +486,6 @@ function year(state) {
   for (const id of RUNNERS) { const p = c.people[id]; if (p.dead || p.rank >= 5 || rand(state) > 0.24) continue; const seat = p.rank + 1; if (seat <= 5) { p.rank = seat; p.auct = clamp(p.auct + 5, 0, 95); news.push(`${CAST[id].name} is ${OFFICES[seat].name.toLowerCase()} this year.`); } }
   const f = c.people.felix; if (!f.dead) { f.pop = clamp(f.pop + (rand(state) < 0.5 ? 2 : 0), 0, 90); f.auct = clamp(f.auct + 2, 0, 90); }
   for (const n of news) R.note(state, n, '');
+  // nobody campaigns for ever
+  const age = ageOf(state); if (age >= 60 && c.phase !== 'over' && rand(state) < 0.05 + (age - 60) * 0.04) c.queue.push({ id: 'evening' });
 }

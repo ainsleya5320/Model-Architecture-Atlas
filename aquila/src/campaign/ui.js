@@ -241,7 +241,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       el('rect', { x: -8.5, y: 14, width: 17, height: 2, class: 'strength' }, g);
       el('rect', { x: -8.5, y: 14, width: (17 * men(a.units)) / full, height: 2, class: 'strength on' }, g);
       el('rect', { x: -12, y: -30, width: 24, height: 46, class: 'hit' }, g);
-      el('title', {}, g).textContent = `${lead ? (mine ? `The army of ${lead.gen.name}` : `${FACTIONS[a.f].name}: the army of ${lead.gen.name}`) : mine ? 'Your army' : `An army of ${the(a.f)}`} · ${plural(a.units.length, 'unit')}, ${plural(men(a.units), 'man')}${mine ? ` · ${R.marchesLeft(a.units) < 1 ? 'has marched this season' : plural(R.marchesLeft(a.units), 'march') + ' left'}${a.goal !== undefined ? ` · bound for ${placeName(a.goal)}` : ''}` : ''}`;
+      el('title', {}, g).textContent = `${lead ? (mine ? `The army of ${lead.gen.name}` : `${FACTIONS[a.f].name}: the army of ${lead.gen.name}`) : mine ? 'Your army' : a.band ? a.band.name : `An army of ${the(a.f)}`} · ${plural(a.units.length, 'unit')}, ${plural(men(a.units), 'man')}${mine ? ` · ${R.marchesLeft(a.units) < 1 ? 'has marched this season' : plural(R.marchesLeft(a.units), 'march') + ' left'}${a.goal !== undefined ? ` · bound for ${placeName(a.goal)}` : ''}` : ''}`;
     }
   }
 
@@ -372,9 +372,10 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   }
   function armyPanel(a) {
     const mine = a.f === PLAYER, lead = R.generalIn(a.units), town = isTown(a.at) ? state.towns[a.at] : null, lines = !!town && !!town.siege && town.siege.by === a.f;
-    let h = `<button class="close" data-act="close" title="Close">×</button><h2>${lead ? `The army of ${lead.gen.name}` : mine ? 'Your army in the field' : `An army of ${the(a.f)}`}</h2>
+    let h = `<button class="close" data-act="close" title="Close">×</button><h2>${a.band ? a.band.name : lead ? `The army of ${lead.gen.name}` : mine ? 'Your army in the field' : `An army of ${the(a.f)}`}</h2>
       <p class="blurb">${lines ? `In siege lines before ${TOWNS[a.at].name}` : town ? `Camped outside the walls of ${TOWNS[a.at].name}` : `On ${nodeName(a.at)}`}.</p>
       <p>${chip(a.f)}${mine ? '' : ` <span class="rel ${state.rel[PLAYER][a.f]}">${REL[state.rel[PLAYER][a.f]]}</span>`}</p>${lead ? `<div class="leader">${face(lead.gen, a.f, 'mid')}<p>${stars(lead.gen)} ${lead.gen.name}<br>${traits(lead.gen)}</p></div>` : ''}`;
+    if (a.band && state.towns[a.band.town].owner === PLAYER) { const left = a.band.until - state.turn; h += `<p class="hint">They are living off the farms of ${TOWNS[a.band.town].name}, and helping themselves to your war chest. ${left > 1 ? `They will go home with it in ${plural(left, 'season')} unless you stop them.` : 'Next season they go home with it, unless you stop them.'}</p>`; }
     if (!mine) h += marchIn(a.at);
     if (lines) h += siegeBox(a.at, false);
     if (mine && a.goal !== undefined) {

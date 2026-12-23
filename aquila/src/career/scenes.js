@@ -289,6 +289,16 @@ export const SCENES = {
     options: () => [
       { label: 'Fall on your sword', hint: '', go: (s) => { record(s, 'Dies by his own hand after the last defeat.', 'bad'); C.finish(s, 'fallen'); return 'They were not, as it turns out, for you.'; } },
       { label: 'Wait for them', hint: '', go: (s) => { if (s.career.people.felix.rel > 20 || roll(s, 0.35)) { record(s, 'Is pardoned by his enemies.', ''); C.finish(s, 'pardoned'); return 'It is Felix, alone. He sits down across from you and says nothing for a while. “She would have wanted it,” he says finally. You live to be very old, in Massilia, and are pointed out to visitors.'; } record(s, 'Is killed after the last defeat.', 'bad'); C.finish(s, 'fallen'); return 'You put on a clean toga. It matters, how one is found.'; } }] },
+  weary: { pic: 'camp', title: 'The fifth winter', text: (s) => `Nobody under twenty can remember what it is about. There is no corn in Italy, and the same fields have been burned by both sides, in turn, very fairly.
+
+Claudia has come out from Rome in a closed carriage with a proposal, because no man on either side could be found who was willing to be seen carrying it.`,
+    options: (s) => { const n = R.townsOf(s, PLAYER).length, m = R.townsOf(s, REPUBLIC).length, strong = n >= m; return [
+      { label: strong ? 'Hear the terms: half the world, and a wall of oaths' : 'Hear the terms: your life, and a pleasant exile', hint: strong ? 'End the war with a treaty, and your career with it' : 'End it here, on theirs', grave: true, go: (t) => { if (strong) { record(t, 'Makes peace, and keeps what he holds.', 'good'); C.finish(t, 'treaty'); return 'You meet on an island in a river, so that neither of you has to cross to the other. It takes three days. On the last evening somebody laughs, and then everybody does, and has to go outside.'; } record(t, 'Lays down his arms on terms.', ''); C.finish(t, 'pardoned'); return 'You shake hands with a man who has killed eleven of your friends. He has very cold hands. So, it turns out, have you.'; } },
+      { label: 'Fight on', hint: 'They will not ask again for two years', go: (t) => { fx(t, { pop: -4, love: -4, rel: { claudia: -8 } }); return 'She does not argue. She looks at the men by the fires for some time on her way back to the carriage, as if she were counting them.'; } }]; } },
+  evening: { pic: 'garden', title: 'A cold in the chest', text: (s) => `You are ${ageOf(s)}. The doctor listens to your back, and then talks to you about the weather, which is how you know.`,
+    options: (s) => [
+      { label: 'Go home', hint: 'End your life in your own house', go: (t) => { record(t, `Dies in his own bed, aged ${ageOf(t)}.`, ''); C.finish(t, 'evening'); return 'They carry you out to the garden in the mornings. On a clear day you can hear the Forum from there, going on without you as if nothing had happened.'; } },
+      { label: 'Work', hint: 'You have not finished', go: (t) => { fx(t, { auct: 2, love: 3 }); return 'You get up. The doctor makes a note of it, for the benefit of other doctors.'; } }] },
   retire: { pic: 'garden', title: 'Enough', text: () => 'You have been consul. Your face will go on the wall beside your father’s, and nobody will ever have to explain to a visitor who it is. There is a bench at the end of the garden that gets the sun until late.',
     options: () => [
       { label: 'Sit down on it', hint: 'End your career here, with honour', go: (s) => { record(s, 'Retires from public life.', 'good'); C.finish(s, 'statesman'); return 'Now and then a young man is brought to you, to ask how it was done. You tell him most of it.'; } },
@@ -378,6 +388,8 @@ export const ENDS = {
   first: { name: 'First man in Rome', text: 'He lived. There were still consuls, and elections, and speeches, and none of it mattered. Nobody ever called him a king, and nobody ever forgot not to.' },
   laid: { name: 'The man who gave it back', text: 'He had the whole world in his hand, and opened it. They argued ever afterwards whether it was the wisest thing a Roman ever did or merely the strangest.' },
   statesman: { name: 'The statesman', text: 'He climbed every rung, and stopped at the top. The Republic outlived him by some years, which was all anybody could have asked of it.' },
+  treaty: { name: 'Half the world', text: 'He could not beat them, and they could not beat him. They drew a line across the map and swore to it on everything holy, and it held for almost as long as he did.' },
+  evening: { name: 'In his own bed', text: 'It is where hardly any of them died. He would have wanted it pointed out.' },
   pardoned: { name: 'Pardoned', text: 'He lost, and was forgiven, and found it the harder of the two.' },
   fallen: { name: 'The end of the road', text: 'He rolled the die and it came up as dice do. The histories were written by Corvinus, and are very fair.' },
 };

@@ -965,8 +965,10 @@ function besieged(state, i) {
 // (besiegers go over the walls), 'sally' (the garrison comes out against the siege lines) or 'relief' (a friendly army and
 // the garrison fall on the besiegers together). ctx.to is the place of the fight; ctx.from where the attackers stand.
 const seaBetween = (a, b) => a !== b && !!linkBetween(a, b)?.sea;
+/** What a side in a battle is called: raiders go by their own name. */
+export const sideName = (ctx, f, start = false) => (f === REBELS && ctx.band ? (start ? 'The ' : 'the ') + ctx.band : the(f, start));
 export function prepareField(state, army, foe) {
-  return { kind: 'field', attacker: army.f, defender: foe.f, from: army.at, to: foe.at, att: army.units.slice(), def: foe.units.slice(), attArmy: army.id, defArmy: foe.id, walls: 0, breach: 0, sea: seaBetween(army.at, foe.at) };
+  return { kind: 'field', band: army.band?.name || foe.band?.name, attacker: army.f, defender: foe.f, from: army.at, to: foe.at, att: army.units.slice(), def: foe.units.slice(), attArmy: army.id, defArmy: foe.id, walls: 0, breach: 0, sea: seaBetween(army.at, foe.at) };
 }
 export function prepareRelief(state, army, i) {
   const foe = besiegers(state, i) || hostileAt(state, army.f, i);
@@ -974,7 +976,7 @@ export function prepareRelief(state, army, i) {
 }
 export function prepareAssault(state, army, i) {
   const t = state.towns[i];
-  return { kind: 'assault', attacker: army.f, defender: t.owner, from: army.at, to: i, att: army.units.slice(), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: 0, sea: seaBetween(army.at, i) };
+  return { kind: 'assault', band: army.band?.name, attacker: army.f, defender: t.owner, from: army.at, to: i, att: army.units.slice(), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: 0, sea: seaBetween(army.at, i) };
 }
 export function prepareStorm(state, i) {
   const t = state.towns[i], army = besiegers(state, i);
@@ -1164,7 +1166,7 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
     A.units = att; D.units = def;
     if (won || !def.length) {
       rout(D, ctx.from);
-      note(state, `${the(ctx.attacker, true)} ${verb(ctx.attacker, 'beat')} an army of ${the(ctx.defender)} ${town ? `before ${name}` : `on ${name}`}.`, tone(ctx.attacker, ctx.defender), nearestTown(to));
+      note(state, `${sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'beat')} ${ctx.band && ctx.defender === REBELS ? '' : 'an army of '}${sideName(ctx, ctx.defender)} ${town ? `before ${name}` : `on ${name}`}.`, tone(ctx.attacker, ctx.defender), nearestTown(to));
       if (att.length && !hostileAt(state, A.f, to)) {
         A.from = A.at;
         if (town && town.owner !== A.f && atWar(state, A.f, town.owner) && !town.units.length) {
@@ -1188,7 +1190,7 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
       town.unrest = Math.max(0, town.unrest - 6);
       if (friend) {
         shift(state, town.owner, ctx.attacker, 20, 'You broke the siege of our town');
-        note(state, `${the(ctx.attacker, true)} ${verb(ctx.attacker, 'break')} the siege of ${name}, and ${FACTIONS[ctx.attacker].plural ? 'save' : 'saves'} it for ${the(town.owner)}.`, town.owner === PLAYER || ctx.attacker === PLAYER ? 'good' : ctx.defender === PLAYER ? 'bad' : '', to);
+        note(state, `${sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'break')} the siege of ${name}, and ${FACTIONS[ctx.attacker].plural ? 'save' : 'saves'} it for ${the(town.owner)}.`, town.owner === PLAYER || ctx.attacker === PLAYER ? 'good' : ctx.defender === PLAYER ? 'bad' : '', to);
       } else note(state, `The siege of ${name} is broken${ctx.kind === 'relief' ? ' by a relieving army' : ' by a sally of the garrison'}.`, tone(ctx.attacker, ctx.defender), to);
       if (A && A.units.length) { A.from = A.at; setDown(state, A, to); }
     } else walkIn();
@@ -1209,7 +1211,7 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
     res.captured = true;
     // what is left of the garrison gets away if it can
     if (def.length && ctx.defender !== REBELS) { const gone = { id: state.nextId++, f: ctx.defender, at: to, from: to, units: def }; state.armies.push(gone); rout(gone, ctx.from === to ? -1 : ctx.from); }
-    note(state, `${the(ctx.attacker, true)} ${verb(ctx.attacker, sack ? 'sack' : 'take')} ${name}${ctx.defender === REBELS ? '' : sack ? `, a town of ${the(ctx.defender)}` : ` from ${the(ctx.defender)}`}.`, tone(ctx.attacker, ctx.defender), to);
+    note(state, `${sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, sack ? 'sack' : 'take')} ${name}${ctx.defender === REBELS ? '' : sack ? `, a town of ${sideName(ctx, ctx.defender)}` : ` from ${sideName(ctx, ctx.defender)}`}.`, tone(ctx.attacker, ctx.defender), to);
     afterOwnership(state);
   }
   tidy(state);

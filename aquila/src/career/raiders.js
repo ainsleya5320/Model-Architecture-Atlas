@@ -12,11 +12,11 @@ const BANDS = {
   africa: { name: 'Numidian raiders', kinds: ['lancers', 'javelins', 'lancers', 'javelins', 'levy', 'lancers'] },
   hispania: { name: 'Lusitanian raiders', kinds: ['javelins', 'swords', 'warband', 'javelins', 'riders', 'swords'] },
   macedonia: { name: 'Thracian raiders', kinds: ['falxmen', 'javelins', 'warband', 'falxmen', 'riders', 'javelins'] },
-  gaul: { name: 'A Germanic war band', kinds: ['swords', 'warband', 'warband', 'riders', 'swords', 'hunters', 'warband'] },
-  east: { name: 'The king’s raiders', kinds: ['heavy', 'bowmen', 'lancers', 'levy', 'armoured', 'heavy', 'levy'] },
+  gaul: { name: 'German raiders', kinds: ['swords', 'warband', 'warband', 'riders', 'swords', 'hunters', 'warband'] },
+  east: { name: 'Pontic raiders', kinds: ['heavy', 'bowmen', 'lancers', 'levy', 'armoured', 'heavy', 'levy'] },
   danube: { name: 'Dacian raiders', kinds: ['falxmen', 'warband', 'hunters', 'falxmen', 'riders', 'armoured', 'warband'] },
 };
-const SHARE = { tribune: 0.5, quaestor: 0.5, legate: 0.58, praetor: 0.62, consul: 0.62 }; // of the strongest force he has in one place
+const SHARE = { tribune: 0.38, quaestor: 0.5, legate: 0.58, praetor: 0.62, consul: 0.62 }; // of the strongest force he has in one place
 const STAY = 3; // seasons before they have all they can carry
 const near = (n) => (isTown(n) ? n : LINKS[n].map((l) => l.to).find(isTown) ?? -1);
 export const bandsOf = (state) => state.armies.filter((a) => a.band);

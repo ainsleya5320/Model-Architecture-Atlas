@@ -589,11 +589,11 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       const worn = kit.length ? ` ${attacking ? 'You have' : 'They have'} ladders${kit.length > 1 ? ', ' + kit.slice(0, -1).join(', ') : ''} and ${kit[kit.length - 1]}.` : '', pots = ctx.guards?.pitch && (ctx.works?.ram || ctx.works?.tower), bolts = ctx.guards?.scorpion;
       const met = pots || bolts ? ` ${attacking ? 'The garrison has' : 'Your garrison has'} ${[pots && 'fire pots', bolts && 'bolt-throwers'].filter(Boolean).join(' and ')} ready.` : '';
       const text = {
-        assault: attacking ? [`Assault on ${name}`, `Your men stand before ${name}${walls}.`] : [`${name} is attacked`, `${the(foe, true)} ${verb(foe, ctx.sea ? 'land' : 'march')} against ${name}.`],
-        storm: attacking ? [`The storming of ${name}`, ctx.walls ? `Ladders up. Your men go at ${name}${walls}.${worn}${met}` : `Your men leave their camp and go at ${name}.`] : [`${name} is stormed`, `${the(foe, true)} ${verb(foe, 'come')} out of ${FACTIONS[foe].plural ? 'their' : 'its'} lines and at the walls.${worn}${met}`],
-        sally: attacking ? [`Sally from ${name}`, `The gates open and your garrison goes out against the siege lines of ${the(foe)}.`] : [`A sally from ${name}`, `The gates open and the garrison comes out against your siege lines.`],
-        relief: attacking ? [`The relief of ${name}`, `Your army and the garrison of ${name} fall on the besiegers together.`] : [`A relieving army before ${name}`, `${the(foe, true)} ${verb(foe, 'march')} to break your siege, and the garrison comes out to join them.`],
-        field: attacking ? [`Battle ${where}`, `Your army comes up with ${the(foe)} ${where}. There are no walls here: it is one line against another.`] : [`Battle ${where}`, `${the(foe, true)} ${verb(foe, 'fall')} on your army ${where}.`],
+        assault: attacking ? [`Assault on ${name}`, `Your men stand before ${name}${walls}.`] : [`${name} is attacked`, `${R.sideName(ctx, foe, true)} ${verb(foe, ctx.sea ? 'land' : 'march')} against ${name}.`],
+        storm: attacking ? [`The storming of ${name}`, ctx.walls ? `Ladders up. Your men go at ${name}${walls}.${worn}${met}` : `Your men leave their camp and go at ${name}.`] : [`${name} is stormed`, `${R.sideName(ctx, foe, true)} ${verb(foe, 'come')} out of ${FACTIONS[foe].plural ? 'their' : 'its'} lines and at the walls.${worn}${met}`],
+        sally: attacking ? [`Sally from ${name}`, `The gates open and your garrison goes out against the siege lines of ${R.sideName(ctx, foe)}.`] : [`A sally from ${name}`, `The gates open and the garrison comes out against your siege lines.`],
+        relief: attacking ? [`The relief of ${name}`, `Your army and the garrison of ${name} fall on the besiegers together.`] : [`A relieving army before ${name}`, `${R.sideName(ctx, foe, true)} ${verb(foe, 'march')} to break your siege, and the garrison comes out to join them.`],
+        field: attacking ? [`Battle ${where}`, `Your army comes up with ${R.sideName(ctx, foe)} ${where}. There are no walls here: it is one line against another.`] : [`Battle ${where}`, `${R.sideName(ctx, foe, true)} ${verb(foe, 'fall')} on your army ${where}.`],
       }[ctx.kind || 'assault'];
       const camp = ctx.kind === 'sally' || ctx.kind === 'relief';
       const mine = attacking ? o.sa : o.sd, word = mine / (o.sa + o.sd) > 0.62 ? 'The odds favour you.' : mine / (o.sa + o.sd) > 0.45 ? 'It will be close.' : 'The odds are against you.';
@@ -625,21 +625,21 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       const back = res.retreat >= 0 ? (res.retreat === ctx.to ? `inside ${name}` : `to ${placeName(res.retreat)}`) : '';
       const fled = back ? `What is left of the besiegers falls back ${back}.` : 'Those of the besiegers who live scatter.';
       if (ctx.kind === 'field') {
-        const after = res.captured ? ` ${name} had no garrison, and is yours.` : isTown(ctx.to) && state.towns[ctx.to].siege?.by === ctx.attacker && res.attackerWon ? (attacking ? ` Your army sits down before ${name}.` : ` ${the(ctx.attacker, true)} ${verb(ctx.attacker, 'sit')} down before ${name}.`) : '';
+        const after = res.captured ? ` ${name} had no garrison, and is yours.` : isTown(ctx.to) && state.towns[ctx.to].siege?.by === ctx.attacker && res.attackerWon ? (attacking ? ` Your army sits down before ${name}.` : ` ${R.sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'sit')} down before ${name}.`) : '';
         if (attacking) line = won ? `The enemy is broken ${where}. ${back ? `What is left of them falls back ${back}.` : res.destroyed ? 'None of them get away.' : 'They have nowhere to go, and scatter.'}${after}` : `Your attack ${where} is beaten off, and your men fall back to ${placeName(ctx.from)}.`;
-        else line = won ? `Your army holds its ground ${where}. ${the(ctx.attacker, true)} ${verb(ctx.attacker, 'draw')} off.` : `Your army is beaten ${where}. ${back ? `The survivors get away ${back}.` : res.destroyed ? 'It is cut to pieces where it stands.' : 'There was nowhere to fall back to, and it is gone.'}${after}`;
+        else line = won ? `Your army holds its ground ${where}. ${R.sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'draw')} off.` : `Your army is beaten ${where}. ${back ? `The survivors get away ${back}.` : res.destroyed ? 'It is cut to pieces where it stands.' : 'There was nowhere to fall back to, and it is gone.'}${after}`;
       } else if (ctx.kind === 'sally' || ctx.kind === 'relief') {
         const relief = ctx.kind === 'relief';
-        if (res.fell) line = attacking ? `The ${relief ? 'relief fails' : 'sally is cut to pieces'}, and no one is left to man the walls. ${name} is lost to ${the(ctx.defender)}.` : `The garrison dies outside its own walls. ${name} is yours.`;
+        if (res.fell) line = attacking ? `The ${relief ? 'relief fails' : 'sally is cut to pieces'}, and no one is left to man the walls. ${name} is lost to ${R.sideName(ctx, ctx.defender)}.` : `The garrison dies outside its own walls. ${name} is yours.`;
         else if (attacking) line = won ? `The siege lines are overrun and ${name} is free. ${fled}` : `${relief ? 'The relieving army is thrown back, and the garrison' : 'The sally is beaten, and the garrison'} goes back inside the walls. The siege goes on.`;
         else line = won ? `${relief ? 'The relieving army is beaten off and the' : 'The'} garrison is driven back inside ${name}. Your siege goes on.` : `Your siege lines before ${name} are broken. ${back ? `Your men fall back ${back}.` : 'There was nowhere to fall back to, and the army is gone.'}`;
       } else if (ctx.kind === 'storm' && res.fell) line = attacking ? `The storm is thrown back, but the last of the garrison died doing it. ${name} is yours.` : `The storm is thrown back, but no one is left to man the walls. ${name} is lost.`;
       else if (ctx.kind === 'storm' && attacking) line = res.lifted ? `The storm of ${name} fails, and too few are left to hold the lines. The siege is over.` : `The storm of ${name} is thrown back. Your men return to their lines, and the siege goes on.`;
-      else if (ctx.kind === 'storm' && won) line = `${name} holds. ${the(ctx.attacker, true)} ${verb(ctx.attacker, 'go')} back to ${FACTIONS[ctx.attacker].plural ? 'their' : 'its'} lines${res.lifted ? ', and then away' : ''}.`;
-      else if (!ctx.def.length && !attacking) line = `${name} had no garrison. ${the(ctx.attacker, true)} simply walked in.`;
+      else if (ctx.kind === 'storm' && won) line = `${name} holds. ${R.sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'go')} back to ${FACTIONS[ctx.attacker].plural ? 'their' : 'its'} lines${res.lifted ? ', and then away' : ''}.`;
+      else if (!ctx.def.length && !attacking) line = `${name} had no garrison. ${R.sideName(ctx, ctx.attacker, true)} simply walked in.`;
       else if (attacking) line = `The assault on ${name} is thrown back. The survivors fall back to ${placeName(ctx.from)}.`;
-      else if (won) line = `${name} holds. ${the(ctx.attacker, true)} ${verb(ctx.attacker, 'fall')} back.`;
-      else line = `${name} is lost to ${the(ctx.attacker)}${res.sack ? ', and put to the sack' : ''}.${back ? ` What is left of the garrison falls back ${back}.` : ' No one got away.'}`;
+      else if (won) line = `${name} holds. ${R.sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'fall')} back.`;
+      else line = `${name} is lost to ${R.sideName(ctx, ctx.attacker)}${res.sack ? ', and put to the sack' : ''}.${back ? ` What is left of the garrison falls back ${back}.` : ' No one got away.'}`;
       render();
       await ask(`<h2>${(res.fell ? state.towns[ctx.to].owner === PLAYER : won) ? 'Victory' : 'Defeat'} ${isTown(ctx.to) ? `at ${name}` : 'on the road'}</h2><p class="sub">${line}</p><p>Your losses: <b>${mineLost}</b> · theirs: <b>${theirLost}</b></p><div class="btns"><button data-r="ok" class="primary">Continue</button></div>`);
       await captives(res); await fame(ctx, res);
@@ -728,7 +728,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     if (!t || t.units.some((u) => !ids.includes(u.id))) return true;
     const th = threats.get(from.town);
     if (!th) return true;
-    const who = [...new Set(th.map((x) => x.f))].map((f) => the(f)).join(' and '), r = await ask(`<h2>${TOWNS[from.town].name} would stand empty</h2>
+    const who = [...new Set(th.map((x) => (x.army >= 0 && R.armyById(state, x.army)?.band && `the ${R.armyById(state, x.army).band.name}`) || the(x.f)))].join(' and '), r = await ask(`<h2>${TOWNS[from.town].name} would stand empty</h2>
       <p class="sub">These are the last units in ${TOWNS[from.town].name}, and ${who} could be at its gates within the season.</p>
       <div class="btns"><button data-r="go" class="primary">March anyway</button><button data-r="stay">Stay your hand</button></div>`);
     return r === 'go';

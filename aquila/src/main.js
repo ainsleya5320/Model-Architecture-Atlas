@@ -42,7 +42,7 @@ async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
   const side = (units, f) => {
     const seen = {};
-    return { name: f === PLAYER ? FACTIONS[f].name : R.armyById(campaign.state, attacking ? ctx.defArmy : ctx.attArmy)?.band?.name || FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], by = u.merc || u.kind, n = (seen[by] = (seen[by] || 0) + 1); return { ref: u, leader: u === R.generalIn(units) ? u.gen.name : null, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, nerve: QUIRKS[u.quirk]?.nerve || 0, name: u.merc ? `${u.merc}${n > 1 ? ' ' + (NUMERAL[n - 1] || n) : ''}` : `${k.short} ${NUMERAL[n - 1] || n}`, look: u.merc || f === REBELS ? hiredLook(u.kind, f) : LOOKS[f], fury: !!k.fury }; }) };
+    return { name: f === REBELS && ctx.band ? ctx.band : FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], by = u.merc || u.kind, n = (seen[by] = (seen[by] || 0) + 1); return { ref: u, leader: u === R.generalIn(units) ? u.gen.name : null, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, nerve: QUIRKS[u.quirk]?.nerve || 0, name: u.merc ? `${u.merc}${n > 1 ? ' ' + (NUMERAL[n - 1] || n) : ''}` : `${k.short} ${NUMERAL[n - 1] || n}`, look: u.merc || f === REBELS ? hiredLook(u.kind, f) : LOOKS[f], fury: !!k.fury }; }) };
   };
   const mine = side(attacking ? ctx.att : ctx.def, PLAYER), theirs = side(attacking ? ctx.def : ctx.att, attacking ? ctx.defender : ctx.attacker);
   // what each side's position and commander are worth to its men's nerve

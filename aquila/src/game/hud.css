@@ -134,3 +134,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #foe .bar { height: 7px; background: rgba(16, 11, 8, 0.72); border: 1px solid rgba(194, 80, 60, 0.65); }
 #foe .bar i { display: block; height: 100%; background: #a93a28; transition: width 0.15s; }
 #hud.duel #feed { top: 88px; }
+/* the start and pause cards: whatever the size of the window, the buttons are in it, and the help scrolls if it has to */
+#overlay .card { box-sizing: border-box; max-height: 96vh; overflow: auto; } #overlay .card:not(.report) { width: min(900px, 95vw); }
+#helpbox { max-height: calc(96vh - 290px); min-height: 90px; overflow: auto; margin-bottom: 18px; } #helpbox #help { margin-bottom: 0; }
+@media (max-height: 820px) { #overlay .card { padding: 16px 30px 14px; } #overlay .card h1 { font-size: 32px; } #overlay .card .sub { margin-bottom: 10px; } #help { font-size: 13px; line-height: 1.35; } #help th, #help td { padding-top: 2px; padding-bottom: 2px; } #helpbox { max-height: calc(96vh - 215px); } }

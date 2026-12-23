@@ -28,6 +28,12 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, 
   or abuse, and there are people in Rome who keep count.
 - **Raiders.** Every command has a border, and bands come over it: they sit on a road near one of your towns, live off
   it and help themselves to the war chest, and go home after three seasons unless you catch them.
+- **The Senate floor.** Laws come up for debate while you are in Rome. Six groups of senators, three hundred seats, are for,
+  against or undecided. Pick a side (or stay away), speak three times, call in friends, and be answered by whoever leads the other side. Then they divide.
+- **Plots.** Rivals who dislike you enough start things: slander, a client bought, a friend turned, stolen papers, debts called in, a knife.
+  You may be warned in time, and you can start something yourself.
+- **Ambitions.** You can set yourself an aim with a date on it. Keeping it pays; missing it is noticed.
+- **A name.** What you choose in scenes adds up, and in the end people call you something for it, with its uses and its price.
 - **Triumphs.** A propraetor or proconsul who has killed 160 of the enemy and taken a town (or 300 without one) may ask for one.
 - **Two reputations.** Auctoritas is what the Senate thinks of you, popularity what the crowd does.
   Most things that please one annoy the other. A third number is how far your soldiers are yours.
@@ -44,10 +50,12 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, 
 - A war that nobody can win is ended by treaty, and a man who lives past sixty may not live much longer. There are eight endings.
 - Scenes with choices come up as you go, and six moments are played as cut scenes.
 
-The rules are in `src/career/career.js`, the scenes in `scenes.js`, the cast in `people.js`; none of
+The rules are in `src/career/career.js`, the debates in `floor.js`, plots, ambitions and names in `intrigue.js`, the scenes in
+`scenes.js` and `more.js`, the cast in `people.js`; none of
 them touch the screen. `ui.js` draws the pages, `theatre.js`, `places.js`, `villa.js` and `cast.js`
 build and light the rooms and people behind them, and `walk.js` is the walk through the house.
-A career is saved apart from the old campaign.
+A career is saved apart from the old campaign. `node tools/career-test.mjs` plays whole lives, and `node tools/scenes-test.mjs`
+tries every choice in the later scenes and every law from both sides.
 
 ## The campaign
 

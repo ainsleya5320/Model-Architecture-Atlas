@@ -74,7 +74,7 @@ const PEOPLE = {
 // a skin is one of MakeHuman's, warmed or browned: [file, how much of each colour]
 const SKINS = {
   young: ['young_caucasian_male', [0.93, 0.86, 0.8]], young2: ['young_caucasian_male2', [0.97, 0.9, 0.84]], mid: ['middleage_caucasian_male', [0.93, 0.85, 0.77]], old: ['old_caucasian_male', [0.95, 0.87, 0.8]], ruddy: ['old_caucasian_male', [0.97, 0.84, 0.77]], ruddy2: ['middleage_caucasian_male', [0.98, 0.82, 0.74]],
-  dark: ['young_caucasian_male', [0.78, 0.66, 0.55]], african: ['young_african_male', [1, 0.97, 0.92]], fyoung: ['young_caucasian_female', [1, 0.94, 0.89]], fyoung2: ['young_caucasian_female2', [0.94, 0.85, 0.77]], fmid: ['middleage_caucasian_female', [0.97, 0.89, 0.82]], fold: ['old_caucasian_female', [0.96, 0.88, 0.81]],
+  dark: ['young_caucasian_male', [0.78, 0.66, 0.55]], african: ['young_african_male_bare', [1.12, 1.08, 1.03]], fyoung: ['young_caucasian_female', [1, 0.94, 0.89]], fyoung2: ['young_caucasian_female2', [0.94, 0.85, 0.77]], fmid: ['middleage_caucasian_female', [0.97, 0.89, 0.82]], fold: ['old_caucasian_female', [0.96, 0.88, 0.81]],
 };
 
 // ---------- what is kept of the skin ----------

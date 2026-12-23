@@ -20,6 +20,9 @@ import dryNor from './assets/terrain_dry_nor.jpg?url';
 import groundRough from './assets/terrain_rough.jpg?url';
 import treesCol from './assets/trees_col.webp?url';
 import treesNor from './assets/trees_nor.webp?url';
+import cast from './assets/cast.bin?url';
+import clothes from './assets/clothes.bin?url';
+import civic from './assets/civic.glb?url';
 import sounds from './assets/sounds.mp3?url';
 
-export const ASSETS = { soldier, body, skinCol, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, sounds };
+export const ASSETS = { soldier, body, skinCol, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, sounds, cast, clothes, civic };

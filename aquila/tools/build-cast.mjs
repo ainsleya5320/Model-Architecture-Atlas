@@ -120,6 +120,18 @@ for (const [id, who] of Object.entries(PEOPLE)) {
   e.at.skin = store(i16(skin)); e.at.eyes = fit(part('eyes', 'eyes_low-poly')); e.at.lash = fit(part('lash', 'eyelashes_eyelashes01')); e.at.brow = fit(part(e.brows, `eyebrows_eyebrow${String(who.brows).padStart(3, '0')}`)); e.at.hair = fit(part(who.hair, 'hair_' + HAIR[who.hair]));
   out.meta.people[id] = e;
 }
+// ---------- what the faces can do: how far each point moves, the same for everybody ----------
+const EX = 'expression/units/caucasian/', FACE = {
+  blink: { 'eye-left-closure': 1, 'eye-right-closure': 1 }, talk: { 'mouth-open': 0.75, 'mouth-part-later': 0.25 }, smile: { 'mouth-corner-puller': 0.8, 'eye-left-slit': 0.25, 'eye-right-slit': 0.25 },
+  frown: { 'eyebrows-left-down': 0.9, 'eyebrows-right-down': 0.9, 'mouth-depression': 0.4, 'mouth-compression': 0.4 }, grief: { 'eyebrows-left-inner-up': 1, 'eyebrows-right-inner-up': 1, 'mouth-depression': 0.8, 'eye-left-slit': 0.3, 'eye-right-slit': 0.3 }, wonder: { 'eyebrows-left-up': 0.9, 'eyebrows-right-up': 0.9, 'eye-left-opened-up': 0.5, 'eye-right-opened-up': 0.5 },
+};
+out.meta.move = 0.05 / 32767; out.meta.faces = {};
+for (const [name, units] of Object.entries(FACE)) {
+  const a = shape(PEOPLE.hero0.mix), b = shape({ ...PEOPLE.hero0.mix, ...Object.fromEntries(Object.entries(units).map(([k, v]) => [EX + k, v])) }), e = (out.meta.faces[name] = {});
+  const put = (part, A, B, n, scale) => { const id = [], d = []; for (let i = 0; i < n; i++) { const m = [0, 1, 2].map((k) => (B[i * 3 + k] - A[i * 3 + k]) * scale); if (Math.hypot(...m) > 0.00015) { id.push(i); d.push(...m.map((v) => Math.max(-32767, Math.min(32767, Math.round(v / out.meta.move))))); } } if (id.length) e[part] = [store(Uint16Array.from(id)), store(Int16Array.from(d))]; };
+  const S = 0.104, A = new Float32Array(verts.length * 3), B = new Float32Array(verts.length * 3); verts.forEach((v, i) => { for (let k = 0; k < 3; k++) { A[i * 3 + k] = a[v * 3 + k]; B[i * 3 + k] = b[v * 3 + k]; } }); put('skin', A, B, verts.length, S);
+  for (const part of Object.keys(packs)) if (/^(lash|brow)/.test(part)) put(part, worn(a, packs[part]), worn(b, packs[part]), packs[part].meta.vertexCount, S);
+}
 // ---------- pictures ----------
 const tex = async (key, img, quality = 80) => { const b = await img.webp({ quality, alphaQuality: 85 }).toBuffer(); out.meta.textures[key] = store(new Uint8Array(b)); console.log(' ', key, (b.length / 1024).toFixed(0) + ' KB'); };
 for (const key of new Set(Object.values(PEOPLE).map((w) => w.skin))) {

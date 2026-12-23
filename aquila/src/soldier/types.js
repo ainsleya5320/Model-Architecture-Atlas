@@ -70,7 +70,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     || (!rome && y < 0.12)
     || (def.bare ? /^spine/.test(bone) && y < 1.0 : (/^(spine_0[123]|pelvis|neck_01)$/.test(bone) || (/^(clavicle|upperarm)/.test(bone) && Math.abs(x) < sleeve - 0.035)));
   addBody(mb, covered, { bowHand: def.bow });
-  addHead(mb, rig.head);
+  if (!opts.headless) addHead(mb, rig.head); // (the people of the career bring heads of their own)
 
   if (rome) {
     // under mail only the ends of the tunic show; the rest is left out, or it pushes through when he moves
@@ -96,9 +96,9 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     kit.shoes(mb);
     kit.scabbard(mb, { side: 1, length: def.sword === 'knife' ? kit.KNIFE : 0.8, sword: def.sword });
   }
-  if (def.helmet) kit.helmet(mb, def.helmet); else if (def.hair) kit.hair(mb, def.hair);
-  if (def.beard) kit.beard(mb, def.beard);
-  if (def.moustache) kit.moustache(mb, { color: def.moustache });
+  if (def.helmet) kit.helmet(mb, def.helmet); else if (def.hair && !opts.headless) kit.hair(mb, def.hair);
+  if (def.beard && !opts.headless) kit.beard(mb, def.beard);
+  if (def.moustache && !opts.headless) kit.moustache(mb, { color: def.moustache });
 
   const sm = onBoneBasis(rig, 'hand_l', s.pos, s.x, s.y, s.z);
   if (def.bow) { // in his hand, or over his shoulder when it has come to knives

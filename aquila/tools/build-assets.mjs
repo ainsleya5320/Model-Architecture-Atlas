@@ -28,8 +28,10 @@ const rename = (n) =>
         .replace(/^foot\.(L|R)$/, (m, s) => 'foot_' + side(s))
         .replace(/^toe\.(L|R)$/, (m, s) => 'ball_' + side(s));
 
+const CIVIC = process.argv.includes('--civic'); // how people stand, sit and talk at home, for the career (src/assets/civic.glb)
 const KEEP = process.argv.includes('--all')
   ? null
+  : CIVIC ? new Set(['Idle_Loop', 'Idle_Talking_Loop', 'Idle_Torch_Loop', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Sitting_Enter', 'Sitting_Exit', 'Idle_FoldArms_Loop', 'Idle_No_Loop', 'Yes', 'Walk_Formal_Loop', 'Walk_Loop', 'Walk_Carry_Loop', 'Jog_Fwd_Loop', 'Fixing_Kneeling', 'Interact', 'Consume', 'Death01', 'Spell_Simple_Idle_Loop', 'Idle_Rail_Loop', 'Idle_Rail_Call', 'Hit_Chest', 'Punch_Cross'])
   : new Set([
       // UAL1
       'Idle_Loop', 'Walk_Loop', 'Walk_Formal_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Death01', 'Hit_Chest', 'Hit_Head',
@@ -89,9 +91,10 @@ for (const sc of scenes.slice(1)) {
   sc.dispose();
 }
 for (const n of root.listNodes()) if (!baseNodes.has(n.getName()) || ![...baseNodes.values()].includes(n)) n.dispose();
-await base.transform(prune(), dedup(), unpartition());
+if (CIVIC) for (const m of root.listMeshes()) m.dispose();
+await base.transform(prune({ keepLeaves: CIVIC }), dedup(), unpartition());
 
-const out = process.argv.includes('--all') ? 'assets-src/all-clips.glb' : 'src/assets/soldier.glb';
+const out = process.argv.includes('--all') ? 'assets-src/all-clips.glb' : CIVIC ? 'src/assets/civic.glb' : 'src/assets/soldier.glb';
 await io.write(out, base);
 const fs = await import('node:fs');
 console.log(out, (fs.statSync(out).size / 1e6).toFixed(2) + ' MB', 'clips:', base.getRoot().listAnimations().map((a) => a.getName()).join(' '));

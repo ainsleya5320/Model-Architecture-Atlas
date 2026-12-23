@@ -3,18 +3,21 @@
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { buildSoldierGeometry } from './types.js';
-import { makeSoldierMaterial, STOWED } from './material.js';
+import { makeSoldierMaterial, STOWED, LOOSE_CLOTH } from './material.js';
+import { BREEZE } from '../world/bounce.js';
 
 const LOD_RATIO = [0.6, 0.255, 0.12];
 export const LOD_BUDGET = [26, 110]; // how many soldiers may use the best and the middle detail level at once
+const PACE = 9; // metres a second at which cloth streams straight out
 export const LOD_DIST = [10, 30]; // metres: best detail inside the first, lowest beyond the second
 
-const SKIN_PARS = `
+const SKIN_PARS = LOOSE_CLOTH + `
+  uniform vec3 uBreeze;
   uniform highp sampler2D animTex;
   attribute vec4 skinIndex; attribute vec4 skinWeight;
   attribute vec4 iPosYaw;   // x, y, z, yaw
   attribute vec4 iAnim;     // row A, row B, blend, height scale + 4 x what he has put away (see STOWED)
-  attribute vec4 iWear;       // dirt, blood, then roll and pitch about his feet, in radians: a horse leaning into a turn or standing on a slope
+  attribute vec4 iWear;       // dirt + 2 x how fast he goes (in 63rds), blood + 2 x how far his head is turned (31 for not at all, in steps of 0.04), then roll and pitch about his feet, in radians: a horse leaning into a turn or standing on a slope
   #ifndef CROWD_DEPTH
     attribute vec4 iWas, iWasAnim; // place and pose a frame ago (row A, row B, blend, and whether the pose is worth working out)
   #endif
@@ -40,6 +43,13 @@ const SKIN_PARS = `
     }
     return inst;
   }
+  uniform vec4 uHead; // which bones are his head and neck, and where they join (y, z)
+  /** Turns his head on his neck, before anything else moves him. */
+  void faceAbout(inout vec3 p, inout vec3 n) {
+    float a = (floor(iWear.y * 0.5) - 31.0) * 0.04; if (a == 0.0) return;
+    vec4 h = vec4(equal(skinIndex, vec4(uHead.x))) + 0.5 * vec4(equal(skinIndex, vec4(uHead.y))); a *= dot(h, skinWeight); if (a == 0.0) return;
+    float c = cos(a), s = sin(a), z = p.z - uHead.w; p.xz = vec2(c * p.x + s * z, c * z - s * p.x + uHead.w); n.xz = vec2(c * n.x + s * n.z, c * n.z - s * n.x);
+  }
   mat4 crowdPose;
   mat4 crowdMat() {
     mat4 m = poseMat(iAnim.x);
@@ -64,11 +74,11 @@ function patchSkinning(mat, uniforms, far, depth = false) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, renderer) => {
     prev?.(sh, renderer);
-    sh.uniforms.animTex = uniforms.animTex;
+    sh.uniforms.animTex = uniforms.animTex; sh.uniforms.uBreeze = BREEZE; sh.uniforms.uHead = uniforms.uHead;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + (far ? '#define CROWD_FAR\n' : '') + (depth ? '#define CROWD_DEPTH\n' : '') + SKIN_PARS)
-      .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat();\n' : '') + '#include <begin_vertex>\n{ float worn = ' + STOWED('floor(iAnim.w * 0.25)') + '; ' + (depth ? '' : 'wasAt = vec4(crowdWas(position).xyz * worn, 1.0); ') + 'transformed = (crowdM * vec4(transformed, 1.0)).xyz * worn; }');
-    if (!depth) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 crowdM = crowdMat();\nobjectNormal = normalize(mat3(crowdM) * objectNormal);');
+      .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat(); vec3 facing = vec3(0.0);\n' : '') + '#include <begin_vertex>\n{ ' + (depth ? 'faceAbout(transformed, facing);' : 'transformed = turned;') + ' float worn = ' + STOWED('floor(iAnim.w * 0.25)') + '; ' + (depth ? '' : 'wasAt = vec4(crowdWas(turned).xyz * worn, 1.0); ') + 'transformed = (crowdM * vec4(transformed, 1.0)).xyz * worn;\n' + ('float lw = looseOf(held); if (lw > 0.01) { vec3 blown = looseTo(lw, vec3(sin(iPosYaw.w), 0.0, cos(iPosYaw.w)), uBreeze, floor(iWear.x * 0.5) / 63.0, iPosYaw.x * 0.7 + iPosYaw.z * 0.9); transformed += blown; ' + (depth ? '' : 'wasAt.xyz += blown; ') + '} }'));
+    if (!depth) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 crowdM = crowdMat(); vec3 turned = position; faceAbout(turned, objectNormal);\nobjectNormal = normalize(mat3(crowdM) * objectNormal);');
   };
   const key = mat.customProgramCacheKey?.() ?? mat.type;
   mat.customProgramCacheKey = () => key + ':crowd' + (far ? 'F' : 'N');
@@ -95,11 +105,12 @@ export class Crowd {
   constructor(rig, maps, bake, types) {
     this.group = new THREE.Group();
     this.bake = bake;
-    this.uniforms = { animTex: { value: bake.texture } };
+    const neck = new THREE.Vector3().setFromMatrixPosition(rig.boneMat.neck_01);
+    this.uniforms = { animTex: { value: bake.texture }, uHead: { value: new THREE.Vector4(rig.boneIndex.Head, rig.boneIndex.neck_01, neck.y, neck.z) } };
     this.sets = {};
     this.camPos = new THREE.Vector3();
     this.queue = []; this.n = 0;
-    this.who = -1; this.turn = 0; this.past = new Float32Array(4096 * 7); this.seen = new Int32Array(4096).fill(-9); // place and pose of each man and horse a frame ago
+    this.who = -1; this.turn = 0; this.past = new Float32Array(4096 * 7); this.seen = new Int32Array(4096).fill(-9); this.pace = new Float32Array(4096); this.look = 0; this.dt = 0; // place and pose of each man and horse a frame ago
     const depthNear = patchSkinning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.uniforms, false, true);
     const depthFar = patchSkinning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.uniforms, true, true);
     const matNear = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, false);
@@ -130,25 +141,31 @@ export class Crowd {
 
   static async ready() { await MeshoptSimplifier.ready; }
 
-  begin(camera) {
+  /** time: the battle's clock, by which cloth and hair blow about. */
+  begin(camera, time = 0) {
+    this.dt = Math.max(0, Math.min(0.1, time - BREEZE.value.z)); BREEZE.value.z = time;
     camera.getWorldPosition(this.camPos);
     this.n = 0; this.turn++; this.who = -1;
   }
 
-  /** Queues one soldier for this frame. Set `who` first to a number of his own (0 to 4095), by which he is known from one frame to the next. tint: { cloth, accent, skin } as [r,g,b] linear, and face: which of the faces (0 if left out). stow: what he has put away. */
+  /** Queues one soldier for this frame. Set `who` first to a number of his own (0 to 4095), by which he is known from one frame to the next. tint: { cloth, accent, skin } as [r,g,b] linear, and face: which of the faces (0 if left out). Set `look` first to turn his head, in radians to his left: it lasts for the one call. stow: what he has put away. */
   add(type, x, y, z, yaw, rowA, rowB, blend, scale, tint, stow = 0, dirt = 0, blood = 0, roll = 0, pitch = 0) {
     const dx = x - this.camPos.x, dz = z - this.camPos.z, d2 = dx * dx + dz * dz;
     if (d2 < 0.8 && Math.abs(y + 1 - this.camPos.y) < 1.6 && scale > 0.6) return; // a man the camera is standing inside would only block the view
     const i = this.n++;
     if (i >= this.queue.length) this.queue.push({});
     const q = this.queue[i];
-    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who;
+    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who; q.look = this.look; this.look = 0;
   }
 
   /** Sorts the queue by distance and hands out detail levels: a budget for each level as well as a range. */
   end() {
     const list = this.queue.slice(0, this.n).sort((p, q) => p.d2 - q.d2);
     for (const s of Object.values(this.sets)) for (const l of s.lods) l.n = 0;
+    if (this.dt > 0) for (const q of list) if (q.who >= 0) { // how fast each is going, eased, so that his cloth takes a moment to stream out and to fall
+      const h = q.who * 7, P = this.past, go = this.seen[q.who] === this.turn - 1 ? Math.min(1, Math.hypot(q.x - P[h], q.z - P[h + 2]) / this.dt / PACE) : 0;
+      this.pace[q.who] += (go - this.pace[q.who]) * Math.min(1, this.dt * 3);
+    }
     const near2 = LOD_DIST[0] ** 2, mid2 = LOD_DIST[1] ** 2;
     let tris = 0;
     for (let r = 0; r < list.length; r++) {
@@ -160,7 +177,7 @@ export class Crowd {
       let o = i * 4;
       a.posYaw.array[o] = q.x; a.posYaw.array[o + 1] = q.y; a.posYaw.array[o + 2] = q.z; a.posYaw.array[o + 3] = q.yaw;
       a.anim.array[o] = q.rowA; a.anim.array[o + 1] = q.rowB; a.anim.array[o + 2] = q.blend; a.anim.array[o + 3] = q.scale + q.stow * 4;
-      a.wear.array[o] = q.dirt; a.wear.array[o + 1] = q.blood; a.wear.array[o + 2] = q.roll; a.wear.array[o + 3] = q.pitch;
+      a.wear.array[o] = q.dirt + 2 * Math.round(63 * (q.who >= 0 ? this.pace[q.who] : 0)); a.wear.array[o + 1] = q.blood + 2 * Math.max(0, Math.min(62, 31 + Math.round(q.look * 25))); a.wear.array[o + 2] = q.roll; a.wear.array[o + 3] = q.pitch;
       const h = q.who * 7, known = q.who >= 0 && this.seen[q.who] === this.turn - 1, P = this.past, w = a.was.array, wa = a.wasAnim.array;
       if (known) { w[o] = P[h]; w[o + 1] = P[h + 1]; w[o + 2] = P[h + 2]; w[o + 3] = P[h + 3]; wa[o] = P[h + 4]; wa[o + 1] = P[h + 5]; wa[o + 2] = P[h + 6]; wa[o + 3] = li === 0 ? 1 : 0; }
       else { w[o] = q.x; w[o + 1] = q.y; w[o + 2] = q.z; w[o + 3] = q.yaw; wa[o + 3] = 0; }

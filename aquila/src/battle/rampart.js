@@ -27,8 +27,8 @@ const SPAN = 1.6; // the level part of a tower's way in: its upper floor and the
 export function makeRampart({ walls, gate, half, breach = 0, works = null, defences = null, seed = 1 }) {
   const stone = walls >= 2;
   const R = stone
-    ? { stone, H: 5.6, d0: -1.1, d1: 2.7, B: 8, run: 2.0, Rx: 5.6, pace: 0.43, cap: 3, guard: 1 }
-    : { stone, H: 2.4, d0: 0.25, d1: 2.85, B: 4, run: 1.0, Rx: 3.5, pace: 0.5, cap: 2, guard: 1.7 } // (guard: how well a man coming over can cover himself, against the usual for a ladder);
+    ? { stone, H: 5.6, d0: -1.1, d1: 2.7, B: 8, run: 2.0, Rx: 5.6, pace: 0.43, cap: 3, guard: 0.25, few: 8 }
+    : { stone, H: 2.4, d0: 0.25, d1: 2.85, B: 4, run: 1.0, Rx: 3.5, pace: 0.5, cap: 2, guard: 1.7, few: 5 } // (few: how many of the garrison press in on one man at a time; guard: how well a man coming over can cover himself, against the usual for a ladder);
   R.walls = walls; R.half = half; R.gate = gate; R.breach = breach;
   // ladders either side of the gate, where the best of the garrison stands: a palisade is low enough to be rushed in more places
   R.slope = Math.hypot(R.run, R.H) / R.H; // metres of ladder for each metre of height

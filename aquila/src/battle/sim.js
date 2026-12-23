@@ -658,7 +658,7 @@ export class Battle {
         // in formation, do not step further from the slot than the leash allows
         if (u.order !== 'charge') { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
         maxSpeed = u.order === 'charge' ? (d > 5 ? st.speed : 2.6) : 2.2;
-        if (d < 6 && d > stand + 0.3 && !this.rampart) { const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
+        if (d < 6 && d > stand + 0.3 && (!this.rampart || (a.in && a.team === this.home && t.claims > this.rampart.few))) { /* (on a wall the first few of the garrison press in on a man who has got up, and the rest hang back) */ const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
       }
     }
     if (!engaging && a.bearer && !this.rampart && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
@@ -904,12 +904,13 @@ export class Battle {
       const l = R.lanes[a.via], foot = l.foot, dx = Math.abs(a.x - l.x);
       o.x = l.x;
       if (!ain) {
-        // the next man up goes to the foot and on; the rest wait their turn in a file two abreast behind him
+        // the next man up goes to the foot and on; the rest wait their turn behind him
         const k = a.isPlayer ? 0 : (a.q ?? 8) + (l.up ? 0 : 1);
         if (a.ladder != null) o.z = Z(R.d0 + 1.6); // on it: up and over
         else if (k === 0) o.z = l.up && dx < 0.5 && da > foot - 1.3 ? Z(foot + 0.2) : Z(foot - 0.6); // onto the bottom rung when there is room (not on past it, under the ladder)
-        else if (l.tower) o.z = Z(foot - 0.75 - Math.min(12, k) * 0.8); // (two files stand side by side here already)
-        else { o.x = l.x + (k % 2 ? -0.5 : 0.5); o.z = Z(foot - 0.75 - Math.min(8, Math.ceil(k / 2)) * 0.95); }
+        else if (l.tower) { const s = R.lanes.some((q) => q.tower && q !== l && Math.abs(q.x - l.x) < 2 && q.x < l.x) ? 1 : -1; o.x = l.x + s * ((k - 1) % 2) * 1.05; o.z = Z(foot - 0.75 - Math.min(16, Math.ceil(k / 2)) * 1.05); } // (two ladders stand side by side in it, each with a file of its own)
+        else if (k <= 4) { o.x = l.x + (k % 2 ? -0.5 : 0.5); o.z = Z(foot - 0.75 - Math.ceil(k / 2) * 0.95); }
+        else { const j = k - 5, row = Math.floor(j / 4); o.x = l.x + ((j % 4) - 1.5) * 1.05 + (row % 2) * 0.3; o.z = Z(foot - 3.7 - Math.min(12, row) * 1.1); } // farther back they stand four abreast
       }
       else { a.descend = true; o.z = dx < 0.35 && da < R.d0 + 1.4 ? Z(foot - 3) : Z(R.d0 + 0.9); }
     } else {
@@ -1296,9 +1297,15 @@ export class Battle {
     a.yaw = wrap(a.yaw + clamp(wrap(face - a.yaw), -turn, turn));
   }
 
+  /** How much of his full room a man takes near a wall: none in the crush about it, all of it well clear on either side. */
+  elbowRoom(a) {
+    const R = this.rampart, d = this.depth(a.z), out = a.in && a.y > 0.8 ? 0 : Math.max(R.d0 - R.run - d, d - R.d1) - 1.5;
+    return a.climb > 0 ? 0 : clamp(out / 2, 0, 1);
+  }
+
   /** How hard the neighbours are shouldering this one aside (each body has a radius; a horse's is larger). */
   crowding(a, out = this._push || (this._push = { x: 0, z: 0, cx: 0, cz: 0 })) {
-    let px = 0, pz = 0, cx = 0, cz = 0;
+    let px = 0, pz = 0, cx = 0, cz = 0; const R = this.rampart;
     this.near(a.x, a.z, a.mounted ? 2.4 : this.hasMounted ? 1.65 : a.r + 0.64, (b, d2) => {
       if (b === a || Math.abs(b.y - a.y) > 1.5) return; // (on a ladder, or on the wall above)
       if (a.mounted || b.mounted) {
@@ -1318,7 +1325,8 @@ export class Battle {
         return;
       }
       const dd = Math.sqrt(d2), afoot = dd > 1e-3, ux = afoot ? (a.x - b.x) / dd : 0, uz = afoot ? (a.z - b.z) / dd : 0;
-      const min = afoot && !this.rampart ? (girth(a, ux, uz) + girth(b, ux, uz)) * (b.team === a.team ? 1 : BODY.foe) : (a.r + b.r) * (b.team === a.team ? 1 : 1.18);
+      const foe = b.team !== a.team, slim = (a.r + b.r) * (foe ? 1.18 : 1), k0 = R && afoot ? this.elbowRoom(a) : 1; // (they squeeze up at the foot of a wall and on top of it, or nobody would ever get over)
+      const min = !afoot || k0 <= 0 ? slim : slim + ((girth(a, ux, uz) + girth(b, ux, uz)) * (foe ? BODY.foe : 1) - slim) * k0;
       if (dd >= min) return;
       if (afoot) { const m = (min - dd) * (b.isPlayer ? 0.8 : a.isPlayer ? 0.2 : 0.5); cx += ux * m; cz += uz * m; }
       const k = (min - dd) / min;

@@ -13,6 +13,7 @@ export class MeshBuilder {
     this.rig = rig;
     this.pos = []; this.nor = []; this.uv = []; this.si = []; this.sw = []; this.tint = []; this.col = []; this.held = []; this.idx = [];
     this.wash = null; // a colour laid over the metal of what is added next (gilding, silver)
+    this.loose = 0; this.sway = []; // how freely what is added next swings: 0 for what is fast to him, 1 for the end of a flag (see LOOSE_CLOTH in material.js)
     this.hold = 0; // what the vertices added next belong to: see HELD
   }
   get count() { return this.pos.length / 3; }
@@ -25,7 +26,7 @@ export class MeshBuilder {
     let sum = 0;
     for (let k = 0; k < 4; k++) sum += bones[k]?.[1] ?? 0;
     for (let k = 0; k < 4; k++) { this.si.push(bones[k]?.[0] ?? 0); this.sw.push((bones[k]?.[1] ?? 0) / (sum || 1)); }
-    this.tint.push(tint[0], tint[1], tint[2]); this.held.push(this.hold);
+    this.tint.push(tint[0], tint[1], tint[2]); this.held.push(this.hold); this.sway.push(this.loose);
     this.col.push(color[0] ** 2.2, color[1] ** 2.2, color[2] ** 2.2); // given as sRGB, stored linear
     return i;
   }
@@ -127,7 +128,7 @@ export class MeshBuilder {
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
     g.setAttribute('tintMask', new THREE.Float32BufferAttribute(this.tint, 3));
-    g.setAttribute('held', new THREE.Float32BufferAttribute(this.held, 1));
+    g.setAttribute('held', new THREE.Float32BufferAttribute(this.held.map((h, i) => h + Math.max(0, Math.min(1, this.sway[i])) * 0.45), 1));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setIndex(this.idx);
     g.computeBoundingSphere();

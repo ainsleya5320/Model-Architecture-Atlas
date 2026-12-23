@@ -110,7 +110,7 @@ export async function loadHorse(url = ASSETS.horse) {
   for (let t = 0; t < coarse.length; t += 3) { const [i, j, k] = coarse.slice(t, t + 3), ij = half(i, j), jk = half(j, k), ki = half(k, i); fine.push(i, ij, ki, ij, j, jk, ki, jk, k, ij, jk, ki); }
 
   const skin = mb.pos.slice(), cast = caster(skin, fine, mb), hide = caster(skin, fine.filter((_, i) => corner[coarse[Math.floor(i / 12) * 3]].kind === 'hide'), mb);
-  const cloth = added(mb, () => saddle(mb, cast)), tack = added(mb, () => { bridle(mb, cast); harness(mb, hide); }), hair = added(mb, () => locks(mb, cast));
+  const cloth = added(mb, () => saddle(mb, cast)), tack = added(mb, () => { bridle(mb, cast); harness(mb, hide); }), hair = added(mb, () => locks(mb, cast, skin.length / 3));
   mb.idx = [...fine, ...cloth, ...tack, ...hair];
   const geometry = mb.toGeometry();
   geometry.userData.lods = [mb.idx, [...coarse, ...cloth, ...tack, ...hair], [...coarse, ...cloth]].map((l) => new THREE.BufferAttribute(new Uint32Array(l), 1));
@@ -287,13 +287,14 @@ function harness(mb, cast) {
 const TRUNK = (y, z) => Math.min(...y) > 1.5 && Math.max(...y) < 3.9 && Math.max(...z) < 2.2;
 
 /** Mane, forelock and tail: tapering locks laid over the model's own solid ones. */
-function locks(mb, cast) {
+function locks(mb, cast, body) {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   // line: [{ p, n, w }], side: which way the lock is broad
   const lock = (line, side, width) => {
-    const base = mb.count, N = line.length, tone = 0.7 + rnd() * 0.75, u0 = rnd() * 0.7, p = new V3(), nn = new V3();
-    line.forEach((q, i) => { const t = i / (N - 1), w = width * 0.5 * (t > 0.99 ? 0.06 : 1 - t * t * 0.75), c = tone * (0.85 + t * 0.3); for (const k of [-1, 1]) { p.copy(q.p).addScaledVector(q.side || side, k * w); nn.copy(q.n).addScaledVector(q.side || side, k * 0.5).normalize(); mb.vertex(p, nn, tileUV('hair', u0 + (k + 1) * 0.12, t * 0.9), q.w, TINT.accent, [c, c, c]); } });
+    const base = mb.count, N = line.length, tone = 0.7 + rnd() * 0.75, wave = rnd() * 0.12, u0 = rnd() * 0.7, p = new V3(), nn = new V3();
+    line.forEach((q, i) => { const t = i / (N - 1), w = width * 0.5 * (t > 0.99 ? 0.04 : 1 - t ** 1.6 * 0.86), c = tone * (0.85 + t * 0.3); mb.loose = q.loose ?? (0.16 + wave) * t * t; for (const k of [-1, 1]) { p.copy(q.p).addScaledVector(q.side || side, k * w); nn.copy(q.n).addScaledVector(q.side || side, k * 0.5).normalize(); mb.vertex(p, nn, tileUV('hair', u0 + (k + 1) * 0.12, t * 0.9), q.w, TINT.accent, [c, c, c]); } });
     for (let i = 0; i < N - 1; i++) { const r = base + i * 2; mb.quad(r, r + 1, r + 3, r + 2); }
+    mb.loose = 0;
   };
   const axis = (t) => new V3(0, 2.95 + 1.3 * t, 1.42 + 1.12 * t), back = new V3(0, 0.63, -0.78), along = new V3(0, 0.78, 0.63), X = new V3(1, 0, 0);
   for (let i = 0; i < 46; i++) {
@@ -314,17 +315,25 @@ function locks(mb, cast) {
   }
   const names = ['Tail1', 'Tail2', 'Tail3', 'Tail4', 'Tail5', 'Tail6', 'Tail7'], J = names.map((k) => mb.rig.bones[mb.rig.boneIndex[k]].getWorldPosition(new V3()));
   const curve = new THREE.CatmullRomCurve3(J), end = J[6].clone(), tail = (y, z) => Math.max(...z) < -1.35;
-  for (let i = 0; i < 40; i++) {
-const f = (i / 39 - 0.5) * 3.5 + rnd() * 0.1, t0 = 0.16 + rnd() * 0.44, run = 0.4 + rnd() * 0.32, line = [], flare = 0.04 + rnd() * 0.06; // over the top and sides: strands beneath would bunch at the dock when the tail flies
+  for (let i = 0; i < 62; i++) {
+    const deep = i % 3 === 2 ? 0.62 : 1, f = ((i * 0.618) % 1 - 0.5) * 3.7, t0 = 0.12 + rnd() * 0.46, run = 0.42 + rnd() * 0.5, free = 0.7 + rnd() * 0.6, line = [], flare = 0.04 + rnd() * 0.06; // over the top and sides: strands beneath would bunch at the dock when the tail flies
     for (let k = 0; k <= 6; k++) {
       const g = k / 6, t = t0 + run * g, over = Math.max(0, t - 1), c = curve.getPoint(Math.min(1, t)); if (over) c.copy(end).add(new V3(0, -over * 2.2, 0));
-      const T = curve.getTangent(Math.min(1, t)), dir = new V3().crossVectors(X, T).normalize().multiplyScalar(Math.cos(f)).addScaledVector(X, Math.sin(f)), h = cast(c, dir, { test: tail, reach: 0.45 }), r = h && !over ? h.r + 0.015 + flare * g : line.length ? line[k - 1].r * 0.93 : 0.12;
+      const T = curve.getTangent(Math.min(1, t)), dir = new V3().crossVectors(X, T).normalize().multiplyScalar(Math.cos(f)).addScaledVector(X, Math.sin(f)), h = cast(c, dir, { test: tail, reach: 0.45 }), r = h && !over ? h.r * lerp(1, deep, Math.min(1, t * 2)) + 0.015 + flare * g : line.length ? line[k - 1].r * 0.93 : 0.12;
       const b = Math.min(5.999, Math.min(1, t) * 6), j = Math.floor(b);
-      line.push({ p: c.addScaledVector(dir, r), n: dir, r, side: T.cross(dir).normalize(), w: blend([[mb.bone(names[j]), 1 - (b - j)], [mb.bone(names[j + 1]), b - j]]) });
+      line.push({ loose: Math.min(1, TAIL_LOOSE * t * t * free), p: c.addScaledVector(dir, r), n: dir, r, side: T.cross(dir).normalize(), w: blend([[mb.bone(names[j]), 1 - (b - j)], [mb.bone(names[j + 1]), b - j]]) });
     }
-    lock(line, X, 0.13 + rnd() * 0.05);
+    lock(line, X, 0.085 + rnd() * 0.05);
+  }
+  // the model's own tail is a solid club: it is drawn in to a core for the locks to lie about
+  const pts = Array.from({ length: 41 }, (_, i) => curve.getPoint(i / 40)), q = new V3(), dock = names.map((k) => mb.rig.boneIndex[k]);
+  for (let i = 0; i < body; i++) {
+    if (!dock.includes(mb.si[i * 4])) continue;
+    q.fromArray(mb.pos, i * 3); let k = 0; pts.forEach((c, j) => { if (c.distanceToSquared(q) < pts[k].distanceToSquared(q)) k = j; });
+    const t = k / 40; q.lerp(pts[k], 0.5 * Math.min(1, Math.max(0, t - 0.12) * 3)); mb.pos[i * 3] = q.x; mb.pos[i * 3 + 1] = q.y; mb.pos[i * 3 + 2] = q.z; mb.sway[i] = TAIL_LOOSE * t * t;
   }
 }
+const TAIL_LOOSE = 0.42, lerp = (a, b, k) => a + (b - a) * k;
 
 /** A saddle cloth in the rider's colours, edged with braid, and on it a leather saddle with a horn at each corner. */
 function saddle(mb, cast) {

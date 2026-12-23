@@ -48,6 +48,7 @@ export function tunicSkirt(mb, { top = 1.07, hem = 0.67, flare = 0.05, ease = 0.
       const folds = (0.0085 * Math.sin(th * 11 + 1.6 * Math.sin(th * 2 + 1)) + 0.004 * Math.sin(th * 19 + 2)) * smooth(fall, 0.05, 0.9);
       return Math.max(body, lerp(body, hemR(th), smooth(fall, 0.25, 0.6))) + flare * fall * fall * (1 - 0.35 * smooth(Math.cos(th), 0.3, 1)) + folds;
     },
+    loose: (v, th) => (tile === 'cloth' ? 0.2 : 0.05) * smooth(v, 0.3, 1) * lerp(0.15, 1, smooth(-Math.cos(th), -0.7, 0.4)), // (little in front, or his knees come through)
     weights: (p, t) => {
       if (t > 0.98) return upper(mb)(p);
       const leg = clamp((0.95 - t) / follow, 0, 0.82), l = smooth(p.x, -0.07, 0.07);
@@ -391,7 +392,7 @@ export function helmet(mb, { style = 'imperial', tile = 'steel', crest = null, c
     const across = crest === 'transverse';
     for (const side of [1, -1]) {
       surface(mb, {
-        rows: 3, segs: 14, weights: 'Head', tile: 'hair', color: crestColor, uv: [3, 1], flip: side < 0,
+        rows: 3, segs: 14, weights: 'Head', tile: 'hair', color: crestColor, uv: [3, 1], flip: side < 0, loose: (u, v) => 0.13 * v * v,
         point: (u, v, out) => {
           const a = lerp(-1.15, 1.15, u), k = Math.cos(a), sgn = Math.sin(a);
           const base = across ? shell(sgn > 0 ? Math.PI / 2 : -Math.PI / 2, c.y + ry * k, out) : shell(sgn > 0 ? 0 : Math.PI, c.y + ry * k, out);
@@ -520,7 +521,7 @@ export function standard(mb, matrix, bone, kind = 'eagle') {
   const flag = (y, w, h, tint) => {
     addProp(mb, new THREE.CylinderGeometry(0.011, 0.011, w + 0.06, 6).rotateZ(Math.PI / 2), M([0, y, z]), bone, 'wood', { uvScale: [0.5, 0.1] });
     // hangs with a slight belly so it catches the light
-    surface(mb, { rows: 4, segs: 5, weights: bone, tile: 'cloth', tint, uv: [1.2, 1.4], point: (u, v, out) => out.set((u - 0.5) * w, y - 0.012 - v * h, z + 0.014 + 0.03 * Math.sin(v * 2.6) * Math.sin(u * Math.PI)).applyMatrix4(matrix) });
+    surface(mb, { rows: 6, segs: 6, weights: bone, tile: 'cloth', tint, uv: [1.2, 1.4], loose: (u, v) => 0.75 * v ** 1.4, point: (u, v, out) => out.set((u - 0.5) * w, y - 0.012 - v * h, z + 0.014 + 0.03 * Math.sin(v * 2.6) * Math.sin(u * Math.PI)).applyMatrix4(matrix) });
     for (const sx of [-1, 1]) ball([sx * (w / 2 + 0.03), y, z], [0.03, 0.03, 0.03]);
   };
   if (kind === 'eagle') {
@@ -531,7 +532,7 @@ export function standard(mb, matrix, bone, kind = 'eagle') {
     addProp(mb, new THREE.ConeGeometry(0.012, 0.045, 5).rotateX(Math.PI / 2 + 0.5), M([0, top + 0.155, z + 0.07]), bone, 'bronze', { uvScale: [0.1, 0.1] });
     for (const sx of [1, -1]) surface(mb, { rows: 2, segs: 4, weights: bone, tile: 'bronze', uv: [0.6, 0.4], flip: sx < 0, point: (u, v, out) => out.set(sx * (0.03 + u * 0.24), top + 0.06 + u * 0.15 + (0.5 - v) * 0.13 * (1 - 0.55 * u), z - 0.01 - 0.05 * u * u).applyMatrix4(matrix) });
   } else if (kind === 'boar') {
-    for (let i = 0; i < 3; i++) surface(mb, { rows: 4, segs: 2, weights: bone, tile: 'cloth', tint: TINT.accent, uv: [0.3, 1.2], point: (u, v, out) => out.set((i - 1) * 0.07 + (u - 0.5) * 0.055, top - 0.1 - v * (0.42 + i * 0.07), z + 0.03 + 0.03 * Math.sin(v * 3 + i)).applyMatrix4(matrix) });
+    for (let i = 0; i < 3; i++) surface(mb, { rows: 4, segs: 2, weights: bone, tile: 'cloth', tint: TINT.accent, uv: [0.3, 1.2], loose: (u, v) => 0.95 * v ** 1.3, point: (u, v, out) => out.set((i - 1) * 0.07 + (u - 0.5) * 0.055, top - 0.1 - v * (0.42 + i * 0.07), z + 0.03 + 0.03 * Math.sin(v * 3 + i)).applyMatrix4(matrix) });
     addProp(mb, new THREE.BoxGeometry(0.2, 0.02, 0.05), M([0, top - 0.09, z]), bone, 'bronze', { uvScale: [0.3, 0.05] });
     ball([0, top + 0.07, z], [0.085, 0.1, 0.25]); // body, snout to the front
     ball([0, top + 0.06, z + 0.14], [0.06, 0.07, 0.12]);
@@ -546,12 +547,14 @@ export function standard(mb, matrix, bone, kind = 'eagle') {
 }
 
 // ---------------------------------------------------------------- shields
+const BACK = [1.5, 1.4, 1.22], BATTEN = [1.05, 0.95, 0.82]; // the plain boards at the back of a shield, and what holds them together
 /** Roman scutum: curved rectangular shield ~1.05 x 0.66 m with a central iron boss. */
 export function scutum(mb, matrix, bone) {
   const H = 1.05, R = 0.42, half = 0.86; // half-angle of the curve; chord ≈ 2 R sin(half) ≈ 0.64 m
   const P = (u, v, out, d = 0) => { const a = lerp(-half, half, u); return out.set(Math.sin(a) * (R + d), lerp(H / 2, -H / 2, v), Math.cos(a) * (R + d) - R).applyMatrix4(matrix); };
   surface(mb, { rows: 6, segs: 12, weights: bone, tile: 'scutum', point: (u, v, out) => P(u, v, out, 0) });
-  surface(mb, { rows: 6, segs: 12, weights: bone, tile: 'wood', uv: [1, 1.5], flip: true, point: (u, v, out) => P(u, v, out, -0.012) });
+  surface(mb, { rows: 6, segs: 12, weights: bone, tile: 'wood', uv: [1, 1.5], flip: true, color: BACK, point: (u, v, out) => P(u, v, out, -0.012) });
+  for (const x of [0.12, 0.5, 0.88]) surface(mb, { rows: 5, segs: 1, weights: bone, tile: 'wood', uv: [0.1, 1.5], flip: true, color: BATTEN, point: (u, v, out) => P(x + (u - 0.5) * 0.06, lerp(0.03, 0.97, v), out, -0.02) }); // battens
   // bronze edge binding
   const edge = (fn) => surface(mb, { rows: 1, segs: 12, weights: bone, tile: 'bronze', uv: [1, 0.05], point: fn });
   edge((u, v, out) => P(u, 0, out, v ? -0.014 : 0.003));
@@ -573,7 +576,8 @@ export function ovalShield(mb, matrix, bone, { h = 1.08, w = 0.54, style = null 
   if (style) mb.wash = style.faceColor || null;
   addProp(mb, new THREE.CircleGeometry(1, 28).scale(w / 2, h / 2, 1), M([0, 0, 0.012]), bone, style ? style.face || 'cloth' : 'gshield', { tint: style?.face ? TINT.none : TINT.accent, uvScale: style?.face ? [0.8, 0.8] : style ? [1.5, 2] : [1, 1] });
   mb.wash = null;
-  addProp(mb, new THREE.CircleGeometry(1, 28).scale(w / 2, h / 2, 1).rotateY(Math.PI), matrix, bone, 'wood', { uvScale: [1, 1.5] });
+  addProp(mb, new THREE.CircleGeometry(1, 28).scale(w / 2, h / 2, 1).rotateY(Math.PI), matrix, bone, 'wood', { uvScale: [1, 1.5], color: BACK });
+  for (const y of [-0.24, 0.24]) addProp(mb, new THREE.BoxGeometry(w * 0.82, 0.035, 0.012), M([0, y * h, -0.007]), bone, 'wood', { uvScale: [1, 0.1], color: BATTEN });
   const rim = style?.rim; mb.wash = (rim && style.color) || null;
   surface(mb, { rows: 1, segs: 28, weights: bone, tile: rim || 'leather', uv: [3, 0.05], point: (u, v, out) => { const a = u * TAU; return out.set(Math.cos(a) * w / 2, Math.sin(a) * h / 2, v * 0.012).applyMatrix4(matrix); } });
   // a bound edge laps over on to the face

@@ -131,7 +131,7 @@ export function bodyProfile(rig, { origin, axis, ref, bones, segs = 36, slab = 0
  * and triangle winding always agrees with them (so double-sided lighting is correct).
  * weights: bone name | fn(pos, u, v). uv: [repeatU, repeatV] in tile space, uvOffset shifts it.
  */
-export function surface(mb, { point, rows = 8, segs = 16, weights, tile, uv = [1, 1], uvOffset = [0, 0], tint = TINT.none, flip = false, color }) {
+export function surface(mb, { point, rows = 8, segs = 16, weights, tile, uv = [1, 1], uvOffset = [0, 0], tint = TINT.none, flip = false, color, loose = null }) {
   const fixed = typeof weights === 'string' ? mb.bone(weights) : null;
   // The pattern turns back on itself at the edge of its tile. That must fall on a line of the mesh, or the strip it falls in is smeared.
   const fit = (n, k, off) => (k > 1 && off === 0 ? n / Math.max(1, Math.round(n / k)) : k);
@@ -151,9 +151,10 @@ export function surface(mb, { point, rows = 8, segs = 16, weights, tile, uv = [1
       n.crossVectors(du, dv);
       if (n.lengthSq() < 1e-16) n.set(0, 1, 0); else n.normalize();
       if (flip) n.negate();
+      if (loose) mb.loose = loose(u, v);
       row.push(mb.vertex(p, n, tileUV(tile, wide ? within(u * uv[0]) : uvOffset[0] + u * uv[0], tall ? within(v * uv[1]) : uvOffset[1] + v * uv[1], tuv), fixed || weights(p, u, v), tint, color));
     }
-    grid.push(row);
+    grid.push(row); mb.loose = 0;
   }
   for (let j = 0; j < rows; j++) for (let i = 0; i < segs; i++) {
     const a = grid[j][i], b = grid[j][i + 1], c = grid[j + 1][i + 1], d = grid[j + 1][i];
@@ -165,11 +166,11 @@ export function surface(mb, { point, rows = 8, segs = 16, weights, tile, uv = [1
  * Tube (or open strip, with arc=[a0,a1]) around an axis: radius(t, theta) from t0 to t1.
  * weights(pos, t, theta) -> bone weights.
  */
-export function loft(mb, { origin, axis, ref, t0, t1, rows = 8, segs = 28, radius, weights, tile, uv = [1, 1], uvOffset = [0, 0], tint = TINT.none, arc = null, color }) {
+export function loft(mb, { origin, axis, ref, t0, t1, rows = 8, segs = 28, radius, weights, tile, uv = [1, 1], uvOffset = [0, 0], tint = TINT.none, arc = null, color, loose = null }) {
   const side = new V3().crossVectors(axis, ref).normalize();
   const a0 = arc ? arc[0] : 0, a1 = arc ? arc[1] : TAU;
   surface(mb, {
-    rows, segs, tile, uv, uvOffset, tint, color, flip: t1 < t0,
+    rows, segs, tile, uv, uvOffset, tint, color, flip: t1 < t0, loose: loose && ((u, v) => loose(v, a0 + (a1 - a0) * u)),
     point: (u, v, out) => {
       const th = a0 + (a1 - a0) * u, t = t0 + (t1 - t0) * v, r = radius(t, th);
       return out.copy(origin).addScaledVector(axis, t).addScaledVector(ref, Math.cos(th) * r).addScaledVector(side, Math.sin(th) * r);

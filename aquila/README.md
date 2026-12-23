@@ -423,7 +423,7 @@ On a slow machine the game steps down by itself: cheaper shade, then lower resol
   off beside his horse. The whistle is synthesised. No horse
   archers, slingers or elephants.
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee. On the run the change is instant.
-- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. On and around a wall the older, rounder spacing is used, and it is tighter there. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
+- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes, forts or bridges. The roads and halts are traced from the painted map, but the sea
   lanes are shortest courses over water and do not follow the dashed lanes painted on it; where
@@ -450,8 +450,10 @@ On a slow machine the game steps down by itself: cheaper shade, then lower resol
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Every man has the same body, whatever his troop type, and his hands are closed for good: fingers do not open to let go of a thing.
   There are eight faces (the scan and seven variants painted onto it), but one head shape: the faces differ in skin, brows, stubble,
-  scars and eye colour, not in the bones underneath. Eyes do not blink or follow anything, and faces keep one expression, dying included.
-- Cloth has folds but does not swing: tunics and trousers move only as the legs under them do. Hair is still made of flat locks.
+  scars and eye colour, not in the bones underneath. Men turn their heads to whoever they are fighting, but eyes do not
+  move by themselves or blink, and faces keep one expression, dying included.
+- Skirts, crests, flags, manes and tails blow about by rule, from a man's speed and a light breeze (`LOOSE_CLOTH` in `material.js`): they do not touch
+  anything, so a flag can pass through its pole. Trousers and sleeves do not swing. Hair is still made of flat locks.
 - On a bare-chested man the join between the scanned neck and the body shows at the throat from very close.
 - There is no music, and horses have no voice: only hooves.
 - A spearman draws his sword only when his spear is gone, not because the sword would serve him better.

@@ -2,7 +2,7 @@
 //   node tools/build-portraits.mjs   writes src/assets/career_faces.webp, career_views.webp and src/career/pictures.js
 import { createRequire } from 'module'; import { writeFileSync } from 'fs'; import sharp from 'sharp';
 const { chromium } = createRequire(import.meta.url)('playwright'), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const TOGA = 'toga', ARM = { armour: 'centurion', bareheaded: true };
+const TOGA = 'toga', ARM = 'officer';
 const FACES = { ...Object.fromEntries(['corvinus', 'crassipes', 'felix', 'naso', 'facundus', 'rufinus', 'claudia', 'drusus', 'ferox', 'dagomar', 'hermes', 'labeo', 'varenus', 'philon', 'bostar', 'sabinus', 'chelidon', 'mother', 'cornelia', 'vibia', 'aelia', 'boy', 'girl', 'old1', 'man1', 'woman1'].map((id) => [id, [id]])), ...Object.fromEntries([0, 1, 2, 3].flatMap((i) => [['hero' + i, ['hero' + i, TOGA]], ['hero' + i + 'a', ['hero' + i, ARM]]])) };
 const cam = (eye, at, fov = 50) => ({ cam: { eye, at, fov }, empty: 1 });
 const VIEWS = { forum: ['forum'], court: ['court'], dining: ['dining'], arena: ['arena'], study: ['study', { who: 'chelidon' }], senate: ['senate', { who: 'corvinus' }], street: ['street', { who: 'dagomar' }], atrium: ['atrium', { who: 'mother' }], camp: ['camp', { who: 'ferox' }], square: ['square'], temple: ['temple'], triumph: ['triumph'], river: ['river'], sea: ['sea'],

@@ -6,13 +6,11 @@ import { PLAYER, REPUBLIC, REBELS, TOWNS, FACTIONS, the } from '../campaign/data
 import * as R from '../campaign/rules.js';
 import { CAST, COMPANIONS, BRIDES, CLIENTS, OFFICES, rankOf, SONS } from './people.js';
 import * as C from './career.js';
+import { rel, up, later, roll, speech, units } from './help.js';
+import { MORE, MORE_POOL } from './more.js';
+import { telling } from './intrigue.js';
 
 const { fx, record, ageOf, fullName, has, mate, trophy, join } = C;
-const rel = (c, id) => (c.people[id].dead ? 0 : c.people[id].rel), up = (c, id) => !c.people[id].dead;
-const later = (s, id, n, x) => { s.career.due.push({ id, turn: s.turn + n, x }); };
-const roll = (s, p) => R.rand(s) < p;
-const speech = (s, hard) => R.rand(s) + 0.09 * C.tongue(s.career) + (s.career.rooms.shrine ? 0.04 : 0) > hard;
-const units = (...list) => list.map(([type, men, name, xp = 0, fury = false]) => ({ type, men, name, xp, fury }));
 const wrongs = (c) => c.crimes.reduce((n, k) => n + k.n, 0);
 
 export const SCENES = {
@@ -357,24 +355,25 @@ const POOL = [
   { id: 'spear', w: 3, when: (s, c) => c.place === 'province' && c.rec.won >= 2 },
   { id: 'home', w: 3, every: 12, when: (s, c) => c.place === 'province' && s.turn > 3 },
 ];
+POOL.push(...MORE_POOL);
 const inOfficeHigh = (c) => ['praetor', 'consul'].includes(C.inOffice(c));
 /** Something for this season, or nothing: { id, x }. */
 export function pickScene(s) {
   const c = s.career; if (c.phase === 'over' || (c.phase === 'dictator')) return null;
   if (R.rand(s) > (c.place === 'rome' ? 0.72 : 0.42)) return null;
   const open = POOL.filter((p) => (p.every ? s.turn - (c.seen[p.id] ?? -99) >= p.every : c.seen[p.id] === undefined) && p.when(s, c));
-  let n = R.rand(s) * open.reduce((a, p) => a + p.w, 0); for (const p of open) if ((n -= p.w) <= 0) return { id: p.id };
+  let n = R.rand(s) * open.reduce((a, p) => a + p.w, 0); for (const p of open) if ((n -= p.w) <= 0) return { id: p.id, ...(p.x ? { x: p.x(s) } : {}) };
   return null;
 }
 const say = (v, s, x) => (typeof v === 'function' ? v(s, x) : v);
 /** A scene as it stands: everything in it worked out for this man and this moment. */
 export function stage(s, { id, x = {} }) {
-  const S = SCENES[id]; if (!S) return null;
+  const S = SCENES[id] || MORE[id]; if (!S) return null;
   s.career.seen[id] = s.turn;
   return { id, x, cut: S.cut, pic: S.pic, who: say(S.who, s, x), title: say(S.title, s, x), text: say(S.text, s, x), options: S.options(s, x).map((o) => ({ label: o.label, hint: o.hint, no: o.no || null, grave: !!o.grave, face: o.face, go: o.go })) };
 }
 /** Takes option k of a scene set by stage(). Returns { text, chips, battle }. */
-export function choose(s, set, k) { C.chips(); const r = set.options[k].go(s, set.x); return { text: typeof r === 'string' ? r : r.text, battle: r.battle || null, chips: C.chips() }; }
+export function choose(s, set, k) { C.chips(); telling(s, set.options[k].label); const r = set.options[k].go(s, set.x); return { text: typeof r === 'string' ? r : r.text, battle: r.battle || null, chips: C.chips() }; }
 /** What a scene's battle comes to: out = { won, kills, fell, mates }. */
 export function fought(s, battle, out) {
   C.chips(); const c = s.career; c.rec[out.won ? 'won' : 'lost']++;

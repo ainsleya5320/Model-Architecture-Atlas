@@ -7,6 +7,9 @@ import * as R from '../campaign/rules.js';
 import * as H from '../campaign/hero.js';
 import { STOCKS, OFFICES, rankOf, BLOCS, WEIGHTS, CAST, RUNNERS, COMPANIONS, RETINUE_MOST, CLIENTS, ROOMS, FAVOURS } from './people.js';
 
+import * as I from './intrigue.js';
+import { nextLaw } from './floor.js';
+export const leanTo = I.leanTo;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = R.rand, pick = R.pick;
 export const START_AGE = 23, ROMA = 0;
@@ -30,7 +33,7 @@ export function record(state, text, tone = '') { state.career.story.push([state.
 // Every change goes through fx, so that whoever is showing the scene can show what it cost: chips() hands over what has gathered.
 let got = [];
 export const chips = () => { const g = got; got = []; return g; };
-const chip = (name, n, good = n > 0) => { if (Math.round(n)) got.push({ name, n: Math.round(n), good }); };
+const chip = (name, n, good = n > 0) => { n = Math.round(n); if (!n) return; const g = got.find((x) => x.name === name); if (!g) got.push({ name, n, good }); else if (g.n + n) { const bad = g.good !== g.n > 0; g.n += n; g.good = g.n > 0 !== bad; } else got = got.filter((x) => x !== g); };
 export function fx(state, d) {
   const c = state.career;
   for (const k of ['auct', 'pop', 'love']) if (d[k]) { const was = c[k]; c[k] = clamp(c[k] + (d[k] > 0 && k !== 'love' ? d[k] * (1.05 - was / 125) : d[k]), 0, 100); // (the better known a man is, the less each thing adds)
@@ -239,7 +242,9 @@ export const ACTS = {
   canvass: { name: 'Canvass', pic: 'forum', where: 'rome', ask: 'bloc', text: 'A whitened toga, a slave to whisper names, and your hand held out until it aches.', no: (s) => (s.career.race ? null : 'You are not standing for anything.'),
     run(s, b) { const c = s.career, n = Math.round(6 + 2 * tongue(c) + (has(c, 'hermes') ? 3 : 0) + rand(s) * 5); c.race.work[b] = (c.race.work[b] || 0) + n; chip(BLOCS[b].name, n); return { fathers: 'Eleven atriums before noon. In each of them the same wax ancestors, and the same question about your grandfather.', knights: 'You are seen walking with bankers. The bankers are seen walking with you.', city: 'You shake hands from the Subura to the river. A butcher does not let go until you have promised something about pigs.', country: 'You ride out to three market towns, and remember everybody’s name, because Hermes does.', soldiers: 'Wine with old soldiers. They want to know if it is true about the ditch. You tell them it was deeper.' }[b]; } },
   bribe: { name: 'Buy votes', pic: 'night', where: 'rome', ask: 'bloc', cost: (s) => 200 + 100 * rankOf(s.career.race?.office || 'quaestor'), text: 'There are men who arrange it. They hold the money until the count is in, being honest.', no: (s) => (s.career.race ? null : 'You are not standing for anything.'),
-    run(s, b) { const c = s.career; c.race.work[b] = (c.race.work[b] || 0) + 26; chip(BLOCS[b].name, 26); if (rand(s) < 0.35) { fx(s, { crime: ['Bribery at an election', 2] }); return 'It is done, but one of the middlemen has been seen dining rather well, and Corvinus has been seen asking him about it.'; } return 'It is done. Nobody saw anything, and you would be surprised how many of them.'; } },
+    run(s, b) { const c = s.career; c.race.work[b] = (c.race.work[b] || 0) + 26; chip(BLOCS[b].name, 26); if (rand(s) < 0.35) { fx(s, { crime: ['Bribery at an election', c.flags.nobribes ? 3 : 2] }); return 'It is done, but one of the middlemen has been seen dining rather well, and Corvinus has been seen asking him about it.'; } return 'It is done. Nobody saw anything, and you would be surprised how many of them.'; } },
+  scheme: { name: 'Set something going', pic: 'night', where: 'rome', ask: 'rival', cost: () => 120, text: 'A song, a letter, a rumour about a road. Nobody need ever know that it was you.',
+    no: (s) => (s.turn - (s.career.last.scheme ?? -9) < 3 ? 'The last one has not died down.' : null), run: (s, id) => I.against(s, id) },
   seek: { name: 'Ask for a command', pic: 'senate', where: 'rome', text: 'Between offices, a man can still be useful on a frontier. A man who has been consul may ask for a great one.',
     no: (s) => { const c = s.career; return c.elect ? 'You have been elected. You cannot leave now.' : c.race ? 'Not while you are a candidate.' : c.post ? 'You are in office.' : c.suit ? 'Not with a trial over your head.' : c.phase !== 'rise' ? 'You need not ask anybody.' : !theatresFor(s, asks(c)).length ? 'Nothing is open.' : c.auct < (asks(c) === 'consul' ? 30 : 8) ? `You need ${asks(c) === 'consul' ? 30 : 8} auctoritas to be listened to.` : null; },
     run(s) { s.career.queue.push({ id: 'province', x: { kind: asks(s.career) } }); return 'The Senate finds, on reflection, that it can spare you.'; } },
@@ -296,7 +301,7 @@ export function favour(state, n, yes) {
 }
 /** What his house, his clients and his people bring in and cost him each season. */
 export function purseFlow(c) {
-  const rows = [['Rents and farms', 45 + 15 * c.rank + (c.flags.rents || 0)]];
+  const rows = [['Rents and farms', 45 + 15 * c.rank + (c.flags.rents || 0)]]; if (c.named?.gen === -1) rows.push(['Careful housekeeping', 25]);
   const cl = c.clients.reduce((s, x) => s + (x.bond > 30 ? clientOf(x).gives.purse || 0 : 0), 0); if (cl) rows.push(['Your clients', cl]);
   const w = c.retinue.reduce((s, m) => s + COMPANIONS[m.id].wage, 0); if (w) rows.push(['Your people', -w]);
   rows.push(['The household', -(12 + 6 * Object.keys(c.rooms).length + 5 * c.children.length + 6 * c.rank)]);
@@ -340,12 +345,13 @@ export function stand(state, key) {
 export function favourOf(state, b, race = state.career.race) {
   const c = state.career, C = Object.values(c.people), friends = (list) => list.reduce((s, id) => s + (c.people[id].dead ? 0 : c.people[id].rel), 0);
   const cl = c.clients.reduce((s, x) => s + (clientOf(x).vote[b] || 0) * (x.bond / 70), 0), work = race?.work[b] || 0;
+  const name = (k, way, n) => (c.named?.[k] === way ? n : 0);
   const base = {
-    fathers: c.auct * 0.95 + friends(['corvinus', 'rufinus', 'claudia', 'facundus']) * 0.09 + (c.wife?.id === 'cornelia' ? 4 : 0) + (c.rooms.gallery ? Math.min(8, c.trophies.length) : 0),
-    knights: 14 + c.auct * 0.35 + clamp(c.purse / 90, 0, 22) - clamp(owes(c) / 260, 0, 18) + friends(['crassipes', 'facundus']) * 0.12 + (c.wife?.id === 'vibia' ? 4 : 0),
-    city: c.pop * 0.95 + friends(['naso']) * 0.12 + (c.wife?.id === 'aelia' ? 4 : 0),
-    country: 10 + c.pop * 0.25 + c.auct * 0.3 + (c.me.stock === 'soldier' ? 10 : 0),
-    soldiers: 8 + Math.min(40, c.rec.won * 4 + c.rec.killed / 90) + 14 * c.rec.triumphs + friends(['felix']) * 0.06,
+    fathers: name('mercy', -1, 4) + name('true', 1, 5) + c.auct * 0.95 + friends(['corvinus', 'rufinus', 'claudia', 'facundus']) * 0.09 + (c.wife?.id === 'cornelia' ? 4 : 0) + (c.rooms.gallery ? Math.min(8, c.trophies.length) : 0),
+    knights: name('true', -1, 4) + 14 + c.auct * 0.35 + clamp(c.purse / 90, 0, 22) - clamp(owes(c) / 260, 0, 18) + friends(['crassipes', 'facundus']) * 0.12 + (c.wife?.id === 'vibia' ? 4 : 0),
+    city: name('mercy', 1, 4) + name('gen', 1, 4) + c.pop * 0.95 + friends(['naso']) * 0.12 + (c.wife?.id === 'aelia' ? 4 : 0),
+    country: name('mercy', 1, 3) + (c.flags.allies === 1 ? 8 : c.flags.allies === -1 ? -4 : 0) + 10 + c.pop * 0.25 + c.auct * 0.3 + (c.me.stock === 'soldier' ? 10 : 0),
+    soldiers: name('mercy', -1, 4) + 8 + Math.min(40, c.rec.won * 4 + c.rec.killed / 90) + 14 * c.rec.triumphs + friends(['felix']) * 0.06,
   }[b];
   return Math.max(3, base + cl + work);
 }
@@ -480,6 +486,7 @@ export function season(state, pickScene) {
   const w = warEnds(state); if (w === 'won') { submit(state); c.queue.push({ id: 'victory' }); } else if (w === 'lost') c.queue.push({ id: 'ruin' });
   else if (c.phase === 'war') { const long = state.turn - (c.warFrom ??= state.turn); if (long >= 20 && (long - 20) % 8 === 0) c.queue.push({ id: 'weary' }); }
   for (const d of c.due.filter((x) => x.turn <= state.turn)) c.queue.push({ id: d.id, x: d.x }); c.due = c.due.filter((x) => x.turn > state.turn);
+  I.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
   if (pickScene && c.queue.length < 2) { const id = pickScene(state); if (id) c.queue.push(id); }
 }
 const pickFavour = (state) => ({ ...pick(state, FAVOURS) });

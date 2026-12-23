@@ -88,7 +88,7 @@ function shoes(skin, K, scale, points, bones, top) {
 
 // ---------- materials ----------
 /** Woven cloth: shaded in its folds, with a border `stripe` {color, from, to} millimetres from its edge. */
-export function clothMaterial(K, { color = '#d9d0bd', stripe = null, rough = 0.92, stars = 0, thin = 0 } = {}) {
+export function clothMaterial(K, { color = '#d9d0bd', stripe = null, rough = 0.92, stars = 0, thin = 0, lining = 1 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, side: THREE.DoubleSide, normalMap: K.weave, normalScale: new THREE.Vector2(0.35, 0.35) });
   const u = { uStripe: { value: new THREE.Color(stripe?.color || '#fff') }, uSpan: { value: new THREE.Vector2(stripe?.from ?? -9, stripe?.to ?? -9) }, uStars: { value: stars }, uThin: { value: thin } };
   m.onBeforeCompile = (s) => {
@@ -97,7 +97,7 @@ export function clothMaterial(K, { color = '#d9d0bd', stripe = null, rough = 0.9
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFold; varying vec2 vCloth; uniform vec3 uStripe; uniform vec2 uSpan; uniform float uStars, uThin;\nfloat gold = 0.0;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float s1 = smoothstep(uSpan.x - 1.5, uSpan.x + 0.5, vFold.y) * (1.0 - smoothstep(uSpan.y - 0.5, uSpan.y + 1.5, vFold.y));
-        diffuseColor.rgb = mix(diffuseColor.rgb, uStripe, s1);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uStripe, s1);${lining < 1 ? `\n        if (gl_FrontFacing) diffuseColor.rgb *= ${lining.toFixed(2)};` : ''}
         float slub = sin(vCloth.y * 61.0 + sin(vCloth.x * 3.1) * 2.0) * sin(vCloth.y * 23.7 + 1.3) * 0.5 + sin(vCloth.x * 47.0 + 2.0) * sin(vCloth.x * 19.3) * 0.5;
         diffuseColor.rgb *= (1.0 + slub * 0.045) * mix(0.32, 1.04, vFold.x * vFold.x);
         if (uStars > 0.5) { vec2 c = fract(vCloth / 3.2 + vec2(0.0, 0.5 * mod(floor(vCloth.x / 3.2), 2.0))) - 0.5; float r = length(c), a = atan(c.y, c.x); gold = (1.0 - smoothstep(0.0, 0.03, r - 0.15 - 0.1 * pow(abs(cos(a * 4.0)), 3.0))) * (1.0 - s1); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.5, 0.16), gold); }`)
@@ -105,7 +105,7 @@ export function clothMaterial(K, { color = '#d9d0bd', stripe = null, rough = 0.9
       // light comes a little way through thin cloth, and catches the nap at its edge
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0); reflectedLight.indirectDiffuse *= 1.0 + rim * 0.5; reflectedLight.directDiffuse *= 1.0 + rim * 0.25; }');
   };
-  m.customProgramCacheKey = () => 'cloth'; m.userData.u = u; return m;
+  m.customProgramCacheKey = () => 'cloth' + lining; m.userData.u = u; return m;
 }
 
 /** Beaten bronze: bright where it is rubbed, dull in the hollows, with a chased border. */
@@ -210,11 +210,13 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT
   const wear = (part, m) => { const o = new THREE.Mesh(skinGeometry(K, part, K.people.get(who.at[part === who.hair ? 'hair' : /^brow/.test(part) ? 'brow' : part]), scale), m); o.castShadow = part === who.hair; o.receiveShadow = true; head.add(o); if (o.geometry.morphAttributes.position) morphs.push(o); return o; };
   const eyes = wear('eyes', eyeMaterial(who.eyes)), balls = splitEyes(eyes, head), lash = wear('lash', await cut('lash', { color: 0x1a120c, alphaTest: 0.3 })); { // only the upper lashes are ever seen
     const g = lash.geometry, P = g.attributes.position, T = g.index.array, up = []; for (let i = 0; i < T.length; i += 3) if (P.getY(T[i]) + P.getY(T[i + 1]) + P.getY(T[i + 2]) > skull.eye[1] * 3 + 0.004) up.push(T[i], T[i + 1], T[i + 2]); g.setIndex(up); lash.visible = who.sex === 'f'; }
-  const dye = tint.clone().multiplyScalar(1.05), locks = hairMaterial(dye), put = (g, m, shadow) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; head.add(o); if (g.morphAttributes.position) morphs.push(o); return o; }, few = opts.few ? 0.28 : 1;
+  // hair that goes under a veil lies flat beneath it
+  const tuck = (o) => { const P = (o.geometry = o.geometry.clone()).attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i) - skull.c[2], y = P.getY(i) - skull.c[1]; if (z < -0.085) P.setZ(i, skull.c[2] - 0.05); else if (z < 0.045) { const t = Math.min(1, (0.045 - z) / 0.05); P.setXYZ(i, P.getX(i) * (1 - 0.14 * t), skull.c[1] + y * (1 - (y > 0 ? 0.26 : 0) * t), skull.c[2] + z * (1 - 0.14 * t)); } } };
+  const dye = tint.clone().multiplyScalar(1.05), locks = hairMaterial(dye), put = (g, m, shadow) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; head.add(o); if (g.morphAttributes.position) morphs.push(o); return o; }, few = opts.few ? 0.08 : 1;
   { const card = skinGeometry(K, who.brows, K.people.get(who.at.brow), scale); const b = put(growBrows(card, 3 + id.length, { heavy: (who.sex === 'f' ? 0.75 : 1.15) * (opts.few ? 0.4 : 1), grey: grey * 0.6 }), hairMaterial(tint.clone().multiplyScalar(0.8)), false); b.userData.brow = true; }
   if (!bald) {
-    if (style.rim || who.hair === 'long') { const m = await cut('hair_' + who.hair, { color: tint, roughness: 0.6, alphaTest: 0.3 }); m.color.multiplyScalar(2.1); const o = wear(who.hair, m); o.userData.hair = true; if (D.suit === 'veil') { const P = (o.geometry = o.geometry.clone()).attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, Math.max(P.getZ(i), skull.c[2] - 0.112)); } } // the greys were spread about the middle, so the dye must be strong
-    const key = 'hair' + id + cutName + few + (who.hair === 'long'), g = K.made.get(key) || growHair(skin.geometry, skull, who.hair === 'long' ? CUTS.back : style, { seed: 3 + id.length * 7 + id.charCodeAt(id.length - 1), dense: few, grey }); K.made.set(key, g); if (style.rim) locks.color.multiplyScalar(0.72); put(g, locks, true).userData.hair = true;
+    if (style.rim || who.hair === 'long') { const m = await cut('hair_' + who.hair, { color: tint, roughness: 0.6, alphaTest: 0.3 }); m.color.multiplyScalar(2.1); const o = wear(who.hair, m); o.userData.hair = true; if (D.suit === 'veil') tuck(o); } // the greys were spread about the middle, so the dye must be strong
+    const key = 'hair' + id + cutName + few + (who.hair === 'long'), g = K.made.get(key) || growHair(skin.geometry, skull, who.hair === 'long' ? CUTS.back : style, { seed: 3 + id.length * 7 + id.charCodeAt(id.length - 1), dense: few, grey }); K.made.set(key, g); if (style.rim) locks.color.multiplyScalar(0.72); { const o = put(g, locks, true); o.userData.hair = true; if (D.suit === 'veil') tuck(o); }
   }
   if (who.beard && !opts.shaven) { const key = 'beard' + id + few, g = K.made.get(key) || growHair(skin.geometry, skull, CUTS.beard, { seed: 5, dense: few, grey: 0.7 }); K.made.set(key, g); put(g, hairMaterial(new THREE.Color(who.beard).multiplyScalar(0.7)), true).userData.hair = true; }
   if (D.wreath) head.add(wreath(D.wreath, points, K, scale));
@@ -225,8 +227,11 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT
     const suit = K.clothes.meta.suits[D.suit], inverses = skeleton.bones.map((b) => (suit.bind[b.name] ? new THREE.Matrix4().fromArray(suit.bind[b.name]).invert() : new THREE.Matrix4())), sk = new THREE.Skeleton(skeleton.bones, inverses), girth = opts.girth ?? (id === 'crassipes' ? 0.42 : id === 'facundus' ? 0.2 : id === 'man1' ? 0.15 : 0);
     let belly = null;
     for (const [name, part] of Object.entries(suit.parts)) {
-      const key = D.suit + name + girth, g = K.made.get(key) || clothGeometry(K, part, K.clothes.meta.scale, rig.boneIndex, girth); K.made.set(key, g); if (name === 'tunic') belly = g;
-      const own = /^(tunic|skirt|sleeves)$/.test(name) && (/^(officer|palla|stola|veil|tunic|robe)$/.test(D.suit) || name === 'tunic') ? D.tunic : name === 'sash' ? [D.sash] : D.wrap || D.tunic, m = name === 'cuirass' ? bronzeMaterial(D.metal) : name === 'pins' ? bronzeMaterial('#d9ab55') : /^(kilt|pauldron)$/.test(name) ? leatherMaterial(D.leather) : clothMaterial(K, { color: own[0], stripe: own[1], stars: name === 'tunic' ? 0 : D.stars || 0, rough: D.rough }); paint.push(m); add(g, m, sk);
+      const key = D.suit + name + girth, made = K.made.get(key), g = made || clothGeometry(K, part, K.clothes.meta.scale, rig.boneIndex, girth); K.made.set(key, g); const inner = !!D.wrap && D.suit !== 'officer' && /^(tunic|skirt)$/.test(name); if (!made && D.suit === 'veil' && inner) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i), y = P.getY(i); if (z < 0.05 && y > 0.7) P.setXYZ(i, P.getX(i) * 0.97, y, z + 0.045 * Math.min(1, Math.max(0, -z - 0.03) / 0.05)); } }
+      if (!made && name === 'veil') { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > 1.55) P.setXYZ(i, P.getX(i) * 1.04, y + 0.014 * Math.min(1, (y - 1.55) / 0.08), P.getZ(i) - 0.008); } }
+      if (!made && D.suit === 'toga' && name === 'tunic') { const F = g.attributes.aFold, P = g.attributes.position; for (let i = 0; i < F.count; i++) if (P.getX(i) > 0.02) F.setY(i, 999); } // (the stripe under the toga stays under it, however he moves)
+      if (name === 'tunic') belly = g;
+      const own = /^(tunic|skirt|sleeves)$/.test(name) && (/^(officer|palla|stola|veil|tunic|robe)$/.test(D.suit) || name === 'tunic') ? D.tunic : name === 'sash' ? [D.sash] : D.wrap || D.tunic, m = name === 'cuirass' ? bronzeMaterial(D.metal) : name === 'pins' ? bronzeMaterial('#d9ab55') : /^(kilt|pauldron)$/.test(name) ? leatherMaterial(D.leather) : clothMaterial(K, { color: own[0], stripe: own[1], lining: name === 'veil' ? 0.22 : 1, stars: name === 'tunic' ? 0 : D.stars || 0, rough: D.rough }); paint.push(m); add(g, m, sk).userData.inner = inner;
     }
     if (D.belt) { const key = D.suit + 'belt' + girth, high = who.sex === 'f' ? 0.014 : 0.016, g = K.made.get(key) || band(belly, who.sex === 'f' ? 1.2 : D.suit === 'robe' ? 1.05 : 1.03, high, rig); K.made.set(key, g); add(g, new THREE.MeshStandardMaterial({ color: D.belt, roughness: 0.55, metalness: who.sex === 'f' ? 0.4 : 0 }), sk); }
     if (suit.pose === 'carry') { const M = (n) => new THREE.Matrix4().fromArray(suit.bind[n]); hold = [['upperarm_l', 'clavicle_l'], ['lowerarm_l', 'upperarm_l'], ['hand_l', 'lowerarm_l']].map(([b, p]) => [bone(b), new THREE.Quaternion().setFromRotationMatrix(M(p).invert().multiply(M(b)))]); aside = bone('upperarm_r'); }
@@ -295,24 +300,39 @@ function wreath(color, points, K, scale) {
  * People enough to fill a square: a few of them posed, set still, and repeated.
  * crowd: { kinds: [{ id, dress, clip, at, opts }], spots: [[x, y, z, turn]], tints: [colours for their clothes] }
  */
+/** The same shape in far fewer triangles, for people who are only ever one of many: points that share a small box and face the same way become one. */
+function coarser(g, out_ = 0) {
+  const F = g.attributes.aFold, P = g.attributes.position, N = g.attributes.normal, I = g.index.array, n = P.count, to = new Int32Array(n), box = new Map(), first = [], sum = [], fine = (y) => (y > 1.47 ? 0.018 : 0.05);
+  for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), c = fine(y), k = `${Math.round(x / c)},${Math.round(y / c)},${Math.round(z / c)},${N.getX(i) > 0 ? 1 : 0}${N.getZ(i) > 0 ? 1 : 0}${c}`; let j = box.get(k); if (j === undefined) { box.set(k, (j = first.length)); first.push(i); sum.push([0, 0, 0, 0, 0, 0, 0, 0, 0]); } to[i] = j; const s = sum[j]; s[0] += x; s[1] += y; s[2] += z; s[3] += N.getX(i); s[4] += N.getY(i); s[5] += N.getZ(i); s[6]++; if (F) { s[7] += F.getX(i); s[8] += F.getY(i); } }
+  const tri = [], out = new THREE.BufferGeometry(); for (let t = 0; t < I.length; t += 3) { const a = to[I[t]], b = to[I[t + 1]], c = to[I[t + 2]]; if (a !== b && b !== c && a !== c) tri.push(a, b, c); }
+  for (const k in g.attributes) { const A = g.attributes[k], q = A.itemSize, d = new Float32Array(first.length * q); first.forEach((i, j) => { for (let c = 0; c < q; c++) d[j * q + c] = A.getComponent(i, c); }); out.setAttribute(k, new THREE.BufferAttribute(d, q)); }
+  sum.forEach((s, j) => { const l = Math.hypot(s[3], s[4], s[5]) || 1; out.attributes.position.setXYZ(j, s[0] / s[6] + s[3] / l * out_, s[1] / s[6], s[2] / s[6] + s[5] / l * out_); out.attributes.normal.setXYZ(j, s[3] / l, s[4] / l, s[5] / l); if (F) out.attributes.aFold.setXY(j, s[7] / s[6], s[8] / s[6]); });
+  out.setIndex(tri); g.dispose(); return out;
+}
 export async function bakeCrowd({ kinds, spots, tints = null, seed = 1 }, share = 1) {
-  const group = new THREE.Group(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), S = V(1, 1, 1), P = V(0, 0, 0), v = V(0, 0, 0), col = new THREE.Color(), list = spots.filter((_, i) => ((i * 0.6180339) % 1) < share);
+  const tiers = [], group = new THREE.Group(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), S = V(1, 1, 1), P = V(0, 0, 0), v = V(0, 0, 0), col = new THREE.Color(), list = spots.filter((_, i) => ((i * 0.6180339) % 1) < share);
   let r = seed; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
   await Promise.all(kinds.map(async (k, ki) => {
     const mine = list.filter((_, i) => i % kinds.length === ki); if (!mine.length) return; const p = await makePerson(k.id, k.dress, { few: true, ...(k.opts || {}) }); p.play(k.clip || 'Idle_Loop', { fade: 0, at: k.at ?? 0.5 }); p.close = k.close ?? 0.05; if (k.mood) p.face({ [k.mood]: 0.9 }); p.settle(); p.root.updateMatrixWorld(true);
     const turns = mine.map((q) => { const s = 0.96 + rnd() * 0.08; return M.compose(P.set(q[0], q[1], q[2]), Q.setFromAxisAngle(Y, q[3] + (rnd() - 0.5) * 0.35), S.set(s, s, s)).clone(); }), shades = mine.map(() => (tints ? tints[Math.floor(rnd() * tints.length)] : null));
     const inv = p.root.matrixWorld.clone().invert(), scaled = new THREE.Matrix4().makeScale(p.root.scale.x, p.root.scale.y, p.root.scale.z);
     p.root.traverse((o) => {
-      if (!o.isMesh || !o.visible || o.isInstancedMesh) return; const g = o.geometry.clone(), A = g.attributes.position; o.updateWorldMatrix(true, false);
+      if (!o.isMesh || !o.visible || o.isInstancedMesh) return; let g = o.geometry.clone(), A = g.attributes.position; o.updateWorldMatrix(true, false);
       const pos = new Float32Array(A.count * 3), W = scaled.clone().multiply(inv).multiply(o.matrixWorld);
       for (let i = 0; i < A.count; i++) { if (o.isSkinnedMesh) o.getVertexPosition(i, v); else v.fromBufferAttribute(A, i); v.applyMatrix4(W); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }
       const n0 = g.attributes.normal; g.morphAttributes = {}; g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       if (o.isSkinnedMesh) { const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, B = o.skeleton.bones.map((b, i) => new THREE.Matrix3().setFromMatrix4(M.multiplyMatrices(b.matrixWorld, o.skeleton.boneInverses[i]).premultiply(inv))), nn = new Float32Array(A.count * 3), t = V(0, 0, 0), q = V(0, 0, 0); for (let i = 0; i < A.count; i++) { q.set(0, 0, 0); for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > 0) q.addScaledVector(t.fromBufferAttribute(n0, i).applyMatrix3(B[si.getComponent(i, c)]), w); } q.normalize(); q.toArray(nn, i * 3); } g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); }
       else g.applyNormalMatrix ? null : null;
       g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
-      const m = new THREE.InstancedMesh(g, o.material, mine.length); m.castShadow = o.castShadow; m.receiveShadow = true; turns.forEach((t, i) => m.setMatrixAt(i, t)); if (tints && p.paint.includes(o.material)) { shades.forEach((c, i) => m.setColorAt(i, col.set(c))); o.material.color.set('#ffffff'); } m.computeBoundingSphere(); group.add(m);
+      const low = g.index && g.index.count > 4500 && !g.attributes.aLock ? coarser(g.clone(), g.attributes.aFold ? (o.userData.inner ? -0.02 : 0.012) : 0) : null;
+      if (tints && p.paint.includes(o.material)) o.material.color.set('#ffffff');
+      const put = (geo) => { const m = new THREE.InstancedMesh(geo, o.material, mine.length); m.castShadow = o.castShadow; m.receiveShadow = true; turns.forEach((t, i) => m.setMatrixAt(i, t)); if (tints && p.paint.includes(o.material)) shades.forEach((c, i) => m.setColorAt(i, col.set(c))); m.computeBoundingSphere(); group.add(m); return m; };
+      const near = put(g); if (low) tiers.push({ near, far: put(low), turns, shades: near.instanceColor ? shades : null });
     });
     p.mixer.stopAllAction(); p.root.removeFromParent();
   }));
+  // whoever is near the camera is drawn whole, and the rest in few triangles
+  const at = V(0, 1e6, 0), way = V(0, 0, 0), split = (cam, dir, reach = 5.5) => { if (at.distanceToSquared(cam) < 0.5 && dir.dot(way) > 0.97) return; at.copy(cam); way.copy(dir); for (const t of tiers) { let n = 0, f = 0; t.turns.forEach((m, i) => { const e = m.elements, dx = e[12] - cam.x, dz = e[14] - cam.z, close = dx * dx + dz * dz < reach * reach && dx * dir.x + dz * dir.z > -0.6, to = close ? t.near : t.far, k = close ? n++ : f++; to.setMatrixAt(k, m); if (t.shades) to.setColorAt(k, col.set(t.shades[i])); }); for (const [m, c] of [[t.near, n], [t.far, f]]) { m.count = c; m.visible = c > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } } };
+  split(V(1e5, 0, 0), V(0, 0, 1)); group.userData.split = split;
   return group;
 }

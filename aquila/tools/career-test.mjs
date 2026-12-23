@@ -1,10 +1,15 @@
 // Headless careers: a man who takes chances plays his whole life through, and every rule is checked after every season.
+// SAVE=file RANK=n stops the first life when it is home with that rank, and keeps it.
 // usage: node tools/career-test.mjs [careers] [seasons] [bold|meek|any] [first seed]
 import { TOWNS, UNITS, REPUBLIC, PLAYER, STACK_LIMIT, LINKS, isTown } from '../src/campaign/data.js';
+import { writeFileSync } from 'node:fs';
 import * as R from '../src/campaign/rules.js';
 import { endTurn, aiTurn, marchToward, engage } from '../src/campaign/ai.js';
 import * as C from '../src/career/career.js';
 import * as S from '../src/career/scenes.js';
+import { MORE } from '../src/career/more.js';
+import * as F from '../src/career/floor.js';
+import { AIMS, namesOf } from '../src/career/intrigue.js';
 import { OFFICES, CAST, COMPANIONS, ROOMS } from '../src/career/people.js';
 
 const N = +(process.argv[2] || 6), LONG = +(process.argv[3] || 120), way = process.argv[4] || 'any', seed0 = +(process.argv[5] || 1);
@@ -29,7 +34,19 @@ const check = (s, at) => {
   if (!Number.isFinite(s.treasury[0])) fail('war chest ' + s.treasury[0]);
   const again = JSON.parse(JSON.stringify(s)); if (again.career.queue.length !== c.queue.length) fail('cannot be saved');
 };
+const laws = {}, plots = {}, aims = { won: 0, lost: 0 }, names = {};
+/** A law debated to the end, or slept through. */
+const debate = (s, q, log) => {
+  const c = s.career, id = q.x.law, say = (t) => { if (!t || /undefined|NaN|\[object/.test(t)) { bad++; console.log(`  !! law ${id}: ${t}`); } }, L = (laws[id] ||= { n: 0, passed: 0, won: 0, stood: 0 }); L.n++; C.chips(); let out;
+  if (rnd() < 0.15) out = F.stayAway(s, id); else {
+    const D = F.rise(s, id, rnd() < 0.5 ? 1 : -1); L.stood++; let sun = false;
+    for (let k = 0; k < F.ROUNDS && !sun; k++) { const friends = F.mayAsk(c, D); if (friends.length && rnd() < 0.3) say(F.ask(s, D, one(friends))); const own = Object.keys(D.side > 0 ? F.LAWS[id].pro : F.LAWS[id].con), r = F.speak(s, D, rnd() < 0.6 ? own.find((p) => !D.used.includes(p)) || one(Object.keys(F.PLEAS)) : one(Object.keys(F.PLEAS))); say(r.said); if (r.answer) say(r.answer.text); if (r.after.yes + r.after.no !== F.HOUSE) { bad++; console.log('  !! the house does not add up'); } sun = F.maySun(c, D) && rnd() < 0.1; }
+    out = F.divide(s, D, sun); if (out.won) L.won++;
+  }
+  if (out.passed) L.passed++; say(out.text); C.chips(); log.push(`      · ${F.LAWS[id].name}: ${out.yes} to ${out.no}${out.won ? ', and he carries it' : ''}`);
+};
 const show = (s, q, log) => {
+  if (q.id === 'debate') return debate(s, q, log); if (q.id.startsWith('plot_')) plots[q.id.slice(5)] = (plots[q.id.slice(5)] || 0) + 1; if (q.id === 'aimed') aims.won++; if (q.id === 'aimlost') aims.lost++;
   if (q.id === 'homecoming') posts.push(`${s.career.back.kind}/${s.career.back.where}: ${s.career.back.won} won, ${s.career.back.killed} killed, ${s.career.back.taken} taken${q.x.won ? ' (triumph)' : ''}`);
   const set = S.stage(s, q); if (!set) { bad++; return console.log('  !! no such scene ' + q.id); }
   seen[q.id] = (seen[q.id] || 0) + 1;
@@ -80,14 +97,16 @@ for (let g = 0; g < N; g++) {
       if (c.phase !== 'war' || s.turn % 3 === 0) await aiTurn(s, PLAYER, hooks);
     }
     drain(); if (c.phase === 'over') break;
-    await endTurn(s, hooks, {}); C.season(s, S.pickScene); check(s, `career ${g + 1}, season ${s.turn}`); drain();
+    await endTurn(s, hooks, {}); C.season(s, S.pickScene); check(s, `career ${g + 1}, season ${s.turn}`); drain(); if (process.env.SAVE && g === 0 && c.place === 'rome' && c.rank >= +(process.env.RANK || 2) && c.phase === 'rise' && !c.queue.length) { writeFileSync(process.env.SAVE, JSON.stringify(s)); process.exit(0); }
     if (c.phase === 'war' || s.turn % 20 === 0) log.push(`   ${R.dateOf(s.turn)}, aged ${C.ageOf(s)}: ${OFFICES[c.rank].name}, ${c.place}${c.post ? '/' + (c.post.where || c.post.kind) : ''}; auct ${c.auct | 0} pop ${c.pop | 0} love ${c.love | 0} purse ${c.purse | 0} owes ${C.owes(c)}; ${c.clients.length} clients, ${c.retinue.length} friends; towns: him ${R.townsOf(s, 0).length}, Rome ${R.townsOf(s, 2).length}, ${[1, 3, 4].map((f) => R.townsOf(s, f).length)}${c.phase === 'war' ? `; strength ${R.factionStrength(s, 0) | 0} to ${R.factionStrength(s, 2) | 0}, Rome held by ${s.towns[0].units.length}${s.towns[0].siege ? ' (besieged)' : ''}, his armies ${s.armies.filter((a) => a.f === 0).map((a) => a.units.length + '@' + a.at)}, chest ${s.treasury[0] | 0} to ${s.treasury[2] | 0}` : ''}`);
   }
   const end = c.end || c.phase; ends[end] = (ends[end] || 0) + 1; tops[OFFICES[c.rank].name] = (tops[OFFICES[c.rank].name] || 0) + 1;
+  for (const n of namesOf(c)) names[n.name] = (names[n.name] || 0) + 1;
   console.log(`career ${g + 1} (${c.me.stock}): ${end} at ${C.ageOf(s)}, ${OFFICES[c.rank].name}; ${c.rec.won} won, ${c.rec.lost} lost, ${c.rec.triumphs} triumphs, ${c.rec.elections} elections won, ${c.rec.defeats} lost, held ${c.held}`);
   if (g < 1) console.log(log.join('\n'));
 }
-console.log('ends', JSON.stringify(ends), '\nhighest', JSON.stringify(tops), '\nelections', JSON.stringify(offices), '\nnever seen:', Object.keys(S.SCENES).filter((k) => !seen[k]).join(' '));
+console.log('ends', JSON.stringify(ends), '\nhighest', JSON.stringify(tops), '\nelections', JSON.stringify(offices), '\nnever seen:', [...Object.keys(S.SCENES), ...Object.keys(MORE)].filter((k) => !seen[k]).join(' '));
+console.log('laws', Object.entries(laws).map(([k, L]) => `${k} ${L.n} (passed ${L.passed}, carried ${L.won} of ${L.stood})`).join(', '), '\nplots', JSON.stringify(plots), 'aims', JSON.stringify(aims), 'names', JSON.stringify(names));
 console.log('commands:\n  ' + posts.join('\n  '));
 console.log(`raiders: ${bands} seasons of them, ${fights} fights, ${broken} bands broken`);
 console.log(bad ? `${bad} problems` : 'no problems'); process.exit(bad ? 1 : 0);

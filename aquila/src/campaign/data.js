@@ -130,14 +130,38 @@ export const UNITS = {
   lancers: { name: 'Light horse', short: 'Light horse', culture: 'civilised', type: 'lighthorse', role: 'horse', men: 16, cost: 150, upkeep: 17, barracks: 1, power: 2.3, turns: 1 },
   levy: { name: 'Citizen spears', short: 'Levy', culture: 'civilised', type: 'levy', men: 44, cost: 75, upkeep: 10, barracks: 0, power: 0.65, turns: 1 },
   heavy: { name: 'Armoured spearmen', short: 'Armoured foot', culture: 'civilised', type: 'heavy', men: 40, cost: 190, upkeep: 23, barracks: 1, power: 1.3, turns: 2 },
+  veterans: { name: 'Recalled veterans', short: 'Veterans', culture: 'roman', type: 'legionary', men: 36, cost: 240, upkeep: 26, barracks: 2, power: 1.55, turns: 1, hire: true, xp: 3 },
+  javelins: { name: 'Light javelinmen', short: 'Javelins', culture: 'civilised', type: 'skirmisher', men: 30, cost: 95, upkeep: 11, barracks: 1, power: 0.95, turns: 1, hire: true, says: 'throw, fall back and throw again; order them to advance' },
+  falxmen: { name: 'Falxmen', short: 'Falxmen', culture: 'barbarian', type: 'falxman', men: 32, cost: 190, upkeep: 21, barracks: 1, power: 1.5, turns: 1, hire: true, fury: true, says: 'hooked blades that come over a shield and through mail' },
+  armoured: { name: 'Armoured horse', short: 'Armoured horse', culture: 'civilised', type: 'cataphract', role: 'horse', men: 14, cost: 300, upkeep: 31, barracks: 2, power: 4.4, turns: 2, hire: true, says: 'slower than other horse, and very hard to kill' },
 };
-/** Companies that sell themselves by the season, by the people whose country they are found in: [troop kind, what they are called]. */
+/**
+ * Soldiers for hire. Each company is made up in one of these countries: [troop kind, what they are called]; a town not named here has whatever
+ * its people's neighbours sell. Some kinds of troops (`hire` above) can be had in no other way.
+ */
 export const COMPANIES = {
-  roman: [['auxilia', 'Samnite foot'], ['equites', 'Campanian horse']],
+  roman: [['auxilia', 'Samnite foot'], ['equites', 'Campanian horse'], ['veterans', 'Discharged veterans']],
   barbarian: [['swords', 'Gaesatae'], ['riders', 'Horse of the plains'], ['hunters', 'Forest hunters']],
   civilised: [['heavy', 'Spears for hire'], ['bowmen', 'Island bowmen'], ['lancers', 'Desert horse']],
 };
-export const unitsOf = (culture) => Object.keys(UNITS).filter((k) => UNITS[k].culture === culture);
+export const COUNTRY = {
+  Roma: [['veterans', 'Discharged veterans'], ['equites', 'Campanian horse']], Brundisium: [['auxilia', 'Samnite foot'], ['javelins', 'Lucanian javelins'], ['veterans', 'Discharged veterans']], Mediolanum: [['swords', 'Swords of the Po'], ['veterans', 'Discharged veterans']],
+  Syracusae: [['heavy', 'Campanians of Sicily'], ['bowmen', 'Island bowmen']], Carthago: [['lancers', 'Numidian horse'], ['heavy', 'Libyan spears'], ['javelins', 'Moorish javelins']], Cirta: [['lancers', 'Numidian horse'], ['javelins', 'Moorish javelins']],
+  Gades: [['javelins', 'Iberian javelins'], ['heavy', 'Spears for hire']], Tarraco: [['javelins', 'Iberian javelins'], ['swords', 'Celtiberians']], Olisipo: [['javelins', 'Lusitanian javelins'], ['swords', 'Celtiberians']],
+  Massilia: [['swords', 'Gaesatae'], ['hunters', 'Ligurian hunters']], Mogontiacum: [['riders', 'Horse from over the Rhine'], ['swords', 'Swords from over the Rhine']], Vindobona: [['riders', 'Horse of the plains'], ['falxmen', 'Falxmen of the mountains']],
+  Sarmizegetusa: [['falxmen', 'Falxmen of the mountains'], ['armoured', 'Armoured horse of the steppe']], Salona: [['javelins', 'Illyrian javelins'], ['falxmen', 'Falxmen of the mountains']], Byzantium: [['falxmen', 'Thracian falxmen'], ['javelins', 'Thracian javelins']],
+  Pella: [['javelins', 'Thracian javelins'], ['heavy', 'Macedonian spears']], Athenae: [['bowmen', 'Cretan bowmen'], ['heavy', 'Spears for hire']], Ancyra: [['armoured', 'Armoured horse of the East'], ['swords', 'Galatian swords']], Olbia: [['armoured', 'Armoured horse of the steppe'], ['bowmen', 'Scythian bowmen']],
+};
+/** What a company's captain is known for: what it does to the price and to his men's nerve, and `text` for the bargain. */
+export const QUIRKS = {
+  proud: { name: 'Proud', cost: 1.25, nerve: 8, text: 'Expensive, and will not be the first to run.' },
+  cheap: { name: 'Hungry', cost: 0.7, nerve: -8, text: 'Cheap. There is a reason.' },
+  loyal: { name: 'Man of his word', cost: 1.1, nerve: 2, text: 'Stays to the end of the contract, paid or not.' },
+  raider: { name: 'Raider', cost: 1, nerve: 0, loot: 45, text: 'Strips every field you win, and sends you your share: 45 silver.' },
+  plain: { name: 'Plain dealer', cost: 1, nerve: 0, text: 'No surprises. Rarer than it sounds.' },
+};
+export const CAPTAINS = { roman: ['Vibius', 'Orbilius', 'Pacuvius', 'Statius', 'Herennius', 'Trebius'], barbarian: ['Brennac', 'Dumno', 'Litavix', 'Ambatus', 'Oriso', 'Scorilo', 'Harudo'], civilised: ['Hanno', 'Xenias', 'Mastan', 'Philokles', 'Gisco', 'Aristion', 'Kotys', 'Tigran'] };
+export const unitsOf = (culture) => Object.keys(UNITS).filter((k) => UNITS[k].culture === culture && !UNITS[k].hire); // (what a drill ground of theirs can raise)
 export const roleOf = (kind) => UNITS[kind].role || 'foot';
 
 export const BUILDINGS = {
@@ -183,7 +207,7 @@ export const LOOKS = [
 ];
 /** Hired men wear what they wore at home, and carry their paymaster's colours. */
 export function hiredLook(kind, f) {
-  const culture = Object.keys(COMPANIES).find((c) => COMPANIES[c].some(([k]) => k === kind)), home = { roman: 0, barbarian: 1, civilised: 2 }[culture];
+  const home = { roman: 0, barbarian: 1, civilised: 2 }[UNITS[kind]?.culture];
   return home === undefined || home === f ? LOOKS[f] : { ...LOOKS[home], accent: LOOKS[f].accent, bearer: LOOKS[f].bearer };
 }
 

@@ -13,7 +13,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
   b.setTown(town);
   const R = b.rampart, home = b.home;
   // Nobody rides at a wall: in a storm the horse of both sides fight on foot.
-  const afoot = (u) => { const g = u.look?.bearer; return g === 'standard_gaul' ? (u.type === 'cavalry' ? 'noble' : 'tribesman') : g === 'standard_civ' ? (u.type === 'cavalry' ? 'heavy' : 'levy') : 'auxiliary'; };
+  const afoot = (u) => { const g = u.look?.bearer; return u.type === 'cataphract' ? 'heavy' : g === 'standard_gaul' ? (u.type === 'cavalry' ? 'noble' : 'tribesman') : g === 'standard_civ' ? (u.type === 'cavalry' ? 'heavy' : 'levy') : 'auxiliary'; };
   if (R) for (const side of [mine, theirs]) side.units = side.units.map((u) => (STATS[u.type].mounted ? { ...u, type: afoot(u), ref: u.ref ?? u } : u));
   const total = [...mine.units, ...theirs.units].reduce((n, u) => n + u.men, 0);
   const scale = Math.max(1, total / MAX_SOLDIERS);
@@ -28,7 +28,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     const group = (g) => side.units.filter((u) => (STATS[u.type].mounted ? 'horse' : STATS[u.type].bow ? 'bows' : 'foot') === g);
     const add = (u, n, cols, x, z, extra, wake) => {
       const unit = b.addUnit({ team, name: u.name, type: u.type, count: n, cols, x: x * right, z, facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
-      unit.wake = wake; unit.baseMorale += 3 * Math.min(2, u.honours || 0);
+      unit.wake = wake; unit.baseMorale += 3 * Math.min(2, u.honours || 0) + (u.nerve || 0);
       if (u.leader && team === TEAM.GAUL) b.crown(u.leader, unit);
     };
     /** Draws a row of units up side by side, centred on x = 0. Returns its width. */
@@ -39,12 +39,14 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
       return span;
     };
     // the foot: up to four units abreast; the rest form a second line
-    const foot = group('foot'), lines = [foot.slice(0, 4), foot.slice(4)].filter((l) => l.length);
+    const every = group('foot'), light = every.filter((u) => STATS[u.type].skirmish), foot = every.filter((u) => !STATS[u.type].skirmish), lines = [foot.slice(0, 4), foot.slice(4)].filter((l) => l.length);
     let front = 0;
     lines.forEach((line, li) => {
       const span = row(line, z0 - fwd * li * 9, (u) => { const n = Math.max(4, Math.round(u.men / scale)), cols = Math.max(4, Math.min(12, Math.ceil(n / RANKS))); return { n, cols, w: cols * (u.fury ? 1.15 : 0.95), extra: u.fury ? { spacing: 1.15, rankSpacing: 1.35, loose: 0.7 } : {} }; }, (i) => 6 + i * 0.8 + li * 2);
       if (li === 0) front = span;
     });
+    // light javelinmen out in front, where they can throw and be gone
+    row(light, z0 + fwd * 9, (u) => { const A = ARRAY.skirmisher, n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(A.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 0.5 } }; }, (i) => 6 + i);
     // bowmen behind the foot, where they can shoot over it
     row(group('bows'), z0 - fwd * (lines.length * 9 + 3), (u) => { const n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(ARRAY.archer.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * ARRAY.archer.spacing, extra: { spacing: ARRAY.archer.spacing, rankSpacing: ARRAY.archer.rankSpacing, loose: 0.6 } }; }, () => 8);
     // horse on the wings, right first, a little behind the line
@@ -64,7 +66,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     const size = (u) => Math.max(4, Math.round(u.men / scale));
     const add = (u, cols, x, d, extra) => {
       const unit = b.addUnit({ team, name: u.name, type: u.type, count: size(u), cols, x, z: Z(d), facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
-      unit.baseMorale += 3 * Math.min(2, u.honours || 0);
+      unit.baseMorale += 3 * Math.min(2, u.honours || 0) + (u.nerve || 0);
       if (u.leader && team === TEAM.GAUL) b.crown(u.leader, unit);
       unit.garrison = true; unit.awake = true; unit.auto = true; // (auto: turns on men who get in without being told; an order from the player ends that)
       return unit;

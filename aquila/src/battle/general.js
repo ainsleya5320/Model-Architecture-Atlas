@@ -15,7 +15,9 @@ export class General {
   }
   get own() { return this.b.units.filter((u) => u.team === this.team && live(u)); }
   get foes() { return this.b.units.filter((u) => u.team !== this.team && live(u)); }
-  of(kind) { return this.own.filter((u) => u.group === kind); }
+  of(kind) { return this.own.filter((u) => u.group === kind && (!u.skirmish || u.caught)); }
+  /** Light javelinmen go out in front as soon as the enemy is near enough to be worth the walk, whatever the rest are waiting for. */
+  loose(foes) { for (const u of this.own) if (u.skirmish && !u.caught && u.order === 'hold' && (this.phase === 'on' || dist(u, this.nearest(u, foes)) < 60)) this.tell(u, 'advance'); }
 
   /** An order to one unit, with no trumpet. */
   tell(u, name) { u.awake = true; u.prey = u.dest = null; u.cav = null; if (name === 'hold' && u.order !== 'hold') { u.anchor.x = u.cx; u.anchor.z = u.cz; const e = this.nearest(u); if (e) u.facing = Math.atan2(e.cx - u.cx, e.cz - u.cz); this.b.frontToCentre(u); } u.order = name; }
@@ -90,7 +92,7 @@ export class General {
       for (const u of line) if (u.order === 'hold' && b.melee && !u.engaged && (this.plan !== 'stand' || dist(u, this.nearest(u, foes)) > 32)) this.tell(u, 'advance');
       this.goRound(S); this.useReserve(S, line);
     }
-    this.bowmen(foes, S); this.horsemen(foes, S);
+    this.loose(foes); this.bowmen(foes, S); this.horsemen(foes, S);
   }
   begin() {
     this.phase = 'on'; this.t0 = this.b.time;

@@ -339,6 +339,7 @@ export async function createStage() {
         case 'unhorsed': shake = 1; hud.say('Your horse is killed under you.', 'bad'); break;
         case 'mount': if (e.reining) hud.say('You rein in to get down.'); else if (e.refused === 'far') hud.say('Your horse is too far off. Q to call it.'); break;
         case 'call': hud.say(e.refused ? 'Your horse is dead.' : 'You whistle for your horse.'); break;
+        case 'spent': hud.say(`${e.unit.name} have thrown the last of their javelins.`); break;
         case 'mate': hud.say(`${e.a.name} is down!`, 'bad'); break;
         case 'chief': gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;

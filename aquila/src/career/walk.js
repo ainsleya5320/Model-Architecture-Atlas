@@ -63,7 +63,7 @@ export async function createWalk(t, o) {
   }
   function notice() {
     const F = V(Math.sin(turn), 0, Math.cos(turn)); let best = null, score = 9; for (const s of spots) { const dx = s.x - at.x, dz = s.z - at.z, d = Math.hypot(dx, dz); if (d > s.r) continue; const v = d / s.r - 0.5 * (dx * F.x + dz * F.z) / (d || 1) - (s.who ? 0.2 : 0); if (v < score) { score = v; best = s; } }
-    if (best !== near) { near = best; heldTill = 0; what.innerHTML = near ? `<b>${near.title}</b>${near.text ? `${near.text}` : ''}${near.act ? `<br><small>E: ${near.act}</small>` : ''}` : ''; } else if (heldTill && clock > heldTill) { heldTill = 0; near = undefined; }
+    if (best !== near) { near = best; heldTill = 0; what.innerHTML = near ? `<b>${near.title}</b>${near.text ? `${near.text}` : ''}${near.act ? `<small>E: ${near.act}</small>` : ''}` : ''; } else if (heldTill && clock > heldTill) { heldTill = 0; near = undefined; }
     const p = PLACES.find((r) => at.x >= r[1] && at.x <= r[3] && at.z >= r[2] && at.z <= r[4]); if (p && p[0] !== where) { where = p[0]; roomEl.textContent = where; roomEl.style.opacity = 1; whereAt = clock; } if (whereAt && clock - whereAt > 2.6) { roomEl.style.opacity = 0; whereAt = 0; }
     for (const p of t.people) if (p !== me) { const d = Math.hypot(p.root.position.x - at.x, p.root.position.z - at.z); p.look(d < 3.6 ? t.headOf('hero') : null); }
   }

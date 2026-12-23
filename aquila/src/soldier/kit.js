@@ -609,10 +609,9 @@ function devices(mb, M, bone, h, w, style) {
 }
 
 // ---------------------------------------------------------------- weapons
-function bladeGeometry(length, width, thick, tip) {
+function bladeGeometry(length, width, thick, tip, rows = 6) {
   // Diamond-section blade along +Y from y=0, tapering to a point over `tip`.
   const g = new THREE.BufferGeometry(), pos = [], idx = [], uv = [];
-  const rows = 6;
   for (let j = 0; j <= rows; j++) {
     const y = j < rows ? (length - tip) * (j / (rows - 1)) : length;
     const k = j < rows ? 1 - 0.1 * (j / (rows - 1)) : 0.02;
@@ -637,6 +636,10 @@ export function sword(mb, matrix, bone, kind = 'gladius', style = {}) {
   const M = (pos, rot, scale) => new THREE.Matrix4().multiplyMatrices(matrix, place(pos, rot, scale));
   const long = kind !== 'gladius' && kind !== 'knife', horse = kind === 'spatha';
   const grip = 0.09, blade = horse ? 0.74 : long ? 0.78 : kind === 'knife' ? KNIFE : 0.52, width = horse ? 0.045 : long ? 0.048 : 0.058;
+  if (kind === 'falx') { // straight for a hand's breadth and a half, and then it hooks forward: the edge is on the inside
+    const g = bladeGeometry(0.72, 0.046, 0.009, 0.06, 14), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = Math.max(0, y - 0.2), t = k * 1.75, r = 1 / 1.75, x = p.getX(i); if (k > 0) { p.setY(i, 0.2 + Math.sin(t) * (r - x)); p.setX(i, r - Math.cos(t) * (r - x)); } }
+    p.needsUpdate = true; g.computeVertexNormals(); addProp(mb, g, M([0, grip / 2 + 0.018, 0]), bone, 'steel', { uvScale: [1, 1] }); return hilt(mb, M, bone, kind, style, grip);
+  }
   addProp(mb, bladeGeometry(blade, width, 0.009, horse ? 0.1 : long ? 0.07 : 0.13), M([0, grip / 2 + 0.018, 0]), bone, 'steel', { uvScale: [1, 1] });
   hilt(mb, M, bone, kind, style, grip);
 }

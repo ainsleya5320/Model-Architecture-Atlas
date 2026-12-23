@@ -1,6 +1,6 @@
 // Campaign rules: everything that changes the campaign state. No DOM here, so the whole
 // campaign can be played headless (see tools/campaign-test.mjs).
-import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, REPUBLIC, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
+import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, COUNTRY, QUIRKS, CAPTAINS, REPUBLIC, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
 import * as H from './hero.js';
 import { TRAITS, INBORN, has, gain, lose as shed, starsIn, orderOf, taxOf } from './traits.js';
 
@@ -170,7 +170,7 @@ function generalsYear(state, f) {
 }
 
 // ---------- strength ----------
-export const unitStrength = (u) => u.men * UNITS[u.kind].power * (1 + 0.12 * u.xp);
+export const unitStrength = (u) => u.men * UNITS[u.kind].power * (1 + 0.12 * u.xp) * (1 + (QUIRKS[u.quirk]?.nerve || 0) / 120);
 export const stackStrength = (units) => units.reduce((s, u) => s + unitStrength(u), 0);
 export const factionStrength = (state, f) => stackStrength(unitsOfFaction(state, f));
 export const wallBonus = (walls) => 1.12 + 0.22 * walls;
@@ -270,7 +270,7 @@ export const idleTowns = (state, f) => townsOf(state, f).filter((i) => { const t
 // ---------- soldiers for hire ----------
 /** What a company costs against troops of the same kind raised at home, and how many are in the market at once. */
 export const HIRE = { cost: 1.7, perXp: 45, upkeep: 1.75, most: 9, leave: 0.2, come: 0.65 };
-export const hireCost = (c) => Math.round((UNITS[c.kind].cost * HIRE.cost + HIRE.perXp * c.xp) / 10) * 10;
+export const hireCost = (c) => Math.round(((UNITS[c.kind].cost * HIRE.cost + HIRE.perXp * c.xp) * (QUIRKS[c.quirk]?.cost || 1)) / 10) * 10;
 export const companiesAt = (state, i) => (state.companies || []).filter((c) => c.at === i);
 export function canHire(state, i, c) {
   const t = state.towns[i];
@@ -285,7 +285,7 @@ export function hire(state, i, id) {
   const c = (state.companies || []).find((x) => x.id === id);
   if (canHire(state, i, c)) return null;
   const t = state.towns[i], u = makeUnit(state, c.kind, UNITS[c.kind].men, c.xp);
-  state.treasury[t.owner] -= hireCost(c); u.merc = c.name; u.mp = 0; t.units.push(u);
+  state.treasury[t.owner] -= hireCost(c); u.merc = c.name; if (c.quirk) { u.quirk = c.quirk; u.captain = c.captain; } u.mp = 0; t.units.push(u);
   state.companies = state.companies.filter((x) => x !== c);
   return u;
 }
@@ -296,8 +296,9 @@ export function marketTurn(state) {
     if (rand(state) > HIRE.come) continue;
     const at = Math.floor(rand(state) * TOWNS.length), t = state.towns[at];
     if (t.owner === REBELS || t.siege || list.some((c) => c.at === at)) continue;
-    const [kind, name] = pick(state, COMPANIES[FACTIONS[TOWNS[at].owner].culture] || COMPANIES.barbarian);
-    list.push({ id: state.nextId++, at, kind, name, xp: 1 + Math.floor(rand(state) * 2) });
+    const culture = FACTIONS[TOWNS[at].owner].culture, [kind, name] = pick(state, COUNTRY[TOWNS[at].name] || COMPANIES[culture] || COMPANIES.barbarian);
+    if (list.some((c) => c.name === name)) continue; // (there is one of each)
+    list.push({ id: state.nextId++, at, kind, name, xp: UNITS[kind].xp || 1 + Math.floor(rand(state) * 2), captain: pick(state, CAPTAINS[UNITS[kind].culture]), quirk: pick(state, Object.keys(QUIRKS)) });
     if (t.owner === PLAYER) note(state, `${name} are at ${TOWNS[at].name}, looking for a paymaster.`, '', at);
   }
   state.companies = list;
@@ -406,7 +407,7 @@ export function beginTurn(state, f) {
   if (f !== REBELS && state.treasury[f] < -150) {
     // unpaid men go home (though not through an enemy's siege lines)
     const held = townsOf(state, f).filter((i) => state.towns[i].units.length && !state.towns[i].siege && !has(generalIn(state.towns[i].units)?.gen, 'loved'));
-    if (held.length) { const i = pick(state, held), t = state.towns[i], hired = t.units.filter((x) => x.merc && !x.gen), plain = hired.length ? hired : t.units.filter((x) => !x.gen), u = plain.length ? pick(state, plain) : t.units[0]; t.units.splice(t.units.indexOf(u), 1); if (f === PLAYER) note(state, `Unpaid, the ${UNITS[u.kind].name.toLowerCase()} at ${TOWNS[i].name} ${/s$/.test(UNITS[u.kind].name) ? 'have' : 'has'} gone home.`, 'bad', i); }
+    if (held.length) { const i = pick(state, held), t = state.towns[i], sworn = (x) => x.quirk === 'loyal', hired = t.units.filter((x) => x.merc && !x.gen && !sworn(x)), plain = hired.length ? hired : t.units.filter((x) => !x.gen && !sworn(x)), u = plain.length ? pick(state, plain) : t.units[0]; t.units.splice(t.units.indexOf(u), 1); if (f === PLAYER) note(state, `Unpaid, the ${UNITS[u.kind].name.toLowerCase()} at ${TOWNS[i].name} ${/s$/.test(UNITS[u.kind].name) ? 'have' : 'has'} gone home.`, 'bad', i); }
   }
   for (let b = 0; b < NF; b++) {
     if (b === f) continue;
@@ -1134,6 +1135,8 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   if (friend) generalsAfter(state, town.owner, ctx.defender, ctx.att.filter((u) => !ctx.relief.includes(u.id)), att.filter((u) => !ctx.relief.includes(u.id)), won, sd >= 0.4 * sa, {}, to, fight(true));
   generalsAfter(state, ctx.defender, ctx.attacker, ctx.def, def, !won, sa >= 0.4 * sd, outcome, to, fight(false));
   const res = { kind: ctx.kind, attackerWon: won, attLost: attBefore - before(att), defLost: defBefore - before(def), captured: false, lifted: false, fell: false, loot: 0, sack, retreat: -1, routed: false, town: to, attacker: ctx.attacker, defender: ctx.defender };
+  // hired raiders send their paymaster his share of a field they have won
+  { const who = won ? ctx.attacker : ctx.defender, side = won ? ctx.att : ctx.def, cut = side.reduce((n, u) => n + (u.men > 0 && QUIRKS[u.quirk]?.loot || 0), 0); if (cut && who !== REBELS && ctx.att.length && ctx.def.length) { state.treasury[who] += cut; if (who === PLAYER) note(state, `The raiders in your pay send you your share of the field: ${cut} silver.`, 'good', to); } }
   if ((ctx.attacker === PLAYER || ctx.defender === PLAYER) && ctx.def.length) {
     const T = tally(state), att = ctx.attacker === PLAYER, mine = att === won, theirs = att ? res.defLost : res.attLost;
     T[mine ? 'won' : 'lost']++; T.dead += att ? res.attLost : res.defLost; T.killed += theirs;

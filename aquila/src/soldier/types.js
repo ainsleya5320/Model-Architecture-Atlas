@@ -42,13 +42,20 @@ export const TYPES = {
   archer_gaul_b: { faction: 'gaul', armour: 'tunic', hair: { color: RED }, beard: { color: RED, length: 0.02 }, bow: true, sword: 'knife' },
   archer_civ: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.014 }, bow: true, sword: 'knife', plain: true },
   // standard bearers: one to a unit
+  // hired men: light javelinmen in caps and little shields, falxmen with their hooked blades, and horsemen in iron
+  skirmisher: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.014 }, shield: 'small', sword: 'gladius', plain: true },
+  skirmisher_b: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BROWN, length: 0.012 }, shield: 'small', sword: 'gladius', plain: true },
+  falxman: { faction: 'gaul', armour: 'tunic', hair: LONG, beard: { color: BROWN, length: 0.03 }, shield: 'oval', sword: 'falx' },
+  falxman_b: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze', crest: 'fore-aft', crestColor: [0.3, 0.07, 0.04] }, beard: { color: RED, length: 0.03 }, shield: 'oval', sword: 'falx' },
+  cataphract: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.16, 0.13, 0.12] }, beard: { color: BLACK, length: 0.018 }, shield: 'round', sword: 'long', greaves: true, plain: true },
+
   aquilifer: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, standard: 'eagle', sword: 'gladius' },
   standard_gaul: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, standard: 'boar', sword: 'long' },
   standard_civ: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BLACK, length: 0.02 }, standard: 'disc', sword: 'gladius', plain: true },
 };
 
 /** The models that stand in the ranks for each troop type (picked per man), and who carries each culture's standard. */
-export const MODELS = { cavalry: ['eques'], lighthorse: ['rider'], archer: ['archer'], legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'] };
+export const MODELS = { cavalry: ['eques'], lighthorse: ['rider'], archer: ['archer'], legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'], skirmisher: ['skirmisher', 'skirmisher', 'skirmisher_b'], falxman: ['falxman', 'falxman', 'falxman_b'], cataphract: ['cataphract'] };
 export const BEARERS = { roman: 'aquilifer', barbarian: 'standard_gaul', civilised: 'standard_civ' };
 
 /** Where a type's shield is with the man at rest (its face looks along the matrix's +z). */
@@ -108,7 +115,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   } else if (def.standard) kit.standard(mb, sm, 'hand_l', def.standard);
   else {
     // the shield twice over: on the arm, and slung across the back for when he needs both hands
-    const shield = (m, bone) => { if (def.shield === 'scutum') kit.scutum(mb, m, bone); else kit.ovalShield(mb, m, bone, def.shield === 'round' ? { h: 0.9, w: 0.9 } : { style: def.shieldStyle }); };
+    const shield = (m, bone) => { if (def.shield === 'scutum') kit.scutum(mb, m, bone); else kit.ovalShield(mb, m, bone, def.shield === 'round' ? { h: 0.9, w: 0.9 } : def.shield === 'small' ? { h: 0.62, w: 0.62 } : { style: def.shieldStyle }); };
     mb.hold = HELD.shield; shield(sm, 'hand_l');
     mb.hold = HELD.slung; shield(kit.place([0, 1.13, def.shield === 'scutum' ? -0.29 : -0.25], [0.06, Math.PI, def.shield === 'scutum' ? 0 : 0.35]), 'spine_02');
   }

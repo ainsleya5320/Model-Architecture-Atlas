@@ -199,7 +199,11 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
       for (const m of MOODS) mood[m] = (mood[m] || 0) + ((want[m] || 0) - (mood[m] || 0)) * (1 - Math.exp(-dt * 6)); for (const o of morphs) MOODS.forEach((m, i) => { o.morphTargetInfluences[i] = m === 'blink' ? Math.max(mood.blink, shut) : m === 'talk' ? Math.max(mood.talk, jaw) : mood[m]; });
       person.onUpdate?.(dt);
     },
-    dispose() { for (const o of meshes) if (![...K.made.values()].includes(o.geometry)) o.geometry.dispose(); mixer.stopAllAction(); root.removeFromParent(); },
+    /** Gives back what the graphics card holds of him: his shapes, and the textures his bones and expressions are kept in. (Materials are left: their programs are shared.) */
+    dispose() {
+      const shared = new Set(K.made.values()); root.traverse((o) => { if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose(); }); for (const s of new Set([skeleton, ...meshes.map((o) => o.skeleton)])) s.dispose();
+      mixer.stopAllAction(); mixer.uncacheRoot(body); root.removeFromParent();
+    },
   };
   return person;
 }

@@ -30,7 +30,7 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, 
   Most things that please one annoy the other. A third number is how far your soldiers are yours.
 - **Money.** Your own purse is separate from the army's. Debt is allowed, and remembered.
 - **People.** Rivals and patrons with opinions of you; clients who bring votes and money and ask
-  favours; a wife, children and a household; and up to six companions, who can lead armies for you
+  favours; a wife, children and a household; and up to eight companions, who can lead armies for you
   and who ride beside you in battle. They are drawn with their own faces, and they can be hurt, or lost.
 - **Your house** can be walked through (WASD, E to use things, Esc to leave). It begins as four
   rooms and your ancestors' wax masks, and grows as you pay for it: a garden, a dining room, a

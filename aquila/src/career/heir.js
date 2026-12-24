@@ -9,7 +9,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Old enough to be left a house, and old enough to be sent out from it. */
 export const LEAST = 9, READY = 18;
 export const ageIn = (state, k) => Math.floor((state.turn - k.born) / 4);
-const nextFace = (c, k) => (c.me.face + (k.adopted ? 3 : 1 + (c.lives || []).length % 2)) % 4; // (an adopted son looks like nobody in the family)
+// The faces go in pairs: 0 and 4, 1 and 5, and so on are father and son, and the son's son has his grandfather's face again. A second son takes
+// after his mother's people, and an adopted one looks like nobody in the family.
+const nextFace = (c, k) => { const own = c.children.filter((x) => x.boy && !x.adopted), nth = Math.max(0, own.findIndex((x) => x.name === k.name && x.born === k.born)); return (c.me.face + (k.adopted ? 7 : nth % 2 ? 6 : 4)) % 8; };
 /** The face of one of his children, who grows up; and which of them still live at home. */
 export const faceOf = (state, k) => (!k.boy ? 'girl' : ageIn(state, k) >= 17 ? 'hero' + nextFace(state.career, k) : 'boy');
 export const atHome = (state) => state.career.children.filter((k) => !k.dead && state.turn - k.born > 11 && (!k.wed || k.wed.who === 'nobody, yet')).slice(0, 2);

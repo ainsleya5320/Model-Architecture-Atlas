@@ -14,7 +14,7 @@ road network come from that prototype; everything else was rewritten.
 
 ## A career
 
-You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, a name and a family
+You are twenty-three, it is 100 BC, and nobody has heard of you. Choose one of eight faces, a name and a family
 (old and broke, rich and new, or up from the ranks), and climb.
 
 - **Offices.** Military tribune, quaestor (from 25), aedile (28), praetor (31), consul (34). A war
@@ -53,7 +53,7 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose a face, 
   you are dictator, which is harder to put down than to pick up. You rule by decree, a day at a time, and everything you do is
   muttered about. If enough people mutter there is a morning in March; if they get used to you, there is not.
 - A war that nobody can win is ended by treaty, and a man who lives past sixty may not live much longer. There are eight endings.
-- **Heirs.** Children grow up, marry, run up debts and go to war, and a man without a son can adopt one. When a life ends you may go on as an heir of nine
+- **Heirs.** Children grow up, marry, run up debts and go to war, and a man without a son can adopt one. A son takes after his father, and his son after him. When a life ends you may go on as an heir of nine
   or over (he is grown by the time he takes over), with the house, the debts, some of the household and the name. If his father was murdered, the men who did it are still about.
 - Scenes with choices come up as you go, and six moments are played as cut scenes.
 
@@ -464,7 +464,7 @@ those in the new edit, add a line to `FACES` there, and raise `FACES` in `src/so
 the sheet grows. Which faces a people draws on is the `faces` list of its entry in `LOOKS`
 (`src/campaign/data.js`).
 
-The people of the career are made by `node tools/build-cast.mjs` (thirty heads, their hair and skins) and `node tools/build-clothes.mjs`
+The people of the career are made by `node tools/build-cast.mjs` (forty-two heads; their folds and wrinkles come from `tools/relief.mjs`) and `node tools/build-clothes.mjs`
 (togas, tunics, gowns and veils, hung on a body and left to fall by `tools/drape.mjs`), from the same package. Run
 `node tools/squeeze.mjs` after either; it packs the results about a third smaller and checks that nothing changed.
 `node tools/build-portraits.mjs faces` and `views` photograph their portraits and the pictures of places from the running game.
@@ -504,6 +504,8 @@ A battle in which nobody calls runs exactly as it did before.
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
   shining through a blade. The campaign map is a painted map and has none of the picture work above.
 
+- The people of the career share a small stock of faces: five men, two old men and three women stand in for every witness, client and
+  passer-by. Daughters all look alike, and nobody's face ages with the years. Women's hair is a shaped cap with locks only at the hairline.
 - The player's character has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
   change, and the finer swords differ mostly at the hilt.
 - Reins lie knotted on the horse's neck: a rider with a sword and a shield has no hand for them.

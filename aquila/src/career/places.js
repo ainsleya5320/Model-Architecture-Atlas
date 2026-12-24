@@ -7,9 +7,9 @@ import { rng } from './paint.js';
 
 const TAU = Math.PI * 2, MAR = 'marble:#cfc2a6', WOOD = 'wood:#4a2f1c:0.6', BRONZE = 'metal:#7a5a2c';
 export const TOGAS = ['#d2c8b4', '#cfc3aa', '#dad1bf', '#c4b697'], PLEBS = ['#a98d62', '#8a6f4c', '#b7a27c', '#7f5b3c', '#9a7f63', '#c0ab86', '#6d6251', '#8f4a34', '#74573a', '#5e6b58'];
-export const CITIZENS = [{ id: 'man1', dress: 'tunic', at: 0.2 }, { id: 'old1', dress: 'robe', at: 1.4 }, { id: 'labeo', dress: 'tunic', at: 0.9 }, { id: 'woman1', dress: 'palla', at: 0.6 }, { id: 'hermes', dress: 'robe', clip: 'Idle_Talking_Loop', at: 0.8 }, { id: 'naso', dress: 'tunic', clip: 'Idle_FoldArms_Loop', at: 0.7 }];
-const SENATORS = [{ id: 'old1', dress: 'toga', at: 0.2 }, { id: 'man1', dress: 'toga', at: 1.4 }, { id: 'philon', dress: 'toga', at: 0.9, opts: { shaven: true } }, { id: 'labeo', dress: 'praetexta', at: 0.6 }];
-const LEGION = [{ id: 'man1', dress: { armour: 'legionary' }, clip: 'Idle_Loop', at: 0.2 }, { id: 'varenus', dress: { armour: 'legionary' }, at: 1.3 }, { id: 'labeo', dress: { armour: 'legionary_b' }, at: 0.8 }];
+export const CITIZENS = [{ id: 'man1', dress: 'tunic', at: 0.2 }, { id: 'old1', dress: 'robe', at: 1.4 }, { id: 'man3', dress: 'tunic', at: 0.9 }, { id: 'woman3', dress: 'stola', at: 1.7 }, { id: 'woman1', dress: 'palla', at: 0.6 }, { id: 'man5', dress: 'robe', clip: 'Idle_Talking_Loop', at: 0.8 }, { id: 'man6', dress: 'tunic', clip: 'Idle_FoldArms_Loop', at: 0.7 }];
+const SENATORS = [{ id: 'old1', dress: 'toga', at: 0.2 }, { id: 'man5', dress: 'toga', at: 1.4 }, { id: 'old2', dress: 'toga', at: 0.9 }, { id: 'man2', dress: 'praetexta', at: 0.6 }];
+const LEGION = [{ id: 'man1', dress: { armour: 'legionary' }, clip: 'Idle_Loop', at: 0.2 }, { id: 'man3', dress: { armour: 'legionary' }, at: 1.3 }, { id: 'man4', dress: { armour: 'legionary_b' }, at: 0.8 }];
 
 /** A temple on its high platform, facing its own +z. */
 function temple(S, x, z, { w = 14, d = 20, base = 3, col = 8.5, n = 6, ry = 0, surf = MAR, kind = 'corinthian', roof = 'tiles' } = {}) {

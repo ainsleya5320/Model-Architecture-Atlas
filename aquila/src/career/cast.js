@@ -22,7 +22,7 @@ export const loadCast = () => (ready ??= (async () => {
     if (!textures.has(key)) textures.set(key, createImageBitmap(new Blob([people.get(people.meta.textures[key])], { type: 'image/webp' }), { premultiplyAlpha: 'none', imageOrientation: 'flipY', colorSpaceConversion: 'none' }).then((img) => { const t = new THREE.Texture(img); t.flipY = false; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; }));
     return textures.get(key);
   };
-  return { people, clothes, rig, clips: Object.fromEntries(civic.animations.map((c) => [c.name, c])), maps, tex, weave: weave(), made: new Map() };
+  return { people, clothes, rig, clips: Object.fromEntries(civic.animations.map((c) => [c.name, c])), maps, tex, weave: weave(), pores: pores(), made: new Map() };
 })());
 
 /** The weave of the cloth, as a small bump that repeats every four centimetres. */
@@ -149,28 +149,62 @@ export const DRESS = {
 };
 
 /** How each man's hair is cut, how grey he is, and how dark his chin. (Those not here are cut by the head of hair they were given.) */
-const CUT = { hero0: ['caesar', 0, 0.55], hero1: ['swept', 0, 0.75], hero2: ['curls', 0, 0.6], hero3: ['close', 0, 0.7], corvinus: ['worn', 0.35, 0.5], crassipes: ['old', 0.6, 0.35], felix: ['swept', 0, 0.5], naso: ['curls', 0, 0.3], facundus: ['old', 0.7, 0.3], rufinus: ['worn', 0.75, 0.5], drusus: ['caesar', 0, 0.25], ferox: ['close', 0.2, 0.9], hermes: ['caesar', 0, 0.4], labeo: ['worn', 0.25, 0.8], varenus: ['curls', 0, 0.8], philon: ['old', 0.6, 0.2], bostar: ['curls', 0, 0.4], sabinus: ['curls', 0, 0.2], boy: ['caesar', 0, 0], old1: ['old', 0.9, 0.3], man1: ['worn', 0.15, 0.7] };
+const CUT = { hero0: ['caesar', 0, 0.55], hero1: ['swept', 0, 0.75], hero2: ['curls', 0, 0.6], hero3: ['close', 0, 0.7], corvinus: ['worn', 0.35, 0.5], crassipes: ['old', 0.6, 0.35], felix: ['swept', 0, 0.5], naso: ['curls', 0, 0.3], facundus: ['old', 0.7, 0.3], rufinus: ['worn', 0.75, 0.5], drusus: ['caesar', 0, 0.25], ferox: ['close', 0.2, 0.9], hermes: ['caesar', 0, 0.4], labeo: ['worn', 0.25, 0.8], varenus: ['curls', 0, 0.8], philon: ['old', 0.6, 0.2], bostar: ['curls', 0, 0.4], sabinus: ['curls', 0, 0.2], boy: ['caesar', 0, 0], old1: ['old', 0.9, 0.3], man1: ['worn', 0.15, 0.7], hero4: ['curls', 0, 0.3], hero5: ['caesar', 0, 0.35], hero6: ['swept', 0, 0.3], hero7: ['curls', 0, 0.35], man2: ['close', 0.1, 0.8], man3: ['close', 0, 0.75], man4: ['swept', 0, 0.12], man5: ['old', 0.7, 0.45], man6: ['close', 0, 0.45], old2: ['worn', 0.95, 0.35] };
 const IRIS = { brown: ['#3a1f0e', '#6b3d1c'], grey: ['#3a4040', '#666b63'], green: ['#333a24', '#605f3c'], blue: ['#26384a', '#546a78'], ice: ['#485860', '#7c8a8c'] };
-/** Skin: pores and a faint unevenness, light that goes a little way in, the roots of his hair, and the shadow on his chin. */
-function skinMaterial(map, hair, chin) {
-  const m = new THREE.MeshPhysicalMaterial({ map, roughness: 0.52, specularIntensity: 0.45 }), u = { uHair: { value: hair }, uChin: { value: chin } };
+/** Pores: a patch of skin 14 mm across that repeats, as heights. */
+function pores() {
+  const n = 256, C = 30, d = new Uint8Array(n * n * 4), rnd = (i, j, k) => { const s = Math.sin(((i + C) % C) * 127.1 + ((j + C) % C) * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n * C, v = y / n * C, i = Math.floor(u), j = Math.floor(v); let a = 9, b = 9, big = 0; for (let q = -1; q < 2; q++) for (let w = -1; w < 2; w++) { const l = Math.hypot(i + q + rnd(i + q, j + w, 0) - u, j + w + rnd(i + q, j + w, 1) - v); if (l < a) { b = a; a = l; big = rnd(i + q, j + w, 2); } else if (l < b) b = l; }
+    const pit = Math.exp(-((a / (0.16 + 0.16 * big)) ** 2)) * (0.35 + 0.65 * big), line = Math.exp(-(((b - a) / 0.10) ** 2)) * 0.32, o = (y * n + x) * 4; d[o] = 220 * (1 - Math.min(1, pit + line)) + 20; d[o + 1] = 255 * rnd(i, j, 5); d[o + 2] = 255 * pit; d[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+/** How much the years have marked each of them (0 to 1.2), where that is not to be read from his age. */
+const LINED = { ferox: 0.75, labeo: 0.7, hermes: 0.5, corvinus: 0.72, rufinus: 1.05, claudia: 0.10, mother: 0.7, crassipes: 0.6, facundus: 0.65, man3: 0.45, hero3: 0.18, hero1: 0.15 };
+/**
+ * Skin: its creases (tools/relief.mjs) and pores, light that goes a little way in and comes out red, the shade in its hollows, the places where
+ * the blood is near, the wet edge of the lids, the roots of his hair, and the shadow on his chin.
+ */
+function skinMaterial(K, map, relief, { hair, chin, lined, marks, fair }) {
+  const m = new THREE.MeshPhysicalMaterial({ map, roughness: 0.5, specularIntensity: 0.5 }), R = K.people.meta.relief, u = { uHair: { value: hair }, uChin: { value: chin }, uRelief: { value: relief }, uBox: { value: new THREE.Vector4(...R.box) }, uPores: { value: K.pores }, uTile: { value: new THREE.Vector2(R.mm[0] / 14, R.mm[1] / 14) }, uLined: { value: lined }, uFair: { value: fair }, uEye: { value: marks.eyes }, uNose: { value: marks.nose }, uMouth: { value: marks.mouth } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aGrow; varying vec2 vGrow; varying vec3 vWhere;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrow = aGrow; vWhere = position * 100.0;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aGrow; attribute vec2 aShade; varying vec3 vGrow; varying vec2 vShade; varying vec3 vWhere;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrow = aGrow; vShade = aShade;').replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvWhere = transformed * 100.0;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vGrow; varying vec3 vWhere; uniform vec3 uHair; uniform float uChin;
+      varying vec3 vGrow; varying vec2 vShade; varying vec3 vWhere; uniform vec3 uHair, uEye[2], uNose, uMouth; uniform float uChin, uLined, uFair; uniform sampler2D uRelief, uPores; uniform vec4 uBox; uniform vec2 uTile;
       float h3(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float raised(float t) { t = t * 2.0 - 1.004; return sign(t) * t * t * 1.2; }
+      // how far the skin stands up, in millimetres: his folds and the marks of his years
+      float folds(vec2 uv) { vec2 q = (uv - uBox.xy) / uBox.zw; if (q.x < 0.002 || q.x > 0.998 || q.y < 0.002 || q.y > 0.998) return 0.0; return raised(texture2D(uRelief, vec2(q.x, 0.5 + q.y * 0.5)).r) + uLined * raised(texture2D(uRelief, vec2(q.x, q.y * 0.5)).r); }
+      float near(vec3 at, vec3 size) { vec3 d = (vWhere - at) / size; return exp(-dot(d, d)); }
+      vec3 lean(vec3 n, vec3 p, vec2 dh, float face) { vec3 sx = dFdx(p), sy = dFdy(p), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1) * face; return normalize(abs(det) * n - sign(det) * (dh.x * r1 + dh.y * r2)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float far = length(fwidth(vWhere)), fine = 1.0 - smoothstep(0.03, 0.12, far), dots = n3(vWhere * 14.0);
-        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.86);
-        diffuseColor.rgb *= 1.0 + (n3(vWhere * 0.8) - 0.5) * vec3(0.05, 0.12, 0.12) + (n3(vWhere * 6.0) - 0.5) * vec3(0.04, 0.08, 0.08) * (0.4 + 0.6 * fine);
-        float stubble = vGrow.y * uChin * (0.55 + 0.45 * smoothstep(0.35, 0.7, dots) * fine + 0.2 * (1.0 - fine));
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.60, 0.66), stubble * 0.62);
-        float roots = smoothstep(0.12, 0.85, vGrow.x + (dots - 0.5) * 0.5 * fine); diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.55, roots * 0.93);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (n3(vWhere * 5.0) - 0.5) * 0.16 + roots * 0.3 + stubble * 0.1, 0.3, 0.95);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec3 q = vWhere * 9.0, r = vWhere * 2.6; normal = normalize(normal + 0.17 * fine * (vec3(n3(q), n3(q + 31.7), n3(q + 67.3)) - 0.5) + 0.05 * (vec3(n3(r), n3(r + 31.7), n3(r + 67.3)) - 0.5)); }')
-      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'vec3 deep = vec3(0.30, 0.10, 0.05), soft = clamp((dot(geometryNormal, directLight.direction) + deep) / (1.0 + deep), 0.0, 1.0); reflectedLight.directDiffuse += soft * directLight.color * BRDF_Lambert( material.diffuseColor );'));
+        float far = length(fwidth(vWhere)), fine = 1.0 - smoothstep(0.03, 0.12, far), dots = n3(vWhere * 14.0), side = abs(vWhere.x - uNose.x);
+        vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv); if (abs(ux.x) + abs(ux.y) + abs(uy.x) + abs(uy.y) > 0.05) { ux = vec2(0.0); uy = vec2(0.0); }
+        float fold = folds(vMapUv), shut = vShade.x, tip = near(uNose, vec3(1.7, 1.5, 1.6)), cheek = near(vec3(sign(vWhere.x) * 4.3, mix(uNose.y, uMouth.y, 0.1), uNose.z - 4.2), vec3(2.3, 1.7, 3.0)), brow = near(vec3(0.0, uEye[0].y + 4.6, uNose.z - 3.0), vec3(4.5, 1.6, 4.0));
+        vec2 md = vec2(side / 2.75, (vWhere.y - uMouth.y + 0.05) / 1.08); float lips = (1.0 - smoothstep(0.7, 1.1, dot(md, md))) * smoothstep(0.02, 0.09, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, 0.01) - 0.44);
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.88);
+        diffuseColor.g = min(diffuseColor.g, diffuseColor.r * 0.66); diffuseColor.b = min(diffuseColor.b, diffuseColor.g * mix(0.82, 0.92, lips)); // (the photographs were lit by a blue sky)
+        diffuseColor.rgb *= 1.0 + (n3(vWhere * 0.8) - 0.5) * vec3(0.06, 0.14, 0.13) + (n3(vWhere * 6.0) - 0.5) * vec3(0.05, 0.10, 0.10) * (0.4 + 0.6 * fine);
+        { float blotch = 0.7 + 0.6 * n3(vWhere * 1.9 + 11.0); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.80, 0.76), clamp((tip * 0.75 + cheek * 0.62) * blotch, 0.0, 1.0) * mix(1.0, 0.6, uFair)); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 1.0, 0.92), brow * 0.6); } // where the blood is near, and where it is not
+        { float spot = smoothstep(0.86, 0.95, n3(vWhere * 2.3 + 40.0)) * smoothstep(0.45, 1.0, uLined); diffuseColor.rgb *= 1.0 - spot * vec3(0.10, 0.17, 0.21); }
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)) * mix(vec3(1.42, 0.68, 0.52), vec3(1.50, 0.56, 0.48), uFair), lips * 0.8); diffuseColor.rgb *= 1.0 - lips * 0.14;
+        diffuseColor.rgb *= exp(min(fold, 0.0) * vec3(0.55, 0.95, 1.05)) * (1.0 + 0.10 * max(fold, 0.0)); // a crease is darker, and redder, at the bottom
+        float pore = texture2D(uPores, vMapUv * uTile).b * fine * (0.35 + 0.9 * tip + 0.6 * cheek) * (1.0 - lips); diffuseColor.rgb *= 1.0 - pore * vec3(0.10, 0.16, 0.17);
+        // the edge of the lids: the ball of the eye is 1.54 cm through, and what lies close upon it is wet and red
+        float rimmed = 0.0, lash = 0.0; for (int k = 0; k < 2; k++) { vec3 e = vWhere - uEye[k]; float r = length(e.xy * vec2(0.92, 1.0)); if (e.z > 0.2) { float d = length(e); rimmed = max(rimmed, (1.0 - smoothstep(1.02, 1.12, d)) * smoothstep(1.35, 1.2, r)); lash = max(lash, (1.0 - smoothstep(1.06, 1.17, d)) * smoothstep(-0.05, 0.14, e.y) * smoothstep(1.4, 1.2, r)); } }
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 0.56, 0.50), rimmed * 0.7); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.34, 0.25, 0.21), vec3(0.12, 0.09, 0.08), uFair), lash * 0.9);
+        float stubble = vGrow.y * uChin * (1.0 - lips) * (0.50 + 0.55 * smoothstep(0.35, 0.7, dots) * fine + 0.2 * (1.0 - fine));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.56, 0.56, 0.57), stubble * 0.62);
+        float roots = smoothstep(0.10, 0.95, vGrow.x + (dots - 0.5) * 0.75 * fine); diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.55, roots * 0.93); diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.8 + diffuseColor.rgb * 0.12, smoothstep(0.25, 0.95, vGrow.z + (dots - 0.5) * 0.5 * fine) * 0.62);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (n3(vWhere * 5.0) - 0.5) * 0.14 - 0.09 * tip - 0.05 * brow + 0.06 * cheek + 0.05 * uLined + pore * 0.2 - lips * 0.10 - rimmed * 0.28 + roots * 0.3 + stubble * 0.12 + max(-fold, 0.0) * 0.25, 0.2, 0.95);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec2 t = uTile, dh = vec2(folds(vMapUv + ux) - fold, folds(vMapUv + uy) - fold) * 0.001; float p0 = texture2D(uPores, vMapUv * t).r, deep = 0.000055 * (0.55 + 0.7 * tip + 0.45 * cheek) * (1.0 - 0.6 * lips) * (1.0 + 0.4 * uLined) * mix(1.0, 0.55, uFair); dh += vec2(texture2D(uPores, (vMapUv + ux) * t).r - p0, texture2D(uPores, (vMapUv + uy) * t).r - p0) * deep; normal = lean(normal, -vViewPosition, dh, faceDirection); vec3 r = vWhere * 2.6; normal = normalize(normal + 0.05 * (vec3(n3(r), n3(r + 31.7), n3(r + 67.3)) - 0.5)); }`)
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'float thin = clamp(vShade.y * 2.0 - 1.0, 0.0, 1.0); vec3 deep = mix(vec3(0.24, 0.085, 0.045), vec3(0.55, 0.16, 0.08), thin), soft = clamp((dot(geometryNormal, directLight.direction) + deep) / (1.0 + deep), 0.0, 1.0); soft *= soft * 0.25 + 0.75; reflectedLight.directDiffuse += soft * directLight.color * BRDF_Lambert( material.diffuseColor );'))
+      // what is shut in gets less of the sky, and what it does get has come off more skin
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float o = clamp(vShade.x * 1.12, 0.0, 1.0); reflectedLight.indirectDiffuse *= pow(vec3(o), vec3(1.0, 1.35, 1.5)) * vec3(1.04, 0.96, 0.74); reflectedLight.directDiffuse *= pow(vec3(o), vec3(0.32, 0.5, 0.58)); float g = smoothstep(0.15, 0.9, o) * (1.0 - 0.5 * pore) * (1.0 - 0.6 * stubble); reflectedLight.indirectSpecular *= g * g * vec3(0.62, 0.56, 0.50); reflectedLight.directSpecular *= g; }');
   };
   m.customProgramCacheKey = () => 'skin'; return m;
 }
@@ -199,10 +233,11 @@ export async function makePerson(id, dress = 'toga', opts = {}) {
   // skin: what the clothes leave bare
   const long = D.suit && !/^(tunic|robe)$/.test(D.suit), top = D.armour ? 9 : 0, mainOf = K.people.get(K.people.meta.parts.skin.bone), nameOf = K.people.meta.bones;
   const keep = D.suit === 'officer' ? (v, P) => (P[v * 3 + 1] < 0.8 && P[v * 3 + 1] > 0.235) || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.36 && Math.abs(P[v * 3]) < 0.13) : D.armour ? (v, P) => /^(Head|neck_01)$/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.41 && Math.abs(P[v * 3]) < 0.13) : (v, P) => !(P[v * 3 + 1] < 0.115 && D.shoe) && !(long && P[v * 3 + 1] < 0.3 && P[v * 3 + 1] > 0.2) && (P[v * 3 + 1] < 1.0 || /^(Head|neck|lowerarm|hand|upperarm)/.test(nameOf[mainOf[v * 4]]) || (P[v * 3 + 1] > 1.37 && Math.abs(P[v * 3]) < 0.2)); void top;
-const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT[id] || [who.sex === 'f' ? 'back' : { curls: 'curls', crop: 'close' }[who.hair] || 'caesar', who.hair === 'crop' ? 0.2 : 0, who.sex === 'f' ? 0 : 0.5], style = CUTS[cutName], skull = readHead(Float32Array.from(points, (v) => v * scale), Float32Array.from(K.people.get(who.at.eyes), (v) => v * scale)), covered = D.armour && (D.def?.helmet ?? true) && !D.bareheaded, bald = opts.bald || covered;
-  const skinMat = skinMaterial(await K.tex('skin_' + who.skin), tint.clone().lerp(new THREE.Color('#8d877d'), grey * 0.7), opts.shaven === false ? 0 : chin);
+const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT[id] || [who.hair === 'long' ? 'mane' : who.sex === 'f' ? 'back' : { curls: 'curls', crop: 'close' }[who.hair] || 'caesar', who.hair === 'crop' ? 0.2 : 0, who.sex === 'f' ? 0 : 0.5], style = CUTS[cutName], skull = readHead(Float32Array.from(points, (v) => v * scale), Float32Array.from(K.people.get(who.at.eyes), (v) => v * scale)), covered = D.armour && (D.def?.helmet ?? true) && !D.bareheaded, bald = opts.bald || covered;
+  const reliefMap = await K.tex('relief', false), eyeAt = eyesOf(K.people.get(who.at.eyes), scale * 100);
+  const skinMat = skinMaterial(K, await K.tex('skin_' + who.skin), reliefMap, { hair: tint.clone().lerp(new THREE.Color('#8d877d'), grey * 0.7).multiplyScalar(style.rim ? 0.6 : 1), chin: opts.shaven === false ? 0 : chin, lined: opts.lined ?? LINED[id] ?? Math.max(0.04, ((who.old || 0) - 0.05) * 1.1) * (who.sex === 'f' ? 0.75 : 1), fair: who.sex === 'f' ? 1 : /^(boy|girl)$/.test(id) ? 0.7 : 0, marks: { eyes: eyeAt, nose: noseOf(points, scale * 100, eyeAt), mouth: V(0, 0, 0).fromArray(points, K.people.meta.parts.skin.mouth * 3).multiplyScalar(scale * 100) } });
   const skin = add(skinGeometry(K, 'skin', points, scale, { keep, bones }), skinMat); morphs.push(skin);
-  { const A = skin.geometry.attributes.position, G = new Float32Array(A.count * 2); for (let i = 0; i < A.count; i++) { const x = A.getX(i), y = A.getY(i), z = A.getZ(i); if (y < skull.eye[1] - 0.16) continue; G[i * 2] = opts.bald ? 0 : grows(skull, style, x, y, z) * (style.thin < 0.6 ? 1 - 0.55 * Math.min(1, Math.max(0, (y - skull.eye[1] - 0.085) / 0.02)) : 1) * (style.rim ? 0.8 : 1); G[i * 2 + 1] = who.sex === 'f' ? 0 : beardAt(skull, x, y, z); } skin.geometry.setAttribute('aGrow', new THREE.BufferAttribute(G, 2)); }
+  { const A = skin.geometry.attributes.position, G = new Float32Array(A.count * 3); for (let i = 0; i < A.count; i++) { const x = A.getX(i), y = A.getY(i), z = A.getZ(i); if (y < skull.eye[1] - 0.16) continue; G[i * 3] = opts.bald ? 0 : grows(skull, style, x, y, z) * (style.thin < 0.6 ? 1 - 0.55 * Math.min(1, Math.max(0, (y - skull.eye[1] - 0.085) / 0.02)) : 1) ; G[i * 3 + 1] = who.sex === 'f' ? 0 : beardAt(skull, x, y, z); } skin.geometry.setAttribute('aGrow', new THREE.BufferAttribute(G, 3)); const S = K.people.get(who.at.shade), C = K.people.get(K.people.meta.parts.skin.corner), Q = new Uint8Array(C.length * 2); C.forEach((c, i) => { Q[i * 2] = S[c * 2]; Q[i * 2 + 1] = S[c * 2 + 1]; }); skin.geometry.setAttribute('aShade', new THREE.BufferAttribute(Q, 2, true)); }
 
   // what sits on the head turns with it
   const head = new THREE.Group(), H = bone('Head'), inv = rig.boneMat.Head.clone().invert(); head.applyMatrix4(inv); H.add(head);
@@ -212,13 +247,14 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT
     const g = lash.geometry, P = g.attributes.position, T = g.index.array, up = []; for (let i = 0; i < T.length; i += 3) if (P.getY(T[i]) + P.getY(T[i + 1]) + P.getY(T[i + 2]) > skull.eye[1] * 3 + 0.004) up.push(T[i], T[i + 1], T[i + 2]); g.setIndex(up); lash.visible = who.sex === 'f'; }
   // hair that goes under a veil lies flat beneath it
   const tuck = (o) => { const P = (o.geometry = o.geometry.clone()).attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i) - skull.c[2], y = P.getY(i) - skull.c[1]; if (z < -0.085) P.setZ(i, skull.c[2] - 0.05); else if (z < 0.045) { const t = Math.min(1, (0.045 - z) / 0.05); P.setXYZ(i, P.getX(i) * (1 - 0.14 * t), skull.c[1] + y * (1 - (y > 0 ? 0.26 : 0) * t), skull.c[2] + z * (1 - 0.14 * t)); } } };
-  const dye = tint.clone().multiplyScalar(1.05), locks = hairMaterial(dye), put = (g, m, shadow) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; head.add(o); if (g.morphAttributes.position) morphs.push(o); return o; }, few = opts.few ? 0.08 : 1;
-  { const card = skinGeometry(K, who.brows, K.people.get(who.at.brow), scale); const b = put(growBrows(card, 3 + id.length, { heavy: (who.sex === 'f' ? 0.75 : 1.15) * (opts.few ? 0.4 : 1), grey: grey * 0.6 }), hairMaterial(tint.clone().multiplyScalar(0.8)), false); b.userData.brow = true; }
+  const dye = tint.clone().multiplyScalar(1.05), locks = hairMaterial(dye, opts.few ? 0 : style.rim ? 3 : 6), put = (g, m, shadow) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; head.add(o); if (g.morphAttributes.position) morphs.push(o); return o; }, few = opts.few ? 0.08 : 1;
+  { const card = skinGeometry(K, who.brows, K.people.get(who.at.brow), scale); const b = put(growBrows(card, 3 + id.length, { heavy: (who.sex === 'f' ? 0.7 : 1.6) * (opts.few ? 0.4 : 1), grey: grey * 0.6 }), hairMaterial(tint.clone().lerp(new THREE.Color('#7a5a44'), 0.22), 0), false); b.userData.brow = true;
+    const B = b.geometry.attributes.position, A = skin.geometry.attributes.position, G = skin.geometry.attributes.aGrow; for (let i = 0; i < A.count; i++) { const x = A.getX(i), y = A.getY(i), z = A.getZ(i); if (y < skull.eye[1] || y > skull.eye[1] + 0.045 || z < skull.eye[2] - 0.03) continue; let n = 0; for (let k = 0; k < B.count; k += 32) n += Math.exp(-((B.getX(k) - x) ** 2 + (B.getY(k) - y) ** 2) / 0.0036 ** 2); G.setZ(i, Math.min(1, n / (B.count / 32) * 14)); } } // the skin is dark between the hairs of a brow
   if (!bald) {
-    if (style.rim || who.hair === 'long') { const m = await cut('hair_' + who.hair, { color: tint, roughness: 0.6, alphaTest: 0.3 }); m.color.multiplyScalar(2.1); const o = wear(who.hair, m); o.userData.hair = true; if (D.suit === 'veil') tuck(o); } // the greys were spread about the middle, so the dye must be strong
-    const key = 'hair' + id + cutName + few + (who.hair === 'long'), g = K.made.get(key) || growHair(skin.geometry, skull, who.hair === 'long' ? CUTS.back : style, { seed: 3 + id.length * 7 + id.charCodeAt(id.length - 1), dense: few, grey }); K.made.set(key, g); if (style.rim) locks.color.multiplyScalar(0.72); { const o = put(g, locks, true); o.userData.hair = true; if (D.suit === 'veil') tuck(o); }
+    if (style.rim) { const m = await cut('hair_' + who.hair, { color: tint, roughness: 0.6, alphaTest: 0.3 }); m.color.multiplyScalar(2.1); const o = wear(who.hair, m); o.userData.hair = true; if (D.suit === 'veil') tuck(o); } // the greys were spread about the middle, so the dye must be strong
+    const key = 'hair' + id + cutName + few, g = K.made.get(key) || growHair(skin.geometry, skull, style, { seed: 3 + id.length * 7 + id.charCodeAt(id.length - 1), dense: few, grey }); K.made.set(key, g); if (style.rim) locks.color.multiplyScalar(0.72); { const o = put(g, locks, true); o.userData.hair = true; if (D.suit === 'veil') tuck(o); }
   }
-  if (who.beard && !opts.shaven) { const key = 'beard' + id + few, g = K.made.get(key) || growHair(skin.geometry, skull, CUTS.beard, { seed: 5, dense: few, grey: 0.7 }); K.made.set(key, g); put(g, hairMaterial(new THREE.Color(who.beard).multiplyScalar(0.7)), true).userData.hair = true; }
+  if (who.beard && !opts.shaven) { const key = 'beard' + id + few, g = K.made.get(key) || growHair(skin.geometry, skull, CUTS.beard, { seed: 5, dense: few, grey: 0.7 }); K.made.set(key, g); put(g, hairMaterial(new THREE.Color(who.beard).multiplyScalar(0.7), opts.few ? 0 : 5), true).userData.hair = true; }
   if (D.wreath) head.add(wreath(D.wreath, points, K, scale));
 
   // clothes, hung on a second set of bones that remembers how he stood while he was dressed
@@ -285,8 +321,10 @@ function splitEyes(mesh, head) {
   }
   return out;
 }
-/** Where the middle of his mouth is: the points that move most when he speaks. */
-function mouthOf(K, points, scale) { const [id, d] = K.people.meta.faces.talk.skin.map((i) => K.people.get(i)); let s = 0; const c = V(0, 0, 0); id.forEach((v, i) => { const w = Math.hypot(d[i * 3], d[i * 3 + 1], d[i * 3 + 2]) ** 3; s += w; c.x += points[v * 3] * scale * w; c.y += points[v * 3 + 1] * scale * w; c.z += points[v * 3 + 2] * scale * w; }); return c.multiplyScalar(1 / s); }
+/** The middles of his two eyes, left and right. */
+function eyesOf(E, k) { return [1, -1].map((s) => { const b = new THREE.Box3(); for (let i = 0; i < E.length; i += 3) if (E[i] * s > 0) b.expandByPoint(V(E[i] * k, E[i + 1] * k, E[i + 2] * k)); const c = b.getCenter(V(0, 0, 0)), r = (b.max.x - b.min.x) / 2; c.z = b.max.z - r; return c; }); }
+/** The end of his nose: what stands out furthest below the eyes. */
+function noseOf(P, k, [e]) { const c = V(0, 0, -99); for (let i = 0; i < P.length; i += 3) { const x = P[i] * k, y = P[i + 1] * k, z = P[i + 2] * k; if (Math.abs(x) < 1 && y < e.y - 2 && y > e.y - 6 && z > c.z) c.set(x, y, z); } return c; }
 /** A short beard: thin shells over the jaw, each with fewer hairs than the one beneath. */
 /** A wreath of laurel. */
 function wreath(color, points, K, scale) {

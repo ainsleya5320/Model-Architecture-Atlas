@@ -7,13 +7,14 @@ export const WEAR = {
   claudia: { base: 'palla', tunic: ['#6d2f45'], wrap: ['#3a3048', { color: '#b58a3c', from: 5, to: 20 }] }, mother: 'veil', cornelia: { base: 'stola', tunic: ['#6f8f86', { color: '#c29a4a', from: 0, to: 26 }] }, vibia: { base: 'palla', tunic: ['#a8792f'], wrap: ['#7a2438', { color: '#c29a4a', from: 4, to: 24 }] }, aelia: { base: 'stola', tunic: ['#b0533a', { color: '#e0c890', from: 0, to: 18 }] },
   ferox: { base: 'officer', metal: '#8f8b84', leather: '#7a4f30', wrap: ['#4d1712'], sash: '#3a2a20' }, dagomar: { base: 'tunic', tunic: ['#4c5440'] }, hermes: { base: 'robe', tunic: ['#c9bda0', { color: '#3d5a6e', from: 0, to: 12 }] }, labeo: { base: 'officer', metal: '#a9793f', leather: '#8f7a5a', wrap: ['#3c3a2c'], sash: '#5b3d24' }, varenus: { base: 'tunic', tunic: ['#7a2438', { color: '#c29a4a', from: 0, to: 14 }] }, philon: 'greek', bostar: { base: 'tunic', tunic: ['#cfc6b2'] }, sabinus: { base: 'tunic', tunic: ['#6d6a58'] }, chelidon: { base: 'stola', tunic: ['#3f5f6a', { color: '#b58a3c', from: 0, to: 16 }] },
   boy: { base: 'tunic', tunic: ['#ddd3be', { color: '#5b1c3c', from: 0, to: 16 }] }, girl: { base: 'stola', tunic: ['#c9a36a'] }, old1: 'robe', man1: 'tunic', woman1: 'palla',
+  man2: { base: 'robe', tunic: ['#a89a7a'] }, man3: { base: 'tunic', tunic: ['#6b5a40'] }, man4: { base: 'tunic', tunic: ['#7d8468'] }, man5: { base: 'robe', tunic: ['#8f4a34', { color: '#c29a4a', from: 0, to: 12 }] }, man6: { base: 'tunic', tunic: ['#b98a3e'] }, old2: { base: 'robe', tunic: ['#7f766a'] }, woman2: { base: 'palla', tunic: ['#8a8272'], wrap: ['#4f4a44'] }, woman3: { base: 'stola', tunic: ['#7f5a6a', { color: '#c9b48a', from: 0, to: 14 }] },
 };
 /** What the soldiers wear inside the city, where nobody goes about in armour. */
 export const IN_TOWN = { felix: 'toga', ferox: { base: 'tunic', tunic: ['#7d2018'] }, labeo: { base: 'tunic', tunic: ['#6f6448'] } };
-/** The faces of clients: people not otherwise in the story, and never the player's own. */
-export function clientFace(kind, mine) {
-  const spare = [0, 1, 2, 3].filter((i) => i !== mine).map((i) => 'hero' + i), T = (a, more = {}) => ({ base: 'tunic', tunic: [a], ...more });
-  return { baker: ['man1', T('#cbbd9c')], town: ['old1', { base: 'robe', tunic: ['#a08a63'] }], ship: [spare[0], T('#3f5a66')], poet: [spare[1], { base: 'robe', tunic: ['#8a5a6a'] }], vets: ['old1', T('#7a2a1f')], banker: ['man1', 'toga'], guild: [spare[2], T('#c0b48f')], gauls: [spare[0], T('#5a6a3a')], trainer: ['man1', T('#3b322b')], clerk: [spare[1], 'toga'], sicily: ['old1', 'greek'], greeks: [spare[2], 'greek'] }[kind] || ['man1', 'tunic'];
+/** The faces of clients: people not otherwise in the story. */
+export function clientFace(kind) {
+  const T = (a, more = {}) => ({ base: 'tunic', tunic: [a], ...more });
+  return { baker: ['man1', T('#cbbd9c')], town: ['old1', { base: 'robe', tunic: ['#a08a63'] }], ship: ['man3', T('#3f5a66')], poet: ['man4', { base: 'robe', tunic: ['#8a5a6a'] }], vets: ['old2', T('#7a2a1f')], banker: ['man5', 'toga'], guild: ['man2', T('#c0b48f')], gauls: ['man3', T('#5a6a3a')], trainer: ['man6', T('#3b322b')], clerk: ['man2', 'toga'], sicily: ['old2', 'greek'], greeks: ['old2', 'greek'] }[kind] || ['man1', 'tunic'];
 }
 export const clientName = (kind) => CLIENTS.find((k) => k.kind === kind)?.name || '';
 

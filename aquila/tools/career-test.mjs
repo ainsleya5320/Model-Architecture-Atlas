@@ -55,7 +55,7 @@ const trial = (s, q, log) => {
   while (X.step < T.STEPS) { const n = T.now(s, X); say(n.title); if (n.face && !FACES.has(n.face)) { bad++; console.log(`  !! trial ${id}: no face ${n.face}`); } n.options.forEach((o) => say(o.label)); const gain = (i) => { const a = structuredClone(X); T.take(s, a, i); return a.lean.sen + a.lean.kni + a.lean.men; }; const all = n.options.map((_, i) => i); say(T.take(s, X, rnd() < 0.5 ? all.sort((a, b) => gain(b) - gain(a))[0] : one(all)).text); }
   const v = T.verdict(s, X); say(v.text); if (v.won) J.won++; C.chips(); log.push(`      · The trial of ${K.name}: ${v.mine} to ${v.theirs}`);
 };
-const FACES = new Set([...Object.keys(CAST), 'man1', 'old1', 'woman1', 'boy', 'girl', 'mother']);
+const FACES = new Set(JSON.parse(/const F = (\[[^\]]*\])/.exec((await import('fs')).readFileSync(new URL('../src/career/pictures.js', import.meta.url), 'utf8'))[1])); // whoever has had a portrait taken
 const show = (s, q, log) => {
   if (q.id === 'trial') return trial(s, q, log);
   if (q.id === 'debate') return debate(s, q, log); if (q.id.startsWith('plot_')) plots[q.id.slice(5)] = (plots[q.id.slice(5)] || 0) + 1; if (q.id === 'aimed') aims.won++; if (q.id === 'aimlost') aims.lost++;

@@ -7,6 +7,8 @@
 // pulls out and comes again.
 
 import { Challenge } from './challenge.js';
+import { Breather } from './breather.js';
+import { Speech } from './speech.js';
 import { WEATHER } from '../world/weather.js';
 import { General } from './general.js';
 import { PLAIN } from '../campaign/hero.js';
@@ -132,6 +134,8 @@ export class Battle {
     this.melee = false; // set once the lines first meet
     this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false, call: false, strike: 0 /* seconds a click is still remembered for */, bash: false };
     this.rallyCooldown = 0;
+    this.breather = new Breather(this); // spells of fighting, and the pauses between them (see breather.js)
+    this.speech = new Speech(this); // what the player says to them first (see speech.js)
     this.duel = new Challenge(this); // single combat between the lines (see challenge.js)
     this.missiles = []; // javelins in the air
     this.stuck = []; // and those that found only the ground
@@ -295,6 +299,7 @@ export class Battle {
       }
       u.order = o;
     }
+    this.breather.told(units || this.units.filter((u) => u.team === TEAM.ROME && (group === 'all' || u.group === group)), name);
     this.events.push({ type: 'order', name, group });
   }
   /** Tells men with something to throw or shoot to keep it (or, if they all are keeping it, to use it again). Returns how many units heard, and which it was. */
@@ -464,7 +469,7 @@ export class Battle {
     this.level = n;
     const p = this.player, k = [1.5, 1, 0.8][n];
     if (p) p.hp = p.maxHp = Math.round(p.maxHp * k);
-    this.levelNerve = [-12, -1, 4][n]; // (what the levels are worth in a fair fight: see fair-test.mjs)
+    this.levelNerve = [-16, -1, 4][n]; // (what the levels are worth in a fair fight: see fair-test.mjs)
     if (n > 0) this.lead();
   }
 
@@ -475,6 +480,8 @@ export class Battle {
     this.rebuildGrid();
     if (this.rampart) this.stormStep(dt);
     this.duel.step(dt);
+    this.breather.step(dt);
+    this.speech.step();
     if (this.general && !this.duel.phase) this.general.step(dt);
     for (const u of this.units) this.updateUnit(u, dt);
     const ph = this.player && this.player.horse;
@@ -535,6 +542,7 @@ export class Battle {
     const dist = enemy ? Math.hypot(enemy.cx - u.cx, enemy.cz - u.cz) : 1e9;
     u.enemyDist = dist;
     this.volley(u, enemy, dist, dt);
+    if (u.lull) return; // (standing off to get their breath: see breather.js)
     if (u.bow) this.pickMark(u, dt);
 
     const R = this.rampart;
@@ -687,7 +695,7 @@ export class Battle {
   content(a) { return !!this.result && !this.withdrawn && !(a.climb > 0) && a.team === (this.result === 'victory' ? TEAM.ROME : TEAM.GAUL) && this.time > this.endedAt + 0.5 + a.seed * 1.3; }
 
   updateSoldier(a, dt) {
-    const u = a.unit, st = a.st;
+    const u = a.unit, st = a.st, L = u.lull, order = L ? 'breathe' : u.order;
     a.stateT += dt; a.cooldown -= dt; a.think -= dt; a.flanked = Math.max(0, a.flanked - dt);
     if (a.state === 'idle') a.stamina = a.speed > 3.5 ? Math.max(Math.min(a.stamina, STAND.blown), a.stamina - STAND.run * dt) : Math.min(100, a.stamina + 7 * dt);
 
@@ -697,11 +705,12 @@ export class Battle {
     // --- perception ---
     if (a.think <= 0) {
       a.think = 0.3 + this.rand() * 0.2;
-      const range = a.bearer && !this.rampart ? 2.2 : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
+      const range = L ? 3.2 : a.bearer && !this.rampart ? 2.2 : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
       let best = null, bd = Infinity;
       this.near(a.x, a.z, Math.min(range, 14), (b, d2) => {
         if (b.team === a.team || Math.abs(b.y - a.y) > 1.9) return; // a man up on the wall is out of reach of one at its foot
         if (b.routing && u.enemyDist < 90 && (b.x - u.cx) ** 2 + (b.z - u.cz) ** 2 > 400) return; // runaways are not chased off the field while there are others still to beat
+        if (L && b.unit?.lull && d2 > (L.P.t < 1.2 ? 2.2 : 1)) return; // they have let go of each other
         if (u.prey && b.unit !== u.prey && d2 > 5) return; // set on somebody else: only a man in his way will do
         const score = d2 + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0) + (this.rampart ? 0 : Math.max(0, b.claims - (b === a.target ? 2 : 1)) * 1.6); // (rather a man nobody is seeing to; but at a wall he takes whom he can reach)
         if (score < bd) { bd = score; best = b; }
@@ -724,29 +733,30 @@ export class Battle {
     if (t) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3;
       face = Math.atan2(dx, dz);
-      const leash = u.order === 'charge' ? 1e9 : u.order === 'advance' ? 7 : u.order === 'wall' ? (u.engaged ? STAND.wallEngaged : STAND.wall) : u.garrison ? 6 : u.engaged ? STAND.holdEngaged : STAND.hold;
+      const leash = L ? 2.4 : u.order === 'charge' ? 1e9 : u.order === 'advance' ? 7 : u.order === 'wall' ? (u.engaged ? STAND.wallEngaged : STAND.wall) : u.garrison ? 6 : u.engaged ? STAND.holdEngaged : STAND.hold;
       const fromSlot = Math.hypot(slot.x - t.x, slot.z - t.z);
       if (!u.away && fromSlot < leash + this.reach(a)) {
         engaging = true;
         const stand = this.reach(a) * 0.82;
         gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand;
         // in formation, do not step further from the slot than the leash allows
-        if (u.order !== 'charge') { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
-        maxSpeed = u.order === 'charge' ? (d > 5 ? st.speed : 2.6) : 2.2;
+        if (order !== 'charge') { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
+        maxSpeed = order === 'charge' ? (d > 5 ? st.speed : 2.6) : 2.2;
         if (d < 6 && d > stand + 0.3 && (!this.rampart || (a.in && a.team === this.home && t.claims > this.rampart.few))) { /* (on a wall the first few of the garrison press in on a man who has got up, and the rest hang back) */ const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
       }
     }
-    if (!engaging && a.bearer && !this.rampart && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
+    if (!engaging && a.bearer && !this.rampart && !L && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
       // the standard goes with the middle of them, a little to the rear, and leaves the front rank to others
       const e = this.nearestEnemyUnit(u), dx = (e ? e.cx : u.cx + Math.sin(u.facing)) - u.cx, dz = (e ? e.cz : u.cz + Math.cos(u.facing)) - u.cz, d = Math.hypot(dx, dz) || 1;
       gx = u.cx - (dx / d) * 0.9; gz = u.cz - (dz / d) * 0.9; face = Math.atan2(dx, dz); maxSpeed = Math.hypot(gx - a.x, gz - a.z) > 2.5 ? st.speed : 1.6;
     } else if (!engaging) {
-      if (u.order === 'charge' && a.gx !== undefined && !t) { gx = a.gx + (a.seed - 0.5) * 14; gz = a.gz + (a.jx) * 6; maxSpeed = st.speed; face = Math.atan2(gx - a.x, gz - a.z); }
+      if (order === 'charge' && a.gx !== undefined && !t) { gx = a.gx + (a.seed - 0.5) * 14; gz = a.gz + (a.jx) * 6; maxSpeed = st.speed; face = Math.atan2(gx - a.x, gz - a.z); }
       else {
         gx = slot.x; gz = slot.z;
         const d = Math.hypot(gx - a.x, gz - a.z);
         maxSpeed = u.order === 'wall' ? 1.0 : u.order === 'follow' || (u.order === 'go' && u.dest.run) ? (d > 3 ? 4.2 : 2.4) : u.skirmish && u.order === 'advance' && !u.caught ? (d > 0.8 ? st.speed : 2) : d > 6 ? 3.4 : d > 1.5 ? 2.2 : 1.5;
-        if (d > 1.2) face = Math.atan2(gx - a.x, gz - a.z);
+        if (L) maxSpeed = L.P.t < 5 ? 1.75 : 1.5; // backwards, with their shields to the enemy
+        else if (d > 1.2) face = Math.atan2(gx - a.x, gz - a.z);
       }
     }
 
@@ -819,8 +829,9 @@ export class Battle {
       else if (v > 1.9) this.setAnim(a, 'jog', a.animT);
       else if (v > 0.3) this.setAnim(a, 'walk', a.animT);
       else this.setAnim(a, st.bow && !(t && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 14) ? 'stand' : t || (u.enemyDist < 30 && a.slot < u.cols * 2) ? 'guard' : a.slot < u.cols ? 'ready' : 'stand', a.animT);
-      const info = this.T[a.anim];
-      if (a.anim === 'climb') a.animT = a.climbT; // hand over hand: the stride follows the height
+      const info = this.T[a.anim], back = L && a.anim === 'walk' && a.vx * Math.sin(a.yaw) + a.vz * Math.cos(a.yaw) < -0.15;
+      if (back) { a.animT -= dt * clamp(v / info.speed, 0.5, 1.5); if (a.animT < 0) a.animT += info.duration || 1; }
+      else if (a.anim === 'climb') a.animT = a.climbT; // hand over hand: the stride follows the height
       else a.animT += dt * (info && info.speed ? clamp(v / info.speed, 0.5, 1.5) : 1);
     }
   }
@@ -1681,6 +1692,7 @@ export class Battle {
     if (b.isPlayer) { if (b.mounted) this.unhorse(b, 'fell'); } // his horse lives on
     else if (b.mounted) { b.sx = Math.sin(b.yaw) * b.speed * 0.55; b.sz = Math.cos(b.yaw) * b.speed * 0.55; b.hAnim = 'hDeath'; b.hT = 0; b.hBlend = 0; b.speed = 0; }
     this.setAnim(b, b.deathClip, 0);
+    if (by?.isPlayer && b.unit?.lull) this.breather.dared(b);
     if (by) { by.kills++; if (by.unit && by.team !== b.team) by.unit.kills = (by.unit.kills || 0) + 1; }
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; b.unit.alive--; }
     if (b.bearer && b.unit && !b.unit.routed) { b.unit.shock += TUNE.standardShock; this.events.push({ type: 'standard', unit: b.unit, team: b.team }); }

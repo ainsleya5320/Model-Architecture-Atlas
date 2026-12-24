@@ -240,6 +240,8 @@ Then open the printed address. Other commands:
 | `npm run spoils` | Checks battle honours and prisoners in the campaign rules |
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
+| `npm run breather` | Checks the pauses in a fight: that the lines part, rest, hold where told to, and go in again |
+| `npm run speech` | Checks what each speech before a battle does, and the promise kept and broken |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run siege` | Checks what the player can do with his own hands in a storm (pushing an engine, carrying a ladder, climbing), and the shields, stones and ladders under a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
@@ -499,6 +501,21 @@ what the death of a commander always costs; refuse his call, or run, and it goes
 In a career it is worth auctoritas, popularity, the army's love and a better story to go with the trophy; everywhere it is worth experience.
 A battle in which nobody calls runs exactly as it did before.
 
+## Pauses, and speeches
+
+Two lines of foot cannot go at it without stopping (`src/battle/breather.js`). After some fifteen seconds of it both step back about
+seven metres, fresh men come to the front, and they stand and shout for ten seconds or so, throwing whatever they have left. Then they
+close again; any one company does this twice at most, and fights longer each time. Men told to hold their ground hold it, and the enemy
+does the stepping back. Charge or advance sends yours in first: worth it if they have more wind left than the enemy (the game says when
+they have), and not if they have less. The enemy judges it the same way. There is no rest for a side that is outflanked, badly outnumbered,
+about to break, or fighting on a wall. Fair fights are won as often as before (`fair-test`, 26 battles each, before and after: charging 9 and
+10 on Normal, 4 and 5 on Hard; holding 19 and 19, 15 and 16; on Easy the enemy is made less steady to allow for it), and a line that holds is in action for about a quarter longer.
+
+Before a battle the player may say something to his men (`src/battle/speech.js`): three or four speeches suited to the day, each of which
+goes home with some troops and not with others. “Follow me” is a promise, to kill two men himself soon after the lines meet, and it is held
+against him if he does not. The same speech twice running is worth less, and their commander, if they have one, answers it.
+A click cuts it short. Saying nothing changes nothing.
+
 ## Known limits
 
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
@@ -506,7 +523,8 @@ A battle in which nobody calls runs exactly as it did before.
 
 - The people of the career share a small stock of faces: five men, two old men and three women stand in for every witness, client and
   passer-by. Daughters all look alike, and nobody's face ages with the years. Women's hair is a shaped cap with locks only at the hairline.
-- The player's character has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
+- In a battle the player wears whichever of the soldiers' faces is nearest to the one he chose in his career, not that face itself, and
+  his lips do not move when he speaks to his men. In the campaign of 280 BC he has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
   change, and the finer swords differ mostly at the hilt.
 - Reins lie knotted on the horse's neck: a rider with a sword and a shield has no hand for them.
 - You vault into the saddle and out of it (`vault.js`), about a second each way, and can do nothing else meanwhile; your shield jumps to your

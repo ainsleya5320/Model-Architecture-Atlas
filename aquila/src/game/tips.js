@@ -21,6 +21,7 @@ const TIPS = [
   { id: 'flank', when: (b, p, t) => t > 4 && !b.melee && !b.rampart && b.general?.plan === 'stand' && b.units.filter((u) => u.team === TEAM.ROME && !u.routed && u.alive > 5).length > 2, text: 'They are waiting for you, and a plain charge is what they want. Hold them in front, and send a unit and your horse round the side (<kbd>V</kbd>).' },
   { id: 'surge', when: (b, p, t, seen) => p.mounted && p.speed < 3 && seen.fight && foes(b, p, 4) > 0, text: '<kbd>Space</kbd> puts your horse at the man in front and knocks him aside. Strike while he staggers.' },
   { id: 'barge', when: (b, p, t, seen) => !p.mounted && seen.fight && foes(b, p, 3.5) > 0, text: '<kbd>Space</kbd> slams your shield into the man in front. Strike while he staggers.' },
+  { id: 'lull', when: (b) => b.breather.pairs.some((P) => P.t > 1 && P.t < 6 && P.ours.some((u) => !u.routed)), text: 'They have drawn apart to get their breath. <kbd>4</kbd> sends your men in first, which pays if they have more wind left than the enemy. Leave them, and they rest.' },
   { id: 'rally', when: (b, p) => b.rallyCooldown <= 0 && b.units.some((u) => u.team === TEAM.ROME && u.wavering && !u.routed && u.alive > 4 && Math.hypot(u.cx - p.x, u.cz - p.z) < 25), text: 'The men near you are wavering. <kbd>R</kbd> rallies them.' },
   { id: 'loose', when: (b, p) => !p.mounted && p.horse && !p.horse.dead && Math.hypot(p.horse.x - p.x, p.horse.z - p.z) > 12 && foes(b, p, 10) === 0 && !b.rampart, text: '<kbd>Q</kbd> whistles for your horse, and <kbd>E</kbd> mounts it when it comes.' },
 ];

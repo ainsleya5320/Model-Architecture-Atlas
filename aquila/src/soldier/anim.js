@@ -39,6 +39,7 @@ export const ACTIONS = {
   throw: { src: 'OverhandThrow', shield: true, chamber: 0.3, hit: 0.55 },
   // an archer has no shield: his arms swing free, the bow in his left hand
   b_stand: { src: 'Idle_Loop', loop: true, trail: true },
+  speak: { src: 'Idle_Talking_Loop', loop: true }, // the player, talking to his men: hands free, his shield on his back
   b_walk: { src: 'Walk_Loop', loop: true, speed: 1.25, trail: true },
   b_jog: { src: 'Jog_Fwd_Loop', loop: true, speed: 2.9, trail: true },
   b_sprint: { src: 'Sprint_Loop', loop: true, speed: 4.6, trail: true },

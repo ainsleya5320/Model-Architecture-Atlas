@@ -23,6 +23,8 @@
     "odd-armies": "node tools/odd-armies-test.mjs",
     "weather": "node tools/weather-test.mjs",
     "duel": "node tools/duel-test.mjs",
+    "speech": "node tools/speech-test.mjs",
+    "breather": "node tools/breather-test.mjs",
     "storm": "node tools/storm-test.mjs",
     "siege": "node tools/siege-test.mjs && node tools/roof-test.mjs",
     "challenge": "node tools/challenge-test.mjs rules",

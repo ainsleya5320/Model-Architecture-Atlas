@@ -68,6 +68,7 @@ export function mend(h) {
   for (const k in SKILLS) n.skills[k] = whole(h.skills?.[k], 0, RANKS, 0);
   for (const k in GEAR) n.gear[k] = whole(h.gear?.[k], 0, GEAR[k].tiers.length - 1, 0);
   n.level = whole(h.level, 1, MOST, 1); n.xp = whole(h.xp, 0, 1e6, 0); n.points = whole(h.points, 0, MOST, 0); n.battles = whole(h.battles, 0, 1e6, 0); n.kills = whole(h.kills, 0, 1e6, 0);
+  if (typeof h.said === 'string') n.said = h.said; // what he told his men last time (see battle/speech.js)
   return n;
 }
 

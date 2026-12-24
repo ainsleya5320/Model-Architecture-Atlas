@@ -144,3 +144,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #siege div { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; } #siege span { flex: 1; height: 5px; background: rgba(0, 0, 0, 0.55); } #siege i { display: block; height: 100%; background: #c9a45c; } #siege .fire i { background: #d8622a; }
 @media (max-width: 900px) { #siege { width: 190px; font-size: 12px; } }
 @media (max-width: 1180px) { #siege { top: 118px; width: 200px; } }
+
+/* what he might say to his men, and what he is saying */
+#words { margin: 0 0 16px; } #words h2 { margin: 0 0 8px; font-weight: normal; font-size: 16px; color: var(--dim); font-style: italic; }
+#words .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+#words button { display: flex; flex-direction: column; justify-content: flex-start; font: inherit; text-align: left; padding: 9px 12px; color: var(--ink); background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); cursor: pointer; }
+#words button:hover { border-color: var(--gold); } #words button.on { border-color: var(--gold); background: rgba(120, 44, 34, 0.5); }
+#words b { display: block; font-weight: normal; font-size: 16px; color: var(--gold); } #words small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.35; color: var(--ink); opacity: 0.82; }
+#caption { position: fixed; left: 0; right: 0; bottom: 0; padding: 44px 8vw 5.5vh; text-align: center; font-size: clamp(19px, 2.3vw, 30px); line-height: 1.35; color: #f3e6cb; text-shadow: 0 1px 4px #000, 0 0 18px #000; background: linear-gradient(transparent, rgba(8, 6, 4, 0.72)); pointer-events: none; }
+#caption[hidden] { display: none; } #caption.on { animation: said 0.5s ease-out; } @keyframes said { from { opacity: 0; } }
+#hud.talk > * { visibility: hidden; }
+#words ~ #begin { margin-top: 0; } .card:has(#words) #helpbox { max-height: calc(96vh - 430px); }

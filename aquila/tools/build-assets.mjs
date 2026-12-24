@@ -35,7 +35,7 @@ const KEEP = process.argv.includes('--all')
   : new Set([
       // UAL1
       'Idle_Loop', 'Walk_Loop', 'Walk_Formal_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Death01', 'Hit_Chest', 'Hit_Head',
-      'Sword_Attack', 'Sword_Idle', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Roll', 'Punch_Jab', 'Punch_Cross',
+      'Sword_Attack', 'Sword_Idle', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Roll', 'Punch_Jab', 'Punch_Cross', 'Idle_Talking_Loop',
       // UAL2
       'Idle_Shield_Loop', 'Idle_Shield_Break', 'Shield_OneShot', 'Shield_Dash_RM', 'Sword_Block', 'Sword_Dash_RM',
       'Sword_Regular_A', 'Sword_Regular_A_Rec', 'Sword_Regular_B', 'Sword_Regular_B_Rec', 'Sword_Regular_C',

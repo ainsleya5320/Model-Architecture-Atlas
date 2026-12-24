@@ -81,7 +81,7 @@ async function fight(ctx) {
     }[ctx.kind || 'assault'];
     battle = await s.run({
       field: { terrain, snow: lying, weather: params.get('weather') || winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null, storm: walled ? { breach, works: kit, defences: ctx.guards || null } : null },
-      hero: campaign.state.hero, mates: general?.me ? withYou(campaign.state.career) : [],
+      hero: campaign.state.hero, face: campaign.state.career?.me.face, mates: general?.me ? withYou(campaign.state.career) : [],
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
       intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ${walled && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${walled && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
@@ -111,7 +111,7 @@ async function skirmish(b) {
     const s = await getStage(), { battleFromArmies, battleOutcome } = await import('./battle/scenario.js'), c = campaign.state.career;
     const side = (list, name, colour, look) => ({ name, colour, units: list.map((u) => ({ type: u.type, men: u.men, xp: u.xp || 0, name: u.name, fury: !!u.fury, look: u.look || LOOKS[look], leader: u.leader || null })) });
     const mine = side(b.mine, 'Your men', FACTIONS[PLAYER].colour, PLAYER), foes = b.theirs.map((u, i) => ({ ...u, leader: i ? null : b.foe.chief || null })), theirs = side(foes, b.foe.name, b.foe.colour || '#7d6a4c', b.foe.look ?? 1);
-    const battle = await s.run({ hero: campaign.state.hero, mates: withYou(c), build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !!b.defend }), field: { terrain: b.terrain || 'meadow', snow: 0, weather: b.weather || 'fair', seed: campaign.state.turn + 7 }, intro: { sub: b.title, fine: b.fine || '' }, exit: 'Go on', withdraw: b.defend ? 'Get away' : 'Call it off' });
+    const battle = await s.run({ hero: campaign.state.hero, face: c?.me.face, mates: withYou(c), build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !!b.defend }), field: { terrain: b.terrain || 'meadow', snow: 0, weather: b.weather || 'fair', seed: campaign.state.turn + 7 }, intro: { sub: b.title, fine: b.fine || '' }, exit: 'Go on', withdraw: b.defend ? 'Get away' : 'Call it off' });
     const out = battleOutcome(battle); return { won: out.won, kills: out.kills, fell: out.playerFell, mates: out.mates || {} };
   } catch (err) { console.error(err); $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true; return { won: Math.random() < 0.6, kills: 0, fell: false, mates: {} }; }
 }

@@ -27,7 +27,7 @@ export class PlayerView {
         this.layers[layer][name] = { action, weight: 0 };
       }
     }
-    this.drawT = 9; this.glad = false;
+    this.drawT = 9; this.glad = false; this.talk = null;
     this.legT = 0; this.twist = 0; this.lean = 0;
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => figure.getObjectByName(n)).filter(Boolean);
     this.neck = figure.getObjectByName('neck_01');
@@ -120,7 +120,8 @@ export class PlayerView {
     if (this.sheathT > 0) { upper = 'drawR'; upperT = DRAW * (OUT + 0.35 * (this.sheathT / SHEATHE)); }
     else if (drawing) { upper = 'drawR'; upperT = this.drawT; this.drawT += dt; }
     else if (this.glad && !p.dead && p.state === 'idle' && Math.abs(p.speed) < 0.5 && (upper === 'stand' || upper === 'guard')) { upper = 'cheer'; upperT = this.cheerT = (this.cheerT || 0) + dt; }
-    const stow = p.dead ? 0 : drawing && this.drawT < DRAW * OUT ? 1 : STOW[upper] || (threw && !(this.sheathT > 0) ? 1 : 0);
+    if (this.talk !== null && !p.dead && p.state === 'idle') { upper = 'speak'; upperT = this.talk; if (!seat) { lower = 'speak'; lowerT = this.talk; } this.drawT = 0; }
+    const stow = p.dead ? 0 : drawing && this.drawT < DRAW * OUT ? 1 : upper === 'speak' ? 3 : STOW[upper] || (threw && !(this.sheathT > 0) ? 1 : 0);
     this.root.userData.mesh.material.userData.uniforms.stow.value = stow;
     const cut = this.leap && this.leap.first ? 1 : dt; // (the clip begins where he stands, so it is not faded into)
     this.set('lower', lower, lowerT, cut);

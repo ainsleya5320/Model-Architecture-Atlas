@@ -200,6 +200,12 @@ export class BattleAudio {
         for (let i = 0; i < 7; i++) this.play(i % 2 ? 'block' : 'cry', f.cx + (Math.random() - 0.5) * 14, f.cz, 0.9, { delay: i * 0.09, must: true });
         break;
       }
+      case 'line': this.play('shout', p.x, p.z, 0.55, { rate: 0.86 + 0.05 * (e.i % 2), must: true }); break; // (his voice, if not his words)
+      case 'speech': case 'vow': { if (e.type === 'vow' && !e.kept) break; const n = e.type === 'vow' ? 6 : e.mean > 4 ? 14 : e.mean > 1.5 ? 9 : e.mean > 0 ? 3 : 0; for (let i = 0; i < n; i++) this.play(i % 3 ? 'shout' : 'cry', p.x + (Math.random() - 0.5) * 40, p.z - 4 - Math.random() * 8, 1, { delay: 0.1 + i * 0.12, must: true }); if (n > 5) for (let i = 0; i < 6; i++) this.play('block', p.x + (Math.random() - 0.5) * 30, p.z - 5, 0.7, { delay: 0.5 + Math.floor(i / 2) * 0.55 + (i % 2) * 0.05, must: true }); break; }
+      case 'lull': for (let i = 0; i < 3; i++) this.play('shout', e.x + (Math.random() - 0.5) * 16, e.z, 0.7, { delay: 0.3 + i * 0.35, must: true }); break;
+      case 'weigh': for (let i = 0; i < 10; i++) { const U = i % 2 ? e.ours : e.theirs, u = U[i % U.length]; this.play(i % 3 ? 'shout' : 'cry', u.cx + (Math.random() - 0.5) * 16, u.cz, 0.7, { delay: i * 0.42 + Math.random() * 0.3, must: true }); } break;
+      case 'again': case 'press': { const x = e.unit ? e.unit.cx : e.x, z = e.unit ? e.unit.cz : e.z; for (let i = 0; i < 6; i++) this.play('cry', x + (Math.random() - 0.5) * 14, z, 1, { delay: i * 0.12 + Math.random() * 0.1, must: true }); if (e.type === 'press' && e.team === 0) this.horn([[196, 0.1, 0.35], [294, 0.45, 0.8]]); break; }
+      case 'dared': for (let i = 0; i < 7; i++) this.play('shout', e.x + (Math.random() - 0.5) * 20, e.z - 6, 1, { delay: 0.25 + i * 0.13, must: true }); break;
       case 'charge': for (let i = 0; i < 4; i++) this.play('cry', e.unit.cx + (Math.random() - 0.5) * 10, e.unit.cz, 1, { delay: i * 0.17 + Math.random() * 0.1, must: true }); break;
       case 'order': this.play('shout', undefined, undefined, 0.55, { must: true }); if (e.name === 'charge') this.horn([[196, 0.15, 0.45], [294, 0.62, 1.0]]); else if (e.name === 'advance') this.horn([[220, 0.15, 0.7]], 0.07); break;
       case 'duel': {

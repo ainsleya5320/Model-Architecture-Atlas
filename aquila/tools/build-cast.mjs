@@ -2,7 +2,7 @@
 // shaped into every one of them, laid over the game's skeleton, and all but head, throat, hands and feet is left out, because they are dressed.
 // They share one skin mesh, and one mesh for each head of hair, so a person is only a list of points. Read by src/career/cast.js.
 import { gzipSync } from 'node:zlib';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import sharp from 'sharp';
 import { shape, readPack, worn } from './makehuman.mjs';
 import { layBody, BONES } from './lay-body.mjs';
@@ -103,6 +103,10 @@ const SKINS = {
   dark: ['young_caucasian_male', [0.78, 0.66, 0.55]], african: ['young_african_male_bare', [1.12, 1.08, 1.03]], fyoung: ['young_caucasian_female', [0.96, 0.87, 0.79]], fyoung2: ['young_caucasian_female2', [0.94, 0.85, 0.77]], fmid: ['middleage_caucasian_female', [0.97, 0.89, 0.82]], fold: ['old_caucasian_female', [0.96, 0.88, 0.81]],
 };
 
+// some have been taken from portraits (tools/likeness): the shape of the whole body, and a skin of their own
+const LIKE = 'assets-src/likeness/', drawn = new Set(Object.keys(PEOPLE).filter((id) => existsSync(LIKE + `t_${id}.png`)));
+const shaped = (id) => { if (!drawn.has(id)) return uneven(shape(PEOPLE[id].mix), id); const b = readFileSync(LIKE + `p_${id}.f32`); return new Float32Array(new Uint8Array(b).buffer); };
+for (const id of drawn) PEOPLE[id].skin = id;
 // ---------- what is kept of the skin ----------
 const first = shape(PEOPLE.hero0.mix), L0 = await layBody(first, { fist: false, fit: true }), { F, U, weights, N, mesh } = L0, name = (b) => BONES[b];
 const main = (v) => name(weights[v][0][0]);
@@ -115,13 +119,13 @@ const uvAt = (u) => { // where a point of the old picture lies on the new one
   return null;
 };
 // the arms and shins lie on the part of the picture that is left out: they borrow a plain patch of the back of the hand
-const PLAIN = [(PLACE.head[0] + 420) / W, 1 - (PLACE.head[1] + 330) / H];
+const PLAIN = [(PLACE.head[0] + 722) / W, 1 - (PLACE.head[1] + 48) / H];
 const seen = new Map(), corner = [], cuv = [], tri = [], vert = new Map(), verts = [];
 const V = (v) => { if (!vert.has(v)) { vert.set(v, verts.length); verts.push(v); } return vert.get(v); };
 for (let f = 0; f < F.length; f += 4) {
   const v = [F[f], F[f + 1], F[f + 2], F[f + 3]], u = [U[f], U[f + 1], U[f + 2], U[f + 3]]; if (v.some((i) => i >= 13380) || !v.some(wanted)) continue;
   const inside = u.map(uvAt), plain = inside.some((x) => !x);
-  const c = v.map((x, k) => { const key = x * 65536 + (plain ? 0 : u[k] + 1); if (!seen.has(key)) { seen.set(key, corner.length); corner.push(V(x)); cuv.push(...(plain ? [PLAIN[0] + (L0.P[x * 3 + 2]) * 0.3, PLAIN[1] + (L0.P[x * 3 + 1]) * 0.05] : inside[k])); } return seen.get(key); });
+  const c = v.map((x, k) => { const key = x * 65536 + (plain ? 0 : u[k] + 1); if (!seen.has(key)) { seen.set(key, corner.length); corner.push(V(x)); cuv.push(...(plain ? [PLAIN[0] + Math.sin(L0.P[x * 3 + 2] * 14) * 0.03, PLAIN[1] + Math.sin(L0.P[x * 3 + 1] * 9 + L0.P[x * 3] * 9) * 0.012] : inside[k])); } return seen.get(key); });
   tri.push(c[0], c[1], c[2]); if (v[3] !== v[2] && v[3] !== v[0]) tri.push(c[0], c[2], c[3]);
 }
 let reliefPicture = null; const out = { meta: { bones: BONES, scale: 2.2 / 32767, parts: {}, people: {}, textures: {} }, arrays: [] };
@@ -138,15 +142,23 @@ function part(key, file) {
   return (packs[key] = p);
 }
 const i16 = (a) => { const o = new Int16Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(-32767, Math.min(32767, Math.round(a[i] / out.meta.scale))); return o; };
+// (below the neck every woman is the one the gowns are cut for, so that a neckline lies as close on one as on another)
+// (and where the two meet, the pit of the throat is drawn out smooth)
+const nextTo = (() => { const nb = Array.from({ length: 13380 }, () => new Set()), f = mesh.faceVerts; for (let i = 0; i < f.length; i += 4) { const v = [f[i], f[i + 1], f[i + 2], f[i + 3]]; if (v.some((k) => k >= 13380)) continue; for (let k = 0; k < 4; k++) if (v[k] !== v[(k + 1) % 4]) { nb[v[k]].add(v[(k + 1) % 4]); nb[v[(k + 1) % 4]].add(v[k]); } } return nb.map((s) => [...s]); })();
+const ramp = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function easeThroat(P) { const w = new Float32Array(13380); for (let i = 0; i < 13380; i++) { const y = P[i * 3 + 1], z = P[i * 3 + 2]; if (Math.abs(P[i * 3]) < 0.10) w[i] = ramp(1.435, 1.46, y) * ramp(1.545, 1.515, y) * ramp(0.0, 0.03, z) * ramp(0.1, 0.06, Math.abs(P[i * 3])); } for (let t = 0; t < 40; t++) { const o = P.slice(0, 40140); for (let i = 0; i < 13380; i++) if (w[i] > 0.01 && nextTo[i].length) for (let q = 0; q < 3; q++) { let s = 0; for (const k of nextTo[i]) s += o[k * 3 + q]; P[i * 3 + q] = o[i * 3 + q] + (s / nextTo[i].length - o[i * 3 + q]) * w[i] * 0.7; } } }
+const DUMMY = await layBody(shape({ 'macrodetails/caucasian-female-young': 1, 'macrodetails/universal-female-young-averagemuscle-averageweight': 1 }), { fist: false, fit: true, woman: true });
 for (const [id, who] of Object.entries(PEOPLE)) {
-  const pts = uneven(shape(who.mix), id), L = await layBody(pts, { fist: false, fit: true }), skin = new Float32Array(verts.length * 3);
+  const pts = shaped(id), L = await layBody(pts, { fist: false, fit: true, woman: who.sex === 'f' }), skin = new Float32Array(verts.length * 3);
+  if (who.sex === 'f') for (let i = 0; i < 13380; i++) { const t = Math.min(1, Math.max(0, (DUMMY.P[i * 3 + 1] - 1.475) / 0.055)), k = 1 - t * t * (3 - 2 * t); for (let q = 0; q < 3; q++) L.P[i * 3 + q] += (DUMMY.P[i * 3 + q] - L.P[i * 3 + q]) * k; }
+  if (who.sex === 'f') easeThroat(L.P);
   verts.forEach((v, i) => { for (let k = 0; k < 3; k++) skin[i * 3 + k] = L.P[v * 3 + k]; });
   const fit = (p) => { const q = worn(pts, p); for (let i = 0; i < q.length; i += 3) { const r = L.onHead(q[i], q[i + 1], q[i + 2]); q[i] = r[0]; q[i + 1] = r[1]; q[i + 2] = r[2]; } return store(i16(q)); };
   const e = { sex: who.sex, skin: who.skin, tint: who.tint, eyes: who.eyes, hair: who.hair, brows: 'brow' + who.brows, beard: who.beard, at: {} };
   e.at.skin = store(i16(skin)); e.at.eyes = fit(part('eyes', 'eyes_low-poly')); e.at.lash = fit(part('lash', 'eyelashes_eyelashes01')); e.at.brow = fit(part(e.brows, `eyebrows_eyebrow${String(who.brows).padStart(3, '0')}`)); if (CARDS.has(who.hair)) e.at.hair = fit(part(who.hair, 'hair_' + HAIR[who.hair]));
   { const all = Float32Array.from(skin), balls = new Float32Array(out.arrays[e.at.eyes]).map((v) => v * out.meta.scale), BP = out.meta.parts.eyes, bc = out.arrays[BP.corner], bt = Uint32Array.from(out.arrays[BP.tri], (i) => bc[i]), { open, bend } = shadeOf(all, Uint32Array.from(tri, (i) => corner[i]), [[balls, bt]]); // how shut in, and how curved, for the light
     e.at.shade = store(Uint8Array.from({ length: verts.length * 2 }, (_, i) => Math.max(0, Math.min(255, Math.round(i & 1 ? 128 + bend[i >> 1] * 0.8 : open[i >> 1] * 255))))); }
-  e.old = who.old; out.meta.people[id] = e;
+  if (drawn.has(id)) { e.drawn = 1; const l = JSON.parse(readFileSync(`${LIKE}t_${id}.json`)).line; if (l && l[0] > 0.06) e.line = l.slice(0, 8); /* where her hair starts, from her portrait */ } e.old = who.old; out.meta.people[id] = e;
 }
 // ---------- what the faces can do: how far each point moves, the same for everybody ----------
 const EX = 'expression/units/caucasian/', FACE = {
@@ -174,7 +186,13 @@ for (const [name, units] of Object.entries(FACE)) {
 }
 // ---------- pictures ----------
 const tex = async (key, img, quality = 80) => { const b = await img.webp({ quality, alphaQuality: 85 }).toBuffer(); out.meta.textures[key] = store(new Uint8Array(b)); console.log(' ', key, (b.length / 1024).toFixed(0) + ' KB'); };
-for (const key of new Set(Object.values(PEOPLE).map((w) => w.skin))) {
+for (const key of new Set(Object.values(PEOPLE).map((w) => w.skin))) if (drawn.has(key)) {
+  // her own: the head as it was photographed, and her hands and feet brought to the colour of her face
+  const Z = 1.5, t = JSON.parse(readFileSync(LIKE + `t_${key}.json`)), of = PEOPLE[key].old > 0.55 ? 'old' : PEOPLE[key].old > 0.4 ? 'middleage' : 'young', src = TEX + `skin_${of}_caucasian_${PEOPLE[key].sex === 'f' ? 'female' : 'male'}.jpg`, r = t.skin.map((v, k) => v / t.plain[k]), cut = [{ input: await sharp(LIKE + `t_${key}.png`).toBuffer(), left: 0, top: 0 }];
+  for (const k of ['hands', 'feet']) { const [left, top, width, height] = lift[k]; cut.push({ input: await sharp(src).extract({ left, top, width, height }).resize(Math.round(width * small[k] * Z), Math.round(height * small[k] * Z)).linear(r, [0, 0, 0]).png().toBuffer(), left: Math.round(PLACE[k][0] * Z), top: Math.round(PLACE[k][1] * Z) }); }
+  const flat = await sharp({ create: { width: W * Z, height: H * Z, channels: 3, background: { r: Math.round(t.skin[0]), g: Math.round(t.skin[1]), b: Math.round(t.skin[2]) } } }).composite(cut).png().toBuffer();
+  await tex('skin_' + key, sharp(flat), 82);
+} else {
   const [file, tone] = SKINS[key], src = TEX + `skin_${file}.jpg`, cut = [];
   for (const k of ['head', 'hands', 'feet']) { const [left, top, width, height] = lift[k]; cut.push({ input: await sharp(src).extract({ left, top, width, height }).resize(Math.round(width * small[k]), Math.round(height * small[k])).png().toBuffer(), left: PLACE[k][0], top: PLACE[k][1] }); }
   const flat = await sharp({ create: { width: W, height: H, channels: 3, background: '#c79a7c' } }).composite(cut).png().toBuffer();

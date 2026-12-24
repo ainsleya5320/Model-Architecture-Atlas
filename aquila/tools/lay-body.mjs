@@ -3,6 +3,7 @@
 import { NodeIO } from '@gltf-transform/core';
 import * as THREE from 'three';
 import { joint, baseMesh } from './makehuman.mjs';
+import { WOMAN } from '../src/career/frame.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const OURS = [[/^(clavicle|shoulder)/, 'clavicle_'], [/^upperarm/, 'upperarm_'], [/^lowerarm/, 'lowerarm_'], [/^(wrist|metacarpal|finger)/, 'hand_'], [/^upperleg/, 'thigh_'], [/^lowerleg/, 'calf_'], [/^foot/, 'foot_'], [/^toe/, 'ball_'],
@@ -10,7 +11,7 @@ const OURS = [[/^(clavicle|shoulder)/, 'clavicle_'], [/^upperarm/, 'upperarm_'],
 const BONES = [...new Set(OURS.flatMap(([, n]) => (n.endsWith('_') ? [n + 'l', n + 'r'] : [n])))];
 export { BONES };
 /** man: the shaped body's points; fist: his fingers closed round a grip, or lying easy; fit: he may be of any height, so his trunk is stretched and his head moved until the neck is where the skeleton's is. Returns { P: points in metres, weights, nor, F, U, at(joint) }. */
-export async function layBody(man, { fist = true, fit = false } = {}) {
+export async function layBody(man, { fist = true, fit = false, woman = false } = {}) {
 let low = 0; for (let i = 0; i < 13380; i++) low = Math.min(low, man[i * 3 + 1]);
 const mesh = baseMesh(), S = 0.1, DOWN = -low * S, BACK = -0.02; // decimetres to metres; how far his middle is above the ground, and how far forward of ours he stands
 const at = (name) => { const [x, y, z] = joint(man, name); return V(x * S, y * S + DOWN, z * S + BACK); };
@@ -19,6 +20,7 @@ const head = (b) => at(b + '____head'), tail = (b) => at(b + '____tail');
 // ---------- our skeleton at rest ----------
 const rest = {};
 for (const n of (await new NodeIO().read('src/assets/soldier.glb')).getRoot().listNodes()) { const m = n.getWorldMatrix(); rest[n.getName()] = V(m[12], m[13], m[14]); }
+if (woman) for (const [u, k] of [['l', 1], ['r', -1]]) for (const n of ['upperarm_', 'lowerarm_', 'hand_']) { rest[n + u].x -= k * WOMAN.in; rest[n + u].y -= WOMAN.down; }
 
 // ---------- where each of his bones goes ----------
 /** Carries a frame (origin, a direction, a second direction) onto another, stretched `long` along the first direction and `wide` across it. */
@@ -31,7 +33,7 @@ const trunk = new THREE.Matrix4().makeScale(TRUNK.x, 1, TRUNK.z), HEAD = 1.04, c
 if (fit) {
   const hip = head('upperleg01.L').y, neck = head('neck01'), NECK = V(0, 1.504, -0.005), k = (NECK.y - 0.942) / (neck.y - hip);
   trunk.makeTranslation(0, 0.942, NECK.z).multiply(new THREE.Matrix4().makeScale(TRUNK.x, k, TRUNK.z)).multiply(new THREE.Matrix4().makeTranslation(0, -hip, -neck.z));
-  crown.makeTranslation(NECK.x, NECK.y, NECK.z).multiply(new THREE.Matrix4().makeScale(HEAD, HEAD, HEAD)).multiply(new THREE.Matrix4().makeTranslation(-neck.x, -neck.y, -neck.z));
+  crown.makeTranslation(NECK.x, NECK.y + (woman ? WOMAN.neck : 0), NECK.z).multiply(new THREE.Matrix4().makeScale(HEAD, HEAD, HEAD)).multiply(new THREE.Matrix4().makeTranslation(-neck.x, -neck.y, -neck.z));
 }
 for (const s of ['L', 'R']) {
   const side = s === 'L' ? 1 : -1, u = s.toLowerCase(), ours = (n) => rest[n + '_' + u].clone();
@@ -39,11 +41,11 @@ for (const s of ['L', 'R']) {
   const shoulder = head('upperarm01.' + s), elbow = head('lowerarm01.' + s), wrist = head('wrist.' + s);
   const up = elbow.clone().sub(shoulder), fore = wrist.clone().sub(elbow), hinge = V().crossVectors(up, fore).normalize(), HINGE = V(0, -side, 0), OUT = V(side, 0, 0);
   const oShoulder = ours('upperarm'), oElbow = ours('lowerarm'), oWrist = ours('hand');
-  const THICK = 1.1;
+  const THICK = woman ? 0.98 : 1.1;
   M['upperarm01.' + s] = M['upperarm02.' + s] = carry(shoulder, up, hinge, oShoulder, OUT, HINGE, oElbow.distanceTo(oShoulder) / up.length(), THICK);
   M['lowerarm01.' + s] = carry(elbow, fore, hinge, oElbow, OUT, HINGE, oWrist.distanceTo(oElbow) / fore.length(), THICK);
   // hand: fingers out, palm down
-  const HAND = 1.1, k = (f, j) => head(`finger${f}-${j}.${s}`), across = k(2, 1).sub(k(5, 1)), reach = k(3, 1).sub(wrist);
+  const HAND = woman ? 1.0 : 1.1, k = (f, j) => head(`finger${f}-${j}.${s}`), across = k(2, 1).sub(k(5, 1)), reach = k(3, 1).sub(wrist);
   const hand = carry(wrist, reach, across, oWrist, OUT, V(0, 0, 1), HAND, HAND); M['wrist.' + s] = hand;
   for (let i = 1; i <= 4; i++) M[`metacarpal${i}.${s}`] = hand;
   // the far half of the forearm has already turned part of the way with the hand
@@ -73,7 +75,7 @@ for (const s of ['L', 'R']) {
       const m = carry(from, to.clone().sub(from), bend, O, D, HB, HAND, HAND); M[`finger1-${j}.${s}`] = m; O = to.applyMatrix4(m);
     }
   }
-  M['clavicle.' + s] = M['shoulder01.' + s] = carry(head('clavicle.' + s), shoulder.clone().sub(head('clavicle.' + s)), V(0, 0, 1), head('clavicle.' + s).applyMatrix4(trunk), oShoulder.clone().sub(head('clavicle.' + s).applyMatrix4(trunk)), V(0, 0, 1), oShoulder.distanceTo(head('clavicle.' + s).applyMatrix4(trunk)) / shoulder.distanceTo(head('clavicle.' + s)), 1.05);
+  M['clavicle.' + s] = M['shoulder01.' + s] = carry(head('clavicle.' + s), shoulder.clone().sub(head('clavicle.' + s)), V(0, 0, 1), head('clavicle.' + s).applyMatrix4(trunk), oShoulder.clone().sub(head('clavicle.' + s).applyMatrix4(trunk)), V(0, 0, 1), oShoulder.distanceTo(head('clavicle.' + s).applyMatrix4(trunk)) / shoulder.distanceTo(head('clavicle.' + s)), woman ? 1 : 1.05);
   // leg: straight down. The foot points ahead and keeps its sole on the ground
   const hip = head('upperleg01.' + s), knee = head('lowerleg01.' + s), ankle = head('foot.' + s), oHip = ours('thigh'), oKnee = ours('calf'), oAnkle = ours('foot').setY(ankle.y);
   const AHEAD = V(0, 0, 1), thigh = knee.clone().sub(hip), calf = ankle.clone().sub(knee), FAT = 1.02;

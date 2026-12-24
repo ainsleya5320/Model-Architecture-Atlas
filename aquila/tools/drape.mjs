@@ -2,15 +2,16 @@
 // The cloth is a net of points joined by threads (position-based dynamics in small steps); the body is a field of distances to its skin.
 import { NodeIO } from '@gltf-transform/core';
 import * as THREE from 'three';
+import { narrow } from '../src/career/frame.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ---------- a body that can be posed ----------
 /** laid: from layBody; bones: the names its weights refer to. pose(fn, t) bends a fresh skeleton and returns the skin's points. */
-export async function mannequin(laid, bones) {
+export async function mannequin(laid, bones, woman = false) {
   const doc = await new NodeIO().read('src/assets/soldier.glb'), map = new Map(), root = doc.getRoot().listScenes()[0].listChildren();
   const make = (n, parent) => { const o = new THREE.Object3D(); o.name = n.getName(); o.position.fromArray(n.getTranslation()); o.quaternion.fromArray(n.getRotation()); o.scale.fromArray(n.getScale()); parent.add(o); map.set(o.name, o); n.listChildren().forEach((c) => make(c, o)); };
-  const scene = new THREE.Object3D(); root.forEach((n) => make(n, scene)); scene.updateMatrixWorld(true);
+  const scene = new THREE.Object3D(); root.forEach((n) => make(n, scene)); scene.updateMatrixWorld(true); if (woman) narrow((n) => map.get(n), THREE);
   const rest = new Map([...map].map(([k, o]) => [k, [o.matrixWorld.clone().invert(), o.quaternion.clone()]]));
   const world = (n) => map.get(n).getWorldPosition(V());
   /** Turns a bone so that the next joint lies in the direction d, by the shortest way. */

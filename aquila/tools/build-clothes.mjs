@@ -11,7 +11,7 @@ import { officer, gown as pleated } from './officer.mjs';
 
 const DIR = 'assets-src/clothes/', ME = 'macrodetails/', body = (s) => shape({ [`${ME}caucasian-${s}-young`]: 1, [`${ME}universal-${s}-young-averagemuscle-averageweight`]: s === 'male' ? 0.5 : 1, ...(s === 'male' ? { [`${ME}universal-male-young-maxmuscle-averageweight`]: 0.5 } : {}) });
 const F = baseMesh().faceVerts, TRI = []; for (let f = 0; f < F.length; f += 4) { const v = [F[f], F[f + 1], F[f + 2], F[f + 3]]; if (v.some((i) => i >= 13380)) continue; TRI.push(v[0], v[1], v[2]); if (v[3] !== v[2] && v[3] !== v[0]) TRI.push(v[0], v[2], v[3]); }
-const men = await layBody(body('male'), { fist: false, fit: true }), women = await layBody(body('female'), { fist: false, fit: true }), who = { man: await mannequin(men, BONES), woman: await mannequin(women, BONES) }, laid = { man: men, woman: women };
+const men = await layBody(body('male'), { fist: false, fit: true }), women = await layBody(body('female'), { fist: false, fit: true, woman: true }), who = { man: await mannequin(men, BONES), woman: await mannequin(women, BONES, true) }, laid = { man: men, woman: women };
 
 // ---------- how they stand while they are dressed ----------
 const mixd = (a, b, t) => a.map((x, i) => x * (1 - t) + b[i] * t);

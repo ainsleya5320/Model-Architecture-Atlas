@@ -1,5 +1,6 @@
 // Cloth, leather and plate by the sheet: a net of guide points, drawn taut over a body and given its folds. Used by toga.mjs and officer.mjs.
 
+import { WOMAN } from '../src/career/frame.js';
 export const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t, ease = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** Smooth noise about nought, always the same. */
 const hash = (i, j, s) => { let h = (i * 374761393 + j * 668265263 + s * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295 * 2 - 1; };
@@ -16,6 +17,8 @@ export const cr = (a, b, c, d, f) => 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b
 function along(list, t, ring) { const n = list.length, m = ring ? n : n - 1, s = clamp(t, 0, 1 - 1e-9) * m, i = Math.floor(s), f = s - i, at = (k) => (ring ? list[(k + n) % n] : list[clamp(k, 0, n - 1)]); return [0, 1, 2].map((q) => cr(at(i - 1)[q], at(i)[q], at(i + 1)[q], at(i + 2)[q], f)); }
 
 /** One sheet of cloth, nu by nv points. net[k] is a line of guides across it; lines are given from its top edge to its hem. */
+/** A guide point of a man's garment, where it goes on a woman's shoulders. k: 0 along the neckline. */
+export function hers([x, y, z], k) { const t = ease(0.06, 0.17, Math.abs(x)); return [x - Math.sign(x) * WOMAN.in * t + (k === 0 ? Math.sign(x) * 0.006 : 0), y - WOMAN.down * t - (k === 0 ? 0.012 * ease(0.02, -0.05, z) : 0), z]; }
 export class Sheet {
   constructor(net, nu, nv, ring = false) {
     this.nu = nu; this.nv = nv; this.ring = ring; const n = nu * nv; this.x = new Float64Array(n * 3); this.w = { length: n };
@@ -36,6 +39,13 @@ export class Sheet {
     } return this;
   }
   clear(field, d0) { const { x } = this, e = 0.012; for (let k = 0; k < x.length; k += 3) { const d = field.at(x[k], x[k + 1], x[k + 2]) - (typeof d0 === 'function' ? d0(k / 3) : d0); if (d >= 0) continue; const g = [field.at(x[k] + e, x[k + 1], x[k + 2]) - field.at(x[k] - e, x[k + 1], x[k + 2]), field.at(x[k], x[k + 1] + e, x[k + 2]) - field.at(x[k], x[k + 1] - e, x[k + 2]), field.at(x[k], x[k + 1], x[k + 2] + e) - field.at(x[k], x[k + 1], x[k + 2] - e)], l = Math.hypot(...g) || 1, m = Math.max(d, -0.015); for (let q = 0; q < 3; q++) x[k + q] -= g[q] / l * m; } }
+  /** Brings its top edge down on what it lies on, so that a neckline does not stand away: `rows` deep, less and less. */
+  snug(field, clear, rows) {
+    const { x, nu, nv } = this, e = 0.008; for (let it = 0; it < 10; it++) {
+      for (let j = 0; j < Math.min(rows, nv); j++) { const t = 1 - j / rows, w = t * t * (3 - 2 * t) * 0.6; for (let i = 0; i < nu; i++) { const k = (j * nu + i) * 3, d = field.at(x[k], x[k + 1], x[k + 2]) - clear; if (d <= 0) continue; const g = [0, 1, 2].map((q) => { const a = [x[k], x[k + 1], x[k + 2]], b = [...a]; a[q] += e; b[q] -= e; return field.at(...a) - field.at(...b); }), l = Math.hypot(...g) || 1; for (let q = 0; q < 3; q++) x[k + q] -= g[q] / l * Math.min(d, 0.012) * w; } }
+      const o = x.slice(); for (let j = 0; j < Math.min(rows, nv - 1); j++) for (let i = 0; i < nu; i++) { const nb = [this.id(i - 1, j), this.id(i + 1, j), ...(j ? [this.id(i, j - 1), this.id(i, j + 1)] : [])]; for (let q = 0; q < 3; q++) { let s = 0; for (const b of nb) s += o[b * 3 + q]; x[(j * nu + i) * 3 + q] = mix(o[(j * nu + i) * 3 + q], s / nb.length, 0.4); } }
+    } return this.clear(field, clear * 0.8), this;
+  }
   /** Carries the front of a woman's gown from shoulder to girdle over what lies beneath, as woven cloth does, instead of into every hollow. */
   bridge(R, pad, low = 1.1) {
     const { x, nu, nv } = this, w = new Float64Array(nu * nv), want = new Float64Array(nu * nv); for (let k = 0; k < nu * nv; k++) { const X = x[k * 3], y = x[k * 3 + 1], th = Math.atan2(X, x[k * 3 + 2]); w[k] = ease(0.165, 0.10, Math.abs(X)) * ease(1.45, 1.36, y) * ease(low - 0.06, low, y); let m = 0; for (let d = -5; d <= 5; d++) m = Math.max(m, R(th, y + d * 0.014) - Math.abs(d) * 0.0022); want[k] = m + pad; }

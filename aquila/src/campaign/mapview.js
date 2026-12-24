@@ -114,7 +114,7 @@ export async function createMapView({ canvas, low = false, fast = false, onView 
   let ease = 0; // how far the picture has been lightened because this computer is slow with it (see tire)
   function resize() {
     width = Math.max(2, canvas.parentElement.clientWidth); height = Math.max(2, canvas.parentElement.clientHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, [low ? 1 : 1.75, 1, 0.8, 0.65][ease])); renderer.setSize(width, height, false);
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, [low ? 1 : 1.75, 1, 1, 0.85][ease])); renderer.setSize(width, height, false);
     const f = low ? 1 : 1.5, w = Math.min(3072, Math.round(width * f)), h = Math.min(2304, Math.round(height * f * 1.25));
     marks.setSize(w, h); signs.setSize(w, h); place();
   }
@@ -247,11 +247,11 @@ export async function createMapView({ canvas, low = false, fast = false, onView 
     renderer.setRenderTarget(null); renderer.toneMapping = old; renderer.setClearColor(0x14181a, 1); renderer.render(scene, camera);
     dirty = false; drew = now;
   }
-  // A computer that takes long over a picture is given a lighter one, a step at a time: fewer points, then fewer trees and still shadows, then little movement.
-  let was = 0, slow = 0, counted = 0;
+  // A computer that takes long over a picture is given a lighter one, a step at a time: fewer points, then fewer trees and still shadows, then little movement. (?q=high in the address keeps it as it is.)
+  const keep = new URLSearchParams(location.search).get('q') === 'high'; let was = 0, slow = 0, counted = 0;
   function tire(now) {
     const took = now - was; if (!was || took > 9000) return; slow = counted ? slow * 0.85 + took * 0.15 : took;
-    if (++counted < (slow > 200 ? 3 : 14) || slow < 58 || ease > 2) return; ease++; counted = 0; if (ease > 1) land.thin = 0.45; resize();
+    if (++counted < (slow > 200 ? 3 : 14) || slow < 58 || ease > 2 || keep) return; ease++; counted = 0; if (ease > 1) land.thin = 0.45; resize();
   }
   function loop(now) {
     if (!running) return; frame = requestAnimationFrame(loop); if (document.hidden) { was = 0; return; }

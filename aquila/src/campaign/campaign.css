@@ -19,7 +19,7 @@ button { font: inherit; color: var(--ink); }
 #map:active { cursor: grabbing; }
 #land { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 0.7s; } #campaign[data-land="in"] #land { opacity: 1; }
 #unrolling { position: absolute; left: 0; right: 348px; top: 46%; margin: 0; text-align: center; font-size: 19px; font-style: italic; color: var(--dim); pointer-events: none; } #campaign[data-land="in"] #unrolling { display: none; }
-#mapSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; opacity: 0; transition: opacity 0.7s; } #campaign[data-land="in"] #mapSvg { opacity: 1; }
+#mapSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; clip-path: inset(45px 348px 0 0); opacity: 0; transition: opacity 0.7s; } #campaign[data-land="in"] #mapSvg { opacity: 1; }
 #mapSvg .town, #mapSvg .army, #mapSvg .halt { cursor: pointer; }
 #mapSvg .hit, #mapSvg .grab { fill: transparent; }
 #mapSvg text { font-family: Georgia, serif; text-anchor: middle; pointer-events: none; }
@@ -231,7 +231,7 @@ button { font: inherit; color: var(--ink); }
 #mini .where { height: 24px; margin: 0; padding: 0 8px; line-height: 24px; font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; } #mini .where b { font-weight: normal; color: #f6e2ae; margin-right: 5px; }
 #mini .frame { position: relative; width: 220px; height: 160px; overflow: hidden; cursor: crosshair; touch-action: none; } #mini canvas { width: 220px; height: 160px; display: block; } #mini .frame i { position: absolute; border: 1.5px solid #ffe9b8; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); box-sizing: border-box; pointer-events: none; }
 #mini .modes { display: grid; grid-template-columns: repeat(3, 1fr); } #mini .modes button { padding: 4px 0 5px; background: none; border: 0; border-top: 1px solid var(--line); font-size: 13px; font-variant: small-caps; letter-spacing: 0.06em; color: var(--dim); cursor: pointer; } #mini .modes button + button { border-left: 1px solid rgba(196, 164, 104, 0.25); } #mini .modes button.on { color: #ffe9b8; background: rgba(110, 76, 34, 0.75); }
-#log { left: 246px; width: min(400px, calc(100vw - 800px)); min-width: 220px; }
+#log { left: 246px; width: min(400px, calc(100vw - 800px)); min-width: 220px; } #log { background: rgba(16, 13, 10, 0.98); }
 /* ---------- miniatures ---------- */
 .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
 .cards .urow { position: relative; display: block; padding: 0; height: 104px; overflow: hidden; border: 1px solid #0c0a07; outline: 1px solid rgba(196, 164, 104, 0.3); background: linear-gradient(rgba(214, 196, 150, 0.5), rgba(60, 48, 32, 0.35) 70%), var(--c); }

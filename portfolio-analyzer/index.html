@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio analyzer</title>
+<meta name="claude:search" content="A tool that reads a portfolio from a brokerage screenshot or an Excel or CSV file and analyzes it. It shows where the risk sits by holding, factor exposures, correlated positions that act as one bet, a simulated track record against the S&P 500, stress tests, alternative weightings and Kelly sizing. A dense dashboard of tables and small charts in navy and blue. Also called a portfolio risk report or portfolio x-ray.">
+<meta name="description" content="Upload a portfolio as a screenshot or spreadsheet and see where its risk sits.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#report">Skip to the analysis</a>
+
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">P</span><span>Portfolio analyzer</span></div>
+  <div class="top-status" id="status" aria-live="polite"></div>
+</header>
+
+<main id="main">
+  <section class="intake" id="intake" aria-labelledby="intake-h">
+    <div class="drop" id="drop">
+      <div class="drop-copy">
+        <h1 id="intake-h">Upload a portfolio</h1>
+        <p>Drop a brokerage screenshot or a spreadsheet here, or paste one from the clipboard. You check the holdings before anything is analyzed.</p>
+      </div>
+      <div class="drop-actions">
+        <label class="btn primary" for="file-input">Choose a file</label>
+        <input class="sr-only" type="file" id="file-input" multiple accept=".xlsx,.xls,.xlsm,.csv,.tsv,.txt,image/png,image/jpeg,image/webp,image/gif">
+        <button class="btn" type="button" id="paste-toggle" aria-expanded="false" aria-controls="paste-box">Type or paste holdings</button>
+        <button class="btn" type="button" id="load-example">Load the example</button>
+      </div>
+      <p class="drop-kinds"><span>Screenshot</span> PNG or JPEG, read by Claude <span>Spreadsheet</span> Excel or CSV export from a brokerage, read in your browser</p>
+    </div>
+    <div class="paste-box" id="paste-box" hidden>
+      <label for="paste-text">One holding per line: ticker, then shares or dollar value. A header row is fine.</label>
+      <textarea id="paste-text" rows="6" spellcheck="false" placeholder="Symbol, Shares, Market value&#10;VTI, 320, 116000&#10;AAPL, 150, 41250&#10;Cash, , 12000"></textarea>
+      <div class="row-actions"><button class="btn primary" type="button" id="paste-go">Read these holdings</button><span class="hint" id="paste-hint"></span></div>
+    </div>
+    <div class="intake-msg" id="intake-msg" role="status" hidden></div>
+  </section>
+
+  <section class="panel review" id="review" aria-labelledby="review-h" hidden></section>
+
+  <div class="progress" id="progress" role="status" hidden></div>
+
+  <div id="report" tabindex="-1"></div>
+
+  <footer class="foot">
+    <p>This is analysis of the holdings you supplied, not investment advice. Every figure is an estimate from past prices and says so where it matters. Spreadsheets are read in your browser. Screenshots, and the summary sent for the written review, go to Claude on your account. Tickers go to the price connector.</p>
+  </footer>
+</main>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="js/model.js"></script>
+<script src="js/market.js"></script>
+<script src="js/ingest.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

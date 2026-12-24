@@ -232,7 +232,7 @@ Then open the printed address. Other commands:
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Static site in `dist/` |
-| `npm run build:single` | One self-contained `dist-single/index.html` (about 54 MB) that runs when double-clicked |
+| `npm run build:single` | One self-contained `dist-single/index.html` (about 118 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run general` | Runs battles against the enemy general, by plan and by difficulty (`LEVEL=0`, `1` or `2`) |
 | `npm run fair` | Fights armies of equal campaign strength at a difficulty level, attacking or defending, and counts Rome's wins |
@@ -440,6 +440,7 @@ not in the repository. Put them in `assets-src/`:
 - `trees/<name>/`: the glTF downloads of Poly Haven's `jacaranda_tree`, `tree_small_02`, `island_tree_02` and
   `searsia_lucida` (1k size); `npm run trees` turns them into the pictures in `src/assets/trees_*`.
 - `polyhaven/`: fetched by `node tools/fetch-polyhaven.mjs` (see the top of that file for the texture and HDRI ids).
+  `node tools/build-voice.mjs`, `build-films.mjs` and `build-pieces.mjs` pack the recordings, films, paintings, music and models from `assets-src/hf2/`.
   `node tools/build-town.mjs` makes the stone, tiles, timber, thatch and plaster of towns from them (its first lines say which to fetch).
 
 Then run `npm run assets`.
@@ -542,6 +543,23 @@ Everything heard on the field comes from one recording, `src/assets/sounds.mp3`;
 music (`src/game/music.js`) has a piece each for the menu, the house, the city's darker business, the map and the field, and gives way to
 speech; it has its own slider under Settings. The cut scenes are read aloud (`src/game/narrator.js`, `narration.mp3`), and hold each picture until the line is finished.
 
+Everything else that is told in a life is read aloud too: the scenes and what comes of them, debates, trials, and the matters that come up on a
+campaign. `src/assets/voice.bin` is 1,134 paragraphs end to end, three hours of them, and `voice.json` says where each begins. A paragraph is found by
+its own words (`src/career/spoken.js`), after names, sums and dates that differ between lives have been put into words that suit them all: change a
+paragraph and it falls silent until it is recorded again. `src/game/voice.js` reads a page as it is put up and stops when you go on. Settings → Read
+aloud turns it off. The music now has twelve pieces, with rooms (a garden, a street, camp fires) under some of them.
+
+## Films
+
+Thirty short films (`src/assets/films`, shown by `src/game/films.js`) come before the great moments: one behind the menu, longer ones with a voice
+over them when a life or a campaign begins or a campaign ends, and the rest before scenes, each once in a life. A click or Space skips one;
+Settings → Films turns them off; a browser that cannot play them goes on without. `?fast` skips them all.
+
+## Models of their own
+
+The furniture, statues, fountain and trophies of the house and the Senate are models (`src/assets/pieces`, 24 of them, 3.5 MB). A place notes what it
+wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools/place.html` shows a place from anywhere, for checking.
+
 ## Known limits
 
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
@@ -599,8 +617,11 @@ speech; it has its own slider under Settings. The cut scenes are read aloud (`sr
 - A man draws his sword with a proper motion, standing or on the run, unless he has to strike first; but a second
   javelin appears in the fist once the first has gone. The player puts his sword away before the javelin comes up.
 - Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.
-- The voices, the music and the horses were made with audio models and packed by measured loudness: none of it has been mixed by ear. Only the
-  cut scenes, the speeches and a few warnings are spoken; scenes, debates and trials are read.
+- The voices, the music and the horses were made with audio models and packed by measured loudness: none of it has been mixed by ear. The
+  start of each and its words have been checked, by machine. The reader says “your son” or “a great deal of silver” where the page has a name or a sum,
+  and the people in a scene do not move their lips to it. One narrator does most of it.
+- The films were made by a video model, each on its own: a building or a uniform is not the same from one to the next, and the men in them are nobody in the cast.
+- The file is large, and is read whole before the menu comes up.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
 - Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and men do not leave footprints.

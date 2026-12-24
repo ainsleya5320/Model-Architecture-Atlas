@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Site } from './site.js';
 import { villa } from './villa.js';
 import { rng } from './paint.js';
+import { furnish } from './pieces.js';
 
 const TAU = Math.PI * 2, MAR = 'marble:#cfc2a6', WOOD = 'wood:#4a2f1c:0.6', BRONZE = 'metal:#7a5a2c';
 export const TOGAS = ['#d2c8b4', '#cfc3aa', '#dad1bf', '#c4b697'], PLEBS = ['#a98d62', '#8a6f4c', '#b7a27c', '#7f5b3c', '#9a7f63', '#c0ab86', '#6d6251', '#8f4a34', '#74573a', '#5e6b58'];
@@ -130,4 +131,4 @@ function arena() {
 /** A plain wall, for having one's likeness taken. */
 function studio() { const S = new Site(); S.floor('plaster:#4a4038:0.6', -6, -6, 6, 6); S.box('plaster:#5a4a3c:0.6', 0, 0, -1.6, 12, 6, 0.2); S.shadow = 6; return S; }
 const BUILD = { studio, villa, forum, curia, camp, river, sea, arena };
-export async function buildPlace(name, opts) { const S = await BUILD[name](opts); if (!S.done) S.finish(); if (name === 'villa') { S.figures = []; if (opts?.statue) S.figures.push({ id: opts.statue, dress: 'toga', x: S.plinth[0], y: S.plinth[1], z: S.plinth[2], ry: 0, size: 1.12, stone: 'marble', clip: 'Idle_Talking_Loop', at: 0.9 }); } return S; }
+export async function buildPlace(name, opts) { const S = await BUILD[name](opts); if (!S.done) S.finish(); await furnish(S); if (name === 'villa') { S.figures = []; if (opts?.statue) S.figures.push({ id: opts.statue, dress: 'toga', x: S.plinth[0], y: S.plinth[1], z: S.plinth[2], ry: 0, size: 1.12, stone: 'marble', clip: 'Idle_Talking_Loop', at: 0.9 }); } return S; }

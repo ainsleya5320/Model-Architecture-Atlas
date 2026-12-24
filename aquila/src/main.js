@@ -11,6 +11,9 @@ import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
 import { openSettings, LEVELS } from './settings.js';
 import { music } from './game/music.js';
+import { voice } from './game/voice.js';
+import { films } from './game/films.js';
+import './game/films.css';
 import mapUrl from './assets/campaign_map.jpg?url';
 
 const params = new URLSearchParams(location.search);
@@ -120,18 +123,23 @@ async function skirmish(b) {
 function withYou(c) { return c ? c.retinue.filter((m) => COMPANIONS[m.id].fights && !m.leads && !m.hurt).map((m) => ({ id: m.id, name: COMPANIONS[m.id].name, skill: m.skill })) : []; }
 
 // what is playing follows what is on screen: the menu, the house and the pages of a life, its darker rooms, the map, the field
-const DARK = /^(ides|rubicon|ruin|escape|disaster|pirates|fire|mutiny|sisterdies|crassipesdies|pyre|nasopyre|ultimatum|fallen|emptyhouse|warn|revolt|hunger|suit|blood|plot|coldhouse|oldenemy|wildson|gang|lists)/, GRAND = /^(triumph|victory|crown|oath|prologue|procession|statesman|laid)$/;
+const DARK = /^(rubicon|ruin|escape|pirates|fire|mutiny|ultimatum|warn|revolt|hunger|suit|blood|plot|oldenemy|wildson|gang)/, GRIEF = /^(ides|disaster|sisterdies|crassipesdies|pyre|nasopyre|fallen|emptyhouse|coldhouse|thewill|evening|pardoned|friend_)/, GRAND = /^(triumph|victory|crown|procession)$/, FIRST = /^(oath|prologue|statesman|laid)$/;
+let fought = 0, fighting = false;
 setInterval(() => {
-  const on = (id) => { const e = $(id); return e && !e.hidden; }, c = campaign.state?.career, room = $('career');
-  if (on('view')) { const b = stage?.battle; music.play(b?.result ? null : 'battle'); music.step(b?.melee ? 0.6 : 1); }
-  else if (on('career')) {
-    const scene = room.classList.contains('scening'), talk = scene && !!room.querySelector('.floor, .vote, .court'), dark = scene && !!room.querySelector('.court') || (c && (c.phase === 'war' || c.phase === 'dictator')) || DARK.test(life.showing || '');
-    music.play(room.classList.contains('making') || GRAND.test(life.showing || '') ? 'theme' : dark ? 'intrigue' : 'house', talk ? 'murmur' : null);
-  } else if (on('campaign')) music.play('march'); else if (on('menu')) music.play('theme');
+  const on = (id) => { const e = $(id); return e && !e.hidden; }, c = campaign.state?.career, room = $('career'), now = life.showing || '';
+  if (films.on) return music.play(null);
+  if (on('view')) { const b = stage?.battle; if (!fighting) { fighting = true; fought++; } music.play(b?.result ? null : b?.rampart ? 'siege' : fought & 1 ? 'battle' : 'battle2'); music.step(b?.melee ? 0.6 : 1); return; }
+  fighting = false;
+  if (on('career')) {
+    const scene = room.classList.contains('scening'), court = scene && room.querySelector('.court'), talk = scene && !!room.querySelector('.floor, .vote, .court'), away = c?.place && c.place !== 'rome';
+    const what = room.classList.contains('making') || FIRST.test(now) ? 'theme' : GRAND.test(now) ? 'triumph' : GRIEF.test(now) ? 'grief' : court || DARK.test(now) ? 'intrigue' : talk || now === 'election' ? 'senate' : c && (c.phase === 'war' || c.phase === 'dictator') ? 'power' : 'house';
+    music.play(what, talk ? 'murmur' : away ? 'fires' : room.classList.contains('walking') || life.page === 'house' ? 'garden' : life.page === 'city' ? 'street' : null);
+  } else if (on('campaign')) music.play(campaign.state?.turn & 4 ? 'summer' : 'march'); else if (on('menu')) music.play('theme');
 }, 400);
 
+films.behind(menu, 'camp');
 function showMenu() {
-  menu.hidden = false; const mine = store.load(LIFE); $('life').hidden = !mine; const c = mine?.career;
+  voice.forget();  menu.hidden = false; const mine = store.load(LIFE); $('life').hidden = !mine; const c = mine?.career;
   if (c) { $('life').childNodes[0].textContent = `Continue as ${C.fullName(c)}`; $('life').querySelector('small').textContent = `${R.dateOf(mine.turn)} · aged ${C.ageOf(mine)} · ${c.phase === 'war' ? 'at war with the Senate' : c.phase === 'dictator' ? 'dictator' : c.held.length ? 'has been ' + c.held[c.held.length - 1] : 'on the lowest rung'}`; }
   $('newlife').classList.toggle('lead', !mine);
   const saved = store.load(); $('continue').hidden = !saved;
@@ -142,13 +150,13 @@ function startCampaign(state) { setAge(state.career ? 'career' : 'campaign'); me
 /** Show the choice of difficulty for a new campaign in place of the menu's buttons, or put them back. */
 function choose(on) { menu.classList.toggle('choosing', on); $('levels').hidden = !on; $('levels').firstElementChild.textContent = store.load() ? 'This starts over: the saved campaign will be lost.' : 'How hard should it be?'; }
 $('new').addEventListener('click', () => choose(true));
-$('levels').addEventListener('click', (e) => {
+$('levels').addEventListener('click', async (e) => {
   const level = e.target.closest('button')?.dataset.level;
-  if (level === '') choose(false); else if (level) { setAge('campaign'); startCampaign(R.newCampaign(+(params.get('seed') || 0) || (Date.now() % 1e9), +level)); }
+  if (level === '') choose(false); else if (level) { setAge('campaign'); await films.play('film:campaign'); startCampaign(R.newCampaign(+(params.get('seed') || 0) || (Date.now() % 1e9), +level)); }
 });
 $('newlife').addEventListener('click', async () => {
   if (store.load(LIFE) && !$('newlife').dataset.sure) { $('newlife').dataset.sure = 1; $('newlife').querySelector('small').textContent = 'The life you have begun will be lost. Click again if you mean it.'; return; }
-  delete $('newlife').dataset.sure; menu.hidden = true; const me = await life.create(+(params.get('seed') || 0) || (Date.now() % 1e9)); if (!me) return showMenu(); startCampaign(C.newCareer(me));
+  delete $('newlife').dataset.sure; menu.hidden = true; const me = await life.create(+(params.get('seed') || 0) || (Date.now() % 1e9)); if (!me) return showMenu(); $('career').hidden = true; life.theatre?.stop(); await films.play('film:life'); startCampaign(C.newCareer(me));
 });
 $('life').addEventListener('click', () => { const s = store.load(LIFE); if (s) startCampaign(s); });
 $('setup').addEventListener('click', openSettings);

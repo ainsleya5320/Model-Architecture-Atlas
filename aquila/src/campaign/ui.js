@@ -1,4 +1,7 @@
 // The campaign screen: map, town panel, diplomacy and the prompts around a battle. Plain DOM and SVG.
+import { voice } from '../game/voice.js';
+import { films } from '../game/films.js';
+const PAINTED = import.meta.glob('../assets/events/*.webp', { query: '?url', import: 'default', eager: true });
 import { describe, settle } from './affairs.js';
 import mapUrl from '../assets/campaign_map.jpg?url';
 import { QUIRKS, the, verb, MAP, TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, LINKS, WAYPOINTS, NODE_COUNT, buildCost, buildTurns, routeBetween, isTown, waypoint, nodeXY, nodeName, ROUTES, PATHS, linkPath, PROVINCES, WILDS } from './data.js';
@@ -548,7 +551,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       const at = keep ? modalEl.querySelector('.card')?.scrollTop || 0 : 0; // (a card redrawn after a click stays where it was scrolled to)
       modalEl.innerHTML = `<div class="card${wide ? ` wide${wide === true ? '' : ' ' + wide}` : ''}">${html}</div>`; modalEl.hidden = false;
       if (at) modalEl.firstChild.scrollTop = at;
-      modalEl.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b && !b.disabled) { modalEl.hidden = true; modalEl.onclick = null; resolve(b.dataset.r); } };
+      modalEl.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b && !b.disabled) { modalEl.hidden = true; modalEl.onclick = null; voice.stop(); resolve(b.dataset.r); } };
     });
   }
   const leads = (units, kind, attacking, f) => {
@@ -604,12 +607,13 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
         <p class="sub">${word}</p>
         <div class="btns"><button data-r="fight" class="primary">Lead them yourself</button><button data-r="auto">Let your officers settle it</button>${attacking ? '<button data-r="off">Call it off</button>' : ''}</div>`, true);
       if (r === 'off') return null;
+      if (r === 'fight' && ctx.kind === 'storm' && !state.films?.engines && await films.play('engines')) (state.films ??= {}).engines = 1;
       if (r === 'fight') { const out = await fight(ctx); if (out) { lastYou = out.you; await learned(ctx, out.you); return out; } toast('The field could not be shown on this machine. Your officers settled it.'); }
       return R.autoResolve(state, ctx);
     },
     async capture(ctx, outcome) {
       const name = TOWNS[ctx.to].name, lost = men(ctx.att) - outcome.att.reduce((s, n, i) => s + Math.min(n, ctx.att[i].men), 0);
-      reported = true;
+      reported = true; if (!state.films?.town && await films.play('tale:town')) (state.films ??= {}).town = 1;
       const r = await ask(`<h2>${name} has fallen</h2>
         <p class="sub">${ctx.def.length ? `${ctx.kind === 'storm' ? 'Your men are over the walls and the garrison is cut down.' : 'The defenders are broken.'} It cost you ${plural(lost, 'man')}.` : 'The gates stood open.'}</p>
         <p>The town is yours to dispose of.</p>
@@ -668,7 +672,8 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     async decide(matter) {
       const d = describe(state, matter);
       render(); if (matter.x.i !== undefined) centreOn(matter.x.i);
-      const r = await ask(`<h2>${d.title}</h2><p class="sub">${d.text}</p><p class="hint">Treasury: ${Math.round(state.treasury[PLAYER])}</p>
+      const art = PAINTED[`../assets/events/${matter.id}.webp`]; void voice.say(['affair:' + matter.id]);
+      const r = await ask(`${art ? `<img class="painting" src="${art}" alt="">` : ''}<h2>${d.title}</h2><p class="sub">${d.text}</p><p class="hint">Treasury: ${Math.round(state.treasury[PLAYER])}</p>
         <div class="btns">${d.options.map((o, k) => `<button data-r="${k}"${k ? '' : ' class="primary"'}${o.off ? ' disabled' : ''}>${o.label}${o.cost ? ` · ${o.cost}` : o.gain ? ` · +${o.gain}` : ''}<small>${o.off ? 'There is not enough in the treasury.' : o.small}</small></button>`).join('')}</div>`, d.options.length > 2);
       const text = settle(state, matter, +r);
       if (text) await ask(`<h2>${d.title}</h2><p class="sub">${text}</p><div class="btns"><button data-r="ok" class="primary">Continue</button></div>`);
@@ -793,6 +798,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     $('endTurn').textContent = 'The other powers move…';
     await endTurn(state, { ...hooks, ...(own?.phase === 'rise' ? { proposal: null, call: null } : {}), begun() { fresh.after = Math.round(state.treasury[PLAYER]); } });
     $('endTurn').textContent = 'End season';
+    if (!own && !state.over && state.turn % 4 === 0 && !state.films?.march && await films.play('tale:march')) (state.films ??= {}).march = 1;
     if (own) { const now = state; busy = true; render(); const stay = await life().turned(); if (state !== now) return; busy = false; if (!stay && !root.hidden) { root.hidden = false; renderTop(); } }
     done();
   }
@@ -800,7 +806,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   let overShown = false;
   async function checkOver() {
     if (!state.over || overShown || state.career) return;
-    overShown = true;
+    overShown = true; await films.play(state.over === 'won' ? 'film:won' : 'film:lost');
     if (state.over === 'won') {
       const r = await ask(`<h2>Rome is mistress of the world</h2><p class="sub">${WIN_TOWNS} towns answer to the Senate, by ${R.dateOf(state.turn)}. The rest will follow, or they will not; either way the thing is decided.</p>${account()}
         <div class="btns"><button data-r="on" class="primary">Keep campaigning</button><button data-r="menu">Back to the menu</button></div>`);

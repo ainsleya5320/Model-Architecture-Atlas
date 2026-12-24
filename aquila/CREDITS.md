@@ -26,6 +26,11 @@ The code in this folder was written for this project. It uses the following thir
 | Portraits of forty invented people (in `src/assets/cast.bin`, as shapes and skins) | Made for this project with an image model (Nano Banana Pro, through Higgsfield) and fitted to the MakeHuman head by `tools/likeness/` | Made for the project owner under their Higgsfield plan | The faces of the career. They depict nobody. |
 | Music (`src/assets/music_*.mp3`) | Made for this project with ElevenLabs Music, through Higgsfield | As above | Menu, house, city, map and battle |
 | Spoken lines (`src/assets/narration.mp3`, part of `sounds.mp3`) | Made for this project with ElevenLabs voices, through Higgsfield. They are synthetic voices, not recordings of anybody | As above | Cut scenes, speeches and warnings |
+| Read-aloud scenes (`src/assets/voice.bin`) | Made for this project with ElevenLabs voices, through Higgsfield. They are synthetic voices, not recordings of anybody | As above | The career's scenes, debates and trials, and campaign events |
+| Films (`src/assets/films/*.webm`) | Made for this project with video models, through Higgsfield. The people in them are invented | As above | Menu, openings and endings, and before great moments |
+| Furniture, statues and trophies (`src/assets/pieces/*.glb`) | Made for this project with an image-to-3D model, through Higgsfield; reduced and packed by `tools/build-pieces.mjs` | As above | The house, the Senate, the camp and the court |
+| Ten paintings (`src/assets/events/*.webp`) | Made for this project with an image model, through Higgsfield | As above | Event cards on the campaign |
+| Garden, street, camp fires, cheering (`src/assets/room_*.mp3`, `cheer.mp3`) | Made for this project with a sound model, through Higgsfield | As above | Under the music |
 | Horses' voices and the murmur of a crowd (part of `sounds.mp3`, `murmur.mp3`) | Made for this project with Mirelo, through Higgsfield | As above | Horses; the Senate and the Forum |
 | MediaPipe Face Landmarker | Google | Apache 2.0 | A tool only: finds the points of a face in the portraits. Not part of the game |
 | three.js | three.js authors | MIT | Rendering |

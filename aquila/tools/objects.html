@@ -1,0 +1,9 @@
+<!doctype html><body style="margin:0"><script type="module">
+// A look at the furniture and trophies side by side: ?dir=<where they are>&n=24
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search), R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(1500, 1000); document.body.append(R.domElement); R.setClearColor(0x6b6660); R.toneMapping = THREE.ACESFilmicToneMapping;
+const P = new THREE.PMREMGenerator(R), env = P.fromScene(new RoomEnvironment()).texture, n = +(q.get('n') || 24), L = new GLTFLoader(); R.autoClear = false; R.setScissorTest(true);
+for (let i = 0; i < n; i++) { const g = await L.loadAsync(`${q.get('dir')}/${i}.glb`), s = new THREE.Scene(); s.environment = env; s.environmentIntensity = 0.6; const sun = new THREE.DirectionalLight(0xfff0d8, 2.4); sun.position.set(2, 3, 2.5); s.add(sun, g.scene);
+  const c = new THREE.PerspectiveCamera(28, 250 / 250, 0.1, 20), a = +(q.get('yaw') || 0.4); c.position.set(Math.sin(a) * 2.4, 0.55, Math.cos(a) * 2.4); c.lookAt(0, 0, 0); const x = (i % 6) * 250, y = 1000 - 250 - Math.floor(i / 6) * 250; R.setViewport(x, y, 250, 250); R.setScissor(x, y, 250, 250); R.clear(); R.render(s, c); }
+document.title = 'done';
+</script>

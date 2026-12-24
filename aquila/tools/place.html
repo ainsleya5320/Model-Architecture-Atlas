@@ -1,0 +1,7 @@
+<!doctype html><title>place</title><style>body{margin:0;background:#333}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas>
+<script type="module">
+// A look at one place from anywhere: ?place=villa&opts={"rich":2,"has":{"garden":1}}&light=day&eye=0,1.6,4&at=0,1,-5&fov=45
+import { createTheatre } from '/src/career/theatre.js';
+const q = new URLSearchParams(location.search), v = (k, d) => (q.get(k) || d).split(',').map(Number), T = await createTheatre(document.querySelector('canvas'));
+await T.set(q.get('place') || 'villa', JSON.parse(q.get('opts') || '{}'), 'x'); T.setLight(q.get('light') || 'day'); T.frame({ eye: v('eye', '0,1.6,4'), at: v('at', '0,1,-5'), fov: +(q.get('fov') || 45), blur: false }); T.start(); setTimeout(() => { document.title = 'done'; }, +(q.get('wait') || 9000));
+</script>

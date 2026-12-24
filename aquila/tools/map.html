@@ -1,0 +1,12 @@
+<!doctype html><!-- The campaign map by itself, to look at while working on it: ?x=&z=&k=&mode=&season=&age=career&low=1 -->
+<meta charset="utf-8"><title>Map</title><style>html,body,#m{margin:0;height:100%;overflow:hidden}canvas{display:block}</style><div id="m"><canvas></canvas></div>
+<script type="module">
+import { createMapView, outline } from '/src/campaign/mapview.js'; import { loadTerritory } from '/src/campaign/territory.js'; import * as R from '/src/campaign/rules.js'; import * as D from '/src/campaign/data.js'; import { sizeOf } from '/src/campaign/thumbs.js';
+const q = new URLSearchParams(location.search), n = (k, d) => +(q.get(k) ?? d); await loadTerritory();
+const state = R.newCampaign(1, 1), t0 = performance.now(), v = await createMapView({ canvas: document.querySelector('canvas'), low: q.has('low'), fast: true }); window.v = v; console.log('land in', Math.round(performance.now() - t0), 'ms,', v.land.trees, 'trees');
+v.setTowns(state.towns.map((t, i) => ({ i, culture: D.FACTIONS[t.origin].culture, size: D.TOWNS[i].chief ? sizeOf(t.pop) : 0, walls: t.b.walls })));
+v.paint(state, q.get('mode') || 'land'); v.season(n('season', 1)); v.resize(); v.set(n('x', 480), n('z', 470), n('k', 4));
+if (!q.has('bare')) v.setArmies([0, 1, 2, 3, 4].map((f, i) => ({ id: i + 1, f, led: i % 2 === 0, n: 4 + i * 3, x: n('ax', 540) - 20 + i * 9, z: n('az', 452) + (i % 2) * 5, yaw: 0.4 - i * 0.2, walk: i === 3 })));
+if (q.has('sel')) v.setSigns((s) => { outline(s, state, n('sel'), [1, 0.8, 0.4, 0.8], 5); s.ring(D.TOWNS[n('sel')].x, D.TOWNS[n('sel')].y, 9, [1, 0.8, 0.4, 0.9], 3, { style: 'glow' }); }, false);
+await v.ready; console.log('figures in', Math.round(performance.now() - t0), 'ms'); v.drawNow(); v.drawNow(); console.log(v.tris, 'triangles', v.calls, 'calls'); document.title = 'ready';
+</script>

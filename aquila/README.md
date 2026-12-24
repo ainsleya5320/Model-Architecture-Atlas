@@ -9,8 +9,8 @@ An ancient-warfare game in the spirit of the classics of the genre. There are tw
 Both are played over the same turn-based map of Europe and the Mediterranean, and their **battles**
 are fought in the third person, on horseback or on foot in the line, while you give orders to your men.
 
-It is a rebuild of an earlier single-file prototype. The painted campaign map, the town list and the
-road network come from that prototype; everything else was rewritten.
+It is a rebuild of an earlier single-file prototype. The first two dozen towns of the
+campaign come from that prototype; everything else was rewritten.
 
 ## A career
 
@@ -66,15 +66,14 @@ tries every choice in the later scenes and every law from both sides.
 
 ## The campaign
 
-You are Rome in 280 BC, with two towns. Hold fourteen of the twenty-four to win.
+You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief cities to win.
 
 - **Towns** pay tax and trade, grow, and can riot. Each has five works to build (farms, market, drill
   ground, walls, temple), a tax level, and a muster queue. Games and a grain dole buy a restless
-  town's good humour for a season or two. Past five towns, a growing share of the income sticks to
+  town's good humour for a season or two. Past the size of about five cities, a growing share of the income sticks to
   the fingers of governors and tax farmers.
 - **Armies.** Units quartered in a town are its garrison, up to eight. Ordered out, they march as an
-  army: a standard on the map that moves along the roads from halt to halt (every road has one or
-  two), can stop in open country, hold a road against all comers, and be attacked there. Foot cover
+  army: men on the map who move along the roads from halt to halt (every road has at least one), can stop in open country, hold a road against all comers, and be attacked there. Foot cover
   two stages a season and horse three; a sea crossing takes two and cannot be broken. An army moves
   at the pace of its slowest unit, can be split, and can go back inside any of its own towns that
   has room. Two armies that meet fight a field battle with no walls on either side; the loser falls
@@ -204,19 +203,27 @@ The campaign saves in the browser (localStorage) at the end of every season.
 
 ### The map
 
-The land is divided into 24 provinces, one to a town, with ground nobody holds beyond them. Borders
-follow mountains and rivers where they can. A click anywhere in a province opens its town.
+There are 87 towns in 37 provinces, with ground nobody holds beyond them. Every town has land of its own, and a click
+anywhere on it opens the town; its panel shows the rest of its province. Most provinces are a **chief city** and one to four
+lesser towns. Lesser towns pay less and have room for fewer works, and count for about a third of a city where the size of a
+realm matters. Whoever holds every town of a province has a tenth more tax and quieter streets in all of them. About a third
+of the lesser towns begin with no master, and the powers get round to them in time.
+
+The map is a piece of country in three dimensions, made from real heights, coasts, lakes and rivers. Drag it, and turn the wheel to go
+from the whole of Europe down to one valley; the view leans over as it comes nearer. Woods, ploughland, desert and snow lie about where
+they do, and the seasons pass over them. Farms stand round the towns, traders sail the open lanes, and armies are the battlefield's own
+soldiers. A besieged town smokes, with the besieger's tents before it. Land you hold, border on or have an army near is clear; the rest
+is faded, as on an old map, under drifting cloud. (That is only a look: nothing is hidden from you.)
 
 The small map in the corner shows who holds what, every town and army, and the part in view; click
 or drag on it to move. The buttons under it, or **M**, change how the large map is coloured:
 
-- **Land**: the painted country, with each power's colour along its borders.
-- **Powers**: whole provinces in the colour of whoever holds them, with the power's name across them.
+- **Land**: the country itself, with each power's colour along its borders.
+- **Powers**: the land in the colour of whoever holds it, with the power's name across it.
 - **Relations**: yours in gold, allies green, enemies red, everyone else grey.
 
-A border between powers at war is drawn red. Towns are drawn in their own people's style and grow
-with their population and walls; an army is a foot soldier, or a horseman if a general leads it.
-Units are cards: tick them to march, and hold the pointer over one for its record.
+The plate under a town has its owner's colour, the number of units in it, and its name: gold for a chief city, with a star for a
+capital. Units are cards: tick them to march, and hold the pointer over one for its record.
 
 All the little pictures are photographs of the game's own soldiers, towns and buildings.
 
@@ -253,14 +260,15 @@ Then open the printed address. Other commands:
 | `npm run hero` | Checks the player's own character headless: experience, skills, gear, spoils and old saves; then lets a scripted fighter of three levels loose in the same battles |
 | `npm run treaty` | Checks the treaty rules headless: tribute, ceded towns, calls to arms, prices, and that deals cannot be milked for money |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
-| `npm run provinces` | Divides the map into provinces again (`src/assets/provinces.png`, `src/campaign/borders.js`) and checks them and the miniatures. Needed if the map picture or the list of towns changes |
-| `npm run thumbs` | Photographs the unit cards, portraits, armies, towns, buildings and the player's gear again from the game's own models. Needs `npm run dev` running; pass its address if it is not port 5173 |
-| `npm run roads` | Re-traces every road and sea lane from the painted map into `src/campaign/roads.js` (only needed if the map picture or the route list changes) |
+| `npm run provinces` | Gives every town its land again (`src/assets/provinces.png`, `src/campaign/borders.js`) and checks them and the miniatures. Needed if the land or the list of towns changes |
+| `npm run land` | Makes the land of the campaign map again out of real geography, then the roads and provinces on it. `tools/build-land.py` says what to download first. Needs Python with numpy, scipy and Pillow |
+| `npm run thumbs` | Photographs the unit cards, portraits, towns, buildings and the player's gear again from the game's own models. Needs `npm run dev` running; pass its address if it is not port 5173 |
+| `npm run roads` | Lays every road and sea lane again, over the easiest ground, into `src/campaign/roads.js` (only needed if the land or the route list changes) |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
 | `npm run audio` | Rebuilds the sound sprite (`src/assets/sounds.mp3` and its index) from the downloaded recordings |
 | `npm run horse` | Rebuilds `src/assets/horse.glb` from the downloaded horse model |
 
-Add `?q=low` to the address on a weak GPU, or choose Lighter under Settings (fewer grass tufts, smaller shadow map, and none of the picture work described under [The picture](#the-picture)).
+Add `?q=low` to the address on a weak GPU, or choose Lighter under Settings (fewer grass tufts, smaller shadow map, and none of the picture work described under [The picture](#the-picture); on the campaign map, a coarser land with fewer trees).
 
 ## Battle controls
 
@@ -404,7 +412,7 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 
 | Path | Contents |
 | --- | --- |
-| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `hero.js` is the player's own character, what he can learn and carry, and how it looks; `fitting.js` draws him on his page; `ai.js` is the rival powers' building, recruiting and diplomacy, marching orders and the turn runner; `strategy.js` is how they make war (what threatens each town, plans of campaign, field armies, sieges); `treaty.js` is how terms are weighed, priced and struck; `ui.js` is the map screen. |
+| `src/campaign/` | `data.js` is the map, powers, troops and buildings; `rules.js` is every rule that changes the campaign (economy, orders, armies and their marches, sieges, battles, generals, the Senate, diplomacy) with no DOM, so it runs in Node; `hero.js` is the player's own character, what he can learn and carry, and how it looks; `fitting.js` draws him on his page; `ai.js` is the rival powers' building, recruiting and diplomacy, marching orders and the turn runner; `strategy.js` is how they make war (what threatens each town, plans of campaign, field armies, sieges); `treaty.js` is how terms are weighed, priced and struck; `ui.js` is the map screen; `land.js` is the land, sea and woods of the map, `mapview.js` the view of it with its lines, towns, ships and armies, `figures.js` the soldiers on it, `territory.js` whose land is whose. |
 | `src/main.js` | Menu, and the hand-off between campaign and battlefield. |
 | `src/battle/scenario.js`, `stage.js` | Turn two campaign armies into a battle and its result back into casualties; the 3D battlefield as a stage that is loaded once and handed one battle at a time. |
 | `src/battle/sim.js` | The battle rules: units, formations, orders, morale and routing, strikes, blocks, parries, javelins, archery, cavalry, standards, and the town's wall and gate, and (with `rampart.js`) the storming of a wall: walkway, ladders, breaches. No rendering, so it runs in Node. |
@@ -563,7 +571,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 ## Known limits
 
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
-  shining through a blade. The campaign map is a painted map and has none of the picture work above.
+  shining through a blade. The campaign map has light and shadow but none of the rest of the picture work above.
 
 - The people of the career share a small stock of faces: five men, two old men and three women stand in for every witness, client and
   passer-by. Daughters all look alike, and nobody's face ages with the years. The boy and the girl have no photographed
@@ -582,10 +590,8 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee.
 - Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
-  no ambushes, forts or bridges. The roads and halts are traced from the painted map, but the sea
-  lanes are shortest courses over water and do not follow the dashed lanes painted on it; where
-  the painting has no road between two towns (Massilia to Burdigala, and the ends of the two
-  Channel crossings) the route cuts across country. A long march cannot pass a town that is not
+  no ambushes, forts or bridges. Roads take the easiest ground and are not the
+  real Roman ones. A long march cannot pass a town that is not
   yours, so it only reaches as far as your own territory and its edges. A power has one army in a
   place at most, of eight units.
 - On a wall: the climbing and work poses are made in code (the animation library has none). The crew of a
@@ -598,9 +604,10 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   Rome is playable, and only Rome hears from the Senate.
 - Late in a long campaign the powers still sit on a few thousand silver each. They hire freely when they are rich, and still end with more than they can use.
 - Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead; and feet leave no prints in it.
-  Trees keep their leaves in winter. The campaign map loses its colour in winter but shows no snow.
-- The provinces are for show and for clicking: armies still move and fight from town to town and along the roads, and holding
-  a town is holding its province. The borders are the game's own, not a map of 280 BC.
+  Trees keep their leaves in winter.
+- Holding a town is holding its land: ground cannot be taken without the town. The borders are the game's own, not a map of 280 BC, and some
+  towns bear names from a later century. Heights on the campaign map are much exaggerated.
+- A campaign saved before there were 87 towns opens with the new ones added, free or in the hands of whoever holds the land about them.
 - A power's plans take a general's stars into account, not his traits.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
 - Prisoners kneel where they were caught: nobody ties them up or stands over them, and the enemy's commander and riders never give themselves up. If you lose a storm or are killed, nobody is chased.

@@ -2,7 +2,7 @@
 // The world he climbs in is the campaign's own (see campaign/rules.js): the player is power 0, his command; the Republic is power 2,
 // bound to him in every war until he crosses into Italy. Everything that is his own is in state.career, called c throughout.
 import { raid } from './raiders.js';
-import { TOWNS, NEIGHBOURS, UNITS, FACTIONS, PLAYER, REBELS, REPUBLIC, STACK_LIMIT, isTown, speedOf, setAge, the } from '../campaign/data.js';
+import { TOWNS, NEIGHBOURS, UNITS, FACTIONS, PLAYER, REBELS, REPUBLIC, STACK_LIMIT, OWNERS_100, TOWNS_OF, isTown, speedOf, setAge, the } from '../campaign/data.js';
 import * as R from '../campaign/rules.js';
 import * as H from '../campaign/hero.js';
 import { STOCKS, OFFICES, rankOf, BLOCS, WEIGHTS, CAST, RUNNERS, COMPANIONS, RETINUE_MOST, CLIENTS, ROOMS, FAVOURS } from './people.js';
@@ -17,7 +17,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = R.rand, pick = R.pick;
 export const START_AGE = 23, ROMA = 0;
 /** Who holds what in the spring of 100 BC: 0 is nobody yet, 1 the Gauls, 2 the Republic, 3 Pontus, 4 the tribes of the Danube, 5 rebels. */
-const OWNERS = [2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 5, 2, 2, 3, 2, 2, 4, 4, 4, 5, 3, 3, 1, 1];
+const OWNERS = OWNERS_100;
 
 /** The season he was born in, counted from the spring of 100 BC. */
 export const bornOf = (c) => c.me.born ?? -4 * START_AGE;
@@ -80,7 +80,7 @@ export function newCareer({ seed = 1, level = 1, first = 'Gaius', family = 'Marc
   };
   if (S.sword) state.hero.skills.sword = 1;
   // the Republic keeps its best men at home and on the northern roads
-  for (const [i, kinds] of [[ROMA, ['legion', 'legion', 'equites']], [1, ['legion']], [3, ['legion', 'auxilia']], [14, ['legion', 'archers']], [12, ['auxilia']], [8, ['auxilia']], [7, ['legion']]]) { state.towns[i].b.barracks = Math.max(state.towns[i].b.barracks, i === ROMA ? 2 : 1); R.station(state, i, kinds.map((k) => R.makeUnit(state, k))); }
+  for (const [i, kinds] of [[ROMA, ['legion', 'legion', 'equites']], [1, ['legion']], [3, ['legion', 'auxilia']], [14, ['legion', 'archers']], [12, ['auxilia']], [8, ['auxilia']], [7, ['legion']], [PERGAMUM, ['legion', 'auxilia']]]) { state.towns[i].b.barracks = Math.max(state.towns[i].b.barracks, i === ROMA ? 2 : 1); R.station(state, i, kinds.map((k) => R.makeUnit(state, k))); }
   for (const [a, b] of [[1, 4]]) { state.rel[a][b] = state.rel[b][a] = 'war'; }
   state.rel[PLAYER][REPUBLIC] = state.rel[REPUBLIC][PLAYER] = 'ally'; state.standing[PLAYER][REPUBLIC] = state.standing[REPUBLIC][PLAYER] = 60;
   R.declareWar(state, REPUBLIC, 1, { chain: false }); state.log = [];
@@ -96,7 +96,8 @@ export function addClient(c, kind) { const k = CLIENTS.find((x) => x.kind === ki
 export const clientOf = (x) => CLIENTS.find((k) => k.kind === x.kind);
 
 // ---------- commands ----------
-/** Where a man may be sent: the towns he governs there, whom he can expect to fight, and who may have it. */
+const PERGAMUM = TOWNS.findIndex((t) => t.name === 'Pergamum');
+/** Where a man may be sent: the chief cities he governs there (and with them the lesser towns of their provinces), whom he can expect to fight, and who may have it. */
 export const THEATRES = {
   cisalpine: { name: 'Cisalpine Gaul', towns: [2], foe: 1, text: 'The Po valley. Rich fields, wet winters, and Gauls the other side of a very low pass.', for: ['tribune'] },
   sicily: { name: 'Sicily', towns: [11], foe: 0, text: 'Corn, temples and tax records. Nobody ever won a triumph in Sicily, and nobody ever came home poor.', for: ['quaestor'] },
@@ -106,7 +107,7 @@ export const THEATRES = {
   hispania: { name: 'Both Spains', towns: [8, 9], foe: 5, text: 'Silver mines, long roads, and the hill towns of Lusitania.', for: ['praetor'] },
   macedonia: { name: 'Macedonia', towns: [14, 12], foe: 4, text: 'Alexander’s country. It has come down in the world, and the Danube is not far enough away.', for: ['praetor'] },
   gaul: { name: 'Both Gauls', towns: [2, 3, 15], foe: 1, text: 'Everything between the Rhône and the Ocean, if you can take it. It is a very great deal of land, and all of it is brave.', for: ['consul'] },
-  east: { name: 'Asia and the war with Pontus', towns: [14, 12], foe: 3, text: 'A king with a navy, a treasury and twenty-two languages, all of which he has used to insult you.', for: ['consul'] },
+  east: { name: 'Asia and the war with Pontus', towns: [PERGAMUM, 14, 12], foe: 3, text: 'A king with a navy, a treasury and twenty-two languages, all of which he has used to insult you.', for: ['consul'] },
   danube: { name: 'Illyricum and the Danube', towns: [15, 2, 14], foe: 4, text: 'Mountains, then forest, then more of both. Gold under some of it.', for: ['consul'] },
 };
 const POSTS = {
@@ -123,7 +124,8 @@ export const theatresFor = (state, kind) => Object.keys(THEATRES).filter((k) => 
 
 export function startPost(state, kind, where) {
   const c = state.career, T = THEATRES[where], P = POSTS[kind];
-  const towns = T.towns.filter((i) => state.towns[i].owner === REPUBLIC && !state.towns[i].siege);
+  const own = (i) => state.towns[i].owner === REPUBLIC && !state.towns[i].siege, chief = T.towns.filter(own);
+  const towns = [...chief, ...T.towns.flatMap((i) => TOWNS_OF[TOWNS[i].prov].slice(1)).filter(own)];
   R.handOver(state, REPUBLIC, PLAYER, towns, false);
   const units = P.units.map((k) => R.makeUnit(state, k)); if (kind === 'consul' && c.flags.veterans) units.slice(0, 4).forEach((u) => { u.xp = 1; });
   R.station(state, towns[0], units);
@@ -446,9 +448,9 @@ export function cross(state) {
 /** Has the war been won or lost? */
 export function warEnds(state) {
   const c = state.career; if (c.phase !== 'war') return null;
-  const mine = R.townsOf(state, PLAYER), theirs = R.townsOf(state, REPUBLIC);
+  const mine = R.townsOf(state, PLAYER), theirs = R.realm(state, REPUBLIC);
   if (!mine.length && !state.armies.some((a) => a.f === PLAYER)) return 'lost';
-  if (state.towns[ROMA].owner === PLAYER && (theirs.length <= 3 || !R.unitsOfFaction(state, REPUBLIC).some((u) => u.gen?.foe))) return 'won';
+  if (state.towns[ROMA].owner === PLAYER && (theirs <= 3 || !R.unitsOfFaction(state, REPUBLIC).some((u) => u.gen?.foe))) return 'won';
   return null;
 }
 /** The Republic submits: what it held is his, and there is peace of a kind. */

@@ -14,7 +14,7 @@ import { music } from './game/music.js';
 import { voice } from './game/voice.js';
 import { films } from './game/films.js';
 import './game/films.css';
-import mapUrl from './assets/campaign_map.jpg?url';
+import mapUrl from './assets/menu_map.webp?url';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);

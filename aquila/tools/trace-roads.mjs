@@ -1,112 +1,51 @@
-// Traces the roads painted on the campaign map, so that armies march along what the player sees.
-// For each route it finds the cheapest path between its two towns over the map image: on land,
-// painted road is cheap and open country dear; at sea, the shortest course over open water (the
-// dashed lanes painted on the map are not followed). Writes src/campaign/roads.js.
-//   node tools/trace-roads.mjs [--mask out.png]     (--mask also saves what it took for road and water)
-// It reads the town positions from src/campaign/data.js, which itself imports roads.js: keep the
-// old roads.js in place while re-tracing.
+// Lays the roads and sea lanes of the campaign map: for each route the easiest way between its two towns, by land over gentle ground
+// and along valleys (and along any road already laid, so that roads join instead of running side by side), by sea over open water.
+// Reads assets-src/geo/land.png and src/assets/land_height.png (tools/build-land.py). Writes src/campaign/roads.js.
+//   node tools/trace-roads.mjs
+// It reads the towns from src/campaign/data.js, which itself imports roads.js: keep the old roads.js in place while re-laying.
 import sharp from 'sharp';
 import fs from 'node:fs';
 import { TOWNS, ROUTES, MAP } from '../src/campaign/data.js';
 
-const SRC = new URL('../src/assets/campaign_map.jpg', import.meta.url).pathname;
-const W = 1320, H = 960, K = W / MAP.w; // work at half the image's size: a road is still two or three pixels wide
-const { data } = await sharp(SRC).resize(W, H).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-const at = (x, y) => (y * W + x) * 3;
-const road = new Uint8Array(W * H), water = new Uint8Array(W * H), lane = new Uint8Array(W * H);
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-  const o = at(x, y), r = data[o], g = data[o + 1], b = data[o + 2];
-  if (b > r + 30 && b >= g - 5) water[y * W + x] = 1;
-  if (r > 196 && g > 172 && b > 105 && b < 200 && r - b > 34 && r - g < 42 && r >= g) road[y * W + x] = 1;
-  if (r > 140 && g > 185 && b > 140 && g > r) lane[y * W + x] = 1; // the pale dashes of a sea lane
-}
-// the pale line along a shore is not a road: drop anything with water close by. A lane's dashes must have water all round.
-const near = (mask, x, y, R) => { let n = 0; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < W && Y < H && mask[Y * W + X]) n++; } return n; };
-const road2 = new Uint8Array(W * H), lane2 = new Uint8Array(W * H);
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-  const i = y * W + x;
-  if (road[i] && !near(water, x, y, 3) && near(road, x, y, 3) <= 24) road2[i] = 1; // (and a road is a thin line: a pale mountainside is not one)
-  if (lane[i] && near(water, x, y, 4) > 50) lane2[i] = 1;
-}
+const W = MAP.w, H = MAP.h, N = W * H, at = (f) => new URL('../' + f, import.meta.url).pathname;
+const read = async (f) => { const { data, info } = await sharp(at(f)).raw().toBuffer({ resolveWithObject: true }); return (i, c = 0) => data[i * info.channels + c]; };
+const g = await read('assets-src/geo/land.png'), h = await read('src/assets/land_height.png');
+const high = new Float32Array(N), off = new Float32Array(N), land = new Uint8Array(N), road = new Uint8Array(N);
+for (let i = 0; i < N; i++) { high[i] = (((h(i, 0) << 8) + h(i, 1)) / 65535) * 48 - 12; off[i] = (h(i, 2) - 128) / 8; land[i] = g(i) === 255 ? 1 : g(i) > 60 ? 2 : 0; }
 
-if (process.argv.includes('--mask')) {
-  const out = Buffer.alloc(W * H * 3);
-  for (let i = 0; i < W * H; i++) { out[i * 3] = road2[i] ? 255 : 0; out[i * 3 + 1] = lane2[i] ? 255 : 0; out[i * 3 + 2] = water[i] ? 120 : 0; }
-  await sharp(out, { raw: { width: W, height: H, channels: 3 } }).png().toFile(process.argv[process.argv.indexOf('--mask') + 1]);
-}
-
-// ---------- cheapest path between two towns ----------
-class Heap {
-  constructor() { this.k = []; this.v = []; }
-  push(k, v) { const K = this.k, V = this.v; let i = K.length; K.push(k); V.push(v); while (i > 0) { const p = (i - 1) >> 1; if (K[p] <= k) break; K[i] = K[p]; V[i] = V[p]; i = p; } K[i] = k; V[i] = v; }
-  pop() {
-    const K = this.k, V = this.v, top = V[0], k = K.pop(), v = V.pop(), n = K.length;
-    if (n) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; } K[i] = k; V[i] = v; }
-    return top;
-  }
-  get size() { return this.k.length; }
-}
-const dist = new Float32Array(W * H), prev = new Int32Array(W * H);
-function trace(ax, ay, bx, by, cost) {
-  const m = 170, x0 = Math.max(0, Math.min(ax, bx) - m), x1 = Math.min(W - 1, Math.max(ax, bx) + m), y0 = Math.max(0, Math.min(ay, by) - m), y1 = Math.min(H - 1, Math.max(ay, by) + m);
-  dist.fill(Infinity);
-  const heap = new Heap(), start = ay * W + ax, goal = by * W + bx;
-  dist[start] = 0; prev[start] = -1; heap.push(0, start);
-  while (heap.size) {
-    const i = heap.pop();
-    if (i === goal) break;
-    const x = i % W, y = (i - x) / W, d = dist[i];
-    for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
-      if (!j && !k) continue;
-      const X = x + k, Y = y + j;
-      if (X < x0 || X > x1 || Y < y0 || Y > y1) continue;
-      const n = Y * W + X, nd = d + cost[n] * (j && k ? 1.4142 : 1);
-      if (nd < dist[n]) { dist[n] = nd; prev[n] = i; heap.push(nd, n); }
+const dist = new Float64Array(N), prev = new Int32Array(N), shy = new Float32Array(N);
+function trace(A, B, sea) {
+  // a road goes round a town that it is not for: one cannot march through another's gates
+  shy.fill(1); if (!sea) for (const t of TOWNS) if (t !== A && t !== B) for (let y = -14; y <= 14; y++) for (let x = -14; x <= 14; x++) { const d = Math.hypot(x, y); if (d < 14) shy[(Math.round(t.y) + y) * W + Math.round(t.x) + x] = d < 11 ? 14 : 4; }
+  const start = Math.round(A.y) * W + Math.round(A.x), goal = Math.round(B.y) * W + Math.round(B.x), hk = [], hv = [];
+  dist.fill(1e12); dist[start] = 0; prev[start] = -1;
+  const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
+  const pop = () => { const v0 = hv[0], k = hk.pop(), v = hv.pop(), n = hk.length; if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && hk[c + 1] < hk[c]) c++; if (hk[c] >= k) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; } hk[i] = k; hv[i] = v; } return v0; };
+  push(0, start);
+  while (hk.length) {
+    const i = pop(); if (i === goal) break;
+    const x = i % W, y = (i - x) / W, d = dist[i], ends = Math.min(Math.hypot(x - A.x, y - A.y), Math.hypot(x - B.x, y - B.y));
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) {
+      if ((!u && !v) || (Math.abs(u) === 2 && Math.abs(v) !== 1) || (Math.abs(v) === 2 && Math.abs(u) !== 1)) continue; // sixteen ways to go
+      const X = x + u, Y = y + v; if (X < 2 || Y < 2 || X >= W - 2 || Y >= H - 2) continue;
+      const j = Y * W + X, len = Math.hypot(u, v); let c;
+      if (sea) c = !land[j] ? 1 + Math.max(0, 5 + off[j]) * 0.5 : ends < 14 ? 4 : ends < 36 && high[j] < 1.4 ? 7 : 400; // (a port may lie some way up a river)
+      else if (land[j] !== 1) c = land[j] === 2 ? 25 : off[j] > -4 ? 14 : 400; // (a strait can be ferried over, at a price)
+      else { const up = Math.abs(high[j] - high[i]) / len; c = (1 + up * up * 9 + up * 2.2 + Math.max(0, high[j] - 8) * 0.16 + Math.max(0, 1.6 - off[j]) * 0.8) * (shy[j] > 1 ? shy[j] : road[j] ? 0.45 : 1); }
+      const e = d + c * len; if (e < dist[j]) { dist[j] = e; prev[j] = i; push(e, j); }
     }
   }
-  const out = [];
-  for (let i = goal; i >= 0; i = prev[i]) out.push([i % W, Math.floor(i / W)]);
-  return out.reverse();
+  const line = []; for (let i = goal; i >= 0; i = prev[i]) line.push([i % W, (i / W) | 0]); line.reverse();
+  if (!sea) for (const [x, y] of line) for (const o of [0, 1, W]) road[y * W + x + o] = 1;
+  line[0] = [A.x, A.y]; line[line.length - 1] = [B.x, B.y];
+  let q = line; const n = q.length;
+  for (let s = 0; s < (sea ? 40 : 7); s++) q = q.map((p, i) => (i && i < n - 1 ? [p[0] / 2 + (q[i - 1][0] + q[i + 1][0]) / 4, p[1] / 2 + (q[i - 1][1] + q[i + 1][1]) / 4] : p));
+  const keep = new Set([0, n - 1]), tol = sea ? 0.4 : 0.14;
+  const cut = (a, b) => { let m = -1, md = tol; const [ax, ay] = q[a], dx = q[b][0] - ax, dy = q[b][1] - ay, L = Math.hypot(dx, dy) || 1; for (let i = a + 1; i < b; i++) { const d = Math.abs((q[i][0] - ax) * dy - (q[i][1] - ay) * dx) / L; if (d > md) { md = d; m = i; } } if (m > 0) { keep.add(m); cut(a, m); cut(m, b); } };
+  cut(0, n - 1);
+  return [...keep].sort((a, b) => a - b).map((i) => q[i]);
 }
-/** Douglas-Peucker. */
-function simplify(pts, eps) {
-  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
-  const stack = [[0, pts.length - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop(), [ax, ay] = pts[a], [bx, by] = pts[b], L = Math.hypot(bx - ax, by - ay) || 1;
-    let worst = 0, at = -1;
-    for (let i = a + 1; i < b; i++) { const d = Math.abs((pts[i][0] - ax) * (by - ay) - (pts[i][1] - ay) * (bx - ax)) / L; if (d > worst) { worst = d; at = i; } }
-    if (worst > eps) { keep[at] = 1; stack.push([a, at], [at, b]); }
-  }
-  return pts.filter((_, i) => keep[i]);
-}
-/** Rounds the corners of a polyline (Chaikin), keeping its ends. */
-const smooth = (pts) => [pts[0], ...pts.slice(0, -1).flatMap((p, i) => { const q = pts[i + 1]; return [[p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25], [p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]]; }), pts[pts.length - 1]];
-const lengthOf = (pts) => pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
-
-// by land a painted road is much the cheapest going, and the sea is all but barred; by sea it is the other way about,
-// with a little help to the open water so that a lane does not hug the shore
-const land = new Float32Array(W * H), sea = new Float32Array(W * H), rough = new Float32Array(W * H), portage = new Float32Array(W * H);
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-  const i = y * W + x;
-  land[i] = water[i] ? 70 : road2[i] ? 1 : 16;
-  sea[i] = water[i] ? (near(water, x, y, 4) > 76 ? 1 : 2.2) : 30;
-  rough[i] = water[i] ? 70 : road2[i] ? 1 : 5; // for a route the painting has no road of its own for: use what roads lie along the way
-  portage[i] = water[i] ? sea[i] : 6; // for a crossing between towns that stand inland
-}
-const roads = [], report = [];
-ROUTES.forEach((r, ri) => {
-  const A = TOWNS[r.a], B = TOWNS[r.b], ax = Math.round(A.x * K), ay = Math.round(A.y * K), bx = Math.round(B.x * K), by = Math.round(B.y * K);
-  const straight = Math.hypot(bx - ax, by - ay), measure = (p) => [p.filter(([x, y]) => (r.sea ? water : road2)[y * W + x]).length / p.length, lengthOf(p) / straight];
-  let raw = trace(ax, ay, bx, by, r.sea ? sea : land), [on, ratio] = measure(raw), how = '';
-  // near enough: a path that is mostly painted road, and not a wild detour; a ship may go the long way round a cape
-  let good = r.sea ? on > 0.9 && ratio < 4.5 : on > 0.55 && ratio < 2.1;
-  if (!good) { raw = trace(ax, ay, bx, by, r.sea ? portage : rough); [on, ratio] = measure(raw); good = ratio < (r.sea ? 2 : 1.5); how = r.sea ? ' (part overland)' : ' (part off the roads)'; }
-  let pts = good ? smooth(simplify(raw, 1.6)).map(([x, y]) => [x / K, y / K]) : [[A.x, A.y], [B.x, B.y]];
-  pts[0] = [A.x, A.y]; pts[pts.length - 1] = [B.x, B.y];
-  roads.push(pts);
-  report.push(`${String(ri).padStart(2)} ${(A.name + ' – ' + B.name).padEnd(28)} ${r.sea ? 'sea ' : 'land'} on ${(on * 100).toFixed(0).padStart(3)}%  x${ratio.toFixed(2)}  ${good ? pts.length + ' points' + how : 'STRAIGHT'}`);
-});
-console.log(report.join('\n'));
-const body = roads.map((pts) => '  [' + pts.map(([x, y]) => `${+x.toFixed(1)},${+y.toFixed(1)}`).join(', ') + '],').join('\n');
-fs.writeFileSync(new URL('../src/campaign/roads.js', import.meta.url), `// Written by tools/trace-roads.mjs from the painted map: for each route (in the order of ROUTES in data.js) the line it\n// follows on the map, as x, y pairs from its first town to its second. Do not edit by hand.\nexport const ROADS = [\n${body}\n];\n`);
+const out = new Array(ROUTES.length), size = (r) => Math.hypot(TOWNS[r.a].x - TOWNS[r.b].x, TOWNS[r.a].y - TOWNS[r.b].y);
+for (const i of ROUTES.map((_, i) => i).sort((a, b) => size(ROUTES[a]) - size(ROUTES[b]))) { const r = ROUTES[i]; out[i] = trace(TOWNS[r.a], TOWNS[r.b], r.sea); }
+fs.writeFileSync(at('src/campaign/roads.js'), '// Written by tools/trace-roads.mjs: do not edit. The line of each route in src/campaign/data.js, in the same order: x, y, x, y ...\nexport const ROADS = [\n' + out.map((l, i) => `  [${l.map((p) => p.map((v) => +v.toFixed(1)).join(', ')).join(', ')}], // ${TOWNS[ROUTES[i].a].name} - ${TOWNS[ROUTES[i].b].name}`).join('\n') + '\n];\n');
+console.log(out.length, 'routes,', out.reduce((n, l) => n + l.length, 0), 'points');

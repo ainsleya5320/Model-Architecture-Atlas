@@ -26,7 +26,7 @@ export const townsToCede = (state, f) => { const mine = R.townsOf(state, f); ret
 // ---------- weighing ----------
 const wealth = (state, f, n) => n / (1 + Math.max(0, state.treasury[f]) / 6000); // (another hundred means less to a full treasury)
 function townWorth(state, i, me, gaining, other) {
-  const t = state.towns[i], near = NEIGHBOURS[i].some((n) => n.to !== i && state.towns[n.to].owner === me), size = R.townsOf(state, other).length;
+  const t = state.towns[i], near = NEIGHBOURS[i].some((n) => n.to !== i && state.towns[n.to].owner === me), size = R.realm(state, other);
   if (gaining) return TOWNS[i].income * 11 * (t.origin === me ? 1.4 : 1) * (near ? 1 : 0.5) * (t.siege && t.siege.by !== me ? 0.3 : 1);
   // (a town cut off from the rest is missed less; nobody likes to feed a power that is already large)
   const slipping = !R.atWar(state, me, other) ? 1 : t.siege?.by === other ? 0.3 : reachFor(state, other, i) > 1.2 ? 0.6 : 1; // (what the enemy is about to take anyway)
@@ -85,7 +85,7 @@ export function weigh(state, me, you, { both = [], get = [], pay = [] }) {
   if (pay.length && st < 0) add(-parts.filter((p) => p.v < 0).reduce((s, p) => s - p.v, 0) * Math.min(0.5, -st / 150), 'They do not like you');
   const sold = state.ceded?.[me];
   if (!both.includes('peace') && sold !== undefined && state.turn - sold < 20 && pay.some((t) => t.kind === 'town')) no = 'They have parted with one town lately, and will not make a habit of it';
-  if (!war && pay.some((t) => t.kind === 'town') && R.townsOf(state, you).length > 6) no = 'You are large enough already. No sum would tempt them';
+  if (!war && pay.some((t) => t.kind === 'town') && R.realm(state, you) > 6) no = 'You are large enough already. No sum would tempt them';
   if (pay.filter((t) => t.kind === 'town').length > (both.includes('peace') ? 2 : 1)) no = 'They will not carve themselves up for anyone';
   if (!parts.length && !no) no = 'There is nothing in it';
   return { score: parts.reduce((s, p) => s + p.v, 0), no, parts: parts.sort((x, y) => Math.abs(y.v) - Math.abs(x.v)) };

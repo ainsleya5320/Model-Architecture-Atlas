@@ -38,6 +38,7 @@
     "armies": "node tools/armies-test.mjs",
     "provinces": "node tools/build-provinces.mjs && node tools/provinces-test.mjs",
     "thumbs": "node tools/build-thumbs.mjs",
+    "land": "python3 -I tools/build-land.py && npm run roads && npm run provinces",
     "roads": "node tools/trace-roads.mjs"
   },
   "dependencies": {

@@ -117,8 +117,8 @@ export class Crowd {
     const matNear = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, false);
     const matFar = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, true);
     this.materials = [matNear, matFar];
-    const hide = [false, true].map((far) => patchSkinning(makeSoldierMaterial(maps, { instanced: true, hide: true }), this.uniforms, far));
-    for (const [type, spec] of Object.entries(types)) {
+    this.hides = [false, true].map((far) => patchSkinning(makeSoldierMaterial(maps, { instanced: true, hide: true }), this.uniforms, far));
+    this.make = (type, spec) => {
       const capacity = spec.capacity ?? spec, base = spec.geometry || buildSoldierGeometry(rig, type);
       if (!base.attributes.held) base.setAttribute('held', new THREE.BufferAttribute(new Float32Array(base.attributes.position.count), 1));
       const lods = LOD_RATIO.map((ratio, li) => {
@@ -129,7 +129,7 @@ export class Crowd {
         const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 4), wear: attr('iWear', 4), was: attr('iWas', 4), wasAnim: attr('iWasAnim', 4) }; // skin colour, and which face
         g.instanceCount = 0;
         const far = li === 2;
-        const mesh = new THREE.Mesh(g, spec.hide ? hide[+far] : far ? matFar : matNear);
+        const mesh = new THREE.Mesh(g, spec.hide ? this.hides[+far] : far ? matFar : matNear);
         mesh.customDepthMaterial = far ? depthFar : depthNear;
         mesh.frustumCulled = false;
         mesh.castShadow = true; mesh.receiveShadow = li < 2;
@@ -137,7 +137,9 @@ export class Crowd {
         return { g, a, mesh, n: 0 };
       });
       this.sets[type] = { lods, capacity, tris: lods.map((l) => l.g.index.count / 3) };
-    }
+    };
+    this.near = LOD_DIST; this.stretch = 1; // where the detail levels change over, and how many units of the scene go to a metre of its men
+    for (const type in types) this.make(type, types[type]);
   }
 
   static async ready() { await MeshoptSimplifier.ready; }
@@ -145,7 +147,7 @@ export class Crowd {
   /** time: the battle's clock, by which cloth and hair blow about. */
   begin(camera, time = 0) {
     this.dt = Math.max(0, Math.min(0.1, time - BREEZE.value.z)); BREEZE.value.z = time;
-    camera.getWorldPosition(this.camPos);
+    camera.getWorldPosition(this.camPos).divideScalar(this.stretch);
     this.n = 0; this.turn++; this.who = -1;
   }
 
@@ -167,7 +169,7 @@ export class Crowd {
       const h = q.who * 7, P = this.past, go = this.seen[q.who] === this.turn - 1 ? Math.min(1, Math.hypot(q.x - P[h], q.z - P[h + 2]) / this.dt / PACE) : 0;
       this.pace[q.who] += (go - this.pace[q.who]) * Math.min(1, this.dt * 3);
     }
-    const near2 = LOD_DIST[0] ** 2, mid2 = LOD_DIST[1] ** 2;
+    const near2 = this.near[0] ** 2, mid2 = this.near[1] ** 2;
     let tris = 0;
     for (let r = 0; r < list.length; r++) {
       const q = list[r], set = this.sets[q.type];

@@ -1,7 +1,7 @@
 // How the other powers make war. Each season a power holds a council: it weighs what threatens each of its towns, settles on
 // one place to strike or relieve for each field army it can keep, gathers its best units there, and marches when it has enough.
 // Whatever is left over looks to its own walls, helps a neighbour in danger, or takes a chance that offers itself.
-import { NEIGHBOURS, LINKS, TOWNS, FACTIONS, STACK_LIMIT, PLAYER, REBELS, isTown, nearestTown, speedOf, the, verb } from './data.js';
+import { NEIGHBOURS, LINKS, TOWNS, TOWNS_OF, FACTIONS, STACK_LIMIT, PLAYER, REBELS, isTown, nearestTown, speedOf, the, verb } from './data.js';
 import * as R from './rules.js';
 import { march, engage, attackHere, isFront, isBorder } from './ai.js';
 
@@ -102,6 +102,12 @@ export function marchFor(state, a, b) {
   return best;
 }
 
+/**
+ * The rival powers do not fall on every free town at once: each is left alone for a while, some for one year and some for seven, and
+ * those on Rome's doorstep longest. (The player may take them whenever he likes.)
+ */
+const overlooked = (state, n) => state.towns[n].owner === REBELS && state.towns[n].origin === REBELS && state.turn < (TOWNS[n].prov < 2 ? 30 : 4 + ((n * 11) % 26));
+
 /** What a place is worth going for, or 0. */
 function worth(state, f, n) {
   const t = state.towns[n];
@@ -110,8 +116,9 @@ function worth(state, f, n) {
   if (t.owner === f) { if (!t.siege) return 0; value = 260; }
   else if (ally) { if (!t.siege || !R.atWar(state, f, t.siege.by)) return 0; value = 150; }
   else {
-    if (!R.atWar(state, f, t.owner) || (t.siege && t.siege.by !== f)) return 0;
-    value = TOWNS[n].income + (t.origin === f ? 40 : 0) + (FACTIONS[t.owner].capital === n ? 30 : 0) + (R.townsOf(state, t.owner).length === 1 ? 40 : 0);
+    if (!R.atWar(state, f, t.owner) || (t.siege && t.siege.by !== f) || (f !== PLAYER && overlooked(state, n))) return 0;
+    value = TOWNS[n].income + (t.origin === f ? 40 : 0) + (FACTIONS[t.owner].capital === n ? 30 : 0) + (R.townsOf(state, t.owner).length === 1 ? 40 : 0)
+      + 25 * TOWNS_OF[TOWNS[n].prov].filter((i) => i !== n && state.towns[i].owner === f).length; // (the rest of a province it has part of)
   }
   const ratio = couldGather(state, f, n) / needFor(state, f, n);
   if (ratio < (sworn ? 0.85 : 0.95)) return 0;

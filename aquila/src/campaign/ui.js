@@ -3,11 +3,13 @@ import { voice } from '../game/voice.js';
 import { films } from '../game/films.js';
 const PAINTED = import.meta.glob('../assets/events/*.webp', { query: '?url', import: 'default', eager: true });
 import { describe, settle } from './affairs.js';
-import mapUrl from '../assets/campaign_map.jpg?url';
-import { QUIRKS, the, verb, MAP, TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, LINKS, WAYPOINTS, NODE_COUNT, buildCost, buildTurns, routeBetween, isTown, waypoint, nodeXY, nodeName, ROUTES, PATHS, linkPath, PROVINCES, WILDS } from './data.js';
+import mapUrl from '../assets/land_ground.webp?url';
+import { settings } from '../settings.js';
+import { QUIRKS, the, verb, MAP, TOWNS, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, STACK_LIMIT, WIN_CITIES, TOWNS_OF, mostOf, PLAYER, REBELS, WAYPOINTS, NODE_COUNT, buildCost, buildTurns, routeBetween, isTown, waypoint, nodeXY, nodeName, linkPath, PROVINCES, WILDS } from './data.js';
 import { pic, loadPics } from './pics.js';
-import { cardOf, faceOf, armyOf, townOf, workOf, gearOf, sizeOf } from './thumbs.js';
-import { loadTerritory, provinceAt, tint, light, lines, names } from './territory.js';
+import { cardOf, faceOf, townOf, workOf, gearOf, sizeOf } from './thumbs.js';
+import { loadTerritory, provinceAt, tint } from './territory.js';
+import { createMapView, outline } from './mapview.js';
 import * as R from './rules.js';
 import * as C from '../career/career.js';
 import * as H from './hero.js';
@@ -46,7 +48,7 @@ const stages = (a, b) => { const r = routeBetween(a, b); return r.sea ? 2 : 1 + 
 
 export function createCampaignUI({ root, fight, save, onMenu, life = () => null }) {
   root.innerHTML = `
-    <div id="map"><div id="mapInner"><img src="${mapUrl}" alt="" draggable="false"><canvas id="tint"></canvas><canvas id="lit" hidden></canvas><svg id="mapSvg" viewBox="0 0 ${MAP.w} ${MAP.h}"></svg></div></div>
+    <div id="map"><canvas id="land"></canvas><svg id="mapSvg"></svg><p id="unrolling">Unrolling the map…</p></div>
     <div id="topbar"></div>
     <div id="side"></div>
     <div id="mini"><p class="where"></p><div class="frame"><canvas width="440" height="320"></canvas><i></i></div><div class="modes"></div></div>
@@ -55,75 +57,84 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     <button id="endTurn">End season</button>
     <div id="modal" hidden></div>`;
   const $ = (id) => root.querySelector('#' + id);
-  const mapEl = $('map'), inner = $('mapInner'), svg = $('mapSvg'), side = $('side'), modalEl = $('modal'), miniEl = $('mini'), tintEl = $('tint'), litEl = $('lit'), powersEl = document.createElement('canvas');
-  let mode = 'land', tinted = '', over = -1, written = []; // how the map is looked at, what the tint was last made from, the province under the pointer
+  const mapEl = $('map'), svg = $('mapSvg'), side = $('side'), modalEl = $('modal'), miniEl = $('mini'), powersEl = document.createElement('canvas'), small = new Image(); small.src = mapUrl;
+  let mode = 'land', tinted = '', over = -1; // how the map is looked at, what its colours were last made from, the territory under the pointer
   try { if (MODES[localStorage.getItem('aquila.map')]) mode = localStorage.getItem('aquila.map'); } catch { /* no storage: the land it is */ }
   // sel: the town in the side panel; armySel: the army in it (one or the other). src: whose units the marching orders are for,
   // { town } or { army }; picked: which of its units are ticked; ways: where those units can get to this season.
   // far: the places beyond this season's reach that the ticked units could still march to, each with its plan.
   // threats: for each of the player's towns, who could be at its gates within a season.
-  let state = null, sel = -1, armySel = -1, src = null, picked = new Set(), ways = new Map(), far = new Map(), threats = new Map(), busy = false, view = { x: 0, y: 0, k: 1 };
+  let state = null, sel = -1, armySel = -1, src = null, picked = new Set(), ways = new Map(), far = new Map(), threats = new Map(), busy = false;
   // tab: what the panel of a town of the player's shows; fresh: the news that came in when the season last turned, and what the treasury held before; folded: whether the news is rolled up
   let tab = 'troops', fresh = null, folded = false;
 
   // ---------- map view ----------
-  function clampView() {
-    const W = mapEl.clientWidth, H = mapEl.clientHeight, min = Math.max(W / MAP.w, H / MAP.h);
-    view.k = Math.max(min, Math.min(Math.max(min * 3.2, 3), view.k));
-    // (the map may be pulled a little past its edges, so that nothing on it need lie under a panel)
-    view.x = Math.min(0, Math.max(W - MAP.w * view.k - 370, view.x)); view.y = Math.min(56, Math.max(H - MAP.h * view.k - 230, view.y));
-    inner.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
-    const c = 220 / MAP.w / view.k, box = miniEl.querySelector('.frame i').style; // what part of the map is in sight, on the small one
-    box.left = -view.x * c + 'px'; box.top = -view.y * c + 'px'; box.width = (W - 348) * c + 'px'; box.height = H * c + 'px';
+  // The land itself is drawn by mapview.js; what is written on it (names, numbers) lies over it and is moved along with it.
+  let view = null, wish = null, marks = [], people = [];
+  const showing = () => !root.hidden && !document.hidden;
+  function centreOn(i, k) {
+    const p = nodeXY(i); if (!view) { wish = { x: p.x, z: p.y, k }; return; }
+    k ??= Math.max(view.view.k, view.least); view.set(p.x + 174 / k, p.y, k); // (clear of the panel on the right)
   }
-  function centreOn(i, k = view.k) {
-    const W = mapEl.clientWidth - 360, H = mapEl.clientHeight;
-    view.k = k; view.x = W / 2 - nodeXY(i).x * k; view.y = H / 2 - nodeXY(i).y * k; clampView();
-  }
-  let drag = null;
-  mapEl.addEventListener('pointerdown', (e) => { if (e.button === 0) { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; mapEl.setPointerCapture(e.pointerId); } });
+  const glide = (i) => { // to a place not far off the map slides, so that one sees which way it lies
+    if (!view || FAST) return centreOn(i);
+    const k = view.view.k, p = nodeXY(i), x0 = view.view.x, z0 = view.view.z, x1 = p.x + 174 / k, z1 = p.y, far = Math.hypot(x1 - x0, z1 - z0) * k; if (far > 2600 || far < 4) return centreOn(i);
+    const t0 = performance.now(), ms = 260 + far * 0.18, mine = (gliding = {}); const step = () => { if (mine !== gliding) return; const t = Math.min(1, (performance.now() - t0) / ms), e = 1 - (1 - t) ** 3; view.set(x0 + (x1 - x0) * e, z0 + (z1 - z0) * e); if (t < 1) requestAnimationFrame(step); }; step();
+  };
+  let gliding = null, drag = null;
+  const spotOf = (e) => { const b = mapEl.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  mapEl.addEventListener('pointerdown', (e) => { gliding = null; if (e.button === 0 && view) { const [x, y] = spotOf(e); drag = { x: e.clientX, y: e.clientY, p: view.flat(x, y), moved: false }; mapEl.setPointerCapture(e.pointerId); } });
   mapEl.addEventListener('pointermove', (e) => {
     if (!drag) return hover(e);
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
-    if (drag.moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; clampView(); }
+    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 5) drag.moved = true;
+    if (drag.moved) { const [x, y] = spotOf(e); view.hold(drag.p, x, y); drag.p = view.flat(x, y); }
   });
-  // ---------- provinces and the small map ----------
-  const groundAt = (e) => { const r = mapEl.getBoundingClientRect(); return provinceAt((e.clientX - r.left - view.x) / view.k, (e.clientY - r.top - view.y) / view.k); };
+  // ---------- territories and the small map ----------
+  const groundAt = (e) => { if (!view) return -1; const p = view.pick(...spotOf(e)); return provinceAt(p.x, p.z); };
   function hover(e) {
     const t = e ? groundAt(e) : -1; if (t === over || !state) return;
-    over = t; light(litEl, t); caption();
+    over = t; drawSigns(); caption(); layout();
   }
-  mapEl.addEventListener('pointerleave', () => hover(null));
-  /** The line over the small map: the province under the pointer, or else the one being looked at. */
+  mapEl.addEventListener('pointerleave', () => { if (!drag) hover(null); });
+  /** The line over the small map: the territory under the pointer, or else the one being looked at. */
   function caption() {
     const t = over >= 0 ? over : sel, w = miniEl.querySelector('.where');
-    w.innerHTML = t < 0 ? 'Click a province to open it' : t === WILDS ? 'Beyond the known world' : `<i class="dotc" style="background:${FACTIONS[state.towns[t].owner].colour}"></i><b>${PROVINCES[t]}</b> ${TOWNS[t].name}`;
+    w.innerHTML = t < 0 ? 'Click any land to open its town' : t === WILDS ? 'Beyond the known world' : `<i class="dotc" style="background:${FACTIONS[state.towns[t].owner].colour}"></i><b>${TOWNS[t].name}</b> ${PROVINCES[TOWNS[t].prov]}`;
   }
   function renderMini() {
-    const g = miniEl.querySelector('canvas').getContext('2d'), k = 440 / MAP.w, img = inner.querySelector('img');
-    g.clearRect(0, 0, 440, 320); if (img.complete && img.naturalWidth) g.drawImage(img, 0, 0, 440, 320);
+    const g = miniEl.querySelector('canvas').getContext('2d'), k = 440 / MAP.w;
+    g.clearRect(0, 0, 440, 320); if (small.complete && small.naturalWidth) g.drawImage(small, 0, 0, 440, 320);
     g.fillStyle = 'rgba(12, 14, 16, 0.42)'; g.fillRect(0, 0, 440, 320);
     if (powersEl.width) g.drawImage(powersEl, 0, 0, 440, 320);
-    const dot = (x, y, r, fill, edge = '#15110c') => { g.beginPath(); g.arc(x * k, y * k, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 2; g.strokeStyle = edge; g.stroke(); };
-    TOWNS.forEach((t, i) => dot(t.x, t.y, i === sel ? 7 : 4.5, i === sel ? '#ffe6a6' : '#efe6cf'));
-    for (const a of state.armies) { const p = nodeXY(a.at), x = p.x * k + (isTown(a.at) ? -9 : 0), y = p.y * k; g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 7, y + 5); g.lineTo(x - 7, y + 5); g.closePath(); g.fillStyle = FACTIONS[a.f].colour; g.fill(); g.lineWidth = 2; g.strokeStyle = a.f === PLAYER ? '#ffe6a6' : '#f4ecd8'; g.stroke(); }
+    const dot = (x, y, r, fill, edge = '#15110c') => { g.beginPath(); g.arc(x * k, y * k, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.6; g.strokeStyle = edge; g.stroke(); };
+    TOWNS.forEach((t, i) => dot(t.x, t.y, i === sel ? 7 : t.chief ? 4 : 2.2, i === sel ? '#ffe6a6' : '#efe6cf'));
+    for (const a of state.armies) { const p = nodeXY(a.at), x = p.x * k + (isTown(a.at) ? -9 : 0), y = p.y * k; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 6, y + 4); g.lineTo(x - 6, y + 4); g.closePath(); g.fillStyle = FACTIONS[a.f].colour; g.fill(); g.lineWidth = 2; g.strokeStyle = a.f === PLAYER ? '#ffe6a6' : '#f4ecd8'; g.stroke(); }
     miniEl.querySelector('.modes').innerHTML = Object.entries(MODES).map(([m, [name, text]]) => `<button data-act="mode" data-k="${m}" class="${m === mode ? 'on' : ''}" title="${text} (M for the next)">${name}</button>`).join('');
     caption();
   }
-  /** Puts the colours on the land again, if anything they go by has changed. */
+  small.decode?.().then(() => { if (state && !root.hidden) renderMini(); }).catch(() => {});
+  /** Colours the land again, if anything its colours go by has changed. */
   function renderTint() {
-    const key = mode + state.towns.map((t) => t.owner).join('') + (mode === 'relations' ? JSON.stringify(state.rel[PLAYER]) : '');
+    const key = mode + state.towns.map((t) => t.owner).join('') + JSON.stringify(state.rel) + state.armies.filter((a) => a.f === PLAYER).map((a) => a.at).join();
     root.dataset.map = mode;
-    if (key === tinted) return;
-    if (tint(tintEl, state, mode) && tint(powersEl, state, 'powers')) { tinted = key; written = mode === 'land' ? [] : names(state); }
+    if (key === tinted || !view) return;
+    if (tint(powersEl, state, 'powers')) { tinted = key; view.paint(state, mode); }
   }
   function setMode(m) { mode = m; try { localStorage.setItem('aquila.map', m); } catch { /* it will be forgotten, no more */ } renderMap(); }
   { // a click or a drag on the small map moves the large one
-    const frame = miniEl.querySelector('.frame'), go = (e) => { const r = frame.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * MAP.w, y = ((e.clientY - r.top) / r.height) * MAP.h; view.x = (mapEl.clientWidth - 348) / 2 - x * view.k; view.y = mapEl.clientHeight / 2 - y * view.k; clampView(); };
+    const frame = miniEl.querySelector('.frame'), go = (e) => { if (!view) return; gliding = null; const b = frame.getBoundingClientRect(); view.set(((e.clientX - b.left) / b.width) * MAP.w + 174 / view.view.k, ((e.clientY - b.top) / b.height) * MAP.h); };
     frame.addEventListener('pointerdown', (e) => { frame.setPointerCapture(e.pointerId); go(e); }); frame.addEventListener('pointermove', (e) => { if (e.buttons & 1) go(e); });
   }
-  Promise.all([loadPics(), loadTerritory(), inner.querySelector('img').decode().catch(() => {})]).then(() => { root.dataset.pics = 'in'; if (state && !root.hidden) render(); });
+  // the land takes a moment to get ready; until then the rest of the screen can be used
+  let making = null;
+  const make = () => (making ??= Promise.all([loadTerritory(), createMapView({ canvas: $('land'), low: (new URLSearchParams(location.search).get('q') || settings.quality) === 'low', fast: FAST, onView: () => layout() })]).then(([, v]) => {
+    view = v; root.dataset.land = 'in'; v.resize(); if (wish) { v.set(wish.x, wish.z, wish.k ? wish.k * v.least : v.view.k); wish = null; const k = v.view.k; v.set(v.view.x + 174 / k, v.view.z, k); }
+    v.ready.then(() => { root.dataset.men = 'in'; if (!root.hidden) layout(); });
+    if (state && !root.hidden) render(); wake();
+  }).catch((e) => { console.error('the map could not be drawn', e); $('unrolling').textContent = 'This computer could not draw the map. The panel on the right and the small map still work.'; }));
+  const wake = () => { if (!root.hidden) make(); if (!view) return; if (showing()) view.start(); else view.stop(); };
+  new MutationObserver(wake).observe(root, { attributes: true, attributeFilter: ['hidden'] }); document.addEventListener('visibilitychange', wake);
+  loadPics().then(() => { root.dataset.pics = 'in'; if (state && !root.hidden) render(); });
 
   const hitAt = (e) => {
     const t = document.elementFromPoint(e.clientX, e.clientY), a = t?.closest?.('[data-army]'), g = t?.closest?.('[data-node]');
@@ -137,21 +148,19 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     if (h.army >= 0) selectArmy(h.army);
     else if (h.node >= 0 && !isTown(h.node)) { if (ways.has(h.node)) marchTo(h.node); else if (far.has(h.node)) marchFar(h.node); }
     else if (h.node >= 0) select(h.node);
-    else { const t = groundAt(e); select(t < WILDS ? t : -1); } // the ground of a province stands for its town
+    else { const t = groundAt(e); select(t < WILDS ? t : -1); } // the ground of a territory stands for its town
   });
   mapEl.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    const h = hitAt(e);
-    if (h.node < 0 || busy) return;
-    if (ways.has(h.node)) marchTo(h.node); else if (far.has(h.node)) marchFar(h.node);
+    e.preventDefault(); if (busy || !state) return;
+    const h = hitAt(e), t = h.node < 0 ? groundAt(e) : -1, n = h.node >= 0 ? h.node : t < WILDS ? t : -1;
+    if (n < 0) return;
+    if (ways.has(n)) marchTo(n); else if (far.has(n)) marchFar(n);
   });
   mapEl.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const r = mapEl.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, k0 = view.k;
-    view.k *= e.deltaY < 0 ? 1.15 : 1 / 1.15; clampView();
-    view.x = mx - ((mx - view.x) / k0) * view.k; view.y = my - ((my - view.y) / k0) * view.k; clampView();
+    e.preventDefault(); if (!view) return; gliding = null;
+    const [x, y] = spotOf(e), p = view.flat(x, y); view.hold(p, x, y, view.view.k * Math.exp(-Math.max(-160, Math.min(160, e.deltaY)) * 0.0016));
   }, { passive: false });
-  window.addEventListener('resize', () => { if (!root.hidden) clampView(); });
+  window.addEventListener('resize', () => { if (!root.hidden) view?.resize(); });
 
   const el = (name, attrs, parent = svg) => { const n = document.createElementNS(SVG, name); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
   // ---------- whose orders ----------
@@ -178,100 +187,136 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   /** The road an army will take from where it stands, as points on the map. */
   const planLine = (from, path) => { const pts = []; let p = from; for (const n of path) { pts.push(...linkPath(p, n)); p = n; } return pts; };
 
-  function renderMap() {
-    svg.textContent = ''; renderTint(); renderMini();
-    // provinces: the coast, the quiet lines within a power's land, and the frontiers between powers
-    const land = el('g', { class: 'borders' });
-    for (const l of lines(state)) { if (l.kind.startsWith('frontier')) el('polyline', { points: l.points, class: 'under' }, land); el('polyline', { points: l.points, class: l.kind }, land); }
-    if (mode !== 'land') for (const n of written) el('text', { x: n.x, y: n.y, class: 'power', style: `font-size:${n.size}px`, textLength: n.wide * 0.94, transform: `rotate(${n.angle} ${n.x} ${n.y})` }, land).textContent = FACTIONS[n.f].name.toUpperCase();
-    // every road and sea lane, and brighter the stages a march could cover this season
-    const live = new Set();
-    if (ways.size) { const at = srcAt(); for (const w of ways.values()) { let p = at; for (const n of w.path) { live.add(Math.min(p, n) + ':' + Math.max(p, n)); p = n; } } }
-    const line = (pts) => pts.map((p) => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ');
-    ROUTES.forEach((r, ri) => el('polyline', { points: line(PATHS[ri].pts), class: 'route' + (r.sea ? ' sea' : '') }));
-    for (let a = 0; a < NODE_COUNT; a++) for (const l of LINKS[a]) if (l.to > a && live.has(a + ':' + l.to)) el('polyline', { points: line(linkPath(a, l.to)), class: 'route live' + (l.sea ? ' sea' : '') });
-    // the standing orders of the player's armies: the road still ahead of each, and a flag where it is bound
-    for (const a of state.armies) {
-      if (a.f !== PLAYER || a.goal === undefined) continue;
-      const route = R.routeTo(state, PLAYER, a.at, a.goal);
-      if (!route || !route.path.length) continue;
-      el('polyline', { points: line(planLine(a.at, route.path)), class: 'route plan' + (a.id === armySel ? ' sel' : '') });
-      const p = nodeXY(a.goal), g = el('g', { class: 'goal', transform: `translate(${p.x},${p.y})` });
-      el('path', { d: 'M0,0 V-15 M0,-15 l8,3 l-8,3' }, g);
-    }
-    const reachClass = (kind) => 'reach ' + (FRIENDLY[kind] ? 'own' : kind === 'peace' ? 'neutral' : 'foe');
-    for (const w of WAYPOINTS) {
-      const way = ways.get(w.id), plan = way ? null : far.get(w.id), g = el('g', { 'data-node': w.id, class: 'halt' + (way ? ' open' : plan ? ' far' : ''), transform: `translate(${w.x},${w.y})` });
-      el('circle', { r: 2, class: 'stage' }, g);
-      if (way) { el('circle', { r: 8, class: reachClass(way.kind) }, g); el('circle', { r: 11, class: 'hit' }, g); }
-      else if (plan) { el('circle', { r: 5.5, class: 'farring' }, g); el('circle', { r: 10, class: 'hit' }, g); el('title', {}, g).textContent = `March here: ${plural(plan.seasons, 'season')}`; }
-    }
-    TOWNS.forEach((t, i) => {
-      const town = state.towns[i], f = FACTIONS[town.owner], g = el('g', { 'data-town': i, 'data-node': i, class: 'town' + (i === sel ? ' sel' : ''), transform: `translate(${t.x},${t.y})` });
-      const big = sizeOf(town.pop), rx = [14, 17, 20.5][big], ry = rx * 0.7, th = threats.get(i);
-      if (ways.has(i)) el('ellipse', { rx: rx + 3, ry: ry + 3, class: reachClass(ways.get(i).kind) }, g);
-      if (i === sel) el('ellipse', { rx: rx + 1.5, ry: ry + 1.5, class: 'ring' }, g);
-      if (town.siege) el('ellipse', { rx: rx + 1, ry: ry + 1, class: 'siege', stroke: FACTIONS[town.siege.by].colour }, g); // siege lines: a broken ring in the besiegers' colour
-      el('image', { href: townPic(town, i), x: -23.5, y: -18.8, width: 47, height: 37.6 }, g);
-      const label = el('g', { class: 'plate', transform: `translate(0,${ry + 9})` }, g), w = t.name.length * 5.1 + 9;
-      el('rect', { x: -w / 2, y: -7, width: w, height: 10, class: 'back' }, label); el('rect', { x: -w / 2, y: -7, width: 2.6, height: 10, fill: f.colour }, label);
-      el('text', { x: 1.3, y: 0.9, class: 'name' + (f.capital === i && town.owner === TOWNS[i].owner ? ' capital' : '') }, label).textContent = t.name;
-      if (town.units.length) {
-        const b = el('g', { class: 'banner', transform: `translate(${rx * 0.62},${-ry - 9})` }, g);
-        el('line', { x1: 0, y1: 0, x2: 0, y2: 15 }, b);
-        el('path', { d: 'M0,0 H13 L10.6,4.4 L13,8.8 H0 Z', fill: f.colour }, b);
-        el('text', { x: 5.5, y: 7 }, b).textContent = town.units.length;
+  const flatten = (pts) => pts.flatMap((p) => [p.x, p.y]);
+  const sizeAt = (i) => (TOWNS[i].chief ? sizeOf(state.towns[i].pop) : 0);
+  /** What is drawn upon the ground: orders, reach, siege lines, the territory looked at. */
+  function drawSigns() {
+    if (!view || !state) return;
+    const own = [1, 0.72, 0.28], foe = [0.95, 0.16, 0.07], cold = [0.75, 0.75, 0.72], hue = (kind) => (FRIENDLY[kind] ? own : kind === 'peace' ? cold : foe), lin = (f, a) => { const c = parseInt(FACTIONS[f].colour.slice(1), 16); return [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255].map((v) => Math.min(1, v ** 2.2 * 1.4)).concat(a); };
+    view.setSigns((s) => {
+      if (over >= 0 && over < WILDS && over !== sel) outline(s, state, over, [1, 0.94, 0.78, 0.4], 4);
+      if (sel >= 0) outline(s, state, sel, [1, 0.70, 0.26, 0.95], 9);
+      // brighter, the stages a march could cover this season
+      const live = new Set(), at = ways.size ? srcAt() : -1; for (const w of ways.values()) { let p = at; for (const n of w.path) { live.add(p < n ? p + ':' + n : n + ':' + p); p = n; } }
+      for (const k of live) { const [a, b] = k.split(':').map(Number); const pts = flatten(linkPath(a, b)); s.add(pts, [0.05, 0.03, 0.01, 0.6], 3.2); s.add(pts, [...own, 0.95], 1.7); }
+      // the standing orders of the player's armies: the road still ahead of each
+      for (const a of state.armies) {
+        if (a.f !== PLAYER || a.goal === undefined) continue;
+        const route = R.routeTo(state, PLAYER, a.at, a.goal); if (!route?.path.length) continue;
+        s.add(flatten(planLine(a.at, route.path)), [1, 0.88, 0.55, a.id === armySel ? 1 : 0.7], a.id === armySel ? 2.4 : 1.7, { style: 'march' });
       }
-      if (town.owner === PLAYER && (town.siege || R.townOrder(state, i) < 30)) el('text', { x: rx, y: 6, class: 'warn' }, g).textContent = '!';
-      if (th && !town.siege) el('path', { d: 'M-18,-14 L-8,-4 M-8,-14 L-18,-4 M-12.2,-4.6 l3.6,-3.6 M-17.4,-8.2 l3.6,3.6', class: 'threat', transform: 'translate(-5,-5)' }, g); // crossed swords
-      el('ellipse', { rx: rx + 1, ry: ry + 3, class: 'hit' }, g); el('rect', { x: -w / 2, y: ry + 2, width: w, height: 10, class: 'grab' }, g);
-      const plan = far.get(i);
-      el('title', {}, g).textContent = `${t.name} · ${f.name} · ${town.units.length ? plural(town.units.length, 'unit') + ', ' + plural(men(town.units), 'man') : 'no garrison'}${town.siege ? ' · under siege' : ''}${th && !town.siege ? ` · ${th.length === 1 ? 'an enemy force' : th.length + ' enemy forces'} within a season's march` : ''}${plan ? ` · ${plural(plan.seasons, 'season')}' march${plan.hostile ? ' to its gates' : ''}` : ''}`;
-    });
-    // armies in the field: a standard planted on the road, or beside the town they stand before
-    const crowd = new Map();
-    for (const a of state.armies) {
-      const k = crowd.get(a.at) || 0; crowd.set(a.at, k + 1);
-      const p = nodeXY(a.at), town = isTown(a.at), mine = a.f === PLAYER;
-      const led = R.generalIn(a.units), x = p.x + (town ? -Math.max(29, TOWNS[a.at].name.length * 2.55 + 14.5) - 20 * k : 22 * k), y = p.y + (town ? 7 : 3);
-      const g = el('g', { 'data-army': a.id, class: 'army' + (a.id === armySel ? ' sel' : '') + (mine && R.marchesLeft(a.units) < 1 ? ' spent' : ''), transform: `translate(${x},${y})` });
-      if (a.id === armySel) el('ellipse', { rx: 15.5, ry: 7, cy: -0.5, class: 'ring' }, g);
-      el('image', { href: pic('armies', armyOf(a.f, !!led)), x: -15, y: -31.6, width: 30, height: 36.4 }, g);
-      // how many units, a star if a general leads them, and how nearly up to strength they are
-      const full = a.units.reduce((s, u) => s + UNITS[u.kind].men, 0), lead = led;
-      el('rect', { x: -8.5, y: 5, width: 17, height: 9, fill: FACTIONS[a.f].colour, class: 'flag' }, g);
-      el('text', { x: 0, y: 12.1, class: 'count' }, g).textContent = (led ? '★' : '') + a.units.length;
-      el('rect', { x: -8.5, y: 14, width: 17, height: 2, class: 'strength' }, g);
-      el('rect', { x: -8.5, y: 14, width: (17 * men(a.units)) / full, height: 2, class: 'strength on' }, g);
-      el('rect', { x: -12, y: -30, width: 24, height: 46, class: 'hit' }, g);
-      el('title', {}, g).textContent = `${lead ? (mine ? `The army of ${lead.gen.name}` : `${FACTIONS[a.f].name}: the army of ${lead.gen.name}`) : mine ? 'Your army' : a.band ? a.band.name : `An army of ${the(a.f)}`} · ${plural(a.units.length, 'unit')}, ${plural(men(a.units), 'man')}${mine ? ` · ${R.marchesLeft(a.units) < 1 ? 'has marched this season' : plural(R.marchesLeft(a.units), 'march') + ' left'}${a.goal !== undefined ? ` · bound for ${placeName(a.goal)}` : ''}` : ''}`;
+      for (const w of WAYPOINTS) { const way = ways.get(w.id); if (way) { s.ring(w.x, w.y, 2.6, [...hue(way.kind), 0.9], 5, { style: 'glow' }); } else if (far.has(w.id)) s.ring(w.x, w.y, 1.5, [1, 0.8, 0.45, 0.65], 1.1); }
+      TOWNS.forEach((t, i) => {
+        const rad = view.townRadius(i, sizeAt(i)), siege = state.towns[i].siege;
+        if (ways.has(i)) s.ring(t.x, t.y, rad + 1.6, [...hue(ways.get(i).kind), 0.95], 7, { style: 'glow' });
+        else if (i === sel) s.ring(t.x, t.y, rad + 1.3, [1, 0.82, 0.45, 0.9], 5, { style: 'glow' });
+        if (siege) { s.ring(t.x, t.y, rad + 2.4, [0.03, 0.02, 0.01, 0.8], 3.4, { style: 'dash' }); s.ring(t.x, t.y, rad + 2.4, lin(siege.by, 1), 2.2, { style: 'dash' }); }
+      });
+      for (const a of state.armies) if (a.id === armySel) { const p = place(a); s.ring(p.x, p.z, view.figureScale() * 1.9, [1, 0.8, 0.4, 1], 4.5, { style: 'glow' }); }
+      for (const a of state.armies) { const p = place(a); s.ring(p.x, p.z, view.figureScale() * 1.5, lin(a.f, 0.9), 2.2); }
+    }, ways.size > 0 || sel >= 0 || armySel >= 0 || state.armies.some((a) => a.f === PLAYER && a.goal !== undefined));
+  }
+  /** Where an army's men stand: on the road, or beside the town they are before, on whichever side is dry. */
+  const DRY = [[-1, 0.25], [1, 0.25], [-0.6, 0.85], [0.6, 0.85], [-0.75, -0.65], [0.75, -0.65]];
+  function place(a) {
+    const p = nodeXY(a.at), S = view.figureScale(), k = state.armies.filter((b) => b.at === a.at && b.id < a.id).length;
+    if (!isTown(a.at)) return { x: p.x + k * S * 3.4, z: p.y };
+    const d = view.townRadius(a.at, sizeAt(a.at)) + S * 2.3; let left = k;
+    for (const pass of [true, false]) for (const [u, v] of DRY) { const x = p.x + u * d, z = p.y + v * d; if (pass && provinceAt(x, z) < 0) continue; if (left-- <= 0) return { x, z }; }
+    return { x: p.x - d, z: p.y };
+  }
+  let zoomed = 0;
+  /** Everything written on the map is put where the land beneath it now is; names that would run into each other give way, the lesser to the greater. */
+  function layout() {
+    if (!view || !state || root.hidden) return;
+    const k = view.view.k, ls = Math.max(0.92, Math.min(1.3, 0.86 + k * 0.045)), W2 = view.width, H2 = view.height, used = [];
+    if (Math.abs(k - zoomed) > 0.05 * k) { zoomed = k; drawSigns(); sendMen(); } // (rings and men keep their size on the screen)
+    const squash = Math.sin(view.camera.rotation.x * -1), take = (x, y, w, h) => { const b = [x - w / 2, y, x + w / 2, y + h]; if (used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) return false; used.push(b); return true; };
+    for (const m of people) { if (afield.length && afoot(m.a)) { m.g.style.display = 'none'; continue; } const p = m.at(), q = view.project(p.x, p.z), S = view.figureScale() * k, on = q.x > -60 && q.x < W2 - 340 && q.y > -80 && q.y < H2 + 80; m.g.style.display = on ? '' : 'none'; if (!on) continue; m.g.setAttribute('transform', `translate(${q.x.toFixed(1)},${q.y.toFixed(1)})`); m.hit.setAttribute('x', -S * 1.5); m.hit.setAttribute('width', S * 3); m.hit.setAttribute('y', -S * 2.7); m.hit.setAttribute('height', S * 3.4); m.tag.setAttribute('transform', `translate(0,${(S * 0.95 + 4).toFixed(1)}) scale(${ls})`); take(q.x, q.y + S * 0.9, 34 * ls, 18 * ls); }
+    for (const m of marks) {
+      const q = view.project(m.x, m.z), on = q.x > -90 && q.x < W2 - 330 && q.y > -60 && q.y < H2 + 60; m.g.style.display = on ? '' : 'none'; if (!on) continue;
+      m.g.setAttribute('transform', `translate(${q.x.toFixed(1)},${q.y.toFixed(1)})`);
+      if (m.halt) continue;
+      const rad = view.townRadius(m.i, m.size) * k, ry = rad * squash, y = ry + 5; m.hit.setAttribute('rx', rad + 3); m.hit.setAttribute('ry', ry + 4); m.above?.setAttribute('transform', `translate(0,${(-ry - 12).toFixed(1)}) scale(${ls})`);
+      const s = ls * (m.chief ? 1 : 0.88), must = m.i === sel || m.i === over || m.vital, free = take(q.x, q.y + y, m.wide * s + 4, 19 * s); m.tag.style.display = m.i === over || free || (must && m.i === sel) ? '' : 'none'; m.tag.setAttribute('transform', `translate(0,${y.toFixed(1)}) scale(${s})`);
     }
+    // what part of the map is in sight, on the small one
+    const c = 220 / MAP.w, a = view.flat(0, H2), b = view.flat(W2 - 348, 0), box = miniEl.querySelector('.frame i').style, x0 = view.view.x - W2 / 2 / k; box.left = x0 * c + 'px'; box.top = b.z * c + 'px'; box.width = ((W2 - 348) / k) * c + 'px'; box.height = (a.z - b.z) * c + 'px';
+  }
+  let afield = []; // armies on the march, while they are shown
+  const afoot = (a) => afield.some((m) => m.from === a.id || (a.f === m.f && a.at === m.to && !m.there.has(a.id))); // shown on its way, and so not yet where it is going
+  const YAW = 0.35;
+  /** Tells the map which men to stand where. */
+  function sendMen() {
+    if (!view || !state) return;
+    const list = []; for (const a of state.armies) { if (afoot(a)) continue; const p = place(a); list.push({ id: a.id, f: a.f, led: !!R.generalIn(a.units), n: a.units.length, x: p.x, z: p.z, yaw: p.x > nodeXY(a.at).x ? -YAW : YAW, camp: isTown(a.at) && state.towns[a.at].siege?.by === a.f ? TOWNS[a.at] : null }); }
+    list.push(...afield); view.setArmies(list);
   }
 
-  /** Walk a marker along a path of places. An attack stops short of the last of them. */
-  async function animateMove({ faction, path, attack: isAttack }) {
-    if (root.hidden || FAST || !path || path.length < 2) return;
-    renderMap();
-    // the stages of the march, each along its road or lane; the pace is even, and a long voyage is hurried a little
-    const legs = path.slice(0, -1).map((n, k) => linkPath(n, path[k + 1])), g = el('g', { class: 'marcher' });
-    if (isAttack) el('ellipse', { rx: 15.5, ry: 7, class: 'spear' }, g);
-    el('image', { href: pic('armies', armyOf(faction, false)), x: -15, y: -31.6, width: 30, height: 36.4 }, g);
-    for (let k = 0; k < legs.length; k++) {
-      const pts = legs[k], at = [0];
-      for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-      const len = at[at.length - 1], last = k === legs.length - 1, reach = isAttack && last ? 0.8 : 1, ms = Math.min(900, Math.max(220, len * 4.2)) * (isAttack && last ? 1.6 : 1), t0 = performance.now();
-      await new Promise((done) => {
-        const tick = () => {
-          const t = Math.min(1, (performance.now() - t0) / ms), e = legs.length > 1 && !last ? t : t * t * (3 - 2 * t), d = len * e * reach;
-          let i = 1; while (i < pts.length - 1 && at[i] < d) i++;
-          const f = Math.max(0, Math.min(1, (d - at[i - 1]) / (at[i] - at[i - 1] || 1)));
-          g.setAttribute('transform', `translate(${pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f},${pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f})`);
-          if (t < 1) requestAnimationFrame(tick); else done();
-        };
-        tick();
-      });
+  function renderMap() {
+    renderTint(); renderMini(); if (!view) return;
+    svg.textContent = ''; marks = []; people = []; view.season(state.turn % 4);
+    view.setTowns(state.towns.map((t, i) => ({ i, culture: FACTIONS[t.origin ?? TOWNS[i].owner].culture, size: sizeAt(i), walls: t.b.walls })));
+    for (const w of WAYPOINTS) {
+      const way = ways.get(w.id), plan = way ? null : far.get(w.id); if (!way && !plan) continue;
+      const g = el('g', { 'data-node': w.id, class: 'halt' + (way ? ' open' : ' far') }); el('circle', { r: 15, class: 'hit' }, g);
+      if (plan) el('title', {}, g).textContent = `March here: ${plural(plan.seasons, 'season')}`;
+      marks.push({ g, x: w.x, z: w.y, halt: true });
     }
-    g.remove();
+    // the places the player's armies are bound for
+    for (const a of state.armies) if (a.f === PLAYER && a.goal !== undefined) { const p = nodeXY(a.goal), g = el('g', { class: 'goal' }); el('path', { d: 'M0,0 V-26 M0,-26 l14,5 l-14,5' }, g); marks.push({ g, x: p.x, z: p.y, halt: true }); }
+    // chief cities are written first, so that where there is not room for all the lesser towns go without
+    const order = TOWNS.map((_, i) => i).sort((a, b) => (b === sel) - (a === sel) || (state.towns[b].owner === PLAYER) - (state.towns[a].owner === PLAYER) || TOWNS[b].chief - TOWNS[a].chief), groups = [];
+    for (const i of order) {
+      const t = TOWNS[i], town = state.towns[i], f = FACTIONS[town.owner], th = threats.get(i), size = sizeAt(i), capital = f.capital === i && town.owner === t.owner;
+      const g = document.createElementNS(SVG, 'g'); g.setAttribute('data-town', i); g.setAttribute('data-node', i); g.setAttribute('class', 'town' + (i === sel ? ' sel' : '') + (t.chief ? ' chief' : '')); groups.push(g);
+      const hit = el('ellipse', { rx: 20, ry: 14, class: 'hit' }, g), n = town.units.length, name = (capital ? '★ ' : '') + t.name, w = name.length * (t.chief ? 7.3 : 6.7) + 14, flag = 19, wide = w + flag;
+      // the plate: whose it is and how many units hold it, then its name
+      const tag = el('g', { class: 'plate', transform: 'translate(0,20)' }, g), x0 = -wide / 2;
+      el('rect', { x: x0, y: 0, width: wide, height: 17, rx: 1.5, class: 'back' }, tag); el('path', { d: `M${x0},0 h${flag} v17 h${-flag} Z`, fill: f.colour, class: 'flag' }, tag);
+      el('text', { x: x0 + flag / 2, y: 12.4, class: 'num' }, tag).textContent = n || '–'; el('text', { x: x0 + flag + w / 2, y: 12.2, class: 'name' + (t.chief ? ' great' : '') }, tag).textContent = name;
+      el('rect', { x: x0, y: 0, width: wide, height: 17, class: 'grab' }, tag);
+      const alarm = town.owner === PLAYER && (town.siege || R.townOrder(state, i) < 30), above = alarm || (th && !town.siege) ? el('g', {}, g) : null;
+      if (alarm) el('text', { x: 0, y: 6, class: 'warn' }, above).textContent = '!';
+      else if (above) el('path', { d: 'M-8,-6 L8,8 M8,-6 L-8,8 M-7.6,4.4 l4,4 M7.6,4.4 l-4,4', class: 'threat' }, above); // crossed swords
+      const plan = far.get(i);
+      el('title', {}, g).textContent = `${t.name}, ${PROVINCES[t.prov]} · ${f.name} · ${n ? plural(n, 'unit') + ', ' + plural(men(town.units), 'man') : 'no garrison'}${town.siege ? ' · under siege' : ''}${th && !town.siege ? ` · ${th.length === 1 ? 'an enemy force' : th.length + ' enemy forces'} within a season's march` : ''}${plan ? ` · ${plural(plan.seasons, 'season')}' march${plan.hostile ? ' to its gates' : ''}` : ''}`;
+      marks.push({ g, i, x: t.x, z: t.y, size, chief: t.chief, hit, tag, above, wide, vital: town.owner === PLAYER });
+    }
+    groups.reverse().forEach((g) => svg.appendChild(g)); // (and those written first lie uppermost)
+    for (const a of state.armies) {
+      const mine = a.f === PLAYER, led = R.generalIn(a.units), full = a.units.reduce((s, u) => s + UNITS[u.kind].men, 0);
+      const g = el('g', { 'data-army': a.id, class: 'army' + (a.id === armySel ? ' sel' : '') + (mine && R.marchesLeft(a.units) < 1 ? ' spent' : '') }), hit = el('rect', { class: 'hit' }, g), tag = el('g', { class: 'tag' }, g);
+      // how many units, a star if a general leads them, and how nearly up to strength they are
+      el('rect', { x: -15, y: 0, width: 30, height: 13, fill: FACTIONS[a.f].colour, class: 'flag' }, tag); el('text', { x: 0, y: 10.4, class: 'count' }, tag).textContent = (led ? '★' : '') + a.units.length;
+      el('rect', { x: -15, y: 13, width: 30, height: 3.4, class: 'strength' }, tag); el('rect', { x: -15, y: 13.6, width: (30 * men(a.units)) / full, height: 2.2, class: 'strength on' }, tag);
+      el('title', {}, g).textContent = `${led ? (mine ? `The army of ${led.gen.name}` : `${FACTIONS[a.f].name}: the army of ${led.gen.name}`) : mine ? 'Your army' : a.band ? a.band.name : `An army of ${the(a.f)}`} · ${plural(a.units.length, 'unit')}, ${plural(men(a.units), 'man')}${mine ? ` · ${R.marchesLeft(a.units) < 1 ? 'has marched this season' : plural(R.marchesLeft(a.units), 'march') + ' left'}${a.goal !== undefined ? ` · bound for ${placeName(a.goal)}` : ''}` : ''}`;
+      people.push({ g, hit, tag, a, at: () => place(a) });
+    }
+    view.setSieges(TOWNS.map((_, i) => i).filter((i) => state.towns[i].siege)); drawSigns(); sendMen(); layout();
+  }
+
+  /** March men along a path of places. An attack stops short of the last of them. The player's own marches, and those that end at his door, are watched to the end;
+   * of the others only those in view are shown, several at a time, and nobody waits for them. */
+  async function animateMove({ faction, path, attack: isAttack }) {
+    if (root.hidden || FAST || !path || path.length < 2 || !view) return;
+    const to = path[path.length - 1], mine = faction === PLAYER || (isTown(to) ? state.towns[to].owner === PLAYER : state.armies.some((a) => a.f === PLAYER && a.at === to));
+    const seen = (n) => { const p = nodeXY(n), q = view.project(p.x, p.y); return q.x > -40 && q.x < view.width - 320 && q.y > 20 && q.y < view.height + 40; };
+    if (!mine && !path.some(seen)) return;
+    const from = state.armies.find((a) => a.f === faction && a.at === path[0]), pts = planLine(path[0], path.slice(1)), at = [0];
+    for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const len = at[at.length - 1], go = len - (isAttack ? Math.min(len * 0.4, 9) : 0), ms = Math.min(2600, Math.max(420, go * (faction === PLAYER ? 15 : 11)));
+    const m = { id: from?.id ?? 900 + faction, from: from?.id ?? -1, to, there: new Set(state.armies.filter((a) => a.at === to).map((a) => a.id)), f: faction, led: !!(from && R.generalIn(from.units)), n: from ? from.units.length : 6, x: pts[0].x, z: pts[0].y, yaw: 0, walk: true };
+    afield.push(m); renderMap();
+    const t0 = performance.now(), now = state, march = new Promise((done) => {
+      const step = () => {
+        const t = Math.min(1, (performance.now() - t0) / ms), d = go * (t < 0.5 ? 0.12 * t + 1.76 * t * t : 1 - 0.12 * (1 - t) - 1.76 * (1 - t) * (1 - t)); let i = 1; while (i < pts.length - 1 && at[i] < d) i++;
+        const f = Math.max(0, Math.min(1, (d - at[i - 1]) / (at[i] - at[i - 1] || 1))), a = pts[i - 1], b = pts[i], yaw = Math.atan2(b.x - a.x, b.y - a.y); m.x = a.x + (b.x - a.x) * f; m.z = a.y + (b.y - a.y) * f;
+        m.yaw = t ? m.yaw + Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw)) * 0.2 : yaw;
+        if (t < 1 && !root.hidden && state === now) requestAnimationFrame(step); else done();
+      }; step();
+    }).then(() => { afield = afield.filter((o) => o !== m); if (state === now && !root.hidden) { sendMen(); layout(); } });
+    if (mine) await march; else await new Promise((done) => setTimeout(done, 130));
   }
 
   // ---------- panels ----------
@@ -294,7 +339,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       <span class="who">${chip(PLAYER)}</span>
       <span class="date" title="${R.isWinter(state) ? 'Winter: an army left in the open, away from your towns, will lose men before spring, and the sea is full of storms.' : 'A year has four seasons. Winter is hard on armies in the open.'}">${R.dateOf(state.turn)}</span>
       <span class="coin" title="Income ${l.income}${l.admin ? ` · lost to governors and tax farmers ${l.admin}` : ''}${l.waste ? ` · melts away from so large a hoard ${l.waste}` : ''} · army upkeep ${l.upkeep}${l.tribute ? ` · tribute ${l.tribute > 0 ? 'coming in' : 'going out'} ${Math.abs(l.tribute)}` : ''}">Treasury <b>${Math.round(state.treasury[PLAYER])}</b> <i class="${l.net < 0 ? 'neg' : ''}">${l.net >= 0 ? '+' : ''}${l.net} a season</i></span>
-      <span title="Hold ${WIN_TOWNS} towns to win">Towns <b>${n}</b> / ${WIN_TOWNS}</span>
+      <span title="Hold ${WIN_CITIES} of the ${TOWNS_OF.length} chief cities, one to a province, to win. You hold ${plural(n, 'town')} in all.">Cities <b>${R.citiesOf(state, PLAYER)}</b> / ${WIN_CITIES} <i class="all">${plural(n, 'town')}</i></span>
       ${state.mission ? `<span class="senate" title="Worth ${state.mission.reward} to the war chest">Senate <b>${R.missionText(state)}</b> <i>by ${R.dateOf(state.mission.due)}</i></span>` : ''}
       <span class="gap"></span>
       ${idleT ? `<button data-act="nextWork" class="nudge" title="${plural(idleT, 'town')} building nothing: go to the next">Idle town <small>${idleT}</small></button>` : ''}<button data-act="next" ${idleA ? 'class="nudge" ' : ''}title="Go to the next army without orders (Tab)">Next army${idleA ? ` <small>${idleA}</small>` : ''}</button><button data-act="me" ${state.hero.points ? 'class="nudge" ' : ''}title="${state.hero.points ? 'You have something to learn' : 'What you have learned, and what you carry'} (H)">Yourself${state.hero.points ? ` <small>${state.hero.points}</small>` : ''}</button><button data-act="realm" title="All your towns on one page (R)">Your realm</button><button data-act="diplomacy" title="Treat with the other powers (D)">Diplomacy</button><button data-act="save">Save</button><button data-act="menu">Menu</button>`;
@@ -314,8 +359,8 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   function whereLabel(n, from) {
     if (isTown(n)) return TOWNS[n].name;
     const w = waypoint(n), far = from === w.a ? w.b : from === w.b ? w.a : -1;
-    if (far < 0) return `Road, ${TOWNS[w.a].name} – ${TOWNS[w.b].name}${w.n === 2 ? ` <small>nearer ${TOWNS[w.k === 1 ? w.a : w.b].name}</small>` : ''}`;
-    return `Road to ${TOWNS[far].name}${w.n === 2 ? ` <small>${(from === w.a) === (w.k === 1) ? 'first' : 'second'} halt</small>` : ''}`;
+    if (far < 0) return `Road, ${TOWNS[w.a].name} – ${TOWNS[w.b].name}${w.n > 1 && w.k * 2 !== w.n + 1 ? ` <small>nearer ${TOWNS[w.k * 2 < w.n + 1 ? w.a : w.b].name}</small>` : ''}`;
+    return `Road to ${TOWNS[far].name}${w.n > 1 ? ` <small>${['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][(from === w.a ? w.k : w.n + 1 - w.k) - 1]} halt</small>` : ''}`;
   }
   /** Everywhere the ticked units can go this season, each with the order that sends them. */
   function ordersHtml() {
@@ -412,8 +457,8 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     h += (t.plan || []).map((key, n) => { const lv = t.b[key] + (t.build?.key === key ? 1 : 0) + (seen[key] = (seen[key] || 0) + 1) - 1, c = buildCost(key, lv); return `<div class="queued"><span>then ${BUILDINGS[key].levels[lv].toLowerCase()}<small>${c} when it begins</small></span><button data-act="cancelPlan" data-i="${n}" title="Strike it off">×</button></div>`; }).join('');
     h += `<h3>${free ? 'Build' : 'Add to the list'}</h3>`;
     for (const key in BUILDINGS) {
-      const b = BUILDINGS[key], lv = t.b[key], next = R.planned(t, key), c = buildCost(key, next), why = next >= b.max ? null : R.canPlan(state, i, key);
-      h += `<div class="workrow">${workPic(t, i, key)}<div><span class="wn">${lv ? b.levels[lv - 1] : `No ${b.name.toLowerCase()}`}</span>${pips(lv, b.max)}<small>${b.effect}</small></div>${next >= b.max ? `<span class="doing">${lv >= b.max ? 'complete' : 'ordered'}</span>` : `<button data-act="build" data-k="${key}" ${why ? `disabled title="${why}"` : ''}>${b.levels[next]}<small class="${c > silver ? 'bad' : ''}">${c} · ${plural(buildTurns(key, next), 'season')}</small></button>`}</div>`;
+      const b = BUILDINGS[key], lv = t.b[key], next = R.planned(t, key), c = buildCost(key, next), most = mostOf(i, key), why = next >= most ? null : R.canPlan(state, i, key);
+      h += `<div class="workrow">${workPic(t, i, key)}<div><span class="wn">${lv ? b.levels[lv - 1] : `No ${b.name.toLowerCase()}`}</span>${pips(lv, most)}<small>${b.effect}</small></div>${next >= most ? `<span class="doing">${lv >= most ? 'complete' : 'ordered'}</span>` : `<button data-act="build" data-k="${key}" ${why ? `disabled title="${why}"` : ''}>${b.levels[next]}<small class="${c > silver ? 'bad' : ''}">${c} · ${plural(buildTurns(key, next), 'season')}</small></button>`}</div>`;
     }
     return h;
   }
@@ -443,7 +488,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       const k = state.career, orders = k?.post?.task;
       if (k && k.place === 'rome' && k.phase === 'rise') { side.innerHTML = `<h2>The world</h2><p>From here it is a map on a table. Somebody else’s legions are out there this year, making somebody else’s name.</p><p class="hint">Click a province to see who holds it. When you are given a command of your own, it will be one of these.</p><button class="big" data-act="life">Back to Rome</button>`; return; }
       side.innerHTML = `${k ? `<h2>${k.phase === 'war' ? 'The civil war' : k.phase === 'dictator' ? 'Your Rome' : 'Your command'}</h2><p>${k.phase === 'war' ? 'Take <b>Rome</b>, and break the army the Senate has raised against you. The towns and the legions are watching to see who wins.' : k.phase === 'dictator' ? 'It all answers to you, for as long as you care to hold it.' : `Everything here goes home with your name on it. ${orders ? '' : 'The Senate has no particular orders for you.'}`}</p>${orders && k.phase === 'rise' ? `<h3>The Senate’s orders</h3><p class="mission"><b>${C.taskText(state)}</b> by ${R.dateOf(orders.due)}.</p>` : ''}` : `<h2>The campaign</h2>
-        <p>Hold <b>${WIN_TOWNS}</b> of the ${TOWNS.length} towns and the world is Rome's. Lose your last and it is not.</p>
+        <p>Hold <b>${WIN_CITIES}</b> of the ${TOWNS_OF.length} chief cities and the world is Rome's. Lose your last town and it is not.</p>
         <h3>The Senate's instruction</h3>
         ${m ? `<p class="mission"><b>${R.missionText(state)}</b> by ${R.dateOf(m.due)}. It is worth ${m.reward} to your war chest.</p>${m.town !== undefined ? `<button class="row" data-act="goto" data-i="${m.town}"><span>Show ${TOWNS[m.town].name}</span><span>${plural(Math.max(0, m.due - state.turn), 'season')} left</span></button>` : ''}` : '<p class="hint">The Senate has nothing to ask of you this season.</p>'}`}
         <h3>Your commanders <small><button class="more" data-act="officers" title="Everything about them (G)">All about them</button></small></h3>
@@ -454,7 +499,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
         <h3>How to play</h3>
         <ul class="how">
           <li><b>Click a town</b> to see it. In your own towns you can raise buildings, muster troops, set the tax and hold games. <b>Your realm</b> (R) has all of them on one page.</li>
-          <li><b>The land is divided into provinces</b>, one to a town; a click anywhere in one opens it. The buttons under the small map (or <b>M</b>) change how the map is coloured.</li>
+          <li><b>The land is divided into provinces</b>, most of two or three towns under one chief city. Hold every town of one and all of them pay a tenth more and are quieter. A click on any land opens its town; the buttons under the small map (or <b>M</b>) change how the map is coloured.</li>
           <li><b>To march</b>, tick units in a garrison (click their cards) and give them one of the "Marching orders" — or right-click any glowing place on the map. They leave the walls as an <b>army</b>: a standard on the map that you click to command.</li>
           <li><b>To march further than a season allows</b>, click any halt or town beyond the glow. The army keeps to its road season after season, and stops a march short of anything it would have to fight.</li>
           <li><b>An army can halt on the road</b>, hold it against all comers, and be attacked there. Foot cover two stages of road a season, horse three; a sea crossing takes two and cannot be broken.</li>
@@ -471,6 +516,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     }
     const t = state.towns[sel], T = TOWNS[sel], own = t.owner === PLAYER, order = R.townOrder(state, sel);
     let h = `<button class="close" data-act="close" title="Close">×</button><h2>${T.name}${own && R.townsOf(state, PLAYER).length > 1 ? '<span class="step"><button data-act="step" data-i="-1" title="The town before (,)">‹</button><button data-act="step" data-i="1" title="The next town (.)">›</button></span>' : ''}</h2><p class="blurb">${T.blurb}</p><div class="scene" style="--c:${FACTIONS[t.owner].colour};background-image:url(${mapUrl});background-position:${158 - T.x * 3.4}px ${62 - T.y * 3.4}px"><img src="${townPic(t, sel)}" alt=""></div><p>${chip(t.owner)}${own ? '' : ` <span class="rel ${state.rel[PLAYER][t.owner]}">${REL[state.rel[PLAYER][t.owner]]}</span>${t.owner !== REBELS ? ` <button class="talk" data-act="treat" data-i="${t.owner}">Treat with them</button>` : ''}`}</p>`;
+    h += provinceBox(sel);
     // marching in from the garrison or army chosen before
     if (src && src.town !== sel) h += marchIn(sel);
     const s = t.siege;
@@ -504,6 +550,12 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     side.innerHTML = h;
   }
 
+  /** The towns of a province side by side, whose each is, and what holding them all is worth. */
+  function provinceBox(i) {
+    const all = TOWNS_OF[TOWNS[i].prov], all1 = R.whole(state, i), mine = all.filter((n) => state.towns[n].owner === PLAYER).length;
+    if (all.length < 2) return `<p class="provhead">The one town of <b>${PROVINCES[TOWNS[i].prov]}</b></p>`;
+    return `<p class="provhead"><b>${PROVINCES[TOWNS[i].prov]}</b>${all1 ? ` <span class="good" title="Every town of it is in one hand: each pays ${Math.round(R.WHOLE.tax * 100)}% more tax and has ${R.WHOLE.order} more order">whole</span>` : mine ? ` <span title="Hold them all, and each pays ${Math.round(R.WHOLE.tax * 100)}% more tax and has ${R.WHOLE.order} more order">${mine} of ${all.length} yours</span>` : ''}</p><div class="prov">${all.map((n) => { const t = state.towns[n], f = FACTIONS[t.owner]; return `<button data-act="goto" data-i="${n}" class="${n === i ? 'on' : ''}" style="--c:${f.colour}" title="${TOWNS[n].name}: ${f.name}${TOWNS[n].chief ? ', the chief city' : ''}"><img src="${townPic(t, n)}" alt=""><span>${TOWNS[n].name}</span><small>${TOWNS[n].chief ? 'chief city' : 'town'} · ${plural(t.units.length, 'unit')}</small></button>`; }).join('')}</div>`;
+  }
   /** News first of what went badly for Rome, then of what went well, then of everybody else. */
   const RANK = { bad: 0, good: 1, '': 2 };
   const newsRow = (l) => `<p class="${l.tone}" ${l.town >= 0 ? `data-act="goto" data-i="${l.town}"` : ''}>${l.text}</p>`;
@@ -543,7 +595,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     select(i >= 0 ? i : fallback);
   }
   /** Put a place in view without changing whose orders are being given. */
-  function lookAt(n) { sel = isTown(n) ? n : -1; armySel = -1; centreOn(n); render(); }
+  function lookAt(n) { sel = isTown(n) ? n : -1; armySel = -1; glide(n); render(); }
 
   // ---------- modal ----------
   function ask(html, wide = false, keep = false) {
@@ -762,7 +814,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     const list = idleArmies().map((a) => ({ army: a.id }));
     if (!list.length) { toast('Every army in the field has its orders.'); return; }
     const k = list.findIndex((x) => x.army === armySel), pick = list[(k + 1) % list.length], a = R.armyById(state, pick.army);
-    selectArmy(pick.army); centreOn(a.at);
+    selectArmy(pick.army); glide(a.at);
   }
   /** After anything the player does: the Senate looks at it, the campaign is saved, the screen redrawn. */
   function done() {
@@ -808,7 +860,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     if (!state.over || overShown || state.career) return;
     overShown = true; await films.play(state.over === 'won' ? 'film:won' : 'film:lost');
     if (state.over === 'won') {
-      const r = await ask(`<h2>Rome is mistress of the world</h2><p class="sub">${WIN_TOWNS} towns answer to the Senate, by ${R.dateOf(state.turn)}. The rest will follow, or they will not; either way the thing is decided.</p>${account()}
+      const r = await ask(`<h2>Rome is mistress of the world</h2><p class="sub">${WIN_CITIES} great cities answer to the Senate, by ${R.dateOf(state.turn)}. The rest will follow, or they will not; either way the thing is decided.</p>${account()}
         <div class="btns"><button data-r="on" class="primary">Keep campaigning</button><button data-r="menu">Back to the menu</button></div>`);
       if (r === 'menu') onMenu();
     } else {
@@ -826,7 +878,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       const rows = mine.map((i) => {
         const t = state.towns[i], o = R.townOrder(state, i), why = R.canHoldGames(state, i);
         const cells = Object.keys(BUILDINGS).map((key) => {
-          const b = BUILDINGS[key], next = R.planned(t, key), full = next >= b.max, no = full ? null : R.canPlan(state, i, key), c = full ? 0 : buildCost(key, next), going = next - t.b[key];
+          const b = BUILDINGS[key], next = R.planned(t, key), most = mostOf(i, key), full = next >= most, no = full ? null : R.canPlan(state, i, key), c = full ? 0 : buildCost(key, next), going = next - t.b[key];
           return `<td class="bcell"><button data-r="build:${i}:${key}" ${full || no ? 'disabled' : ''} title="${full ? (going ? 'Ordered' : 'Complete') : no || `${b.levels[next]}: ${c}, ${plural(buildTurns(key, next), 'season')}. ${b.effect}.`}"><span class="pips">${'●'.repeat(t.b[key])}<i>${'◐'.repeat(going)}</i>${'○'.repeat(b.max - next)}</span><small class="${c > state.treasury[PLAYER] ? 'bad' : ''}">${full ? (going ? 'ordered' : 'full') : c}</small></button></td>`;
         }).join('');
         const work = t.siege ? '<span class="bad">under siege</span>' : t.build ? `${BUILDINGS[t.build.key].levels[t.b[t.build.key]].toLowerCase()}, ${plural(t.build.left, 'season')}${t.plan?.length ? ` <small>then ${t.plan.length} more</small>` : ''}` : t.plan?.length ? 'waiting for money' : '<span class="dim">idle</span>';
@@ -840,7 +892,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       if (act === 'build') R.orderBuild(state, i, key);
       else if (act === 'tax') state.towns[i].tax = (state.towns[i].tax + 1) % TAXES.length;
       else if (act === 'games') R.holdGames(state, i);
-      else { save(state); render(); if (act === 'go') { select(i); centreOn(i); } return; }
+      else { save(state); render(); if (act === 'go') { select(i); glide(i); } return; }
       renderTop();
     }
   }
@@ -854,7 +906,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
         <div class="chron">${[...bySeason.entries()].sort((a, b) => b[0] - a[0]).map(([turn, list]) => `<h3>${R.dateOf(turn)}</h3>${list.map((l) => `<p class="${l.tone}">${l.town >= 0 ? `<button class="link" data-r="go:${l.town}">${l.text}</button>` : l.text}</p>`).join('')}`).join('') || '<p class="hint">Nothing worth writing down yet.</p>'}</div>
         <div class="btns"><button data-r="close" class="primary">Close</button></div>`, true);
       if (r === 'all' || r === 'mine') { all = r === 'all'; continue; }
-      if (r.startsWith('go:')) { select(+r.slice(3)); centreOn(+r.slice(3)); }
+      if (r.startsWith('go:')) { select(+r.slice(3)); glide(+r.slice(3)); }
       return;
     }
   }
@@ -917,7 +969,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       ${state.fallen?.length ? `<h3>The dead</h3><p class="dead">${state.fallen.slice().reverse().map((d) => `<b>${d.name}</b>, aged ${d.age}, ${d.how}, ${R.dateOf(d.turn)}`).join('<br>')}</p>` : ''}
       <div class="btns"><button data-r="close" class="primary">Close</button></div>`, 'officers');
     const [act, id] = r.split(':');
-    if (act === 'go') { select(+id); centreOn(+id); } else if (act === 'army') { const a = R.armyById(state, +id); if (a) { if (a.f === PLAYER) selectArmy(a.id); centreOn(a.at); } }
+    if (act === 'go') { select(+id); glide(+id); } else if (act === 'army') { const a = R.armyById(state, +id); if (a) { if (a.f === PLAYER) selectArmy(a.id); centreOn(a.at); } }
   }
   /** The account of the war, for the end of it: { rows of figures, the best of the commanders }. */
   function account() {
@@ -930,7 +982,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   function stepTown(by, list = R.townsOf(state, PLAYER)) {
     if (!list.length) return;
     const k = list.indexOf(sel), i = k < 0 ? (list.find((j) => j > sel) ?? list[0]) : list[(k + by + list.length) % list.length];
-    select(i); centreOn(i);
+    select(i); glide(i);
   }
 
   // ---------- diplomacy ----------
@@ -1031,9 +1083,9 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]'); if (!b || busy || modalEl.contains(b)) return;
     const act = b.dataset.act, i = +b.dataset.i, k = b.dataset.k;
-    if (act === 'goto') { select(i); centreOn(i); }
-    else if (act === 'army') { selectArmy(i); const a = R.armyById(state, i); if (a) centreOn(a.at); }
-    else if (act === 'look') { if (isTown(i)) select(i); centreOn(i); }
+    if (act === 'goto') { select(i); glide(i); }
+    else if (act === 'army') { selectArmy(i); const a = R.armyById(state, i); if (a) glide(a.at); }
+    else if (act === 'look') { if (isTown(i)) select(i); glide(i); }
     else if (act === 'close') select(-1);
     else if (act === 'march') marchTo(+b.dataset.to);
     else if (act === 'marchFar') marchFar(+b.dataset.to);
@@ -1082,16 +1134,15 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
 
   return {
     start(s) {
-      state = s; sel = -1; armySel = -1; src = null; picked = new Set(); ways = new Map(); busy = false; overShown = false; fresh = null; tab = 'troops'; tinted = ''; over = -1; modalEl.hidden = true;
-      root.hidden = false;
-      const min = Math.max(mapEl.clientWidth / MAP.w, mapEl.clientHeight / MAP.h);
+      state = s; sel = -1; armySel = -1; src = null; picked = new Set(); ways = new Map(); busy = false; overShown = false; fresh = null; tab = 'troops'; tinted = ''; over = -1; afield = []; modalEl.hidden = true;
+      root.hidden = false; queueMicrotask(wake); view?.resize();
       const home = R.townsOf(state, PLAYER)[0] ?? 0;
-      centreOn(home, min * 1.7);
+      if (view) centreOn(home, view.least * 2.6); else centreOn(home, 2.6);
       render(); if (!s.career) checkOver();
     },
-    show(on) { root.hidden = !on; if (on) { clampView(); render(); } }, me,
+    show(on) { root.hidden = !on; if (on) { view?.resize(); render(); } }, me,
     /** The player leaves the campaign for the menu: nothing more is to be shown of it. */
     get busy() { return busy; },
-    hooks, march: marchTo, marchFar, siegeAct, select, selectArmy, endSeason, get state() { return state; },
+    hooks, get view() { return view; }, get land() { return making; }, march: marchTo, marchFar, siegeAct, select, selectArmy, endSeason, get state() { return state; },
   };
 }

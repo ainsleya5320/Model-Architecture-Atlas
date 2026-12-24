@@ -1,21 +1,21 @@
-// The provinces on the campaign map: whose is a spot of ground, the tint of each power's land, and where its name is written. In the browser only.
+// The territories on the campaign map: whose is a spot of ground, the tint of each power's land, how much of it the player has word from, and where its name is written. In the browser only.
 import provincesUrl from '../assets/provinces.png?url';
 import { BORDERS } from './borders.js';
-import { MAP, FACTIONS, PLAYER, WILDS, TOWNS } from './data.js';
+import { MAP, FACTIONS, PLAYER, WILDS, TOWNS, NEIGHBOURS, nodeXY } from './data.js';
 
 const W = MAP.w, H = MAP.h, N = W * H, SEA = 255;
-let ids = null, boxes = null, loading = null;
+let ids = null, loading = null;
 export const loadTerritory = () => (loading ??= (async () => {
   try {
     const img = new Image(); img.src = provincesUrl; await img.decode();
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
     const px = g.getImageData(0, 0, W, H).data, out = new Uint8Array(N);
-    boxes = Array.from({ length: WILDS + 1 }, () => [W, H, 0, 0]);
-    for (let i = 0; i < N; i++) { const v = Math.round(px[i * 4] / 8) - 1; out[i] = v < 0 ? SEA : v; if (v >= 0) { const b = boxes[v], x = i % W, y = (i / W) | 0; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } }
+    
+    for (let i = 0; i < N; i++) { const g8 = Math.round(px[i * 4] / 2), v = g8 === 0 ? SEA : g8 === 120 ? WILDS : g8 - 1; out[i] = v; }
     ids = out;
   } catch (e) { console.warn('no provinces', e); }
 })());
-/** The province at a point of the map: the town's number, WILDS, or -1 for the sea. */
+/** Whose territory a point of the map is in: the town's number, WILDS, or -1 for the sea. */
 export function provinceAt(x, y) { x |= 0; y |= 0; const v = ids && x >= 0 && y >= 0 && x < W && y < H ? ids[y * W + x] : SEA; return v === SEA ? -1 : v; }
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -23,15 +23,14 @@ const RELATION = { own: '#e0b64e', ally: '#6f9e52', peace: '#7d8a99', war: '#c24
 /** What colour a province is in a way of looking at the map. */
 const colourOf = (state, mode, t) => { const f = state.towns[t].owner; return mode === 'relations' ? RELATION[f === PLAYER ? 'own' : state.rel[PLAYER][f] || 'war'] : FACTIONS[f].colour; };
 
-const dist = new Uint8Array(N), group = new Uint8Array(256);
+const dist = new Uint8Array(N), group = new Uint8Array(256), wash = new Uint8Array(N * 4);
 /**
- * Tints a canvas of the map's own size. Each power's land is washed with its colour, deepest along its frontiers.
- * mode: 'land' (a light wash), 'powers' or 'relations' (a strong one).
+ * Works out the colour of every spot of the map: each power's land is washed with its colour, deepest along its frontiers.
+ * mode: 'land' (a light wash), 'powers' or 'relations' (a strong one). Returns four bytes a unit, or null if the map is not in yet.
  */
-export function tint(canvas, state, mode) {
-  const g = canvas.getContext('2d'); if (canvas.width !== W) { canvas.width = W; canvas.height = H; }
-  if (!ids) return false;
-  const col = []; for (let t = 0; t < WILDS; t++) { col[t] = rgb(colourOf(state, mode, t)); group[t] = state.towns[t].owner; }
+export function wash4(state, mode) {
+  if (!ids) return null;
+  const col = []; for (let t = 0; t < TOWNS.length; t++) { col[t] = rgb(colourOf(state, mode, t)); group[t] = state.towns[t].owner; }
   col[WILDS] = [26, 23, 18]; group[WILDS] = 90; group[SEA] = 91;
   // how far each spot is from the nearest frontier (two sweeps; the coast counts for less than a frontier)
   const D = dist; D.fill(60);
@@ -45,45 +44,68 @@ export function tint(canvas, state, mode) {
     let d = D[i]; if (x < W - 1) { const b = group[ids[i + 1]], e = b === a ? D[i + 1] + 1 : b === 91 ? 6 : 0; if (e < d) d = e; } if (y < H - 1) { const b = group[ids[i + W]], e = b === a ? D[i + W] + 1 : b === 91 ? 6 : 0; if (e < d) d = e; }
     D[i] = d;
   }
-  const strong = mode !== 'land', flat = strong ? 0.52 : 0.15, edge = strong ? 0.34 : 0.46, wide = strong ? 9 : 6, alpha = new Uint8Array(61);
+  const strong = mode !== 'land', flat = strong ? 0.56 : 0.13, edge = strong ? 0.3 : 0.3, wide = strong ? 9 : 5, alpha = new Uint8Array(61), px = wash;
   for (let d = 0; d <= 60; d++) alpha[d] = 255 * (flat + edge * Math.exp(-d / wide));
-  const im = g.createImageData(W, H), px = im.data;
-  for (let i = 0; i < N; i++) { const v = ids[i]; if (v === SEA) continue; const c = col[v], o = i * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = v === WILDS ? (strong ? 150 : 92) : alpha[D[i]]; }
-  g.putImageData(im, 0, 0);
+  for (let i = 0; i < N; i++) {
+    const v = ids[i], o = i * 4; if (v === SEA) { px[o + 3] = 0; continue; }
+    const c = col[v]; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = v === WILDS ? (strong ? 120 : 0) : alpha[D[i]];
+  }
+  return px;
+}
+/** The same upon a canvas of the map's own size. */
+export function tint(canvas, state, mode) {
+  const px = wash4(state, mode); if (!px) return false;
+  if (canvas.width !== W) { canvas.width = W; canvas.height = H; }
+  const g = canvas.getContext('2d'), im = g.createImageData(W, H); im.data.set(px); g.putImageData(im, 0, 0);
   return true;
 }
-/** Lights up one province on a canvas of its own, laid over the map where it belongs. */
-export function light(canvas, t) {
-  if (!ids || t < 0 || t >= WILDS) { canvas.hidden = true; return; }
-  const [x0, y0, x1, y1] = boxes[t], w = x1 - x0 + 3, h = y1 - y0 + 3, g = canvas.getContext('2d'); canvas.width = w; canvas.height = h;
-  const im = g.createImageData(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const X = x0 - 1 + x, Y = y0 - 1 + y; if (provinceAt(X, Y) !== t) continue;
-    const rim = provinceAt(X - 1, Y) !== t || provinceAt(X + 1, Y) !== t || provinceAt(X, Y - 1) !== t || provinceAt(X, Y + 1) !== t, o = (y * w + x) * 4;
-    im.data[o] = 255; im.data[o + 1] = 240; im.data[o + 2] = 200; im.data[o + 3] = rim ? 190 : 34;
-  }
-  g.putImageData(im, 0, 0); canvas.style.cssText = `left:${x0 - 1}px;top:${y0 - 1}px;width:${w}px;height:${h}px`; canvas.hidden = false;
+/** How much is known of the land: all of what the player and his allies hold and of what lies next to it, little of the rest. Half the map's size. */
+export function news(state) {
+  if (!ids) return null;
+  const seen = new Uint8Array(256).fill(26); seen[SEA] = 0;
+  const own = TOWNS.map((_, t) => { const f = state.towns[t].owner; return f === PLAYER || state.rel[PLAYER][f] === 'ally'; }), mark = (t, v) => { if (v > seen[t]) seen[t] = v; };
+  own.forEach((o, t) => { if (o) mark(t, 255); }); own.forEach((o, t) => { if (o) for (const n of [...NEXT[t], ...NEIGHBOURS[t].map((x) => x.to)]) mark(n, 235); });
+  for (const a of state.armies) if (a.f === PLAYER) { const p = nodeXY(a.at); const t = provinceAt(p.x, p.y); if (t >= 0) mark(t, 255); }
+  if (TOWNS.some((_, t) => seen[t] > 200 && NEXT[t].has(WILDS))) seen[WILDS] = 70;
+  // (the sea takes after the land near it: spread the news over it, then soften the whole)
+  const w = W / 2, h = H / 2; let a = new Float32Array(w * h), k = new Float32Array(w * h), b = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = ids[y * 2 * W + x * 2], i = y * w + x; if (v !== SEA) { a[i] = seen[v]; k[i] = 1; } else { a[i] = 60 * 0.004; k[i] = 0.004; } }
+  const blur = (src, r) => { const run = (n, m, at) => { for (let j = 0; j < m; j++) { let s = 0; for (let i = -r; i <= r; i++) s += src[at(Math.max(0, Math.min(n - 1, i)), j)]; for (let i = 0; i < n; i++) { b[at(i, j)] = s / (2 * r + 1); s += src[at(Math.min(n - 1, i + r + 1), j)] - src[at(Math.max(0, i - r), j)]; } } src.set(b); }; run(w, h, (i, j) => j * w + i); run(h, w, (i, j) => i * w + j); };
+  for (const r of [9, 9]) { blur(a, r); blur(k, r); }
+  const out = new Uint8Array(w * h * 4), far = new Float32Array(w * h); for (let i = 0; i < w * h; i++) far[i] = a[i] / k[i]; blur(far, 3);
+  for (let i = 0; i < w * h; i++) { out[i * 4] = far[i]; out[i * 4 + 3] = 255; }
+  return { px: out, w, h };
 }
 
-const LINES = BORDERS.map(([a, b, s]) => ({ a, b, points: s.replace(/(\S+) (\S+)/g, '$1,$2') }));
-/** The lines to draw between provinces, and what sort each is: 'coast', 'wild', 'inner' (one power on both sides) or 'frontier' ('front' where the two are at war). */
-export const lines = (state) => LINES.map(({ a, b, points }) => { const f = state.towns[a]?.owner, o = state.towns[b]?.owner; return { points, kind: b === SEA ? 'coast' : b === WILDS ? 'wild' : f === o ? 'inner' : state.rel[f]?.[o] === 'war' ? 'frontier front' : 'frontier' }; });
+/** The lines between territories as they are drawn: their corners rounded off, and side: 1 if the first town's land lies to the left as one goes along, otherwise -1. */
+let LINES = null;
+function smooth(v) { for (let r = 0; r < 2; r++) { const o = [v[0], v[1]]; for (let i = 0; i + 3 < v.length; i += 2) { const a = v[i], b = v[i + 1], c = v[i + 2], d = v[i + 3]; if (i) o.push(a * 0.75 + c * 0.25, b * 0.75 + d * 0.25); if (i + 5 < v.length) o.push(a * 0.25 + c * 0.75, b * 0.25 + d * 0.75); } o.push(v[v.length - 2], v[v.length - 1]); v = o; } return v; }
+export function lines(state) {
+  if (!ids) return [];
+  LINES ??= BORDERS.map(([a, b, s]) => {
+    const v = smooth(s.split(' ').map(Number)); let vote = 0;
+    for (let i = 0; i + 3 < v.length; i += 2) { const dx = v[i + 2] - v[i], dy = v[i + 3] - v[i + 1], l = Math.hypot(dx, dy) || 1, x = (v[i] + v[i + 2]) / 2, y = (v[i + 1] + v[i + 3]) / 2; for (const d of [0.8, 1.8]) { if (provinceAt(x - (dy / l) * d, y + (dx / l) * d) === a) vote++; if (provinceAt(x + (dy / l) * d, y - (dx / l) * d) === a) vote--; } }
+    return { a, b, pts: v, side: vote >= 0 ? 1 : -1 };
+  });
+  // what sort each is: 'coast', 'wild', 'town' (inside one province), 'inner' (between two provinces of one power) or 'frontier' ('front' where the two are at war)
+  return LINES.map((l) => { const f = state.towns[l.a]?.owner, o = state.towns[l.b]?.owner; return { ...l, f, o, kind: l.b === SEA ? 'coast' : l.b === WILDS ? 'wild' : f !== o ? (state.rel[f]?.[o] === 'war' ? 'front' : 'frontier') : TOWNS[l.a].prov === TOWNS[l.b].prov ? 'town' : 'inner' }; });
+}
 
-const NEXT = Array.from({ length: WILDS }, () => new Set()); for (const [a, b] of BORDERS) if (b < WILDS) { NEXT[a].add(b); NEXT[b].add(a); }
+const NEXT = TOWNS.map(() => new Set()); for (const [a, b] of BORDERS) if (b !== SEA) { NEXT[a].add(b); NEXT[b]?.add(a); }
 /** Where to write each power's name: across every large stretch of land it holds. [{ f, x, y, angle, size, wide }] */
 export function names(state) {
   if (!ids) return [];
   const seen = new Set(), part = new Int8Array(256).fill(-1), sums = [];
-  for (let t = 0; t < WILDS; t++) {
+  for (let t = 0; t < TOWNS.length; t++) {
     if (seen.has(t)) continue;
     const f = state.towns[t].owner, list = [t]; seen.add(t);
-    for (const a of list) { part[a] = sums.length; for (const b of NEXT[a]) if (!seen.has(b) && state.towns[b].owner === f) { seen.add(b); list.push(b); } }
+    for (const a of list) { part[a] = sums.length; for (const b of NEXT[a]) if (b !== WILDS && !seen.has(b) && state.towns[b].owner === f) { seen.add(b); list.push(b); } }
     sums.push({ f, n: 0 });
   }
   for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) { const k = part[ids[y * W + x]]; if (k >= 0) sums[k].n++; }
   const best = {}; for (const s of sums) if (!best[s.f] || s.n > best[s.f].n) best[s.f] = s;
   // Try the name at every spot, slope and size, and keep the largest that lies on its own land and off the towns.
-  const own = (k, x, y) => x > 0 && y > 0 && x < W && y < H && part[ids[(y | 0) * W + (x | 0)]] === k, taken = TOWNS.map((T) => [T.x, T.y + 6, 24, 17]), out = [];
+  const own = (k, x, y) => x > 0 && y > 0 && x < W && y < H && part[ids[(y | 0) * W + (x | 0)]] === k, taken = TOWNS.map((T) => [T.x, T.y + 3, T.chief ? 13 : 8, T.chief ? 10 : 6]), out = [];
   sums.map((s, k) => ({ ...s, k })).filter((s) => s.n * 16 > (best[s.f].n === s.n ? 1500 : 16000)).sort((a, b) => b.n - a.n).forEach(({ f, k }) => {
     const len = FACTIONS[f].name.length; let top = null;
     for (let cy = 24; cy < H - 12; cy += 12) for (let cx = 24; cx < W - 12; cx += 12) {

@@ -1,13 +1,12 @@
 // Cuts the sprite sheets of miniatures into single pictures the campaign screen can show. In the browser only.
 import cards from '../assets/cards.webp?url';
 import portraits from '../assets/portraits.webp?url';
-import armies from '../assets/armies.webp?url';
 import gear from '../assets/gear.webp?url';
 import towns from '../assets/towns.webp?url';
 import works from '../assets/works.webp?url';
 import { SHEETS } from './thumbs.js';
 
-const URLS = { cards, portraits, armies, towns, gear, works }, NONE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==', cut = {};
+const URLS = { cards, portraits, towns, gear, works }, NONE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==', cut = {};
 /** The address of picture n of a sheet (a blank until the sheets are in). */
 export const pic = (sheet, n) => cut[sheet]?.[n] || NONE;
 let loading = null;

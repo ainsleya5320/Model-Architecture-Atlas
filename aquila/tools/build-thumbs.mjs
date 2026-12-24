@@ -1,6 +1,6 @@
 // Photographs the campaign's miniatures (tools/thumbs.html) and packs them into sprite sheets: src/assets/cards.webp (troops),
-// portraits.webp (commanders), armies.webp and towns.webp (the pieces on the map), works.webp (buildings). src/campaign/thumbs.js knows the order.
-//   npm run dev, and then: node tools/build-thumbs.mjs [http://localhost:5173] [cards,portraits,armies,towns,works]
+// portraits.webp (commanders), towns.webp (towns, for the panel), works.webp (buildings). src/campaign/thumbs.js knows the order.
+//   npm run dev, and then: node tools/build-thumbs.mjs [http://localhost:5173] [cards,portraits,towns,works]
 import { createRequire } from 'node:module';
 import sharp from 'sharp';
 import { SHEETS } from '../src/campaign/thumbs.js';

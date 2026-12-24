@@ -1,14 +1,14 @@
 // Affairs of state: matters that come before the player between seasons and want a decision. Each one looks for a place
 // it could happen (`find`, which returns what it is about, or null) and offers two or three ways out, with the price of
 // each stated. Only the player is troubled with them: the rival powers have clerks for this.
-import { rand, pick, note, makeUnit, makeGeneral, townsOf, atWar, generalsOf, generalCap, generalIn, shift, unitsOfFaction } from './rules.js';
+import { rand, pick, note, makeUnit, makeGeneral, townsOf, realm, atWar, generalsOf, generalCap, generalIn, shift, unitsOfFaction } from './rules.js';
 import { UNITS, TOWNS, FACTIONS, PLAYER, REBELS, STACK_LIMIT, unitsOf, the, verb } from './data.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const kindName = (u) => UNITS[u.kind].name.toLowerCase();
 const free = (state) => townsOf(state, PLAYER).filter((i) => !state.towns[i].siege);
 /** Prices grow with the state that has to pay them. */
-const price = (state, n) => Math.round((n * (1 + 0.1 * Math.max(0, townsOf(state, PLAYER).length - 2))) / 10) * 10;
+const price = (state, n) => Math.round((n * (1 + 0.1 * Math.max(0, realm(state, PLAYER) - 2))) / 10) * 10;
 const pay = (state, n) => { state.treasury[PLAYER] -= n; };
 const calm = (t, n) => { t.unrest = Math.max(0, t.unrest - n); };
 const lose = (u, share) => { u.men = Math.max(1, Math.round(u.men * (1 - share))); };

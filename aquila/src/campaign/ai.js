@@ -1,7 +1,7 @@
 // The other powers' turns, and the round that runs after the player ends theirs.
 import { nextAffair } from './affairs.js';
 import { tempted } from '../career/raiders.js';
-import { NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, unitsOf, roleOf, buildCost, isTown, nodeName } from './data.js';
+import { NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, STACK_LIMIT, PLAYER, REBELS, mostOf, unitsOf, roleOf, buildCost, isTown, nodeName } from './data.js';
 import * as R from './rules.js';
 import * as T from './treaty.js';
 import { military, plansOf, danger, weakSpot, marchFor } from './strategy.js';
@@ -125,7 +125,7 @@ function economy(state, f) {
     if (i === capital && t.b.barracks < 2) wants.push('barracks');
     if (t.b.walls < 2 && front) wants.push('walls');
     if (t.b.farms < 3) wants.push('farms');
-    const key = wants.find((k) => t.b[k] < BUILDINGS[k].max);
+    const key = wants.find((k) => t.b[k] < mostOf(i, k));
     if (key && state.treasury[f] - buildCost(key, t.b[key]) > 120) R.startBuild(state, i, key);
   }
   // raise troops where the fighting is, and where an army is gathering
@@ -204,7 +204,7 @@ async function diplomacy(state, f, hooks) {
       if (state.rel[f][b] === 'ally' || state.truce[f][b] > 0) continue;
       // the player is given time to find their feet, and is not set upon by everyone at once
       if (b === PLAYER && (state.turn < [20, 12, 8][level] || FACTIONS.filter((_, c) => c !== REBELS && state.alive[c] && R.atWar(state, PLAYER, c)).length >= (state.turn < [48, 28, 20][level] ? 1 : 2))) continue;
-      const theirs = R.factionStrength(state, b), big = R.townsOf(state, b).length, friends = others.filter((c) => c !== b && state.rel[b][c] === 'ally');
+      const theirs = R.factionStrength(state, b), big = R.realm(state, b), friends = others.filter((c) => c !== b && state.rel[b][c] === 'ally');
       const score = strength / (theirs + 1) + big * 0.04 + (R.leadingPower(state) === b ? 0.5 : 0) - state.standing[f][b] * 0.012 + (FACTIONS.some((_, c) => c !== f && c !== REBELS && R.atWar(state, b, c)) ? 0.25 : 0)
         - (friends.length ? 0.2 : 0) - (R.treatyOf(state, 'trade', f, b) ? 0.15 : 0);
       // ...and only where its own men, gathered, could take something

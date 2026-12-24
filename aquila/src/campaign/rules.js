@@ -1,6 +1,6 @@
 // Campaign rules: everything that changes the campaign state. No DOM here, so the whole
 // campaign can be played headless (see tools/campaign-test.mjs).
-import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, COUNTRY, QUIRKS, CAPTAINS, REPUBLIC, LINKS, STACK_LIMIT, WIN_TOWNS, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
+import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, COUNTRY, QUIRKS, CAPTAINS, REPUBLIC, LINKS, STACK_LIMIT, WIN_CITIES, TOWNS_OF, OWNERS_100, WAYPOINTS, mostOf, chiefOf, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
 import * as H from './hero.js';
 import { TRAITS, INBORN, has, gain, lose as shed, starsIn, orderOf, taxOf } from './traits.js';
 
@@ -17,7 +17,7 @@ export const pick = (state, list) => list[Math.floor(rand(state) * list.length)]
 
 export function makeUnit(state, kind, men = UNITS[kind].men, xp = 0) { return { id: state.nextId++, kind, men, xp, mp: speedOf(kind) }; }
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** level: 0 easy, 1 normal, 2 hard. It is kept in the save; saves from before there were levels are normal. */
 /** `owners` (one power for each town) lays the world out another way: then nobody is at war, and the player holds nothing until he is given it. */
@@ -42,7 +42,9 @@ export function newCampaign(seed = 1, level = 1, owners = null) {
       if (capital) town.b.barracks = 2;
       for (const k of set) town.units.push(makeUnit(state, k));
     } else {
-      const n = clamp(Math.round(t.strength / 15), 1, 5);
+      // (a town that stands alone has shut itself behind a palisade, and every man in it is a soldier)
+      const alone = t.owner === REBELS, n = clamp(Math.round(t.strength / (alone ? 10 : 15)), alone ? 2 : 1, 5);
+      if (alone) town.b.walls = 1;
       for (let i = 0; i < n; i++) town.units.push(makeUnit(state, i < (capital ? 2 : t.strength > 45 ? 1 : 0) ? best[0] : basic));
       // bigger garrisons have bowmen, and the strongest some horse
       if (n >= 3) town.units.push(makeUnit(state, bows));
@@ -59,15 +61,42 @@ export function newCampaign(seed = 1, level = 1, owners = null) {
     if (rest.length >= 3) appoint(state, f, rest[0], 1);
   }
   if (owners) return state;
-  state.mission = { kind: 'take', town: 2, due: 10, reward: 400 };
+  const first = TOWNS.findIndex((t) => t.name === 'Arretium');
+  state.mission = { kind: 'take', town: first, due: 6, reward: 320 };
+  state.towns[first].b.walls = 0; // the first order need not be a siege
   note(state, 'The Senate gives you the legions. The Celts are already over the Po.', '');
-  note(state, `The Senate instructs you: take ${TOWNS[2].name} by ${dateOf(state.mission.due)}.`, '', 2);
+  note(state, `The Senate instructs you: take ${TOWNS[first].name} by ${dateOf(state.mission.due)}.`, '', first);
   return state;
+}
+
+/** Where the halts on the roads were when the map had twenty-four towns: x and y, by number from 24. */
+const OLD_HALTS = '638,492 548,421 461,413 448,377 562,361 607,328 583,343 666,350 412,404 345,422 299,330 414,262 374,320 310,445 315,505 194,529 269,162 482,637 102,561 206,521 120,610 235,510 160,548 795,568 876,506 847,504 797,455 989,522 732,472 799,432 670,366 716,409 762,385 770,337 720,302 887,385 948,351 593,291 533,266 452,307'.split(' ').map((p) => p.split(',').map(Number));
+/**
+ * Brings a save from before there were lesser towns into the wider world. A lesser town goes with the chief city of its province; the
+ * new provinces are as they are at the start of the age. Armies on the old roads move to the nearest free halt on the new ones.
+ */
+function widen(state) {
+  const had = state.towns.length, who = (f) => (state.alive[f] ? f : state.career && f === REPUBLIC ? PLAYER : REBELS);
+  for (const T of TOWNS.slice(had)) {
+    const chief = chiefOf(T.id), f = chief < had ? state.towns[chief].owner : who(state.career ? OWNERS_100[T.id] : T.owner), kinds = unitsOf(FACTIONS[f].culture), basic = kinds.find((k) => !UNITS[k].role && UNITS[k].barracks === 0);
+    state.towns.push({ owner: f, origin: f, tax: 1, unrest: 0, pop: T.income * 100, b: { farms: 0, market: 0, barracks: 0, walls: T.strength > 35 ? 1 : 0, temple: 0 }, build: null, queue: [], siege: null, units: Array.from({ length: f === PLAYER ? 1 : clamp(Math.round(T.strength / 15), 1, 3) }, () => makeUnit(state, basic)) });
+  }
+  if (had >= TOWNS.length) return;
+  if (state.career?.post?.towns) for (const p of state.career.post.towns.slice()) for (const i of TOWNS_OF[TOWNS[p].prov]) if (state.towns[i].owner === PLAYER && !state.career.post.towns.includes(i)) state.career.post.towns.push(i);
+  const taken = new Set();
+  const moved = (n, claim = false) => {
+    if (n === undefined || n < had) return n;
+    const [x, y] = OLD_HALTS[n - had] || [0, 0]; let best = WAYPOINTS[0].id, bd = 1e9;
+    for (const w of WAYPOINTS) { const d = (w.x - x) ** 2 + (w.y - y) ** 2; if (d < bd && !(claim && taken.has(w.id))) { bd = d; best = w.id; } }
+    if (claim) taken.add(best);
+    return best;
+  };
+  for (const a of state.armies || []) { a.at = moved(a.at, true); a.from = moved(a.from); if (a.goal !== undefined) a.goal = moved(a.goal); }
 }
 
 /** Bring a saved campaign up to the current rules. Returns null for a save that cannot be read. */
 export function migrate(state) {
-  if (!state || !Array.isArray(state.towns) || ![1, 2, SAVE_VERSION].includes(state.v)) return null;
+  if (!state || !Array.isArray(state.towns) || ![1, 2, 3, SAVE_VERSION].includes(state.v)) return null;
   if (state.v === 1) {
     // before sieges, generals and the Senate
     for (const t of state.towns) t.siege = null;
@@ -89,8 +118,9 @@ export function migrate(state) {
       state.armies.push({ id: state.nextId++, f: t.siege.by, at: i, from: t.siege.from, units: t.siege.units });
       t.siege = { by: t.siege.by, turns: t.siege.turns };
     });
-    state.v = SAVE_VERSION;
+    state.v = 3;
   }
+  if (state.v === 3) { widen(state); state.v = SAVE_VERSION; }
   // (a save from before treaties had terms has none running)
   state.treaties ??= []; state.memory ??= {}; state.calls ??= []; state.companies ??= [];
   state.hero = H.mend(state.hero);
@@ -100,6 +130,13 @@ export function migrate(state) {
 export function note(state, text, tone = '', town = -1) { state.log.push({ turn: state.turn, text, tone, town }); if (state.log.length > 400) state.log.shift(); }
 export const dateOf = (turn) => { const y = START_YEAR + Math.floor(turn / 4); return `${SEASONS[turn % 4]}, ${Math.abs(y)} ${y < 0 ? 'BC' : 'AD'}`; };
 export const townsOf = (state, f) => state.towns.map((t, i) => (t.owner === f ? i : -1)).filter((i) => i >= 0);
+/** How much a power holds, counted in chief cities: three lesser towns weigh about as much as one. */
+export const realm = (state, f) => state.towns.reduce((n, t, i) => n + (t.owner === f ? (TOWNS[i].chief ? 1 : 0.35) : 0), 0);
+export const citiesOf = (state, f) => state.towns.reduce((n, t, i) => n + (t.owner === f && TOWNS[i].chief ? 1 : 0), 0);
+/** Does one hand hold the whole of a town's province? (Not said of a province that is only one town.) The Republic's governor and the Republic count as one. */
+export function whole(state, i) { const all = TOWNS_OF[TOWNS[i].prov], f = state.towns[i].owner; return all.length > 1 && f !== REBELS && all.every((n) => state.towns[n].owner === f || twin(state, f) === state.towns[n].owner); }
+/** What that is worth: public order in each of its towns, and a share more tax. */
+export const WHOLE = { order: 6, tax: 0.1 };
 export const atWar = (state, a, b) => a !== b && state.rel[a][b] === 'war';
 /** Every unit a power has: in its towns and in its siege lines. */
 export function unitsOfFaction(state, f) {
@@ -146,7 +183,7 @@ export const generalIn = (units) => units.reduce((best, u) => (u.gen && (!best |
 export const command = (units) => generalIn(units)?.gen.cmd || 0;
 export const ageOf = (state, g) => Math.floor((state.turn - g.born) / 4);
 export const generalsOf = (state, f) => unitsOfFaction(state, f).filter((u) => u.gen);
-export const generalCap = (state, f) => 1 + Math.floor(townsOf(state, f).length / 3);
+export const generalCap = (state, f) => 1 + Math.floor(realm(state, f) / 3);
 const strongest = (units) => units.filter((u) => !u.gen).sort((a, b) => unitStrength(b) - unitStrength(a))[0];
 /** Give the garrison of a town a new general. Returns him, or null if there is no unit for him to ride with. */
 function appoint(state, f, i, cmd) {
@@ -178,7 +215,7 @@ export const wallBonus = (walls) => 1.12 + 0.22 * walls;
 // ---------- economy ----------
 export function townOrder(state, i) {
   const t = state.towns[i], cap = FACTIONS[t.owner].capital === i;
-  return clamp(Math.round(62 + 10 * t.b.temple + 4 * t.b.walls + Math.min(24, 5 * t.units.length) + TAXES[t.tax].order - t.unrest + (cap ? 8 : 0) - (t.owner !== t.origin ? 6 : 0) + 2 * command(t.units) + orderOf(generalIn(t.units)?.gen) - (t.siege ? 8 : 0)), 0, 100);
+  return clamp(Math.round(62 + 10 * t.b.temple + 4 * t.b.walls + Math.min(24, 5 * t.units.length) + TAXES[t.tax].order - t.unrest + (cap ? 8 : 0) - (t.owner !== t.origin ? 6 : 0) + 2 * command(t.units) + orderOf(generalIn(t.units)?.gen) - (t.siege ? 8 : 0) + (whole(state, i) ? WHOLE.order : 0)), 0, 100);
 }
 /** Trade between two powers' towns is worth this much more when a treaty or an alliance opens their markets to each other. */
 export const TRADE_BONUS = 1.75;
@@ -194,11 +231,11 @@ export function townTrade(state, i) {
 }
 export function townIncome(state, i) {
   const t = state.towns[i], base = TOWNS[i].income;
-  const tax = 0.85 * base * Math.sqrt(t.pop / (base * 100)) * (1 + 0.2 * t.b.market + 0.05 * t.b.farms) * TAXES[t.tax].income;
+  const tax = 0.85 * base * Math.sqrt(t.pop / (base * 100)) * (1 + 0.2 * t.b.market + 0.05 * t.b.farms) * (whole(state, i) ? 1 + WHOLE.tax : 1) * TAXES[t.tax].income;
   if (t.siege) return Math.round(tax * 0.4); // nothing passes the siege lines
   return Math.round((tax * (1 + 0.03 * command(t.units)) * taxOf(generalIn(t.units)?.gen) + townTrade(state, i)) * (townOrder(state, i) < 30 ? 0.6 : 1));
 }
-/** The share of income that sticks to the fingers of governors and tax farmers: nothing up to five towns, then three parts in a hundred for each town more. */
+/** The share of income that sticks to the fingers of governors and tax farmers: nothing up to five cities, then three parts in a hundred for each city more (see realm). */
 export const adminLoss = (towns) => Math.min(0.3, 0.03 * Math.max(0, towns - 5));
 /** A hoard leaks: so much of whatever lies in a treasury beyond what it can keep count of is gone each season. */
 export const HOARD = { over: 2500, leak: 0.08 };
@@ -209,7 +246,7 @@ export function ledger(state, f) {
   let income = 0, upkeep = 0;
   for (const i of mine) income += townIncome(state, i);
   for (const u of unitsOfFaction(state, f)) upkeep += unitUpkeep(u);
-  const admin = Math.round(income * adminLoss(mine.length));
+  const admin = Math.round(income * adminLoss(realm(state, f)));
   // tribute owed to this power, less what it owes itself
   const tribute = (state.treaties || []).reduce((s, x) => s + (x.kind !== 'tribute' ? 0 : x.b === f ? x.n : x.a === f ? -x.n : 0), 0);
   const waste = wasted(state.treasury[f]);
@@ -221,7 +258,7 @@ export function canBuild(state, i, key) {
   const t = state.towns[i], level = t.b[key];
   if (t.siege) return 'The town is under siege';
   if (t.build) return 'Builders are busy';
-  if (level >= BUILDINGS[key].max) return 'Fully built';
+  if (level >= mostOf(i, key)) return 'Fully built';
   if (state.treasury[t.owner] < buildCost(key, level)) return 'Not enough in the treasury';
   return null;
 }
@@ -243,7 +280,7 @@ export const planned = (t, key) => t.b[key] + (t.build?.key === key ? 1 : 0) + (
 export function canPlan(state, i, key) {
   const t = state.towns[i];
   if (t.siege) return 'The town is under siege';
-  if (planned(t, key) >= BUILDINGS[key].max) return 'Nothing more to build';
+  if (planned(t, key) >= mostOf(i, key)) return 'Nothing more to build';
   if ((t.plan || []).length >= PLAN_LIMIT) return 'The builders have work enough';
   return null;
 }
@@ -259,7 +296,7 @@ export function cancelPlan(state, i, n) { const t = state.towns[i]; if (t.plan) 
 function nextWorks(state, i) {
   const t = state.towns[i];
   while (t.plan?.length && !t.build) {
-    if (t.b[t.plan[0]] >= BUILDINGS[t.plan[0]].max) { cancelPlan(state, i, 0); continue; }
+    if (t.b[t.plan[0]] >= mostOf(i, t.plan[0])) { cancelPlan(state, i, 0); continue; }
     if (!startBuild(state, i, t.plan[0])) return; // (it waits for the money)
     cancelPlan(state, i, 0);
   }
@@ -607,9 +644,9 @@ export function nextHalt(state, army) {
 export function supplyTown(state, army) {
   const ok = (i) => state.towns[i].owner === army.f && !state.towns[i].siege;
   if (isTown(army.at)) return ok(army.at) ? army.at : -1;
-  const w = waypoint(army.at), near = nearestTown(army.at), far = near === w.a ? w.b : w.a;
-  // (a road with two halts: only the halt next to the town is within a march of it)
-  return ok(near) ? near : w.n === 1 && ok(far) ? far : -1;
+  const w = waypoint(army.at), near = nearestTown(army.at), far = near === w.a ? w.b : w.a, by = (n) => (n === w.a ? w.k === 1 : w.k === w.n);
+  // (only the halt next to a town is within a march of it)
+  return by(near) && ok(near) ? near : by(far) && ok(far) ? far : -1;
 }
 /** Replacements a town sends each understrength unit of an army camped near it, a season. */
 export const fieldDraft = (state, i) => 2 + 3 * state.towns[i].b.barracks;
@@ -1228,7 +1265,7 @@ function afterOwnership(state) {
   if (state.career) { tidy(state); return; } // (a career ends in its own ways)
   const mine = townsOf(state, PLAYER).length;
   if (!state.over && mine === 0) state.over = 'lost';
-  if (!state.over && mine >= WIN_TOWNS) state.over = 'won';
+  if (!state.over && citiesOf(state, PLAYER) >= WIN_CITIES) state.over = 'won';
   tidy(state);
 }
 
@@ -1335,15 +1372,15 @@ export function answerCall(state, call, yes) {
 export const liveCalls = (state) => (state.calls || []).filter((c) => state.alive[c.from] && state.alive[c.against] && state.rel[PLAYER][c.from] === 'ally' && atWar(state, c.from, c.against) && !atWar(state, PLAYER, c.against));
 /** How willing power b is to make peace with a (above 0 = yes). */
 export function peaceScore(state, a, b) {
-  const sa = factionStrength(state, a) + 40 * townsOf(state, a).length, sb = factionStrength(state, b) + 40 * townsOf(state, b).length;
+  const sa = factionStrength(state, a) + 40 * realm(state, a), sb = factionStrength(state, b) + 40 * realm(state, b);
   const others = FACTIONS.filter((_, c) => c !== a && c !== REBELS && atWar(state, b, c)).length;
   const leader = leadingPower(state), fear = leader >= 0 && leader !== a && leader !== b ? 25 : leader === a ? -15 : 0;
   return state.standing[b][a] * 0.4 + state.warTurns[b][a] * 3 + (sa / (sb || 1) - 1) * 35 + others * 12 - 22 + fear;
 }
-/** A power that holds nine towns or more frightens the rest into settling their own quarrels. */
+/** A power that holds the worth of nine cities or more frightens the rest into settling their own quarrels. */
 export function leadingPower(state) {
-  let best = -1, n = 8;
-  for (let f = 0; f < REBELS; f++) { const c = townsOf(state, f).length; if (c > n) { n = c; best = f; } }
+  let best = -1, n = 8.5;
+  for (let f = 0; f < REBELS; f++) { const c = realm(state, f); if (c > n) { n = c; best = f; } }
   return best;
 }
 export function makePeace(state, a, b, quiet = false) {
@@ -1442,7 +1479,7 @@ function newMission(state) {
   const works = [];
   for (const i of mine) for (const key of ['walls', 'temple', 'market', 'farms']) {
     const t = state.towns[i], level = t.b[key];
-    if (level < BUILDINGS[key].max && !(t.build && t.build.key === key)) works.push({ kind: 'build', town: i, key, level: level + 1, due: state.turn + 6 + buildTurns(key, level), reward: round(buildCost(key, level) * 0.9) + 60 });
+    if (level < mostOf(i, key) && !(t.build && t.build.key === key)) works.push({ kind: 'build', town: i, key, level: level + 1, due: state.turn + 6 + buildTurns(key, level), reward: round(buildCost(key, level) * 0.9) + 60 });
   }
   if (works.length) opts.push(pick(state, works));
   opts.push({ kind: 'muster', n: unitsOfFaction(state, PLAYER).length + 3, due: state.turn + 8, reward: 260 });

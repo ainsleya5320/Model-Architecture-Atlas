@@ -105,7 +105,11 @@ const SKINS = {
 
 // some have been taken from portraits (tools/likeness): the shape of the whole body, and a skin of their own
 const LIKE = 'assets-src/likeness/', drawn = new Set(Object.keys(PEOPLE).filter((id) => existsSync(LIKE + `t_${id}.png`)));
-const shaped = (id) => { if (!drawn.has(id)) return uneven(shape(PEOPLE[id].mix), id); const b = readFileSync(LIKE + `p_${id}.f32`); return new Float32Array(new Uint8Array(b).buffer); };
+const shaped = (id) => { if (!drawn.has(id)) return uneven(shape(PEOPLE[id].mix), id); const b = readFileSync(LIKE + `p_${id}.f32`); const P = new Float32Array(new Uint8Array(b).buffer), up = JSON.parse(readFileSync(LIKE + `p_${id}.json`)).up || 0; if (up) for (let i = 1; i < P.length; i += 3) P[i] -= up;
+  if (PEOPLE[id].sex === 'm') { const own = shape(PEOPLE[id].mix), e = eyesAt(P)[1]; for (let i = 0; i < 13380; i++) { const t = Math.min(1, Math.max(0, (P[i * 3 + 1] - e + 2.25) / 1.05)), k = 1 - t * t * (3 - 2 * t); for (let q = 0; q < 3; q++) P[i * 3 + q] += (own[i * 3 + q] - P[i * 3 + q]) * k; }
+    const w = new Float32Array(13380); for (let i = 0; i < 13380; i++) { const y = P[i * 3 + 1] - e; w[i] = ramp(-2.4, -2.1, y) * ramp(-1.12, -1.35, y) * ramp(1.1, 0.8, Math.abs(P[i * 3])); }
+    for (let t = 0; t < 45; t++) { const o = P.slice(0, 40140); for (let i = 0; i < 13380; i++) if (w[i] > 0.01 && nextTo[i].length) for (let q = 0; q < 3; q++) { let s = 0; for (const k of nextTo[i]) s += o[k * 3 + q]; P[i * 3 + q] = o[i * 3 + q] + (s / nextTo[i].length - o[i * 3 + q]) * w[i] * 0.7; } } } // (from the collar down a man keeps the body his armour was made for)
+  return P; };
 for (const id of drawn) PEOPLE[id].skin = id;
 // ---------- what is kept of the skin ----------
 const first = shape(PEOPLE.hero0.mix), L0 = await layBody(first, { fist: false, fit: true }), { F, U, weights, N, mesh } = L0, name = (b) => BONES[b];

@@ -24,6 +24,12 @@ import cast from './assets/cast.bin?url';
 import clothes from './assets/clothes.bin?url';
 import civic from './assets/civic.glb?url';
 import sounds from './assets/sounds.mp3?url';
+import theme from './assets/music_theme.mp3?url';
+import house from './assets/music_villa.mp3?url';
+import intrigue from './assets/music_intrigue.mp3?url';
+import march from './assets/music_map.mp3?url';
+import battle from './assets/music_battle.mp3?url';
+import murmur from './assets/murmur.mp3?url';
 import stoneCol from './assets/town_stone_col.webp?url';
 import stoneNor from './assets/town_stone_nor.webp?url';
 import tileCol from './assets/town_tile_col.webp?url';
@@ -35,4 +41,5 @@ import thatchNor from './assets/town_thatch_nor.webp?url';
 import plasterCol from './assets/town_plaster_col.webp?url';
 import plasterNor from './assets/town_plaster_nor.webp?url';
 
+export const MUSIC = { theme, house, intrigue, march, battle, murmur };
 export const ASSETS = { stoneCol, stoneNor, tileCol, tileNor, timberCol, timberNor, thatchCol, thatchNor, plasterCol, plasterNor, earthCol: dryCol, earthNor: dryNor, soldier, body, skinCol, head, horse, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, sounds, cast, clothes, civic };

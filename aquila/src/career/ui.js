@@ -1,5 +1,6 @@
 // The pages of a career: the city and what a man does there, the Senate, his house, his people, the vote; the scenes that happen to him,
 // and the cut scenes. All of it is laid over a live stage (theatre.js). The rules are in career.js.
+import { narrator } from '../game/narrator.js';
 import * as F from './floor.js';
 import { AIMS, NATURES, namesOf } from './intrigue.js';
 import * as T from './courts.js';
@@ -56,23 +57,27 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
 
   // ---------- cut scenes ----------
   let skip = null;
+  let showing = '';
   async function cut(name, x = {}) {
+    showing = name;
     const t = await stage(); if (!t) return; busy = true; setting = ''; token++; await line; const Hh = { id: heroFace(c()), name: 'hero' }, o = x.office ? OFFICES[rankOf(x.office)] : null, shots = CUTS[name](Hh, c(), { ...x, name: o?.name || '', rank: o ? rankOf(o.key) : 0, dress: o && rankOf(o.key) >= 3 ? 'praetexta' : 'toga' }); let over = false;
     root.classList.add('film'); main.innerHTML = ''; box.hidden = true; fade(true); caption.innerHTML = ''; const stop = () => { skip?.(); }, end = (e) => { if (e.key === 'Escape') over = true; if (/^(Escape| |Enter)$/.test(e.key)) { e.preventDefault(); stop(); } }; canvas.addEventListener('click', stop); window.addEventListener('keydown', end, true);
     await sleep(FAST ? 0 : 500);
-    for (const s of shots) {
+    for (const [n, s] of shots.entries()) {
+      const said = name === 'oath' && n === 1 && /Best and Greatest/.test(s.text) ? 2 : n, lasts = Math.max(s.t, narrator.length(name, said) + 1.4);
       if (over) break; try {
         const home = s.place[0] === 'villa'; await t.set(s.place[0], home ? houseOf(c()) : s.place[1], home ? houseKey(c()) : s.place[2]); t.setLight(s.light, s.over); t.walk = null; await t.cast((s.cast || []).map((a) => ({ ...a, dress: a.dress || WEAR[a.id] || 'toga', look: a.look === Hh.id ? 'hero' : a.look })));
-        for (const [i, a] of (s.cast || []).entries()) if (a.talk) t.people[i].say(s.t - 1); t.frame(s); if (s.march) t.onFrame = (dt) => { for (const p of t.people) if (/Walk/.test(p.info.clip || '')) { p.root.position.x += Math.sin(p.root.rotation.y) * s.march[1] * dt; p.root.position.z += Math.cos(p.root.rotation.y) * s.march[1] * dt; } }; else t.onFrame = null; t.start(); load.classList.remove('on');
+        for (const [i, a] of (s.cast || []).entries()) if (a.talk) t.people[i].say((narrator.length(name, said) || s.t) - 0.4); t.frame({ ...s, t: lasts }); if (s.march) t.onFrame = (dt) => { for (const p of t.people) if (/Walk/.test(p.info.clip || '')) { p.root.position.x += Math.sin(p.root.rotation.y) * s.march[1] * dt; p.root.position.z += Math.cos(p.root.rotation.y) * s.march[1] * dt; } }; else t.onFrame = null; t.start(); load.classList.remove('on');
       } catch (e) { console.error('cut', e); }
-      caption.innerHTML = `<p>${s.text}</p>`; fade(false); await Promise.race([sleep(FAST ? 500 : s.t * 1000), new Promise((r) => { skip = r; })]); skip = null; fade(true); await sleep(FAST ? 60 : 420); t.onFrame = null;
+      caption.innerHTML = `<p>${s.text}</p>`; fade(false); if (!FAST) narrator.say(name, said); await Promise.race([sleep(FAST ? 500 : lasts * 1000), new Promise((r) => { skip = r; })]); skip = null; narrator.stop(); fade(true); await sleep(FAST ? 60 : 420); t.onFrame = null;
     }
-    canvas.removeEventListener('click', stop); window.removeEventListener('keydown', end, true); caption.innerHTML = ''; root.classList.remove('film'); busy = false; t.clearPeople();
+    canvas.removeEventListener('click', stop); window.removeEventListener('keydown', end, true); caption.innerHTML = ''; root.classList.remove('film'); busy = false; t.clearPeople(); showing = '';
   }
 
   // ---------- scenes ----------
   /** Shows a scene and waits until he has chosen, and read what came of it. */
   async function play(item) {
+    showing = item.id || '';
     if (item.id === 'election') return election(); if (item.id === 'debate') return debate(item.x.law); if (item.id === 'trial') return trial(item.x.case);
     const set = S.stage(state, item); if (!set) return; root.classList.add('scening'); main.innerHTML = ''; result = null;
     if (set.cut && CUTS[set.cut]) await cut(set.cut, item.x || {});
@@ -82,7 +87,7 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
     const o = set.options[+pick]; let r = S.choose(state, set, +pick); if (o.face) theatre?.person('hero')?.face({ [o.face]: 0.9 });
     if (r.battle) { await show(`<h2>${r.battle.title || set.title}</h2>${paras(r.text)}<div class="choices"><button data-k="0" class="grave"><b>Draw your sword</b><small>This is fought on the field</small></button></div>`); const out = await fightScene(r.battle); r = S.fought(state, r.battle, out); setBack(where, 'scene', { who, force: true }); }
     if (r.text) await show(`<h2>${set.title}</h2>${paras(r.text)}${chipsOf(r.chips)}<div class="choices one"><button data-k="0"><b>Go on</b></button></div>`, true);
-    root.classList.remove('scening'); box.hidden = true; save(state);
+    root.classList.remove('scening'); box.hidden = true; save(state); showing = '';
   }
   async function fightScene(b) {
     theatre?.stop(); root.hidden = true; const out = await skirmish(b); root.hidden = false; return out;
@@ -296,6 +301,8 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
   }
 
   const api = {
+    /** The scene or cut scene on screen, by name (for the music). */
+    get showing() { return showing; },
     create, open, close, drain, cut, play, get theatre() { return theatre; }, get walker() { return walker; }, get busy() { return busy || !box.hidden; }, get page() { return page; },
     /** Takes up a career, new or saved. Shows whatever is waiting to be shown. */
     async start(s) { state = s; setting = ''; choice = result = null; root.classList.remove('ended', 'walking', 'film', 'scening'); page = c().place === 'rome' ? 'city' : 'duty'; root.hidden = false; await stage(); if (c().phase === 'over') return ending(); if (c().queue.length) await drain(); if (c().phase === 'over') return ending(); open(page); },

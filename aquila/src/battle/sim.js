@@ -126,7 +126,7 @@ export class Battle {
     this.time = 0; this.events = [];
     this.player = null;
     this.cellHead = new Int32Array(GRID * GRID); this.next = new Int32Array(0);
-    this.weather = WEATHER.fair; this.bowRange = BOW.range;
+    this.weather = WEATHER.fair; this.bowRange = BOW.range; this.heavy = { foot: 1, horse: 1, deep: 0 };
     this.town = null; // { side, front, gate, walled } when the battle is fought before a town
     this.rampart = null; // and its wall, when the town is being stormed (see rampart.js)
     this.home = -1; // the team whose town it is
@@ -437,7 +437,10 @@ export class Battle {
   lead() { if (!this.rampart) this.general = new General(this, TEAM.GAUL); }
   /** How hard a fight the player asked for: 0 easy, 1 normal, 2 hard. Call before the first step. */
   /** The day's weather, as far as it matters to a fight: `range` and `spread` of bows, `fire`. See world/weather.js. */
-  setWeather(w) { this.weather = w; this.bowRange = BOW.range * w.range; }
+  setWeather(w, lying = 0) { // (and wet ground or snow, which is heavy going: worst for horses and for a man running)
+    this.weather = w; this.bowRange = BOW.range * w.range; const deep = Math.max(w.rain ? 0.55 : 0, Math.min(1, lying)); this.heavy = { foot: 1 - 0.20 * deep, horse: 1 - 0.28 * deep, deep }; }
+  /** The pace a man or a horse can keep up on ground like this: nothing is lost at a walk. */
+  going(v, horse) { const walk = horse ? 2.5 : 1.8; return v <= walk ? v : walk + (v - walk) * (horse ? this.heavy.horse : this.heavy.foot); }
   /**
    * Put the enemy's commander on the field, in the rear rank of this unit (or of the best they have). He is harder to
    * kill than the men about him; they stand the firmer for seeing him, and the whole army feels it if he falls.
@@ -1424,6 +1427,7 @@ export class Battle {
   }
 
   move(a, gx, gz, maxSpeed, face, dt, arrive) {
+    if (this.heavy.deep && !a.in) maxSpeed = this.going(maxSpeed, false);
     let dx = gx - a.x, dz = gz - a.z;
     const d = Math.hypot(dx, dz);
     let wantX = 0, wantZ = 0;
@@ -2016,6 +2020,7 @@ export class Battle {
 
   /** A horse goes where it is pointed: it turns through an arc, gathers and loses speed gradually, and cannot sidestep. */
   ride(a, gx, gz, maxSpeed, face, dt, arrive) {
+    if (this.heavy.deep) maxSpeed = this.going(maxSpeed, true);
     const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
     let want = 0, heading = face;
     if (d > arrive) { heading = Math.atan2(dx, dz); want = Math.min(maxSpeed, Math.max(1.4, d * 1.1)); }
@@ -2086,7 +2091,7 @@ export class Battle {
   rideDown(a) {
     const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), power = clamp(a.speed / 9, 0.4, 1.15);
     this.near(a.x + fx * 1.15, a.z + fz * 1.15, 1.0, (b) => {
-      if (b.team === a.team || b.dead || b.yielded || this.time - b.bumped < 1.2 || a.speed < 4.2) return;
+      if (b.team === a.team || b.dead || b.yielded || this.time - b.bumped < (b.isPlayer ? 3.6 : 1.2) || a.speed < 4.2) return; // (the player is given the time to get up and look round)
       b.bumped = this.time; const pace = a.speed;
       const ub = b.unit;
       if (b.mounted) { a.speed *= 0.5; b.speed *= 0.6; this.events.push({ type: 'impact', a, b, power: power * 0.5 }); return; }
@@ -2105,6 +2110,7 @@ export class Battle {
       b.vx += fx * a.speed * 0.5; b.vz += fz * a.speed * 0.5;
       this.events.push({ type: 'impact', a, b, power: power * brace });
       if (b.hp <= 0) { this.kill(b, a, facing ? 'front' : 'rear', 'impact'); b.sx = fx * pace * 0.5; b.sz = fz * pace * 0.5; b.hop = 0.12 + 0.3 * power; }
+      else if (b.isPlayer && brace < 0.5 && b.stamina > 12) b.stamina = Math.max(4, b.stamina - 34); // he had his shield up and his feet set: it costs him his wind, and the horse has stopped in front of him
       else if (brace > 0.5 || b.isPlayer) { b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0); }
       else { b.stamina = Math.max(5, b.stamina - 22); b.state = 'block'; b.stateT = 0; if (!b.isPlayer) this.setAnim(b, 'block', 0); }
       if (brace < 0.8 && !b.isPlayer && this.rand() < (set ? SPEAR.set : 0.3)) {
@@ -2208,7 +2214,7 @@ export class Battle {
     if (p.work && this.workStep(p, dt)) return;
 
     const moving = Math.hypot(I.mx, I.mz) > 0.05;
-    let max = I.sprint && p.stamina > 5 && p.state === 'idle' ? 5.0 : 3.1;
+    let max = I.sprint && p.stamina > 5 && p.state === 'idle' ? 5.0 : 3.1; if (this.heavy.deep && !p.in) max = this.going(max, false);
     if (p.state === 'guard' || p.state === 'chamber') max = 1.8; else if (p.state === 'attack') max = p.kind === 'bash' && !p.struck ? 4.2 : 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5;
     const gx = p.x + I.mx * 4, gz = p.z + I.mz * 4;
     const fighting = p.state !== 'idle';
@@ -2366,7 +2372,7 @@ export class Battle {
       p.rein = 0;
       if (Math.abs(p.speed) < 1.5 && (p.state === 'idle' || p.state === 'guard')) return this.unhorse(p, 'down');
     }
-    const want = stunned ? Math.min(p.rein, 3) : p.rein, hard = I.fwd < 0 || p.getDown;
+    const want = stunned ? Math.min(p.rein, 3) : p.rein > 0 ? this.going(p.rein, true) : p.rein, hard = I.fwd < 0 || p.getDown;
     const turn = (Math.abs(p.speed) > 7 ? 1.35 : Math.abs(p.speed) > 3 ? 2.1 : 2.8) * p.worth.turn * dt;
     p.yaw = wrap(p.yaw - I.turn * turn * (p.speed < -0.1 ? -1 : 1));
     const acc = (want > p.speed ? (p.speed < 0 ? 6 : 4.6) : hard ? 8.5 : 6) * dt;
@@ -2423,7 +2429,7 @@ export class Battle {
     let rome = 0, gaul = 0;
     for (const u of this.units) if (!u.routed && u.alive > 0 && !u.mates) { if (u.team === TEAM.ROME) rome++; else gaul++; }
     if (gaul === 0) { this.endedAt = this.time; this.result = 'victory'; this.events.push({ type: 'result', result: 'victory' }); this.pursuit.begin(); }
-    else if (rome === 0) { this.endedAt = this.time; this.result = 'defeat'; this.events.push({ type: 'result', result: 'defeat' }); }
+    else if (rome === 0) { this.endedAt = this.time; this.result = 'defeat'; this.events.push({ type: 'result', result: 'defeat' }); this.pursuit.begin(); }
   }
 
   count(team) {

@@ -119,12 +119,12 @@ export function bestUnit(b) {
  * The side that keeps the field recovers some of its wounded; the beaten side loses stragglers in the pursuit.
  */
 export function battleOutcome(b) {
-  const won = b.result === 'victory';
+  const won = b.result === 'victory', seen = b.pursuit.on && !b.pursuit.left; // (whether the chase was fought out, or guessed at)
   const tally = (team, winner) => b.units.filter((u) => u.team === team && !u.mates).map((u) => {
     const standing = u.agents.filter((a) => !a.dead).length, fallen = u.start - standing, taken = winner ? 0 : u.agents.filter((a) => a.yielded).length;
     // the beaten: most of those who got clear find their way home, and more of them if they were chased and still got clear
     // than if nobody has looked (see pursuit.js); a few of those on their knees slip away in the dark
-    const kept = winner ? standing + fallen * 0.3 : (standing - taken) * (b.withdrawn ? 0.85 : b.pursuit.on ? 0.85 : 0.65) + (b.pursuit.on ? 0 : taken * 0.35);
+    const kept = winner ? standing + fallen * 0.3 : (standing - taken) * (b.withdrawn ? 0.85 : seen ? (b.pursuit.lost ? 1 : 0.85) : b.pursuit.left ? 0.58 : 0.65) + (seen && !b.pursuit.lost ? 0 : taken * 0.35);
     return { ref: u.ref, men: Math.max(0, Math.round(kept * b.scale)), start: Math.round(u.start * b.scale) };
   });
   // prisoners: those who gave themselves up, and the wounded who could be picked up

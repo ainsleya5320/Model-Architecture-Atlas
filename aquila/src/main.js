@@ -10,6 +10,7 @@ import { COMPANIONS } from './career/people.js';
 import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
 import { openSettings, LEVELS } from './settings.js';
+import { music } from './game/music.js';
 import mapUrl from './assets/campaign_map.jpg?url';
 
 const params = new URLSearchParams(location.search);
@@ -117,6 +118,17 @@ async function skirmish(b) {
 }
 /** The companions who take the field beside him. */
 function withYou(c) { return c ? c.retinue.filter((m) => COMPANIONS[m.id].fights && !m.leads && !m.hurt).map((m) => ({ id: m.id, name: COMPANIONS[m.id].name, skill: m.skill })) : []; }
+
+// what is playing follows what is on screen: the menu, the house and the pages of a life, its darker rooms, the map, the field
+const DARK = /^(ides|rubicon|ruin|escape|disaster|pirates|fire|mutiny|sisterdies|crassipesdies|pyre|nasopyre|ultimatum|fallen|emptyhouse|warn|revolt|hunger|suit|blood|plot|coldhouse|oldenemy|wildson|gang|lists)/, GRAND = /^(triumph|victory|crown|oath|prologue|procession|statesman|laid)$/;
+setInterval(() => {
+  const on = (id) => { const e = $(id); return e && !e.hidden; }, c = campaign.state?.career, room = $('career');
+  if (on('view')) { const b = stage?.battle; music.play(b?.result ? null : 'battle'); music.step(b?.melee ? 0.6 : 1); }
+  else if (on('career')) {
+    const scene = room.classList.contains('scening'), talk = scene && !!room.querySelector('.floor, .vote, .court'), dark = scene && !!room.querySelector('.court') || (c && (c.phase === 'war' || c.phase === 'dictator')) || DARK.test(life.showing || '');
+    music.play(room.classList.contains('making') || GRAND.test(life.showing || '') ? 'theme' : dark ? 'intrigue' : 'house', talk ? 'murmur' : null);
+  } else if (on('campaign')) music.play('march'); else if (on('menu')) music.play('theme');
+}, 400);
 
 function showMenu() {
   menu.hidden = false; const mine = store.load(LIFE); $('life').hidden = !mine; const c = mine?.career;

@@ -5,6 +5,7 @@ Q=ROOT+'assets-src/portraits/'
 who,mix=sys.argv[1],sys.argv[2]; LAM=float(os.environ.get('LAM','0.10'))
 subprocess.run(['node',ROOT+'tools/likeness/base.mjs',D+'b_'+who,mix],check=True,cwd=ROOT)
 B=np.fromfile(D+'b_'+who+'.f32','<f4').reshape(-1,3).astype(float); N=len(B); J=json.load(open(D+'names.json')); names=J['names']
+UP=np.array([0,6.79,0])-np.fromfile(D+'b_'+who+'.eyes.f32','<f4').reshape(-1,3).mean(0); UP[0]=UP[2]=0; UP*=(abs(UP[1])>0.15); B+=UP # (men are taller: everybody's eyes are brought to one height, and build-cast.mjs puts them back)
 T=np.fromfile(D+'targets.f32','<f4').reshape(len(names),-1,3)[:,:N]
 use=[i for i,n in enumerate(names) if not n.startswith(('neck/','ears/')) and 'epicanthus' not in n and 'head-angle' not in n and 'head-trans' not in n and 'laugh' not in n and 'dimples' not in n]+[i for i,n in enumerate(names) if n.startswith('neck/') and n[-3:] not in('-in','out')]
 T=T[use].astype(float); names=[names[i] for i in use]
@@ -15,7 +16,7 @@ def lmk(view): # which skin points and weights make each landmark
         if c is None or c[0]>=len(tri) or i>=468: continue
         ids.append(i); tr.append(tri[c[0]]); w.append(c[1:])
     return np.array(ids),np.array(tr),np.array(w)
-views=[('c0','',1.0),('cq','-q',0.7),('cs','-s',0.12)]
+views=[('c0','',1.0),('cq','-q',0.7),('cs','-s',0.12)][:2 if who=='man1' else 3] # (his profile came out pouting)
 V=[]
 for cv,suf,wt in views:
     f=Q+who+suf+'.png.lm.json'
@@ -135,7 +136,7 @@ for it in range(4):
     if it==0: F=0.5*F+0.5*F[MI]*[-1,1,1]
     f=np.clip((P[:,1]-4.95)/0.35,0,1)[:,None]; P+=F*f
 r_=outline(P); print('  outline off by', round(float(np.mean([abs(t[3]) for t in r_]))*100,1),'mm over',len(r_)); print(who,'with the rest:',err(P)); print('  ',', '.join(f'{n.split("/")[1]} {x:.2f}' for n,x in sorted(zip(names,a),key=lambda t:-t[1])[:14]))
-P.astype('<f4').tofile(D+'p_'+who+'.f32'); json.dump({'cams':{v['suf']:list(v['c']) for v in V},'E0':list(E0),'DIST':DIST},open(D+'p_'+who+'.json','w'))
+P.astype('<f4').tofile(D+'p_'+who+'.f32'); json.dump({'cams':{v['suf']:list(v['c']) for v in V},'up':float(UP[1]),'E0':list(E0),'DIST':DIST},open(D+'p_'+who+'.json','w'))
 # show it over the picture
 o=[]
 for v in V:

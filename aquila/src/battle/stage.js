@@ -240,7 +240,7 @@ export async function createStage() {
     $('tally')?.remove(); $('words')?.remove(); overlay.firstElementChild.classList.remove('report');
     if (kind === 'start') offerWords(btn);
     btn.style.display = ''; leave.style.display = 'none'; $('options').style.display = kind === 'start' || kind === 'pause' ? '' : 'none';
-    if (kind === 'start') { sub.textContent = opts.intro?.sub || 'A field battle'; fine.textContent = [opts.intro?.fine, battle.weather.says].filter(Boolean).join(' '); btn.textContent = 'Take the field'; help.style.display = ''; }
+    if (kind === 'start') { sub.textContent = opts.intro?.sub || 'A field battle'; fine.textContent = [opts.intro?.fine, battle.weather.says || (battle.heavy.deep > 0.25 ? 'Snow lies on the field: nobody runs far in it, and a horse least of all.' : '')].filter(Boolean).join(' '); btn.textContent = 'Take the field'; help.style.display = ''; }
     else if (kind === 'pause') {
       sub.textContent = 'Paused'; btn.textContent = 'Return to the field'; help.style.display = ''; fine.textContent = '';
       leave.style.display = ''; leave.textContent = opts.withdraw || 'Quit the field';
@@ -267,15 +267,15 @@ export async function createStage() {
     btn.before(box);
   }
   /** He turns to them and says it: the view comes round to his face, with the army behind him, until he has done or the player clicks. */
-  const LINE = 2.7;
+  const LINE = 2.7, takes = (i) => { const d = audio.length(talk.id, i); return d ? d + 0.45 : LINE; }; // (as long as it takes to say)
   function speak(id) { if (!SPEECHES[id] || battle.player.dead) return; talk = { id, t: 0, i: -1, lines: SPEECHES[id].says, yaw: input.yaw }; input.strike = false; hud.el.classList.add('talk'); }
   function hush() {
-    if (!talk) return; const { id, yaw } = talk; talk = null; caption.hidden = true; hud.el.classList.remove('talk'); input.yaw = yaw; input.pitch = 0.2; input.strike = false;
+    if (!talk) return; if (talk.i < talk.lines.length - 1 || talk.t < talk.next) audio.event({ type: 'hush' }, battle); const { id, yaw } = talk; talk = null; caption.hidden = true; hud.el.classList.remove('talk'); input.yaw = yaw; input.pitch = 0.2; input.strike = false;
     battle.speech.give(id, opts.hero?.said === id); if (opts.hero) opts.hero.said = id;
   }
   function talking(dt) {
-    talk.t += dt; const i = Math.floor(talk.t / LINE);
-    if (i !== talk.i && i < talk.lines.length) { talk.i = i; caption.textContent = talk.lines[i]; caption.hidden = false; caption.classList.remove('on'); void caption.offsetWidth; caption.classList.add('on'); audio.event({ type: 'line', i }, battle); }
+    talk.t += dt; if (talk.next === undefined) talk.next = 0; const i = talk.t >= talk.next ? talk.i + 1 : talk.i;
+    if (i !== talk.i && i < talk.lines.length) { talk.i = i; caption.textContent = talk.lines[i]; caption.hidden = false; caption.classList.remove('on'); void caption.offsetWidth; caption.classList.add('on'); audio.event({ type: 'line', id: talk.id, i }, battle); talk.next = talk.t + takes(i); }
     if (i >= talk.lines.length || (talk.t > 0.5 && input.strike)) hush();
   }
   function finish() {
@@ -410,8 +410,8 @@ export async function createStage() {
         case 'dared': gladden(TEAM.ROME, e.x, e.z, 34, 2.5); hud.say('Between the lines, with everyone watching! The men roar.', 'good'); break;
         case 'yield': if (e.a.team === TEAM.GAUL && !yieldSaid) { yieldSaid = true; hud.say('He throws down his arms. Men who are caught running will give themselves up, and are yours afterwards.', 'good'); } else if (e.a.team === TEAM.ROME && battle.time - oursSaid > 20) { oursSaid = battle.time; hud.say('Some of yours are giving themselves up.', 'bad'); } break;
         case 'butchered': hud.say(e.n === 1 ? 'He had put down his sword. The others have seen it, and will be slower to kneel.' : e.n === 3 ? 'Your own men have stopped looking at you.' : 'He was on his knees.', 'bad'); break;
-        case 'pursuit': resultTimer = 60; hud.say(`${e.horse ? 'Your horse are after them. ' : ''}4 sends the rest: whoever is caught is a prisoner. Enter to call it a day.`, 'good'); break;
-        case 'pursued': resultTimer = Math.min(resultTimer, 3.5); hud.say(e.n ? `The chase is over. ${Math.round(e.n * (battle.scale || 1))} of them are on their knees.` : 'The chase is over. They have got clean away.', e.n ? 'good' : ''); break;
+        case 'pursuit': resultTimer = 60; if (e.lost) { hud.say(e.horse ? 'Your line has gone, and their horse are riding your men down. Stand in their road and more will get away. Enter to save yourself.' : 'Your line has gone, and they are after your men. Stand in their road and more will get away. Enter to save yourself.', 'bad'); break; } hud.say(`${e.horse ? 'Your horse are after them. ' : ''}4 sends the rest: whoever is caught is a prisoner. Enter to call it a day.`, 'good'); break;
+        case 'pursued': resultTimer = Math.min(resultTimer, 3.5); if (e.lost) { hud.say(battle.player.dead ? 'You are down, and there is nobody left to stand.' : e.stopped ? `The rest are clear. You stopped ${e.stopped} of them on the road.` : 'It is over. Those who could run have run.', e.stopped && !battle.player.dead ? 'good' : ''); break; } hud.say(e.n ? `The chase is over. ${Math.round(e.n * (battle.scale || 1))} of them are on their knees.` : 'The chase is over. They have got clean away.', e.n ? 'good' : ''); break;
         case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
         case 'charge': if (!chargeAnnounced) { chargeAnnounced = true; hud.say('The enemy breaks into a charge.'); } break;
@@ -527,7 +527,7 @@ export async function createStage() {
           if (n >= 0) hud.say(!n ? 'Nobody there has anything left to throw.' : on ? 'Hold! Keep your shafts for the word.' : 'Loose when you have a mark.');
         }
         if (code === 'KeyG' && !command.deploying && !p.dead && !battle.duel.call()) hud.say(battle.duel.done ? 'That has been settled for today.' : battle.melee ? 'It is too late for that. The lines have met.' : battle.rampart ? 'Nobody comes out from behind a wall for that.' : !battle.chief || battle.chief.dead ? 'There is nobody over there to call out.' : 'The lines are too close for that now.');
-        if (battle.pursuit.on && !battle.pursuit.over && (code === 'Enter' || code === 'NumpadEnter')) { battle.pursuit.end(); resultTimer = 0.05; }
+        if (battle.pursuit.on && !battle.pursuit.over && (code === 'Enter' || code === 'NumpadEnter')) { battle.pursuit.end(battle.pursuit.lost); resultTimer = 0.05; }
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
         if (code === 'KeyF') battle.input.throw = true;
@@ -548,7 +548,7 @@ export async function createStage() {
       if (p.dead && (downT += dt) > 6 && !watch) watchNext(); // first he sees where he fell
       if (watch && (watch.u.alive <= 0 || watch.u.routed)) watchNext();
       hud.watching = p.dead && downT > 1.5 ? `${watch ? `with ${watch.u.name}` : 'you have fallen'} · click for another unit · Space ${hurry ? 'for the usual pace' : 'to hurry on'} · V to see the field` : null;
-      { const P = battle.pursuit; if (P.on && !P.over) { const n = (x) => Math.round(x * (battle.scale || 1)), text = `<b>${n(P.taken[1])}</b> taken, <b>${n(P.runners.length)}</b> still running<small>4 after them · 1 let them go · Enter ends the day</small>`; if (chaseEl.hidden || chaseText !== text) { chaseEl.innerHTML = chaseText = text; chaseEl.hidden = false; } } else chaseEl.hidden = true; }
+      { const P = battle.pursuit; if (P.on && !P.over) { const n = (x) => Math.round(x * (battle.scale || 1)), text = P.lost ? `<b>${n(P.runners.length)}</b> of yours running, <b>${n(P.taken[0])}</b> taken<small>${P.stopped ? `You have stopped ${P.stopped}` : 'Stop their riders'} · Enter saves yourself</small>` : `<b>${n(P.taken[1])}</b> taken, <b>${n(P.runners.length)}</b> still running<small>4 after them · 1 let them go · Enter ends the day</small>`; if (chaseEl.hidden || chaseText !== text) { chaseEl.innerHTML = chaseText = text; chaseEl.hidden = false; } } else chaseEl.hidden = true; }
       if (battle.result && command.on) command.close();
       const pace = command.on ? command.pace : p.dead && hurry && !battle.result ? 3 : 1;
       acc += dt * pace;
@@ -750,7 +750,7 @@ export async function createStage() {
     if (AUTO && params.get('town')) { const [culture, walls, side] = params.get('town').split(','); field.town = { culture, walls: +walls }; field.defender = +side || 1; } // test: put a town on the field
     const town = world.setField(field);
     battle = options.build({ seed: seed++, heightAt, timing, town });
-    battle.setTown(town); battle.setWeather(WEATHER[world.field.weather]);
+    battle.setTown(town); battle.setWeather(WEATHER[world.field.weather], world.field.snow);
     let hero = options.hero || newHero();
     if (params.get('hero')) { const [g, k = 0] = params.get('hero').split(','); hero = newHero(); SLOTS.forEach((s, i) => (hero.gear[s] = +(g[i] ?? g[0]))); for (const s in SKILLS) hero.skills[s] = +k; } // test: hero=33333,2 sword, shield, armour, helmet and horse, and a rank in every skill
     const mates = options.mates || (params.get('mates') ? params.get('mates').split(',').map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), skill: 3 })) : []); if (mates.length) battle.addMates(mates); // (test: mates=ferox,dagomar)
@@ -807,5 +807,5 @@ export async function createStage() {
     return new Promise((resolve) => { done = resolve; });
   }
 
-  return { run, heightAt, terrains: TERRAINS };
+  return { run, heightAt, terrains: TERRAINS, get battle() { return battle; } };
 }

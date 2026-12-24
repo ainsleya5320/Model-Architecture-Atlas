@@ -64,6 +64,14 @@ add('cry', by(1.0, 2.6), -21, 10);
 add('hurt', ls('yells', /grunt\d+\.wav$/), -21);
 add('death', split(decode(SRC + 'death_pain_grunts.wav')), -21, 10);
 
+// what is said on the field, line by line (each group holds one clip per line, in order), and the player's own horse
+const VOICE = new URL('../assets-src/voice/', import.meta.url).pathname, MUSIC = new URL('../assets-src/music/', import.meta.url).pathname;
+for (const id of ['front', 'pride', 'odds', 'spoils', 'crown', 'ground', 'peace']) add('say_' + id, [0, 1, 2].map((i) => `${VOICE}${id}-${i}.mp3`), -17);
+for (const k of ['hold', 'advance', 'charge', 'wall', 'follow']) add('say_' + k, [`${VOICE}order-${k}.mp3`], -17);
+for (const k of ['rally', 'dare']) add('say_' + k, [`${VOICE}${k}.mp3`], -17);
+for (const k of ['arrows', 'javelins', 'horse', 'left', 'right', 'back', 'again', 'run']) add('say_' + k, [`${VOICE}warn-${k}.mp3`], -18);
+add('neigh', [MUSIC + 'neigh.wav'], -20); add('snort', [MUSIC + 'snort.wav'], -24);
+
 // the crowd bed: a stretch from the middle, its end folded into its start so it loops
 {
   const x = decode(SRC + 'crowd_shouting.ogg'), len = 11 * RATE, fade = 1.5 * RATE, from = 6 * RATE;
@@ -90,3 +98,16 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(RATE),
 writeFileSync(OUT + 'sounds.json', JSON.stringify(index));
 for (const g in groups) console.log(g.padEnd(7), String(groups[g].length).padStart(2), 'clips ', groups[g].map((c) => `${(c.length / RATE).toFixed(2)}s/${db(rms(c)).toFixed(0)}dB`).join(' '));
 console.log(`sprite ${(total / RATE).toFixed(1)} s`);
+
+// the voice over the cut scenes: a sheet of its own, fetched only for a life
+{
+  const CUT = { prologue: 4, oath: 3, triumph: 3, rubicon: 3, victory: 3, ides: 4 }, at = {}, parts = []; let t = 0;
+  for (const [k, n] of Object.entries(CUT)) { at[k] = []; for (let i = 0; i < n; i++) { const x = level(trim(decode(`${VOICE}cut-${k}-${i}.mp3`)), -17); at[k].push([+(t / RATE).toFixed(3), +(x.length / RATE).toFixed(3)]); parts.push(x, new Float32Array(Math.round(0.3 * RATE))); t += x.length + Math.round(0.3 * RATE); } }
+  const all = new Float32Array(t); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  const f = join(mkdtempSync(join(tmpdir(), 'aq-')), 'n.f32'); writeFileSync(f, Buffer.from(all.buffer));
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', f, '-ar', '32000', '-c:a', 'libmp3lame', '-b:a', '56k', OUT + 'narration.mp3']); writeFileSync(OUT + 'narration.json', JSON.stringify(at));
+}
+
+// music, all brought to one loudness, and the murmur of a full house
+if (process.argv.includes('music')) for (const [name, rate, lufs] of [['theme', 80, -18], ['villa', 72, -19], ['intrigue', 72, -20], ['map', 72, -19], ['battle', 80, -18]]) execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', MUSIC + name + '.mp3', '-af', `loudnorm=I=${lufs}:TP=-1.5:LRA=11`, '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', rate + 'k', '-joint_stereo', '1', `${OUT}music_${name}.mp3`]);
+if (process.argv.includes('music')) execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', MUSIC + 'murmur.wav', '-af', 'loudnorm=I=-26:TP=-3', '-ar', '32000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '48k', OUT + 'murmur.mp3']);

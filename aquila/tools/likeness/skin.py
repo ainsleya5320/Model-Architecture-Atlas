@@ -3,7 +3,7 @@
 import sys; sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from lib import *; from scipy.ndimage import gaussian_filter as GF, binary_opening, binary_fill_holes, label, binary_erosion, binary_dilation, zoom
 Q=ROOT+'assets-src/portraits/'; TX=ROOT+'assets-src/npm/ara/x/package/assets/textures/'
-who,base=sys.argv[1],sys.argv[2]; Z=1.5; L0,T0,LW,LH=1290,340,758,1430; w,h=int(LW*Z),int(LH*Z)
+who,base=sys.argv[1],sys.argv[2]; MAN='_male' in base; Z=1.5; L0,T0,LW,LH=1290,340,758,1430; w,h=int(LW*Z),int(LH*Z)
 P=np.fromfile(D+'p_'+who+'.f32','<f4').reshape(-1,3).astype(float); J=json.load(open(D+'p_'+who+'.json')); E0=np.array(J['E0']); DIST=J['DIST']
 def cam(c,p):
     y,x,r,s,tx,ty=c; cy,sy,cx,sx,cr,sr=np.cos(y),np.sin(y),np.cos(x),np.sin(x),np.cos(r),np.sin(r)
@@ -19,6 +19,7 @@ N=normals(P[:13380]); pos=at(P); nor=at(N); nor/=np.linalg.norm(nor,axis=1,keepd
 bt=np.asarray(Image.open(TX+f'skin_{base}.jpg').convert('RGB').crop((L0,T0,L0+LW,T0+LH)).resize((w,h),3)).astype(np.float32)
 acc=[]; 
 for suf,flip,lo,hi in(('',1,0.30,0.62),('-q',1,0.25,0.6),('-q',-1,0.25,0.6),('-s',1,0.25,0.6),('-s',-1,0.25,0.6)):
+    if suf not in J['cams']: acc.append([np.zeros(len(pos)),1e-3,np.zeros((len(pos),3))]); continue
     im=np.asarray(Image.open(Q+who+suf+'.png').convert('RGB')).astype(np.float32); c=np.array(J['cams'][suf]); F=np.array([flip,1,1])
     g=np.concatenate([im[40:260,20:120].reshape(-1,3),im[40:260,-120:-20].reshape(-1,3)]); on=binary_fill_holes(binary_opening(GF(np.abs(im-np.median(g,0)).max(2),2)>18,iterations=3)); 
     mx,mn=im.max(2),im.min(2); cloth=binary_dilation(binary_opening((mn>150)&((mx-mn)<30),iterations=3),iterations=14); cloth[:int(J['cams'][suf][5]+J['cams'][suf][3]*0.9)]=False
@@ -72,7 +73,10 @@ for a in range(0,101,10):
     line.append(best)
 print(who,'line',[None if v is None else round(float(v),3) for v in line])
 # the down on her nape is combed up with the rest: skin below the line where the game's hair begins
-nl=np.interp(np.arange(0,181,1),[0,86,92,100,112,122,136,160,180],[-9,-9,0.004,0.004,-0.004,-0.020,-0.047,-0.064,-0.068]); az2=np.zeros((h,w)); az2[M]=az; hy2=np.zeros((h,w)); hy2[M]=hy; nape=np.clip((np.interp(az2,np.arange(181),nl)-hy2)/0.004,0,1)*M*(az2>90); near_=GF(res,(2,2,0)); nape=np.maximum(nape,(M&(az2>70)&(hy2<-0.012)&(np.linalg.norm(near_-hc,axis=2)<np.linalg.norm(near_-mu,axis=2)*1.4)).astype(float)); nape=np.maximum(nape,np.clip((az2-62)/12,0,1)*np.clip((-0.052-hy2)/0.006,0,1)*M); nape=GF(nape,1.5)*M; res=res*(1-nape[...,None])+np.clip(mu*0.96+(bt-bl)*0.4,0,255)*nape[...,None]
+nl=np.interp(np.arange(0,181,1),[0,86,92,100,112,122,136,160,180],[-9,-9,0.004,0.004,-0.004,-0.020,-0.047,-0.064,-0.068]); az2=np.zeros((h,w)); az2[M]=az; hy2=np.zeros((h,w)); hy2[M]=hy; nape=np.clip((np.interp(az2,np.arange(181),nl)-hy2)/0.004,0,1)*M*(az2>90); near_=GF(res,(2,2,0)); nape=np.maximum(nape,(M&(az2>70)&(hy2<-0.012)&(np.linalg.norm(near_-hc,axis=2)<np.linalg.norm(near_-mu,axis=2)*1.4)).astype(float)); nape=np.maximum(nape,np.clip((az2-62)/12,0,1)*np.clip((-0.052-hy2)/0.006,0,1)*M); nape=GF(nape*(not MAN),1.5)*M
+if MAN: # a man's is cropped, and fades out into his neck
+    low=np.interp(az2,[0,74,82,96,112,136,180],[-9,-9,-0.030,-0.012,-0.022,-0.034,-0.040]); u=np.clip((low-hy2)/0.020,0,1); nape=GF(u*u*(3-2*u)*M,3)*M
+if True: res=res*(1-nape[...,None])+np.clip(mu*0.96+(bt-bl)*0.4,0,255)*nape[...,None]
 # spread the edges outward so that no seam shows
 full=M.copy(); 
 from scipy.ndimage import distance_transform_edt as edt

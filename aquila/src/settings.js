@@ -4,7 +4,7 @@ export const LEVELS = ['Easy', 'Normal', 'Hard'];
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
 export const settings = {
-  battle: 1, mouse: 1, invert: false, volume: 0.8, muted: read('aquila.mute') === '1', blood: read('aquila.blood') !== '0', quality: 'high', blur: true, tips: true, tipsSeen: '',
+  battle: 1, mouse: 1, invert: false, volume: 0.8, music: 0.6, muted: read('aquila.mute') === '1', blood: read('aquila.blood') !== '0', quality: 'high', blur: true, tips: true, tipsSeen: '',
 };
 try { const kept = JSON.parse(read(KEY)); for (const k in settings) if (typeof kept?.[k] === typeof settings[k]) settings[k] = kept[k]; } catch { /* start from the defaults */ }
 
@@ -23,6 +23,7 @@ const ROWS = [
   { key: 'mouse', name: 'Mouse speed', range: [0.3, 2.5, 0.1], show: (v) => `${Math.round(v * 100)}%` },
   { key: 'invert', name: 'Look up and down', options: [[false, 'As usual'], [true, 'Inverted']] },
   { key: 'volume', name: 'Volume', range: [0, 1, 0.05], show: (v) => `${Math.round(v * 100)}%` },
+  { key: 'music', name: 'Music', range: [0, 1, 0.05], show: (v) => (v ? `${Math.round(v * 100)}%` : 'Off') },
   { key: 'muted', name: 'Sound', options: [[false, 'On'], [true, 'Off']] },
   { key: 'blood', name: 'Blood', options: [[true, 'Shown'], [false, 'Hidden']] },
   { key: 'quality', name: 'Graphics', options: [['high', 'Full'], ['low', 'Lighter']], say: () => 'Full has shade in the corners, glowing highlights and steadier edges. Lighter leaves those out, with less grass and softer shadows, for slower machines. Reload the page after changing it.' },

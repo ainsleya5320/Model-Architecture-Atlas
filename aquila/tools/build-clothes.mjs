@@ -111,6 +111,7 @@ function finish(name, r) {
     }
     const nbr = Array.from({ length: n }, () => []); for (const [a, b, , soft] of c.e) if (!soft) { nbr[a].push(b); nbr[b].push(a); }
     for (let it = 0; it < 26; it++) { const o = w.slice(); for (let i = 0; i < n; i++) if (nbr[i].length) for (let b = 0; b < nb; b++) { let s = 0; for (const k of nbr[i]) s += o[k * nb + b]; w[i * nb + b] = o[i * nb + b] * 0.4 + s / nbr[i].length * 0.6; } }
+    if (c.cinch) for (let i = 0; i < n; i++) { const t = Math.min(1, Math.max(0, (c.x[i * 3 + 1] - c.cinch + 0.17) / 0.12)), k = t * t * (3 - 2 * t); if (k) for (let b = 0; b < nb; b++) w[i * nb + b] = w[i * nb + b] * (1 - k) + (BONES[b] === 'spine_02' ? k : 0); } // (what the girdle holds goes with the girdle)
     const bone = new Uint8Array(n * 4), wt = new Uint8Array(n * 4), pos = new Int16Array(n * 3), uv = new Int16Array(n * 2), ao = new Uint8Array(n), edge = new Uint8Array(n), nor = new Float32Array(n * 3), T = c.tri, x = c.x;
     for (let t = 0; t < T.length; t += 3) { const [a, b, d] = [T[t] * 3, T[t + 1] * 3, T[t + 2] * 3], ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2], vx = x[d] - x[a], vy = x[d + 1] - x[a + 1], vz = x[d + 2] - x[a + 2], N = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; for (const k of [a, b, d]) for (let q = 0; q < 3; q++) nor[k + q] += N[q]; }
     for (let i = 0; i < n; i++) {

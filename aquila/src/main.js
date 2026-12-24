@@ -87,9 +87,9 @@ async function fight(ctx) {
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);
-    const out = battleOutcome(battle), left = (list) => list.map((x) => x.men), { kills, playerFell, chiefFell, ownChief, withdrawn, duel, fair } = out;
-    const you = { won: out.won, kills, fell: playerFell, chiefFell, ownChief, withdrawn, duel, fair, foe: theirGeneral?.name, mates: out.mates || {} }; // what the player did himself
-    return attacking ? { you, attackerWon: out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.mine), def: left(out.theirs) } : { you, attackerWon: !out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.theirs), def: left(out.mine) };
+    const out = battleOutcome(battle), left = (list) => list.map((x) => x.men), { kills, playerFell, chiefFell, ownChief, withdrawn, duel, fair, taken, slain } = out;
+    const you = { won: out.won, kills, fell: playerFell, chiefFell, ownChief, withdrawn, duel, fair, taken, slain, foe: theirGeneral?.name, mates: out.mates || {} }; // what the player did himself
+    return attacking ? { you, taken, attackerWon: out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.mine), def: left(out.theirs) } : { you, taken, attackerWon: !out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.theirs), def: left(out.mine) };
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true;

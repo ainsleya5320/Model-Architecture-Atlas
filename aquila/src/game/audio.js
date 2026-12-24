@@ -219,6 +219,7 @@ export class BattleAudio {
       }
       case 'rally': this.play('shout', undefined, undefined, 0.8, { must: true }); for (let i = 0; i < 4; i++) this.play('shout', p.x + (Math.random() - 0.5) * 12, p.z + (Math.random() - 0.5) * 12, 0.9, { delay: 0.5 + i * 0.14, must: true }); break;
       case 'standard': this.play('cry', e.unit.cx, e.unit.cz, 1.0, { must: true }); this.play('hurt', e.unit.cx, e.unit.cz, 0.8, { delay: 0.3, must: true }); break;
+      case 'yield': this.play('hurt', e.a.x, e.a.z, 0.5, { delay: 0.1 }); break;
       case 'rout': for (let i = 0; i < 3; i++) this.play('hurt', e.unit.cx + (Math.random() - 0.5) * 8, e.unit.cz, 0.9, { delay: i * 0.2, must: true }); break;
       case 'result':
         if (e.result === 'victory') { for (let i = 0; i < 8; i++) this.play('cry', p.x + (Math.random() - 0.5) * 30, p.z + (Math.random() - 0.5) * 30, 1, { delay: 0.4 + i * 0.22, must: true }); this.horn([[196, 0.3, 0.4], [247, 0.75, 0.4], [294, 1.2, 1.3]]); }

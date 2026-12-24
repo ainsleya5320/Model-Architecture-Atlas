@@ -411,6 +411,8 @@ export function afterBattle(state, ctx, res, you) {
   // single combat is talked about in Rome whatever became of the battle, and so is running away from it
   if (you?.duel === 'won') { fx(state, you.fair ? { auct: 5, pop: 7, love: 6 } : { auct: 1, pop: 3, love: 2 }); c.rec.duels = (c.rec.duels || 0) + 1; record(state, `Kills ${you.foe || 'their commander'} in single combat between the armies${you.fair ? '' : ', from the saddle'}.`, 'good'); }
   else if (you?.duel === 'fled' || you?.duel === 'ignored') fx(state, { love: -4, auct: you.duel === 'fled' ? -2 : -1 });
+  // and so is what he does to men on their knees
+  if (you?.slain) { leanTo(state, { mercy: you.slain > 2 ? -2 : -1 }); fx(state, { auct: -1 - (you.slain > 2 ? 1 : 0), love: you.slain > 2 ? 1 : 0 }); if (you.slain > 2) record(state, `Kills ${you.slain} men at ${where} who had put down their swords.`, 'bad'); }
   if (you?.fell) c.hurt = state.turn;
   for (const m of c.retinue) if (COMPANIONS[m.id].fights && !m.leads && you) { m.battles++; const k = you.mates?.[m.id]; if (k) { m.kills += k.kills || 0; if (k.fell) { if (rand(state) < 0.3) (c.slain ??= []).push(m.id); else m.hurt = 2; } else m.loyal = clamp(m.loyal + 1, 0, 100); } }
   bury(state);

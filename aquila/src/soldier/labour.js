@@ -94,6 +94,27 @@ export function labourClips(rig, all) {
     const a = u * Math.PI * 2;
     brace(o, 0.06, -0.04, ankle, 0.2, 0.24); lean('spine_01', 0.24 + 0.05 * Math.sin(a)); lean('neck_01', -0.14); hands(o, 1.0 + 0.1 * Math.cos(a), 0.45 + 0.1 * Math.sin(a), 0.17);
   }, { duration: 1.1 });
+  // he has thrown down his arms: on both knees, hands behind his head; and after a while on his heels, head down, hands on his thighs
+  const kneel = (o, drop, back) => {
+    const hip = worldP(B('pelvis')).add(new V3(0, -drop, -back));
+    B('pelvis').position.copy(B('pelvis').parent.worldToLocal(hip)); rig.scene.updateMatrixWorld(true);
+    for (const [s, k] of [['l', 1], ['r', -1]]) limb('thigh_' + s, 'calf_' + s, 'foot_' + s, new V3(o.x + k * 0.13, o.y + 0.1, o.z - 0.4), new V3(k * 0.12, -0.7, 1), rotX(1.15));
+  };
+  over('yield', free, ['spine_01', 'neck_01', ...LEGS, ...BOTH], (u, o) => {
+    const s = Math.sin(u * Math.PI * 2);
+    kneel(o, 0.46, 0.02); lean('spine_01', 0.1 + 0.02 * s); lean('neck_01', 0.16);
+const h = worldP(B('Head')); // hands behind his head, elbows out
+    for (const [k, sd] of [[1, 'l'], [-1, 'r']]) {
+      const at = new V3(h.x + k * 0.075, h.y + 0.085, h.z - 0.14); limb(...arm(sd), at, new V3(k, 0.05, 0.12));
+      const y = new V3(-k, 0.35, -0.25).normalize(), z = new V3(0, 1, 0.3); z.addScaledVector(y, -y.dot(z)).normalize();
+      setWorld(B('hand_' + sd), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)));
+    }
+  }, { duration: 3 });
+  over('yieldLow', free, ['spine_01', 'neck_01', ...LEGS, ...BOTH], (u, o) => {
+    const s = Math.sin(u * Math.PI * 2);
+    kneel(o, 0.62, 0.2); lean('spine_01', 0.3 + 0.03 * s); lean('neck_01', 0.42);
+    for (const [k, sd] of [[1, 'l'], [-1, 'r']]) limb(...arm(sd), new V3(o.x + k * 0.15, o.y + 0.52, o.z + 0.16), new V3(k * 0.9, -0.2, -0.6));
+  }, { duration: 3.6 });
   // the enemy is running: blade (or fist) thrown up, twice to the breath, chest out and head back
   const cheer = (u, o) => {
     const s = 0.5 - 0.5 * Math.cos(u * Math.PI * 4), side = Math.sin(u * Math.PI * 2);

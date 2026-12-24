@@ -240,6 +240,7 @@ Then open the printed address. Other commands:
 | `npm run spoils` | Checks battle honours and prisoners in the campaign rules |
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
+| `npm run pursuit` | Checks surrender and the chase: that it ends, what it brings in, and that nobody else harms a man on his knees |
 | `npm run breather` | Checks the pauses in a fight: that the lines part, rest, hold where told to, and go in again |
 | `npm run speech` | Checks what each speech before a battle does, and the promise kept and broken |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
@@ -516,6 +517,17 @@ goes home with some troops and not with others. “Follow me” is a promise, to
 against him if he does not. The same speech twice running is worth less, and their commander, if they have one, answers it.
 A click cuts it short. Saying nothing changes nothing.
 
+## Surrender, and the chase
+
+A man who is running may throw down his arms and kneel when somebody catches him (`src/battle/pursuit.js`), on either side. He is out of it:
+nobody touches him but the player, who can, and is thought the worse of for it by the enemy (who are slower to kneel after that) and in Rome.
+
+When the last of the enemy breaks in the open, the day goes on for up to fifty seconds. Horse that were charging go after them by themselves,
+4 sends everybody, 1 calls them back, and Enter ends it. Those on their knees are the prisoners the campaign asks about afterwards, along
+with some of the wounded. In trials, letting them run took 3 to 8 in a hundred of the men the enemy began with, and sending everybody
+about 25, with correspondingly fewer going home to fight again. There is no chase from a wall or after a storm, and battles the computer settles
+count prisoners as they always did.
+
 ## Known limits
 
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
@@ -558,6 +570,7 @@ A click cuts it short. Saying nothing changes nothing.
   a town is holding its province. The borders are the game's own, not a map of 280 BC.
 - A power's plans take a general's stars into account, not his traits.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
+- Prisoners kneel where they were caught: nobody ties them up or stands over them, and the enemy's commander and riders never give themselves up. If you lose, the enemy does not chase you.
 - Single combat: only in the open, only before the lines meet, only against an army that has a commander, and once in a battle. Nobody interferes, on either side,
   and there is no yielding: one of you dies, or you break it off, or the heralds part you after two and a half minutes.
 - Every man has the same body, broader or sparer and up to six in a hundred taller or shorter, whatever his troop type, and his hands are closed for good: fingers do not open to let go of a thing.

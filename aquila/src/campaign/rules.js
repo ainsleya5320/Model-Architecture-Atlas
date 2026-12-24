@@ -1145,7 +1145,7 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
     if (mine && theirs > (T.most?.n || 0)) T.most = { n: theirs, where: isTown(to) ? `at ${name}` : `on ${name}`, turn: state.turn, foe: att ? ctx.defender : ctx.attacker };
   }
   // men who threw down their arms, when it is the player who has to feed them
-  const beaten = won ? ctx.defender : ctx.attacker, victor = won ? ctx.attacker : ctx.defender, taken = Math.round((won ? res.defLost : res.attLost) * 0.3);
+  const beaten = won ? ctx.defender : ctx.attacker, victor = won ? ctx.attacker : ctx.defender, taken = outcome.taken ?? Math.round((won ? res.defLost : res.attLost) * 0.3); // (counted on the field, if the player was there)
   if (victor === PLAYER && taken >= 15) res.prisoners = { from: beaten, n: taken };
   const tone = (good, bad) => (good === PLAYER ? 'good' : bad === PLAYER ? 'bad' : '');
   const A = ctx.attArmy === undefined ? null : armyById(state, ctx.attArmy), D = ctx.defArmy === undefined ? null : armyById(state, ctx.defArmy);

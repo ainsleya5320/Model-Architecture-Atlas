@@ -27,8 +27,8 @@ export const LOOSE_CLOTH = `
     vec3 d = -fwd * pace * (0.72 + 0.22 * beat) + vec3(wind.x, 0.0, wind.y) * gust * (1.0 - 0.7 * pace) + vec3(fwd.z, 0.0, -fwd.x) * side * (0.1 + 0.2 * pace);
     d *= w * 0.25; d.y += dot(d, d) * 1.6 + w * w * 0.05 * pace * (beat + 0.6); return d;
   }`;
-/** Shrinks away the gear a man is not using: `stow` is 1 with his sword sheathed (or his spear gone), 2 with his shield slung, 3 with both; 4 more with a spearman's sword drawn. */
-export const STOWED = (stow) => `(held < 0.5 ? 1.0 : held < 1.5 ? step(mod(${stow}, 2.0), 0.5) : held < 2.5 ? step(mod(${stow}, 4.0), 1.5) : held < 3.5 ? step(0.5, mod(${stow}, 2.0)) : held < 4.5 ? step(1.5, mod(${stow}, 4.0)) : held < 5.5 ? step(3.5, ${stow}) : step(${stow}, 3.5))`;
+/** Shrinks away the gear a man is not using: `stow` is 1 with his sword sheathed (or his spear gone), 2 with his shield slung, 3 with both; 4 more with a spearman's sword drawn. 10: he has thrown it all down; 20: nothing but what he threw down. */
+export const STOWED = (stow) => `(${stow} > 15.0 ? step(0.5, held) * step(held, 2.5) : ${stow} > 8.0 ? step(held, 0.5) : held < 0.5 ? 1.0 : held < 1.5 ? step(mod(${stow}, 2.0), 0.5) : held < 2.5 ? step(mod(${stow}, 4.0), 1.5) : held < 3.5 ? step(0.5, mod(${stow}, 2.0)) : held < 4.5 ? step(1.5, mod(${stow}, 4.0)) : held < 5.5 ? step(3.5, ${stow}) : step(${stow}, 3.5))`;
 
 // smooth random blotches in space, 0..1
 const SOIL = `

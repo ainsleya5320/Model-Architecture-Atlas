@@ -155,3 +155,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #caption[hidden] { display: none; } #caption.on { animation: said 0.5s ease-out; } @keyframes said { from { opacity: 0; } }
 #hud.talk > * { visibility: hidden; }
 #words ~ #begin { margin-top: 0; } .card:has(#words) #helpbox { max-height: calc(96vh - 430px); }
+
+#chase { position: absolute; left: 50%; bottom: 198px; transform: translateX(-50%); padding: 7px 20px 8px; text-align: center; white-space: nowrap; font: 17px/1.3 Georgia, 'Times New Roman', serif; color: #e9dcc0; background: rgba(16, 13, 10, 0.72); border: 1px solid rgba(201, 162, 90, 0.45); }
+#chase b { color: #d9b061; font-weight: 400; font-size: 21px; }
+#chase small { display: block; font-size: 13.5px; color: #c0b190; }
+#chase[hidden] { display: none; }
+.card.report #helpbox { display: none; }

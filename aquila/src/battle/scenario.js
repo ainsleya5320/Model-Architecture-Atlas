@@ -121,9 +121,13 @@ export function bestUnit(b) {
 export function battleOutcome(b) {
   const won = b.result === 'victory';
   const tally = (team, winner) => b.units.filter((u) => u.team === team && !u.mates).map((u) => {
-    const standing = u.agents.filter((a) => !a.dead).length, fallen = u.start - standing;
-    const kept = winner ? standing + fallen * 0.3 : standing * (b.withdrawn ? 0.85 : 0.65);
+    const standing = u.agents.filter((a) => !a.dead).length, fallen = u.start - standing, taken = winner ? 0 : u.agents.filter((a) => a.yielded).length;
+    // the beaten: most of those who got clear find their way home, and more of them if they were chased and still got clear
+    // than if nobody has looked (see pursuit.js); a few of those on their knees slip away in the dark
+    const kept = winner ? standing + fallen * 0.3 : (standing - taken) * (b.withdrawn ? 0.85 : b.pursuit.on ? 0.85 : 0.65) + (b.pursuit.on ? 0 : taken * 0.35);
     return { ref: u.ref, men: Math.max(0, Math.round(kept * b.scale)), start: Math.round(u.start * b.scale) };
   });
-  return { won, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, ownChief: !!b.chief?.dead && b.chief.slayer === b.player, duel: b.duel.outcome, fair: b.duel.fair, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mates: Object.fromEntries((b.units.find((u) => u.mates)?.agents || []).map((a) => [a.mate, { kills: a.kills, fell: !!a.dead }])), mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
+  // prisoners: those who gave themselves up, and the wounded who could be picked up
+  const foes = b.units.filter((u) => u.team === TEAM.GAUL && !u.mates), taken = won ? Math.round(foes.reduce((n, u) => n + u.agents.filter((a) => a.yielded).length + u.agents.filter((a) => a.dead).length * 0.12, 0) * (b.scale || 1)) : 0;
+  return { won, taken, slain: b.pursuit.slain, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, ownChief: !!b.chief?.dead && b.chief.slayer === b.player, duel: b.duel.outcome, fair: b.duel.fair, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mates: Object.fromEntries((b.units.find((u) => u.mates)?.agents || []).map((a) => [a.mate, { kills: a.kills, fell: !!a.dead }])), mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
 }

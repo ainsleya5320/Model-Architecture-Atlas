@@ -48,6 +48,8 @@ function uneven(p, id) {
 const FAIR = new Set(['claudia', 'chelidon', 'cornelia', 'vibia', 'aelia', 'felix']);
 let eyePack; const eyesAt = (p) => { const q = worn(p, (eyePack ??= readPack('proxies/eyes_low-poly.pack'))), c = [0, 0, 0]; for (let i = 0; i < q.length; i += 3) for (let k = 0; k < 3; k++) c[k] += q[i + k] / (q.length / 3); return c; };
 /** Everybody: his shape; skin (see SKINS), hair and its colour, brows (1 to 12), eyes. */
+/** The same with a child's bones: so much of the way back from grown up. */
+function child(p, sex, much) { const k = `macrodetails/caucasian-${sex}-young`; p.mix[`macrodetails/caucasian-${sex}-child`] = p.mix[k] * much; p.mix[k] *= 1 - much; return p; }
 const PEOPLE = {
   // the great men, and Claudia
   corvinus: P('m', 0.55, -0.45, -0.2, { oval: 0.4, long: 0.5, hollow: 0.8, bone: 0.5, hump: 0.7, nose: 0.5, noseLong: 0.4, mouth: -0.2, lipUp: -0.6, lipLow: -0.4, smile: -0.5, browY: -0.4, lines: 0.6, chin: 0.2, aged: 0.4 }, { rest: 'proud', skin: 'mid', hair: 'crop', tint: '#4a453f', brows: 2, eyes: 'grey' }),
@@ -73,8 +75,8 @@ const PEOPLE = {
   cornelia: P('f', 0.05, -0.15, 0, { oval: 0.7, eye: 0.4, greek: 0.5, noseLong: 0.1, browY: 0.2, lipUp: 0.1, bone: 0.3, chinWide: -0.2, neck: -0.3 }, { rest: 'open', skin: 'fyoung', hair: 'tail', tint: '#3a2417', brows: 6, eyes: 'blue' }),
   vibia: P('f', 0.15, 0.1, 0.1, { wedge: 0.3, broad: 0.1, bone: 0.4, chin: 0.3, hump: 0.2, nose: 0.2, browA: 0.3, lipLow: 0.2, smile: -0.1, eye: 0.2 }, { rest: 'keen', skin: 'fyoung2', hair: 'knot', tint: '#7d5230', brows: 6, eyes: 'green' }),
   aelia: P('f', 0, 0.15, 0, { round: 0.4, cheek: 0.3, eye: 0.5, eyeOpen: 0.3, tip: 0.4, nose: -0.2, smile: 0.7, mouth: 0.3, lipLow: 0.5, lipUp: 0.3 }, { rest: 'warm', skin: 'fyoung', hair: 'tail', tint: '#251a14', brows: 10, eyes: 'brown' }),
-  boy: P('m', 0, -0.6, -1, { browY: 0.5, browZ: -0.7, round: 0.25, eye: 0.9, eyeOpen: 0.3, nose: -0.8, noseLong: -0.6, tip: 0.6, chin: -0.5, jaw: -0.8, chinWide: -0.8, cheek: 0.3, mouth: -0.3, neck: -0.9 }, { rest: 'warm', skin: 'young', hair: 'waves', tint: '#5a4028', brows: 3, eyes: 'brown' }),
-  girl: P('f', 0, 0, -0.6, { round: 0.6, eye: 0.7, eyeOpen: 0.1, nose: -0.7, noseLong: -0.6, tip: 0.6, chin: -0.5, jaw: -0.6, chinWide: -0.4, cheek: 0.7, mouth: -0.3, neck: -0.5 }, { rest: 'warm', skin: 'fyoung', hair: 'tail', tint: '#4a2f1e', brows: 6, eyes: 'brown' }),
+  boy: child(P('m', 0, -0.2, -0.5, { browY: 0.3, round: 0.2, eye: 0.35, eyeOpen: 0.25, nose: -0.3, noseLong: -0.2, tip: 0.3, chinWide: -0.3, cheek: 0.2, neck: -0.3 }, { rest: 'warm', skin: 'young', hair: 'waves', tint: '#5a4028', brows: 3, eyes: 'brown' }), 'male', 0.75),
+  girl: child(P('f', 0, 0, -0.4, { round: 0.2, eye: 0.15, eyeOpen: 0.2, nose: -0.2, noseLong: -0.2, tip: 0.3, cheek: 0.2, lipLow: 0.2 }, { rest: 'warm', skin: 'fyoung', hair: 'tail', tint: '#4a2f1e', brows: 6, eyes: 'brown' }), 'female', 0.7),
   // the faces the player can choose
   hero0: P('m', 0.05, 0, 0.5, { oval: 0.3, jaw: 0.4, chin: 0.3, hump: 0.3, nose: 0.3, bone: 0.3, browY: -0.1 }, { rest: 'keen', skin: 'young', hair: 'waves', tint: '#2f2219', brows: 1, eyes: 'brown' }),
   hero1: P('m', 0.05, -0.2, 0.4, { long: 0.4, bone: 0.6, hollow: 0.4, nose: 0.5, noseLong: 0.3, hump: 0.4, lipUp: -0.1, browZ: 0.2 }, { rest: 'proud', skin: 'mid', hair: 'waves', tint: '#1c1613', brows: 11, eyes: 'grey' }),

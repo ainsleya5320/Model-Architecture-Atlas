@@ -23,6 +23,11 @@ The code in this folder was written for this project. It uses the following thir
 | "Grunts - Male Death and Pain" | Pompei2 (OpenGameArt) | CC0 1.0 | Death cries |
 | "Horse Gallop Loop" (`gallop_01`, from freesound.org/s/403026) | Alan McKinney (alanmcki); loop edit posted to OpenGameArt by AntumDeluge | Creative Commons Attribution 3.0 | Hooves. Changes: levelled and packed into `src/assets/sounds.mp3`. |
 | Campaign map painting (`src/assets/campaign_map.jpg`) | From the project owner's earlier prototype of this game, where it was embedded as generated art | Supplied by the project owner | Campaign map and menu backdrop. Resized; the borders painted into it were painted out (`tools/clean-map.py`). |
+| Portraits of forty invented people (in `src/assets/cast.bin`, as shapes and skins) | Made for this project with an image model (Nano Banana Pro, through Higgsfield) and fitted to the MakeHuman head by `tools/likeness/` | Made for the project owner under their Higgsfield plan | The faces of the career. They depict nobody. |
+| Music (`src/assets/music_*.mp3`) | Made for this project with ElevenLabs Music, through Higgsfield | As above | Menu, house, city, map and battle |
+| Spoken lines (`src/assets/narration.mp3`, part of `sounds.mp3`) | Made for this project with ElevenLabs voices, through Higgsfield. They are synthetic voices, not recordings of anybody | As above | Cut scenes, speeches and warnings |
+| Horses' voices and the murmur of a crowd (part of `sounds.mp3`, `murmur.mp3`) | Made for this project with Mirelo, through Higgsfield | As above | Horses; the Senate and the Forum |
+| MediaPipe Face Landmarker | Google | Apache 2.0 | A tool only: finds the points of a face in the portraits. Not part of the game |
 | three.js | three.js authors | MIT | Rendering |
 | meshoptimizer | Arseny Kapoulkine | MIT | Mesh simplification |
 

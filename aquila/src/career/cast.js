@@ -276,7 +276,7 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT
     let belly = null;
     for (const [name, part] of Object.entries(suit.parts)) {
       const key = D.suit + name + girth, made = K.made.get(key), g = made || clothGeometry(K, part, K.clothes.meta.scale, rig.boneIndex, girth); K.made.set(key, g); const inner = !!D.wrap && D.suit !== 'officer' && /^(tunic|skirt)$/.test(name); if (!made && D.suit === 'veil' && inner) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i), y = P.getY(i); if (z < 0.05 && y > 0.7) P.setXYZ(i, P.getX(i) * 0.97, y, z + 0.045 * Math.min(1, Math.max(0, -z - 0.03) / 0.05)); } }
-      if (!made && name === 'veil') { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > 1.55) P.setXYZ(i, P.getX(i) * 1.04, y + 0.014 * Math.min(1, (y - 1.55) / 0.08), P.getZ(i) - 0.008); } }
+      if (!made && name === 'veil') { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i), k = Math.max(0, Math.min(1, (y - 1.46) / 0.08)), e = k * k * (3 - 2 * k); if (k) P.setXYZ(i, P.getX(i) * (1 + 0.11 * e), y + 0.014 * Math.max(0, Math.min(1, (y - 1.55) / 0.08)), P.getZ(i) - 0.011 * e); } }
       if (!made && D.suit === 'toga' && name === 'tunic') { const F = g.attributes.aFold, P = g.attributes.position; for (let i = 0; i < F.count; i++) if (P.getX(i) > 0.02) F.setY(i, 999); } // (the stripe under the toga stays under it, however he moves)
       if (name === 'tunic') belly = g;
       const own = /^(tunic|skirt|sleeves)$/.test(name) && (/^(officer|palla|stola|veil|tunic|robe)$/.test(D.suit) || name === 'tunic') ? D.tunic : name === 'sash' ? [D.sash] : D.wrap || D.tunic, m = name === 'cuirass' ? bronzeMaterial(D.metal) : name === 'pins' ? bronzeMaterial('#d9ab55') : /^(kilt|pauldron)$/.test(name) ? leatherMaterial(D.leather) : clothMaterial(K, { color: own[0], stripe: own[1], lining: name === 'veil' ? 0.22 : 1, stars: name === 'tunic' ? 0 : D.stars || 0, rough: D.rough }); paint.push(m); add(g, m, sk).userData.inner = inner;
@@ -288,7 +288,7 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT
   if (D.armour) { // a soldier's harness from the battlefield, with this man's own head in it
     const g = buildSoldierGeometry(rig, D.armour, { def: { ...D.def, ...(D.bareheaded ? { helmet: null } : {}) }, headless: true }), m = makeSoldierMaterial(K.maps, { tints: D.tints }); const o = add(g, m); o.userData.soldier = true;
   }
-  const size = opts.size ?? (id === 'boy' ? 0.68 : id === 'girl' ? 0.66 : who.sex === 'f' ? 0.93 : 1); root.scale.setScalar(size); if (id === 'boy' || id === 'girl') bone('Head').scale.setScalar(1.22);
+  const size = opts.size ?? (id === 'boy' ? 0.68 : id === 'girl' ? 0.66 : who.sex === 'f' ? 0.93 : 1); root.scale.setScalar(size); const small = id === 'boy' || id === 'girl' ? { head: bone('Head'), at: bone('Head').position.clone().multiplyScalar(0.62) } : null; if (small) { root.scale.multiply(V(0.86, 1, 0.9)); small.head.scale.set(1.24 / 0.86, 1.24, 1.24 / 0.9); } // (a child: narrow, with a big head on a short neck)
 
   // ---------- life ----------
   const mixer = new THREE.AnimationMixer(body), seed = (count++ * 0.6180339) % 1; let now = null, blink = 1 + seed * 4, talk = 0, t = seed * 60, gaze = null; const mood = {}, want = {}, turn = { y: 0, x: 0 }, qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qe = new THREE.Quaternion(), rootQ = new THREE.Quaternion(), e = new THREE.Euler(), legs = ['thigh_l', 'thigh_r'].map(bone);
@@ -302,7 +302,7 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey, chin] = CUT
     look(p) { gaze = p; return person; },
     settle() { for (const k of MOODS) mood[k] = want[k] || 0; person.update(0.0001); person.update(0.4, true); return person; },
     update(dt, snap = false) {
-      t += dt; mixer.update(dt); if (hold && !person.free) for (const [b, q] of hold) b.quaternion.slerp(q, 0.94);
+      t += dt; mixer.update(dt); if (small) small.head.position.copy(small.at); if (hold && !person.free) for (const [b, q] of hold) b.quaternion.slerp(q, 0.94);
       if (person.close) legs.forEach((b, i) => { b.parent.getWorldQuaternion(qp); root.getWorldQuaternion(rootQ); qe.setFromAxisAngle(V(0, 0, 1).applyQuaternion(rootQ), (i ? 1 : -1) * person.close); const q = qe.multiply(b.getWorldQuaternion(qa)); b.quaternion.copy(qp.invert().multiply(q)); }); // the motions stand like fighting men: feet nearer together
       if (aside && !person.free && person.elbow) { aside.parent.getWorldQuaternion(qp); root.getWorldQuaternion(rootQ); qe.setFromAxisAngle(V(0, 0, 1).applyQuaternion(rootQ), -person.elbow); const q = qe.multiply(aside.getWorldQuaternion(qa)); aside.quaternion.copy(qp.invert().multiply(q)); aside.updateMatrixWorld(true); } // the hand that hangs is kept clear of the folds
       const k = snap ? 1 : 1 - Math.exp(-dt * 5); let wy = Math.sin(t * 0.31 + seed * 9) * 0.05, wx = Math.sin(t * 0.23 + seed * 5) * 0.025;

@@ -232,7 +232,7 @@ Then open the printed address. Other commands:
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Static site in `dist/` |
-| `npm run build:single` | One self-contained `dist-single/index.html` (about 13 MB) that runs when double-clicked |
+| `npm run build:single` | One self-contained `dist-single/index.html` (about 54 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run general` | Runs battles against the enemy general, by plan and by difficulty (`LEVEL=0`, `1` or `2`) |
 | `npm run fair` | Fights armies of equal campaign strength at a difficulty level, attacking or defending, and counts Rome's wins |
@@ -241,6 +241,7 @@ Then open the printed address. Other commands:
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run pursuit` | Checks surrender and the chase: that it ends, what it brings in, and that nobody else harms a man on his knees |
+| `npm run rearguard` | Checks what happens when the player loses: who comes after his men, what standing in the road is worth, and that heavy ground slows everybody |
 | `npm run breather` | Checks the pauses in a fight: that the lines part, rest, hold where told to, and go in again |
 | `npm run speech` | Checks what each speech before a battle does, and the promise kept and broken |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
@@ -351,7 +352,8 @@ falls, and in the campaign a general killed in battle stays dead.
 brings them back (`?tips` shows them in test runs).
 
 **Weather** varies with the season: fair, evening, overcast, mist, rain or snow. In winter snow lies in the north and in high country, deeper in some years than others. Mist cuts a bow's range by a fifth, which favours the attacker; in
-rain arrows stray and fire is slow to take. `src/world/weather.js` holds the numbers; `?weather=rain` picks one.
+rain arrows stray and fire is slow to take. Wet ground and lying snow are heavy going: nobody loses anything at a walk, but a man running is up to a
+fifth slower in deep snow and a horse at the gallop more than a quarter (`setWeather` in `sim.js`). `src/world/weather.js` holds the numbers; `?weather=rain` picks one.
 
 **Affairs of state** come up every few seasons: veterans who want their land, men for hire, a clerk with an
 enemy's plans to sell, a rival general who feels unappreciated. Each gives two or three ways out with the price
@@ -467,7 +469,7 @@ those in the new edit, add a line to `FACES` there, and raise `FACES` in `src/so
 the sheet grows. Which faces a people draws on is the `faces` list of its entry in `LOOKS`
 (`src/campaign/data.js`).
 
-The people of the career are made by `node tools/build-cast.mjs` (forty-two heads; their folds and wrinkles come from `tools/relief.mjs`) and `node tools/build-clothes.mjs`
+The people of the career are made by `node tools/build-cast.mjs` (forty-two heads, all but two of them fitted to portraits: see `tools/likeness/README.md`; their folds and wrinkles come from `tools/relief.mjs`) and `node tools/build-clothes.mjs`
 (togas, tunics, gowns and veils, hung on a body and left to fall by `tools/drape.mjs`), from the same package. Run
 `node tools/squeeze.mjs` after either; it packs the results about a third smaller and checks that nothing changed.
 `node tools/build-portraits.mjs faces` and `views` photograph their portraits and the pictures of places from the running game.
@@ -528,13 +530,26 @@ with some of the wounded. In trials, letting them run took 3 to 8 in a hundred o
 about 25, with correspondingly fewer going home to fight again. There is no chase from a wall or after a storm, and battles the computer settles
 count prisoners as they always did.
 
+When it is your army that has broken, and you are still on your feet, the enemy's horse (or the nearest of their foot) go after your men.
+You can leave them to it with Enter, or stand in the road: riders within 26 m would rather have you, up to six at a time; none of your
+own men give themselves up within 15 m of you; and every pursuer you cut down sends three others home. What is saved is saved in the
+campaign (`npm run rearguard`). On foot, a raised shield and your face to the horse now keep you on your feet, at a cost in wind, and nobody can
+ride you down again for three and a half seconds.
+
+## Sound
+
+Everything heard on the field comes from one recording, `src/assets/sounds.mp3`; `sounds.json` says where each sound begins. `src/game/audio.js` plays it. The
+music (`src/game/music.js`) has a piece each for the menu, the house, the city's darker business, the map and the field, and gives way to
+speech; it has its own slider under Settings. The cut scenes are read aloud (`src/game/narrator.js`, `narration.mp3`), and hold each picture until the line is finished.
+
 ## Known limits
 
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
   shining through a blade. The campaign map is a painted map and has none of the picture work above.
 
 - The people of the career share a small stock of faces: five men, two old men and three women stand in for every witness, client and
-  passer-by. Daughters all look alike, and nobody's face ages with the years. Women's hair is a shaped cap with locks only at the hairline.
+  passer-by. Daughters all look alike, and nobody's face ages with the years. The boy and the girl have no photographed
+  face, as everybody else has, and look plainer for it.
 - In a battle the player wears whichever of the soldiers' faces is nearest to the one he chose in his career, not that face itself, and
   his lips do not move when he speaks to his men. In the campaign of 280 BC he has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
   change, and the finer swords differ mostly at the hilt.
@@ -564,13 +579,13 @@ count prisoners as they always did.
   but do not share armies or time their marches to the season. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.
 - Late in a long campaign the powers still sit on a few thousand silver each. They hire freely when they are rich, and still end with more than they can use.
-- Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead; feet leave no prints in it, and it does not slow anyone down.
+- Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead; and feet leave no prints in it.
   Trees keep their leaves in winter. The campaign map loses its colour in winter but shows no snow.
 - The provinces are for show and for clicking: armies still move and fight from town to town and along the roads, and holding
   a town is holding its province. The borders are the game's own, not a map of 280 BC.
 - A power's plans take a general's stars into account, not his traits.
 - The Greek cities and Carthage share troop types, cavalry and bowmen included.
-- Prisoners kneel where they were caught: nobody ties them up or stands over them, and the enemy's commander and riders never give themselves up. If you lose, the enemy does not chase you.
+- Prisoners kneel where they were caught: nobody ties them up or stands over them, and the enemy's commander and riders never give themselves up. If you lose a storm or are killed, nobody is chased.
 - Single combat: only in the open, only before the lines meet, only against an army that has a commander, and once in a battle. Nobody interferes, on either side,
   and there is no yielding: one of you dies, or you break it off, or the heralds part you after two and a half minutes.
 - Every man has the same body, broader or sparer and up to six in a hundred taller or shorter, whatever his troop type, and his hands are closed for good: fingers do not open to let go of a thing.
@@ -580,12 +595,12 @@ count prisoners as they always did.
 - Skirts, crests, flags, manes and tails blow about by rule, from a man's speed and a light breeze (`LOOSE_CLOTH` in `material.js`): they do not touch
   anything, so a flag can pass through its pole. Trousers and sleeves do not swing. Hair is still made of flat locks.
 - On a bare-chested man the join between the scanned neck and the body shows at the throat from very close.
-- There is no music, and horses have no voice: only hooves.
 - A spearman draws his sword only when his spear is gone, not because the sword would serve him better.
 - A man draws his sword with a proper motion, standing or on the run, unless he has to strike first; but a second
   javelin appears in the fist once the first has gone. The player puts his sword away before the javelin comes up.
 - Houses are solid to men, horses and missiles, but nobody can go into one, and men have no plan for a street: they feel their way round.
-- No music, no horse voices (only hooves), and the sound has not been mixed by ear.
+- The voices, the music and the horses were made with audio models and packed by measured loudness: none of it has been mixed by ear. Only the
+  cut scenes, the speeches and a few warnings are spoken; scenes, debates and trials are read.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
 - Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and men do not leave footprints.

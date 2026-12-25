@@ -6,6 +6,7 @@
 // rear), directional attacks and blocks, javelins, archers, and cavalry that charges home, fights,
 // pulls out and comes again.
 
+import { Ground, GROUND } from './ground.js';
 import { Challenge } from './challenge.js';
 import { Breather } from './breather.js';
 import { Pursuit } from './pursuit.js';
@@ -128,6 +129,7 @@ export class Battle {
     this.cellHead = new Int32Array(GRID * GRID); this.next = new Int32Array(0);
     this.weather = WEATHER.fair; this.bowRange = BOW.range; this.heavy = { foot: 1, horse: 1, deep: 0 };
     this.town = null; // { side, front, gate, walled } when the battle is fought before a town
+    this.ground = null; // its slopes and its water, when there is anything to them
     this.rampart = null; // and its wall, when the town is being stormed (see rampart.js)
     this.home = -1; // the team whose town it is
     this.result = null; // 'victory' | 'defeat'
@@ -146,7 +148,7 @@ export class Battle {
   setTown(town) {
     this.town = town || null;
     this.rampart = town?.rampart || null;
-    this.houses = town?.houses?.length ? houseMap(town.houses) : null;
+    this.houses = town?.houses?.length ? houseMap(town.houses) : null; if (this.rampart) this.ground = null;
     this.home = town ? (town.side > 0 ? TEAM.GAUL : TEAM.ROME) : -1;
     const R = this.rampart;
     if (!R) return;
@@ -154,6 +156,8 @@ export class Battle {
     this.thrown = 0; this.inside = { n: 0, x: 0, d: 0 }; this.stormT = 0; this.gateT = 0;
     for (const a of this.agents) { a.in = this.depth(a.z) >= R.d0; a.y = this.surface(a.x, a.z); }
   }
+  /** From here on the slopes and the water of the field count (see ground.js). water: { depth(x, z) } or null. */
+  setGround(water) { this.ground = this.rampart ? null : new Ground(this, water); if (this.ground) { this.ground.step(1); this.general?.takeGround(); } }
   /** How far into the town a point lies, measured from the wall line (negative: outside). */
   depth(z) { return (z - this.town.front) * this.town.side; }
   /** The height a man stands at: the ground, or the walkway of a rampart. */
@@ -434,7 +438,7 @@ export class Battle {
   }
 
   /** Give the enemy a general with a mind of his own (not in a storm: a wall leaves him little to decide). */
-  lead() { if (!this.rampart) this.general = new General(this, TEAM.GAUL); }
+  lead() { if (!this.rampart) { this.general = new General(this, TEAM.GAUL); if (this.ground) this.general.takeGround(); } }
   /** How hard a fight the player asked for: 0 easy, 1 normal, 2 hard. Call before the first step. */
   /** The day's weather, as far as it matters to a fight: `range` and `spread` of bows, `fire`. See world/weather.js. */
   setWeather(w, lying = 0) { // (and wet ground or snow, which is heavy going: worst for horses and for a man running)
@@ -485,7 +489,7 @@ export class Battle {
     this.rebuildGrid();
     if (this.rampart) this.stormStep(dt);
     this.duel.step(dt);
-    this.breather.step(dt);
+    this.breather.step(dt); this.ground?.step(dt);
     this.speech.step();
     this.pursuit.step(dt);
     if (this.general && !this.duel.phase) this.general.step(dt);
@@ -639,6 +643,7 @@ export class Battle {
   moveAnchor(u, tx, tz, speed, dt) {
     const dx = tx - u.anchor.x, dz = tz - u.anchor.z, d = Math.hypot(dx, dz);
     if (d < 0.05) return;
+    if (this.ground) speed = this.ground.pace(u.anchor.x, u.anchor.z, dx / d, dz / d, speed, u.mounted);
     const k = Math.min(d, speed * dt) / d;
     u.anchor.x += dx * k; u.anchor.z += dz * k;
   }
@@ -668,7 +673,7 @@ export class Battle {
     const C = this.chief;
     if (C && u.team === C.team) { if (C.dead) m -= CHIEF.loss; else if (!C.routing && !C.gone && (C.x - u.cx) ** 2 + (C.z - u.cz) ** 2 < CHIEF.near ** 2) m += CHIEF.heart; }
     if (u.fury && this.melee && this.time - this.meleeStart < 25) m += 10; // the fury of the first rush
-    m += u.rally + (u.heart || 0);
+    m += u.rally + (u.heart || 0); if (this.ground) m += this.ground.heart(u);
     if (this.rampart && u.team !== this.home) {
       m -= THROWN.each * Math.max(0, this.thrown - THROWN.bear);
       if (u.team === TEAM.GAUL && !u.routed) { let left = 0, all = 0; for (const o of this.units) if (o.team === u.team) { all += o.start; if (!o.routed) left += o.alive; } if (left < all * THROWN.rest) m = 0; } // (the last few do not go on alone)
@@ -704,7 +709,7 @@ export class Battle {
   updateSoldier(a, dt) {
     const u = a.unit, st = a.st, L = u.lull, order = L ? 'breathe' : u.order;
     a.stateT += dt; a.cooldown -= dt; a.think -= dt; a.flanked = Math.max(0, a.flanked - dt);
-    if (a.state === 'idle') a.stamina = a.speed > 3.5 ? Math.max(Math.min(a.stamina, STAND.blown), a.stamina - STAND.run * dt) : Math.min(100, a.stamina + 7 * dt);
+    if (a.state === 'idle') a.stamina = a.speed > 3.5 ? Math.max(Math.min(a.stamina, STAND.blown), a.stamina - STAND.run * (this.ground ? this.ground.toil(a) : 1) * dt) : Math.min(100, a.stamina + 7 * dt);
 
     if (a.routing) return this.flee(a, dt);
     if (a.aloft) return this.tendGun(a, dt);
@@ -1431,6 +1436,7 @@ export class Battle {
     let dx = gx - a.x, dz = gz - a.z;
     const d = Math.hypot(dx, dz);
     let wantX = 0, wantZ = 0;
+    if (this.ground && d > arrive) maxSpeed = this.ground.pace(a.x, a.z, dx / d, dz / d, maxSpeed, false);
     if (d > arrive) { const sp = Math.min(maxSpeed, d * 3); wantX = (dx / d) * sp; wantZ = (dz / d) * sp; }
     // keep clear of neighbours
     const push = this.crowding(a);
@@ -1628,6 +1634,7 @@ export class Battle {
     if (side === 'flank' && b.unit && !b.unit.routed && b.unit.order !== 'charge' && !b.isPlayer) side = 'front';
     let blocked = false, parried = false, cost = KIND_GUARD_COST[a.kind];
     const charge = a.isPlayer ? a.charge ?? 1 : 1;
+    const above = this.ground ? this.ground.above(a, b) : 0, slip = this.ground ? this.ground.wet(b) : 0; // who has the better of the ground
 
     if (b.isPlayer) {
       if (b.state === 'guard' && side !== 'rear' && (side === 'front' || from < 1.6)) {
@@ -1636,7 +1643,7 @@ export class Battle {
         // A shield stops a blow from any side; meeting it from the right direction costs far less,
         // and doing so at the last moment turns it aside altogether.
         if (right && b.stateT < 0.4 + b.worth.parry) parried = true;
-        else cost *= (right ? 0.25 : 0.6) * b.worth.guard;
+        else cost *= (right ? 0.25 : 0.6) * b.worth.guard * (1 + 0.25 * above);
       }
     } else if (!b.routing && b.state !== 'stagger') {
       let chance = (b.st.guard + TUNE.guardBonus) * (0.5 + 0.5 * (b.stamina / 100));
@@ -1650,6 +1657,7 @@ export class Battle {
         a.stale = b.read === a.kind; b.read = a.kind;
       }
       if (a.kind === 'overhead') chance *= 0.9;
+      if (above || slip) chance = clamp(chance * (1 - GROUND.slip * slip) - GROUND.guard * above, 0, 0.95);
       if (a.st.cleave && a.kind !== 'bash') chance *= CLEAVE.guard;
       blocked = this.rand() < chance;
       if (blocked && this.rand() < 0.1) parried = true;
@@ -1681,6 +1689,7 @@ export class Battle {
     if (side === 'rear') dmg *= 1.5; else if (side === 'flank') dmg *= 1.2;
     if (a.sword) dmg *= SPEAR.side; else if (a.st.spear && !a.bearer && a.kind !== 'bash') { if (b.mounted) dmg *= SPEAR.horse; else if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < SPEAR.close ** 2) dmg *= SPEAR.cramped; }
     if (b.routing) dmg *= 1.4;
+    if (this.ground) dmg *= (1 + GROUND.blow * above) * (1 - GROUND.splash * this.ground.wet(a));
     if (b.climb > 0 && !b.span && !b.isPlayer) dmg *= TUNE.ladderHurt; else if (a.climb > 0 && !a.span && !a.isPlayer) dmg *= TUNE.ladderBlow; // the man above has the best of it
     if (b.champion) dmg *= b.champion.hurt; else if (a.champion) dmg *= a.champion.deals;
     if (a.isPlayer) dmg *= 2.6 * a.worth.dmg; // the player's blows are worth two or three of anyone else's
@@ -1721,7 +1730,7 @@ export class Battle {
     if (u.kept || u.away || u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || (u.order === 'go' && u.dest.run)) return;
     // men standing to receive a charge hold their throw until it can hardly miss
     const rush = (u.order === 'hold' || u.order === 'wall') && enemy.order === 'charge';
-    if (dist > (rush ? STAND.volley : MISSILE.range + 4) || dist < MISSILE.min + (rush ? 0 : 3)) return;
+    if (dist > (rush ? STAND.volley : MISSILE.range + 4 + (this.ground?.reach({ x: u.cx, z: u.cz }, enemy.cx, enemy.cz) || 0)) || dist < MISSILE.min + (rush ? 0 : 3)) return;
     let any = false;
     for (const a of u.agents) if (!a.dead && !a.routing && a.ammo > 0 && a.state === 'idle') { a.throwAt = this.time + this.rand() * 1.1; a.throwFoe = enemy; any = true; }
     u.volleyWait = any ? 4.5 + this.rand() : 1e9;
@@ -1732,7 +1741,7 @@ export class Battle {
     // pick a man in the enemy unit, the nearer ones more likely
     let aim = null, bd = 1e9;
     for (let i = 0; i < 4; i++) { const b = foe.agents[Math.floor(this.rand() * foe.agents.length)]; if (b.dead || b.gone) continue; const d = (b.x - a.x) ** 2 + (b.z - a.z) ** 2; if (d < bd) { bd = d; aim = b; } }
-    if (!aim || bd > (MISSILE.range + 2) ** 2 || bd < MISSILE.min ** 2) return;
+    if (!aim || bd > (MISSILE.range + 2 + (this.ground?.reach(a, aim.x, aim.z) || 0)) ** 2 || bd < MISSILE.min ** 2) return;
     a.aim = aim; a.ammo--;
     a.state = 'attack'; a.kind = 'throw'; a.stateT = 0; a.struck = a.stopped = false; a.rate = 0.95 + this.rand() * 0.15; a.victim = null;
     this.setAnim(a, 'throw', 0);
@@ -1768,7 +1777,7 @@ export class Battle {
     if (!u.kept && !u.engaged && u.order !== 'charge' && u.order !== 'follow' && u.order !== 'go') for (const e of this.units) {
       if (e.team === u.team || e.routed || e.alive === 0) continue;
       const d = Math.hypot(e.cx - u.cx, e.cz - u.cz);
-      if (d > this.bowRange || d < BOW.min) continue;
+      if (d > this.bowRange + (this.ground?.reach({ x: u.cx, z: u.cz }, e.cx, e.cz, true) || 0) || d < BOW.min) continue;
       const score = d + (e.engaged ? 200 : 0) - (e === u.prey ? 1000 : 0);
       if (score < bd) { bd = score; best = e; }
     }
@@ -1788,7 +1797,7 @@ export class Battle {
     }
     if (!aim) { a.cooldown = 0.5; return; }
     const d2 = (aim.x - a.x) ** 2 + (aim.z - a.z) ** 2;
-    if (d2 > (this.bowRange + 6) ** 2 || d2 < BOW.min ** 2) { a.cooldown = 0.5; return; }
+    if (d2 > (this.bowRange + 6 + (this.ground?.reach(a, aim.x, aim.z, true) || 0)) ** 2 || d2 < BOW.min ** 2) { a.cooldown = 0.5; return; }
     a.aim = aim; a.arrows--;
     a.state = 'attack'; a.kind = 'shoot'; a.stateT = 0; a.struck = a.stopped = false; a.rate = 0.9 + this.rand() * 0.25; a.victim = null;
     this.setAnim(a, 'shoot', 0);
@@ -2023,6 +2032,7 @@ export class Battle {
     if (this.heavy.deep) maxSpeed = this.going(maxSpeed, true);
     const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
     let want = 0, heading = face;
+    if (this.ground) maxSpeed = this.ground.pace(a.x, a.z, Math.sin(a.yaw), Math.cos(a.yaw), maxSpeed, true);
     if (d > arrive) { heading = Math.atan2(dx, dz); want = Math.min(maxSpeed, Math.max(1.4, d * 1.1)); }
     const off = wrap(heading - a.yaw);
     if (Math.abs(off) > 0.8) want = Math.min(want, 3.2); // collect before a tight turn
@@ -2089,7 +2099,7 @@ export class Battle {
 
   /** A horse at speed bowls over whoever is in front of it, unless they are braced to receive it. */
   rideDown(a) {
-    const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), power = clamp(a.speed / 9, 0.4, 1.15);
+    const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), power = clamp(a.speed / 9, 0.4, 1.15) * (this.ground ? this.ground.weight(a) : 1);
     this.near(a.x + fx * 1.15, a.z + fz * 1.15, 1.0, (b) => {
       if (b.team === a.team || b.dead || b.yielded || this.time - b.bumped < (b.isPlayer ? 3.6 : 1.2) || a.speed < 4.2) return; // (the player is given the time to get up and look round)
       b.bumped = this.time; const pace = a.speed;
@@ -2180,7 +2190,7 @@ export class Battle {
       p.stamina = Math.min(100, p.stamina + 5 * w.breath * dt);
       if (bash) this.playerBash(p); else if (!I.block) p.state = 'idle';
     } else {
-      p.stamina = Math.min(100, p.stamina + (I.sprint && p.speed > 3 ? -9 : 11 * w.breath) * dt);
+      p.stamina = Math.min(100, p.stamina + (I.sprint && p.speed > 3 ? -9 * (this.ground ? this.ground.toil(p) : 1) : 11 * w.breath) * dt);
       if (bash && this.playerBash(p)) { /* (he is on his way) */ }
       else if (I.block) this.playerGuard(p);
       else if (I.throw && this.potMark(p, I.aim)) this.throwPot(p, this.potMark(p, I.aim));
@@ -2372,7 +2382,8 @@ export class Battle {
       p.rein = 0;
       if (Math.abs(p.speed) < 1.5 && (p.state === 'idle' || p.state === 'guard')) return this.unhorse(p, 'down');
     }
-    const want = stunned ? Math.min(p.rein, 3) : p.rein > 0 ? this.going(p.rein, true) : p.rein, hard = I.fwd < 0 || p.getDown;
+    let to = p.rein > 0 ? this.going(p.rein, true) : p.rein; if (this.ground && to > 0) to = this.ground.pace(p.x, p.z, Math.sin(p.yaw), Math.cos(p.yaw), to, true);
+    const want = stunned ? Math.min(p.rein, 3) : to, hard = I.fwd < 0 || p.getDown;
     const turn = (Math.abs(p.speed) > 7 ? 1.35 : Math.abs(p.speed) > 3 ? 2.1 : 2.8) * p.worth.turn * dt;
     p.yaw = wrap(p.yaw - I.turn * turn * (p.speed < -0.1 ? -1 : 1));
     const acc = (want > p.speed ? (p.speed < 0 ? 6 : 4.6) : hard ? 8.5 : 6) * dt;

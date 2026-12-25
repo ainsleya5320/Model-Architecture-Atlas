@@ -65,6 +65,13 @@ export class BattleAudio {
       for (let i = 0; i < rn.length; i++) rn[i] = (Math.random() - 0.5) * 0.16;
       for (let n = 0; n < 900; n++) { const at = Math.floor(Math.random() * (rn.length - 300)), lvl = 0.05 + 0.3 * Math.random() ** 4; for (let i = 0; i < 220; i++) rn[at + i] += (Math.random() - 0.5) * lvl * (1 - i / 220) ** 2; }
       this.rain = this.bed(rain, 6000);
+      // a stream: a soft rush, and bubbles that ring as they break, each a short falling note. Synthesised, and so is a footfall in it.
+      const brook = ctx.createBuffer(1, rate * 5, rate), bk = brook.getChannelData(0); v = 0;
+      for (let i = 0; i < bk.length; i++) { v = v * 0.8 + (Math.random() - 0.5) * 0.11; bk[i] = v * (0.75 + 0.25 * Math.sin((i / bk.length) * Math.PI * 14)); }
+      for (let n = 0; n < 210; n++) { const at = Math.floor(Math.random() * (bk.length - 4000)), len = 500 + Math.random() * 2600, f = 320 + 900 * Math.random() ** 2, lvl = 0.015 + 0.05 * Math.random() ** 2; for (let i = 0; i < len; i++) { const t = i / len; bk[at + i] += Math.sin((i / rate) * 6.283 * f * (1 + 0.5 * t)) * lvl * Math.sin(Math.PI * t) ** 2; } }
+      for (let i = 0; i < 3000; i++) { const t = i / 3000; bk[i] = bk[i] * t + bk[bk.length - 3000 + i] * (1 - t); }
+      this.brook = this.bed(brook, 3800); this.brook.src.loopEnd = (bk.length - 3000) / rate;
+      this.clips.splash = [0, 1, 2, 3].map(() => { const len = Math.floor(rate * (0.28 + Math.random() * 0.16)), b = ctx.createBuffer(1, len, rate), d = b.getChannelData(0); let w = 0; for (let i = 0; i < len; i++) { const t = i / len, k = 0.45 + 0.4 * t; w = w * k + (Math.random() - 0.5) * (1 - k); d[i] = w * 1.5 * Math.min(1, t * 25) * (1 - t) ** 2.2; } for (let n = 0; n < 5; n++) { const at = Math.floor(len * (0.25 + 0.45 * Math.random())), l = 500 + Math.random() * 900, f = 500 + Math.random() * 900; for (let i = 0; i < l && at + i < len; i++) d[at + i] += Math.sin((i / rate) * 6.283 * f * (1 + 0.6 * i / l)) * 0.07 * Math.sin(Math.PI * i / l); } return b; });
       this.wind.lp.disconnect(); this.wind.lp.connect(hp).connect(this.wind.gain);
       this.ready = true;
     } catch (err) { console.warn('sound unavailable', err); this.failed = true; }
@@ -82,6 +89,7 @@ export class BattleAudio {
     return this.muted;
   }
 
+  splash(x, z, k) { this.play('splash', x, z, 0.5 * k, { rate: 1.15 - 0.3 * k, gapMs: 45 }); }
   /** Play one clip of a group at a place on the field (or, with no place, in the listener's ear). */
   play(group, x, z, gain = 1, { rate = 1, delay = 0, gapMs = 30, must = false } = {}) {
     if (!this.ready || this.muted) return;
@@ -269,6 +277,7 @@ export class BattleAudio {
     const roar = playing && engaged ? Math.min(1, Math.sqrt(engaged / 160)) * (22 / (22 + d)) * 0.42 : 0;
     this.crowd.gain.gain.setTargetAtTime(roar, now, 0.6);
     this.rain.gain.gain.setTargetAtTime(battle.weather.rain * (playing ? 0.3 : 0.14), now, 0.8);
+    const S = battle.ground?.water?.at; this.brook.gain.gain.setTargetAtTime(S ? (playing ? 0.34 : 0.2) * (9 / (9 + Math.abs(this.lz - S.z))) : 0, now, 0.6);
     this.wind.gain.gain.setTargetAtTime(battle.weather.wind * (playing ? 0.16 : 0.08) * (1 + 0.5 * Math.sin(now * 0.37) * Math.sin(now * 0.11)), now, 0.5);
     let burn = 0;
     if (playing && battle.rampart) for (const E of battle.rampart.engines) if (E.burning) burn += Math.max(0.15, E.burnt ? 1 - (E.burn - 14) * 0.05 : Math.min(1, E.burn / 3)) * (14 / (14 + Math.hypot(E.x - this.lx, battle.town.front + battle.town.side * E.d - this.lz)));
@@ -322,6 +331,6 @@ export class BattleAudio {
   quiet() {
     if (!this.ready) return;
     const now = this.ctx.currentTime;
-    this.crowd.gain.gain.setTargetAtTime(0, now, 0.3); this.hooves.gain.gain.setTargetAtTime(0, now, 0.3); this.wind.gain.gain.setTargetAtTime(0, now, 0.3); this.rain.gain.gain.setTargetAtTime(0, now, 0.3);
+    this.crowd.gain.gain.setTargetAtTime(0, now, 0.3); this.hooves.gain.gain.setTargetAtTime(0, now, 0.3); this.wind.gain.gain.setTargetAtTime(0, now, 0.3); this.rain.gain.gain.setTargetAtTime(0, now, 0.3); this.brook.gain.gain.setTargetAtTime(0, now, 0.3);
   }
 }

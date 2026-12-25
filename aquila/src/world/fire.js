@@ -120,16 +120,22 @@ export class Dust {
     this.cloud = new Pool(1800, map, THREE.NormalBlending, 4, 0.9, { tone: this.tone });
     this.spray = new Pool(240, map, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.13, 0.008, 0.006), fall: 7 });
     this.chaff = new Pool(260, map, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.3, 0.2, 0.11), fall: 8 });
-    this.group = new THREE.Group(); this.group.add(this.cloud.points, this.spray.points, this.chaff.points);
+    this.drops = new Pool(700, map, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.55, 0.6, 0.6), fall: 8 });
+    this.group = new THREE.Group(); this.group.add(this.cloud.points, this.spray.points, this.chaff.points, this.drops.points);
   }
   /** The field's earth gives the dust its colour. */
-  clear(tint = [1, 1, 1]) { this.cloud.clear(); this.spray.clear(); this.chaff.clear(); this.tone.setRGB(0.66 * tint[0], 0.58 * tint[1], 0.45 * tint[2]); }
+  clear(tint = [1, 1, 1]) { this.cloud.clear(); this.spray.clear(); this.chaff.clear(); this.drops.clear(); this.tone.setRGB(0.66 * tint[0], 0.58 * tint[1], 0.45 * tint[2]); }
   /** One footfall's worth. k: 1 for a galloping horse, less for a man. (vx, vz) is how fast he was going. */
   kick(x, y, z, vx, vz, k) { this.cloud.add(x + R(0.35), y + 0.12, z + R(0.35), vx * 0.18 + R(0.4), 0.35 + Math.random() * 0.5 * k, vz * 0.18 + R(0.4), 1 + Math.random() * 1.6 * k, 0.35 * k + 0.12, 2.3 * k + 0.4, 0.22 + 0.4 * k); }
+  /** A foot or a hoof going through water: drops thrown up and forward, and the white of it round the leg. */
+  splash(x, y, z, vx, vz, k) {
+    for (let i = 0; i < 4 + 7 * k; i++) this.drops.add(x + R(0.3), y + 0.03, z + R(0.3), vx * (0.15 + Math.random() * 0.4) + R(1.6), 1 + Math.random() * 2.4 * (0.5 + k), vz * (0.15 + Math.random() * 0.4) + R(1.6), 0.4 + Math.random() * 0.35, 0.045 + Math.random() * 0.06, 0.05, 0.75);
+    this.drops.add(x + R(0.2), y + 0.04, z + R(0.2), R(0.2), 0.25, R(0.2), 0.35, 0.3 + 0.3 * k, 1.1, 0.3);
+  }
   /** Something heavy meeting the ground. */
   thud(x, y, z, k) { for (let i = 0; i < 5 * k; i++) this.cloud.add(x + R(0.5 * k), y + 0.1, z + R(0.5 * k), R(0.9), 0.3 + Math.random() * 0.5, R(0.9), 0.8 + Math.random(), 0.25, 1.5 * k, 0.3); }
   /** Splinters off a gate. `dz`: the way they fly. */
   splinters(x, y, z, dz, n) { for (let i = 0; i < n; i++) this.chaff.add(x + R(0.7), y + R(0.5), z, R(2.6), 0.5 + Math.random() * 3, dz * (0.5 + Math.random() * 3), 0.6 + Math.random() * 0.5, 0.05 + Math.random() * 0.08, 0.05, 1); this.thud(x, y - 0.4, z, 1.4); }
   wound(x, y, z, dx, dz, k) { for (let i = 0; i < 4 + 6 * k; i++) this.spray.add(x + R(0.08), y + R(0.12), z + R(0.08), dx * (0.6 + Math.random() * 1.6) + R(0.8), 0.4 + Math.random() * 1.5, dz * (0.6 + Math.random() * 1.6) + R(0.8), 0.3 + Math.random() * 0.25, 0.05, 0.1 + 0.08 * k, 0.75); }
-  tick(dt, camera, height) { const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360)); this.cloud.tick(dt, s); this.spray.tick(dt, s); this.chaff.tick(dt, s); }
+  tick(dt, camera, height) { const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360)); this.cloud.tick(dt, s); this.spray.tick(dt, s); this.chaff.tick(dt, s); this.drops.tick(dt, s); }
 }

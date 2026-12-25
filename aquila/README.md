@@ -90,9 +90,16 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
 - **Battles** can be led in person on the 3D field or settled by your officers. Leading in person
   uses the units actually present, at their real strength and experience, and the survivors are
   written back to the campaign. The ground matches the country (meadow, downland, hillside, woodland
-  clearing or heath) and the town stands behind its defenders: an open village, a palisade or a stone
+  clearing, heath, a ridge, or the banks of a stream when the place is on one of the map's rivers) and the town stands behind its defenders: an open village, a palisade or a stone
   wall, according to what has been built. The fight is before the gate: walls make the defenders
   steadier, and beaten defenders run for it.
+- **The ground.** Men and horses slow down and tire going uphill, and a man standing higher than his enemy strikes
+  harder and is harder to hit. Bows and javelins carry further from above, a charge downhill hits harder, and
+  a unit takes heart from having the slope of its enemy. Water slows everybody, breaks a charge and spoils a
+  man's guard; the fords, where it runs white, are the places to cross. A ridge comes down to nothing at either end, so
+  it can be gone round. The plan in the corner shows the height (paler is higher, with a line for every metre and
+  a half), and with units picked out in the commander's view the pointer says how much higher or lower a place lies. An enemy
+  who waits to be attacked picks the best ground near him and stays on it; one who attacks thinks twice about coming straight at yours.
 - **Your own sword.** Blows chain: the next can follow about a third of a second after one lands, until your
   wind runs short, and a quick click is remembered. A blade that meets a shield springs back. On foot, Space
   barges the man in front with your shield and staggers him, unless he is on his guard and sets his feet; a man
@@ -242,6 +249,7 @@ Then open the printed address. Other commands:
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 118 MB) that runs when double-clicked |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run general` | Runs battles against the enemy general, by plan and by difficulty (`LEVEL=0`, `1` or `2`) |
+| `npm run ground` | Checks what slopes and water do, and fights matched armies on the flat, for a ridge and across a stream |
 | `npm run fair` | Fights armies of equal campaign strength at a difficulty level, attacking or defending, and counts Rome's wins |
 | `npm run levels` | Plays AI-only campaigns at each campaign difficulty and compares how Rome does |
 | `npm run spoils` | Checks battle honours and prisoners in the campaign rules |
@@ -419,7 +427,10 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
 | `src/render/chunks.js` | What all materials share: the second output (movement, share of sunlight), haze, the filmic curve and its inverse. |
 | `src/render/post.js` | From light to picture: shade, contact shadows, temporal anti-aliasing, motion blur, bloom, tone mapping. |
-| `src/world/world.js` | Terrain (five kinds, rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
+| `src/battle/ground.js` | What slopes, high ground and water do to pace, blows, charges, bowshot, breath and nerve. |
+| `src/world/shape.js` | The lie of the land for each kind of battlefield (seven), with nothing in it that draws, so that the rules can be tested. |
+| `src/world/water.js` | The stream: its water, ripples and fords. |
+| `src/world/world.js` | Terrain (rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
 | `src/soldier/labour.js`, `ik.js` | Work poses made in code: pushing an engine, swinging the ram, carrying a ladder, heaving one off, serving a bolt-thrower. |
 | `src/soldier/mirror.js` | Turns a clip left for right, so that two recorded falls make four. |
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
@@ -570,6 +581,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 
 ## Known limits
 
+- Slopes and water count in the open field only, not in a storm, and a battle settled by your officers takes no notice of them. A stream has no bridge, and nobody is swept away or drowned in it.
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
   shining through a blade. The campaign map has light and shadow but none of the rest of the picture work above.
 

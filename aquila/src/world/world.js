@@ -11,6 +11,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS } from '../assets.js';
 import { loadTownTextures, makeTown } from './town.js';
 import { makeRampart } from '../battle/rampart.js';
+import { F, TERRAINS, TOWN, fromStream, groundShape, layGround, rawHeight, sstep, vnoise, waterOver } from './shape.js';
+import { makeWater } from './water.js';
+
+export { TERRAINS };
 
 const TILE = 5; // metres per ground-texture repeat
 const SIZE = 900; // terrain edge length
@@ -18,56 +22,14 @@ const HAZE = new THREE.Color(0x9aa3b4);
 
 // ---------- deterministic noise ----------
 function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function hash2(ix, iz, seed) { let h = (ix * 374761393 + iz * 668265263 + seed * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-function vnoise(x, z, seed, period = 0) {
-  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
-  const w = (a) => (period ? ((a % period) + period) % period : a);
-  const a = hash2(w(ix), w(iz), seed), b = hash2(w(ix + 1), w(iz), seed), c = hash2(w(ix), w(iz + 1), seed), d = hash2(w(ix + 1), w(iz + 1), seed);
-  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
-}
 
-const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-/**
- * Kinds of ground a battle can be fought on. roll/fine: height of the swells in metres; slope: rise towards the
- * defender; dry/dirt: bias of the ground cover; tint: colour cast; copses: how close the woods come; fog: haze density.
- */
-export const TERRAINS = {
-  meadow: { label: 'open meadow', roll: 5, fine: 1.1, slope: 0, dry: 0, dirt: 0, tint: [1, 1, 1], copses: 0, fog: 0.0026 },
-  downs: { label: 'rolling downland', roll: 10, fine: 1.7, slope: 0, dry: 0.1, dirt: -0.03, tint: [1.05, 1, 0.92], copses: 0, fog: 0.0023 },
-  hillside: { label: 'a long hillside', roll: 3, fine: 0.9, slope: 0.07, dry: 0.04, dirt: 0, tint: [1.02, 1, 0.96], copses: 0, fog: 0.0025 },
-  woodland: { label: 'a clearing among the woods', roll: 4, fine: 1.4, slope: 0, dry: -0.12, dirt: 0.02, tint: [0.9, 1.0, 0.9], copses: 1, fog: 0.0036 },
-  heath: { label: 'a dry, open heath', roll: 2.4, fine: 0.8, slope: 0, dry: 0.3, dirt: 0.07, tint: [1.12, 1.0, 0.84], copses: 0, fog: 0.0021 },
-};
-// The field in use. `town` (when a battle is fought before one) = { side, front, half, depth, level, rise, walled, gate }.
 /** What the battle has done to the ground (see battle/marks.js): red, how far it is churned up; green, how far it is stained. */
 export const MARKS = (() => {
   const size = 512, data = new Uint8Array(size * size * 2), texture = new THREE.DataTexture(data, size, size, THREE.RGFormat);
   texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.unpackAlignment = 1; texture.needsUpdate = true;
   return { size, span: 284, data, texture }; // span: metres from edge to edge
 })();
-const F = { ...TERRAINS.meadow, kind: 'meadow', ox: 0, oz: 0, uphill: 1, town: null };
-const TOWN = { half: 108, depth: 74, rise: 0.075, gate: 3.6 };
 
-/** How far inside the town's footprint a point is: 0 outside, 1 within. */
-function townWeight(x, z) {
-  const t = F.town, d = (z - t.front) * t.side;
-  return sstep(-16, -2, d) * (1 - sstep(t.depth + 10, t.depth + 60, d)) * (1 - sstep(t.half + 8, t.half + 45, Math.abs(x)));
-}
-function rawHeight(x, z) {
-  const r = Math.hypot(x, z), X = x + F.ox, Z = z + F.oz;
-  const roll = (vnoise(X / 70, Z / 70, 11) - 0.5) * F.roll + (vnoise(X / 28, Z / 28, 23) - 0.5) * F.fine;
-  const far = Math.max(0, r - 170);
-  const ridge = far * far * 0.00032 * (0.3 + vnoise(X / 160, Z / 160, 5) * 1.4) + (far > 0 ? (vnoise(X / 45, Z / 45, 31) - 0.5) * Math.min(8, far * 0.05) : 0);
-  return roll + ridge + F.slope * 55 * Math.tanh(z / 55) * F.uphill;
-}
-/** The shape of the ground in metres. Gentle in the middle where the fighting happens, rising to ridges far out; a town stands on a levelled terrace. */
-function groundShape(x, z) {
-  let h = rawHeight(x, z);
-  if (F.town) { const w = townWeight(x, z); if (w > 0) h += (F.town.level + F.town.rise * Math.max(0, (z - F.town.front) * F.town.side) - h) * w; }
-  return h;
-}
 
 // The ground is drawn as a grid of triangles, finer towards the middle. Everything that stands on it must use the
 // height of those triangles, not of the smooth shape behind them, or grass and feet sink in where the two part.
@@ -114,7 +76,9 @@ export function coverAt(x, z) {
     const road = (1 - sstep(1.4, 3.4, Math.abs(x + (n1 - 0.5) * 9))) * sstep(-78, -50, d) * (d < 4 ? 1 : 0);
     dirt = Math.max(dirt, Math.min(1, Math.max(inside, road) * (0.5 + n2 * 0.75)));
   }
-  return { dry: sstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35 + F.dry), dirt };
+  let wet = 0;
+  if (F.stream) { const d = fromStream(x, z); wet = waterOver(x, z, heightAt(x, z)); dirt = Math.max(dirt, 1 - sstep(F.stream.half + 0.6, F.stream.half + 2.6 + n2 * 2, d)); }
+  return { dry: sstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35 + F.dry), dirt, wet };
 }
 
 async function loadTextures(urls) {
@@ -146,11 +110,11 @@ function makeTerrain(tex) {
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true; NOISE.value = noise;
   const mat = new THREE.MeshStandardMaterial({ map: tex.terrain_grass_col, normalMap: tex.terrain_grass_nor, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
   mat.normalScale.set(0.9, 0.9);
-  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tRough: { value: tex.terrain_rough }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
+  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tRough: { value: tex.terrain_rough }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uStream: { value: new THREE.Vector4() }, uBends: { value: new THREE.Vector4() }, uPhase: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms); sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET; sh.uniforms.uWind = WIND;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias; uniform vec3 uTint; uniform vec4 uTown; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT)
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
@@ -163,6 +127,12 @@ function makeTerrain(tex) {
           float road = (1.0 - smoothstep(1.4, 3.4, abs(wp.x + (n1 - 0.5) * 9.0))) * smoothstep(-78.0, -50.0, td) * step(td, 4.0);
           wDirt = max(wDirt, min(1.0, max(tIn, road) * (0.5 + n2 * 0.75)));
         }
+        float bank = 0.0;
+        if (uStream.w > 0.0) { // bare, wet earth and shingle along the water
+          vec2 wp = tuv * ${TILE.toFixed(1)};
+          float off = abs(wp.y - uStream.x - uBends.x * sin(wp.x * uBends.y + uPhase.x) - uBends.z * sin(wp.x * uBends.w + uPhase.y));
+          bank = 1.0 - smoothstep(uStream.y + 0.6, uStream.y + 2.6 + n2 * 2.0, off); wDirt = max(wDirt, bank);
+        }
         vec2 mk = texture2D(tMarks, tuv * ${(TILE / MARKS.span).toFixed(6)} + 0.5).rg;
         wDirt = max(wDirt, smoothstep(0.12, 0.85, mk.r * (0.5 + n2 * 1.1)) * 0.92);
         float wet = smoothstep(0.18, 0.7, mk.g * (0.55 + texture2D(tNoise, tuv * 0.9 + 0.2).r * 1.0));
@@ -171,7 +141,7 @@ function makeTerrain(tex) {
         vec3 cDry = mix(texture2D(tDry, tuv * 0.8).rgb, texture2D(tDry, tuv * 0.17 + 0.6).rgb, 0.45);
         vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
         vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * mix(vec3(0.6, 0.52, 0.41), vec3(0.5, 0.37, 0.24), smoothstep(0.03, 0.3, mk.r)), wDirt);
-        ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r) * uTint;
+        ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r) * uTint; ground *= 1.0 - 0.42 * bank;
         // snow lies in drifts, thin at their edges, is trodden to slush where men and horses have been and swept off the roads
         float fine = texture2D(tNoise, tuv * 0.7 + 0.4).g;
         float lying = drifted(uSnow, n1, n2, fine);
@@ -207,6 +177,7 @@ function makeTerrain(tex) {
     for (let i = 0; i < P.count; i++) P.setY(i, GROUND[i] = groundShape(P.getX(i), P.getZ(i)));
     P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
     uniforms.uBias.value.set(F.dry, F.dirt); uniforms.uTint.value.fromArray(F.tint);
+    const S = F.stream; if (S) { uniforms.uStream.value.set(S.z, S.half, S.level, 1); uniforms.uBends.value.set(S.bends[0][0], S.bends[0][1], S.bends[1][0], S.bends[1][1]); uniforms.uPhase.value.set(S.bends[0][2], S.bends[1][2]); } else uniforms.uStream.value.set(0, 0, 0, 0);
     const t = F.town; if (t) uniforms.uTown.value.set(t.front, t.side, t.half, t.depth); else uniforms.uTown.value.set(0, 0, 0, 0);
   };
   return mesh;
@@ -333,8 +304,8 @@ function makeGrass(count, radius) {
     const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * radius;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const cov = coverAt(x, z);
-    if (rnd() < cov.dirt * 0.95 + 0.05) continue;
-    const k = 0.7 + rnd() * 0.7;
+    if (cov.wet > 0 || rnd() < cov.dirt * 0.95 + 0.05) continue;
+    let k = 0.7 + rnd() * 0.7; if (F.stream && fromStream(x, z) < F.stream.half + 7) k *= 1.35; // (it grows rank by the water)
     p.set(x, heightAt(x, z) - 0.035 * k, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k, k * (0.6 + rnd() * 0.9), k);
     mesh.setMatrixAt(n, m.compose(p, q, s));
     const v = 0.75 + rnd() * 0.4;
@@ -389,6 +360,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   const terrain = makeTerrain(tex); scene.add(terrain);
   const grassMesh = makeGrass(grass, 110); scene.add(grassMesh);
   const trees = makeTrees(treeMaps, LOWTREES(grass), { F, heightAt, rng: mulberry, wind: WIND }); scene.add(trees);
+  const water = makeWater(WIND, NOISE, heightAt); scene.add(water);
   let town = null;
   /**
    * Lays out the ground for a battle. field = { terrain, seed, defender: +1 (the enemy holds the far side) | -1,
@@ -397,7 +369,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   function setField({ terrain: kind = 'meadow', seed = 0, defender = 1, town: settlement = null, storm = null, weather = 'fair', snow = 0 } = {}) {
     const rnd = mulberry(seed * 7919 + 17);
     let rampart = null;
-    Object.assign(F, TERRAINS[kind] || TERRAINS.meadow, { kind, ox: seed ? Math.floor(rnd() * 4000) : 0, oz: seed ? Math.floor(rnd() * 4000) : 0, uphill: defender, town: null });
+    layGround({ terrain: settlement && TERRAINS[kind]?.crest ? 'downs' : storm && TERRAINS[kind]?.water ? 'meadow' : kind, road: !!settlement, seed, defender }, rnd);
     if (settlement) {
       // (a town being stormed stands close: the fight is at its wall, not in front of it)
       const assault = storm && settlement.walls > 0, front = assault ? (defender > 0 ? 60 : -30) : defender > 0 ? 96 : -68;
@@ -407,7 +379,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     }
     SNOW.value = WEATHER[weather]?.snow ? Math.max(0.6, snow) : snow; F.snow = SNOW.value;
     setWeather(weather);
-    terrain.rebuild(); grassMesh.rebuild(); trees.rebuild();
+    terrain.rebuild(); water.rebuild(); grassMesh.rebuild(); trees.rebuild();
     if (town) { scene.remove(town); town.dispose(); town = null; }
     if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt, rampart }); scene.add(town);
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
@@ -462,5 +434,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     sun.target.updateMatrixWorld();
   }
   setField();
-  return { scene, front, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE, setField, field: F };
+  /** The water on the field, as the rules want to know it. */
+  const waterHere = () => (F.stream ? { depth: (x, z) => waterOver(x, z, heightAt(x, z)), level: F.stream.level, at: F.stream } : null);
+  return { scene, front, waterHere, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE, setField, field: F };
 }

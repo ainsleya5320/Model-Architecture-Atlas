@@ -34,10 +34,23 @@ export class General {
     return { me, him, d, fx: (him.x - me.x) / d, fz: (him.z - me.z) / d, across: (u) => (u.cx - him.x) * ((him.z - me.z) / d) - (u.cz - him.z) * ((him.x - me.x) / d) };
   }
 
+  /** An army that means to be attacked picks its place: a little forward or back, to have the slope in its favour or water in front of it. */
+  takeGround() {
+    const b = this.b, G = b.ground; if (!G || !b.enemyDefends || b.time > 0 || this.placed) return; this.placed = true;
+    const S = this.survey(), at = (d) => G.strength(S.me.x + S.fx * d, S.me.z + S.fz * d, S.fx, S.fz, 30); let best = 0, score = at(0) + 0.5;
+    for (let d = -18; d <= 14; d += 2) { const s = at(d) - Math.abs(d) * 0.02; if (s > score) { score = s; best = d; } }
+    if (best) for (const u of b.units) if (u.team === this.team) { u.anchor.x += S.fx * best; u.anchor.z += S.fz * best; u.cx += S.fx * best; u.cz += S.fz * best; for (const a of u.agents) { a.x += S.fx * best; a.z += S.fz * best; a.y = b.surface(a.x, a.z); } }
+    this.perch = at(best) > 1.4; const wet = [8, 12, 16, 20, 24].some((d) => G.depth(S.me.x + S.fx * (best + d), S.me.z + S.fz * (best + d)) > 0.2); this.moat = wet;
+  }
+
   choose() {
     const foot = this.of('foot').length, horse = this.of('horse').length, men = (list) => list.reduce((s, u) => s + u.alive, 0);
     const shots = men(this.of('bows')), theirs = men(this.foes.filter((u) => u.bow)), odds = men(this.own) / Math.max(1, men(this.foes));
     const w = this.b.enemyDefends ? { stand: 1 } : { press: odds > 1.6 ? 1.6 : 0.8, envelop: foot >= 3 ? 1.1 + 0.4 * (odds > 1.1) : 0, reserve: foot >= 3 ? 1 : 0, standoff: shots > 14 && shots >= theirs * 1.4 ? 1.6 : 0 };
+    if (this.b.ground && !this.b.enemyDefends) { // nobody cares to go straight up a hill, or through a river, at men who are ready for him
+      const S = this.survey(), hard = this.b.ground.strength(S.him.x, S.him.z, -S.fx, -S.fz, 25) > 1.6;
+      if (hard) { w.press *= 0.5; w.envelop *= 1.5; if (shots > 10) w.standoff = Math.max(w.standoff, 1.3); }
+    }
     let r = this.dice() * Object.values(w).reduce((s, v) => s + v, 0);
     for (const k in w) if ((r -= w[k]) <= 0) { this.plan = k; break; }
     this.plan ||= 'press';
@@ -87,9 +100,12 @@ export class General {
         if (u.spears) u.thrown = d < 24; // (with nothing to throw they stand with their points down until the last)
         const together = u.thrown && line.every((v) => v.thrown || v.order !== 'hold' || dist(v, this.nearest(v, foes)) > 40);
         if (u.order !== 'hold') continue;
+        if (this.perch) { // they have picked their ground, and stay on it till the enemy is under their feet
+          const wading = e.wading > 0.3; if (this.moat ? (d < 13 && (wading || d < 9)) || (wading && d < 17) : d < 14) this.tell(u, 'advance'); continue;
+        }
         if (rushed ? b.melee || d < 15 || together : !u.engaged && d < 40) this.tell(u, rushed ? 'charge' : 'advance');
       }
-      for (const u of line) if (u.order === 'hold' && b.melee && !u.engaged && (this.plan !== 'stand' || dist(u, this.nearest(u, foes)) > 32)) this.tell(u, 'advance');
+      for (const u of line) if (u.order === 'hold' && b.melee && !u.engaged && (this.plan !== 'stand' || dist(u, this.nearest(u, foes)) > 32) && (!this.perch || b.time - b.meleeStart > 12)) this.tell(u, 'advance');
       this.goRound(S); this.useReserve(S, line);
     }
     this.loose(foes); this.bowmen(foes, S); this.horsemen(foes, S);
@@ -98,7 +114,7 @@ export class General {
     this.phase = 'on'; this.t0 = this.b.time;
     const kept = new Set([...this.kept, ...this.wings.map((w) => w.u)]);
     const rushed = this.plan === 'stand' && this.foes.some((e) => e.group === 'foot' && (e.order === 'charge' || (e.order === 'go' && e.dest.run)));
-    for (const u of this.of('foot')) if (!kept.has(u)) { if (rushed) u.awake = true; else this.tell(u, 'advance'); }
+    for (const u of this.of('foot')) if (!kept.has(u)) { if (rushed || this.perch) u.awake = true; else this.tell(u, 'advance'); }
     for (const u of this.of('bows')) this.tell(u, 'advance');
   }
   /** Standing to arms, they turn to meet whoever is coming. */

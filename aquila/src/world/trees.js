@@ -1,5 +1,6 @@
 // Trees and scrub around the field. Each is a card turned to the camera, showing the photograph (of eight taken
 // round the real model, see tools/build-trees.mjs) nearest the side it is seen from, and lit by the field's own sun.
+import { fromStream } from './shape.js';
 import * as THREE from 'three';
 import { ASSETS } from '../assets.js';
 import { BOUNCE, SNOW } from './bounce.js';
@@ -84,7 +85,7 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind }) {
   group.rebuild = () => {
     const rnd = rng(4242 + F.ox), t = F.town;
     const inTown = (x, z, pad) => { if (!t) return false; const d = (z - t.front) * t.side; return d > -75 && d < t.depth + 18 + pad && Math.abs(x) < (d > -14 ? t.half + 14 + pad : 9 + pad); };
-    const clear = (x, z) => !(Math.abs(x) < 52 && z > -62 && z < 88) && !inTown(x, z, 0);
+    const clear = (x, z) => !(F.stream && fromStream(x, z) < F.stream.half + 3) && !(Math.abs(x) < 52 && z > -62 && z < 88) && !inTown(x, z, 0);
     const copses = [];
     for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = 130 + rnd() * 230; copses.push([Math.cos(a) * r, Math.sin(a) * r, 12 + rnd() * 40]); }
     // woodland: the trees close in on both flanks and behind

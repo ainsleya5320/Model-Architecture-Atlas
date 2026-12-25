@@ -189,9 +189,10 @@ export async function createStage() {
   function drawDust(dt) {
     if (dt > 0) for (const a of battle.agents) {
       if (a.gone || a.dead || a.climb > 0) continue;
-      const v = a.speed || 0; if (v < (a.mounted ? 3 : 2.6)) continue;
-      if (Math.random() > dt * (a.mounted ? 2.2 * v : 2.6)) continue;
+      const v = a.speed || 0; if (v < (a.mounted ? 3 : 2.6) && !(v > 0.7 && battle.ground?.w && battle.ground.depth(a.x, a.z) > 0.1)) continue;
+      if (Math.random() > dt * (a.mounted ? 2.2 * v : battle.ground?.w ? 3.6 : 2.6)) continue;
       if ((a.x - camera.position.x) ** 2 + (a.z - camera.position.z) ** 2 > 8100 || a.y > heightAt(a.x, a.z) + 1) continue;
+      const wet = battle.ground?.depth(a.x, a.z) || 0; if (wet > 0.06) { dust.splash(a.x, a.y + wet, a.z, Math.sin(a.yaw) * v, Math.cos(a.yaw) * v, a.mounted ? 1 : 0.45); if (Math.random() < 0.5) audio.splash(a.x, a.z, a.mounted ? 1 : 0.5); continue; }
       const c = coverAt(a.x, a.z); if (Math.random() > 0.5 + c.dirt * 0.5 + c.dry * 0.3) continue;
       const back = a.mounted ? 0.9 : 0.2; dust.kick(a.x - Math.sin(a.yaw) * back, a.y, a.z - Math.cos(a.yaw) * back, Math.sin(a.yaw) * v, Math.cos(a.yaw) * v, a.mounted ? 1 : 0.4);
     }
@@ -401,6 +402,7 @@ export async function createStage() {
           if (u && e.best[0] > 0) hud.say(`The men of ${u.name.replace(/^The /, "the ")} look at their feet.`, 'bad');
           if (e.id === 'front') hud.say('Now you have to do it. Two men, by your own hand.'); break; }
         case 'vow': hud.say(e.kept ? 'He said he would be in front, and there he is! The men take heart.' : 'You told them you would be in front. They have noticed that you are not.', e.kept ? 'good' : 'bad'); if (e.kept) gladden(TEAM.ROME, p.x, p.z, 30, 2.5); break;
+        case 'ground': { const [text, tone] = { above: ['We have the slope of them. Every blow of ours comes down, and every one of theirs up.', 'good'], below: ['They are above us, and our men are climbing to get at them. There may be a way round.', 'bad'], wading: ['Our men are in the water, and it drags at their legs and their shields.', 'bad'], caught: ['They are in the water! Hit them while they wade.', 'good'] }[e.id]; hud.say(text, tone); break; }
         case 'lull': if (battle.time - lullAt < 9) break; lullAt = battle.time; hud.say(lullSaid ? 'The lines draw apart.' : 'Both lines draw back, winded. They will go in again when they have their breath.'); lullSaid = true; break;
         case 'weigh': // the shouting begins; and he can see for himself who is the more blown
           for (const u of [...e.ours, ...e.theirs]) for (const a of u.agents) if (!a.dead && own(a.id + Math.floor(battle.time), 14) < 0.42) joyT[a.id] = Math.max(joyT[a.id], battle.time + 1 + 2.6 * own(a.id, 15));
@@ -750,7 +752,7 @@ export async function createStage() {
     if (AUTO && params.get('town')) { const [culture, walls, side] = params.get('town').split(','); field.town = { culture, walls: +walls }; field.defender = +side || 1; } // test: put a town on the field
     const town = world.setField(field);
     battle = options.build({ seed: seed++, heightAt, timing, town });
-    battle.setTown(town); battle.setWeather(WEATHER[world.field.weather], world.field.snow);
+    battle.setTown(town); battle.setGround(world.waterHere()); battle.setWeather(WEATHER[world.field.weather], world.field.snow);
     let hero = options.hero || newHero();
     if (params.get('hero')) { const [g, k = 0] = params.get('hero').split(','); hero = newHero(); SLOTS.forEach((s, i) => (hero.gear[s] = +(g[i] ?? g[0]))); for (const s in SKILLS) hero.skills[s] = +k; } // test: hero=33333,2 sword, shield, armour, helmet and horse, and a rank in every skill
     const mates = options.mates || (params.get('mates') ? params.get('mates').split(',').map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), skill: 3 })) : []); if (mates.length) battle.addMates(mates); // (test: mates=ferox,dagomar)

@@ -218,6 +218,9 @@ export class Command {
     if (box) Object.assign(this.box.style, { left: `${Math.min(P.x, this.px)}px`, top: `${Math.min(P.y, this.py)}px`, width: `${Math.abs(P.x - this.px)}px`, height: `${Math.abs(P.y - this.py)}px` });
     this.name.style.display = under ? '' : 'none';
     if (under) { this.name.style.transform = `translate(${this.px + 16}px, ${this.py + 18}px)`; this.name.textContent = `${under.name} · ${under.routed ? 'routing' : under.wavering ? 'wavering' : under.engaged ? 'fighting' : this.doing(under)}`; }
+    else if (sel.size && this.battle.ground) { // how the place pointed at lies, for the men who would be sent there
+      const g = this.press ? null : this.ground(this.px, this.py), text = g && this.lie(g, sel); if (text) { this.name.style.display = ''; this.name.style.transform = `translate(${this.px + 16}px, ${this.py + 18}px)`; this.name.textContent = text; }
+    }
     this.tip.innerHTML = this.deploying ? `<b>${sel.size ? this.calls([...sel]) : 'Draw up your army'}</b> ${sel.size ? 'Right-click where they should stand, or hold right and drag to draw their line, left to right.' : 'Click a unit, or drag a box round several.'} Nobody may stand beyond the dotted line. Press Enter when you are ready.`
       : sel.size && [...sel].every((u) => u.garrison)
       ? `<b>${this.calls([...sel])}</b> Right-click a stretch of the wall to man it, or the street behind to come down.`
@@ -225,6 +228,11 @@ export class Command {
       ? `<b>${this.calls([...sel])}</b> Right-click a place to march there (twice to run), an enemy to attack him. Hold right and drag to draw the line they form.`
       : 'Click a unit, or drag a box round several. Tab goes through your troops by kind.';
     this.el.querySelector('.time').textContent = this.deploying ? 'Before the battle' : this.paused ? 'Time stopped' : 'Time slowed';
+  }
+  lie(g, sel) {
+    const G = this.battle.ground; if (G.depth(g.x, g.z) > 0.1) return G.depth(g.x, g.z) > 0.45 ? 'Deep water' : 'A ford';
+    let y = 0, n = 0; for (const u of sel) { y += G.height(u.cx, u.cz); n++; } const d = G.height(g.x, g.z) - y / n;
+    return Math.abs(d) < 1 ? '' : `${Math.abs(d).toFixed(0)} m ${d > 0 ? 'higher' : 'lower'} than ${n > 1 ? 'they are' : 'they stand'}`;
   }
   doing(u) { return u.team !== TEAM.ROME ? 'enemy' : this.deploying && !u.prey && u.order === 'hold' ? 'will hold' : u.prey ? `at the ${u.prey.name.toLowerCase()}` : { go: 'on the march', hold: 'holding', wall: 'shields locked', follow: 'following you', advance: 'advancing', charge: 'charging' }[u.order]; }
 }

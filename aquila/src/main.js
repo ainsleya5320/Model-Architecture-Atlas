@@ -1,7 +1,8 @@
 // App shell: main menu, the campaign, and the hand-off to the 3D battlefield and back.
 import { starsIn } from './campaign/traits.js';
 import { WEATHER, weatherFor, snowAt, winterDay } from './world/weather.js';
-import { NAMES, FACTIONS, UNITS, LOOKS, hiredLook, QUIRKS, TOWNS, BUILDINGS, PLAYER, REBELS, the, isTown, nearestTown, nodeName } from './campaign/data.js';
+import { NAMES, FACTIONS, UNITS, LOOKS, hiredLook, QUIRKS, TOWNS, BUILDINGS, PLAYER, REBELS, the, isTown, nearestTown, nodeName, nodeXY } from './campaign/data.js';
+import { RIVERS } from './campaign/rivers.js';
 import * as R from './campaign/rules.js';
 import { setAge } from './campaign/data.js';
 import * as C from './career/career.js';
@@ -41,6 +42,11 @@ const worksFrom = (s) => { const kit = s.split(','); return { ram: +kit.includes
 const chance = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
 const terrainOf = (t) => (/Mountain|Upland|plateau/.test(t.blurb) ? 'hillside' : /Germania|Danube|Britannia|Gaul ·|Dalmatia/.test(t.blurb) ? 'woodland' : /Africa|Numidia|Baetica|Hispania|Attica|Sicilia|Apulia|Lusitania/.test(t.blurb) ? 'heath' : /valley|plain|Vale|Latium/.test(t.blurb) ? 'meadow' : 'downs');
 
+/** Whether a place on the map lies on one of its rivers. */
+const onRiver = (n) => { const { x, y } = nodeXY(n); for (const [, line] of RIVERS) { const p = line.split(' ').map(Number); for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], ay = p[i + 1], dx = p[i + 2] - ax, dy = p[i + 3] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(x - ax - dx * t, y - ay - dy * t) < 6) return true; } } return false; };
+/** What a commander would be told about the ground, if there is anything to tell. */
+const LIE = { stream: ['A stream lies between you, waist deep but for the fords, where the water is white.', 'There is a stream in front of your men. Catch them while they are wading.'], ridge: ['They are along the top of a low ridge: it comes down to nothing at either end.', 'Your men have the top of a low ridge.'], hillside: ['You will be fighting uphill.', 'You have the slope of them.'] };
+
 /** Fight a campaign battle on the field. Returns the outcome in campaign terms, or null if the field cannot be shown. */
 async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
@@ -60,8 +66,10 @@ async function fight(ctx) {
     const s = await getStage();
     const { battleFromArmies, battleOutcome } = await import('./battle/scenario.js');
     // a fight on the road has no town in sight, and is fought over the country of the nearest one
-    const here = isTown(ctx.to), near = nearestTown(ctx.to), town = TOWNS[near], held = campaign.state.towns[near], name = here ? town.name : nodeName(ctx.to), terrain = terrainOf(town);
-    const turn = campaign.state.turn, season = turn % 4, lying = params.has('snow') ? +params.get('snow') : snowAt(season, 58 - town.y / 30, terrain === 'hillside', chance(turn * 7 + near));
+    const here = isTown(ctx.to), near = nearestTown(ctx.to), town = TOWNS[near], held = campaign.state.towns[near], name = here ? town.name : nodeName(ctx.to), hilly = terrainOf(town), storming = ctx.kind === 'storm';
+    // by a river it is fought across the river; and in broken country, as often as not, for a ridge
+    const terrain = storming ? hilly : onRiver(ctx.to) ? 'stream' : !here && /hillside|downs|heath/.test(hilly) && chance(ctx.to * 13 + 5) < 0.5 ? 'ridge' : hilly;
+    const turn = campaign.state.turn, season = turn % 4, lying = params.has('snow') ? +params.get('snow') : snowAt(season, 58 - town.y / 30, hilly === 'hillside', chance(turn * 7 + near));
     const built = here ? held.b.walls : 0, wall = built ? BUILDINGS.walls.levels[built - 1].toLowerCase() : '';
     // the town stands behind whoever holds it: the defenders of an assault or a storm, the attackers in a sally or a relief;
     // in a fight before a town, behind the side it belongs to, and if it belongs to neither it is not on the field
@@ -87,7 +95,7 @@ async function fight(ctx) {
       field: { terrain, snow: lying, weather: params.get('weather') || winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null, storm: walled ? { breach, works: kit, defences: ctx.guards || null } : null },
       hero: campaign.state.hero, face: campaign.state.career?.me.face, mates: general?.me ? withYou(campaign.state.career) : [],
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
-      intro: { sub: intro[0], fine: `${intro[1]} ${general ? `You ${walled && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${walled && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
+      intro: { sub: intro[0], fine: `${intro[1]} ${storming || !LIE[terrain] ? '' : LIE[terrain][(mineBehind ?? !attacking) ? 1 : 0] + ' '}${general ? `You ${walled && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${walled && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);
@@ -115,7 +123,7 @@ async function skirmish(b) {
     const s = await getStage(), { battleFromArmies, battleOutcome } = await import('./battle/scenario.js'), c = campaign.state.career;
     const side = (list, name, colour, look) => ({ name, colour, units: list.map((u) => ({ type: u.type, men: u.men, xp: u.xp || 0, name: u.name, fury: !!u.fury, look: u.look || LOOKS[look], leader: u.leader || null })) });
     const mine = side(b.mine, 'Your men', FACTIONS[PLAYER].colour, PLAYER), foes = b.theirs.map((u, i) => ({ ...u, leader: i ? null : b.foe.chief || null })), theirs = side(foes, b.foe.name, b.foe.colour || '#7d6a4c', b.foe.look ?? 1);
-    const battle = await s.run({ hero: campaign.state.hero, face: c?.me.face, mates: withYou(c), build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !!b.defend }), field: { terrain: b.terrain || 'meadow', snow: 0, weather: b.weather || 'fair', seed: campaign.state.turn + 7 }, intro: { sub: b.title, fine: b.fine || '' }, exit: 'Go on', withdraw: b.defend ? 'Get away' : 'Call it off' });
+    const battle = await s.run({ hero: campaign.state.hero, face: c?.me.face, mates: withYou(c), build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !!b.defend }), field: { terrain: b.terrain || 'meadow', snow: 0, weather: b.weather || 'fair', seed: campaign.state.turn + 7, defender: b.defend ? -1 : 1 }, intro: { sub: b.title, fine: b.fine || '' }, exit: 'Go on', withdraw: b.defend ? 'Get away' : 'Call it off' });
     const out = battleOutcome(battle); return { won: out.won, kills: out.kills, fell: out.playerFell, mates: out.mates || {} };
   } catch (err) { console.error(err); $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true; return { won: Math.random() < 0.6, kills: 0, fell: false, mates: {} }; }
 }

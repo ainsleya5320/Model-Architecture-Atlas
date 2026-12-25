@@ -22,6 +22,7 @@ export class Radar {
     c.save(); c.beginPath(); c.arc(h, h, h - 2, 0, TAU); c.fillStyle = 'rgba(22, 20, 14, 0.66)'; c.fill(); c.clip();
     c.strokeStyle = 'rgba(233, 226, 208, 0.1)'; c.lineWidth = 1;
     for (const r of [30, 60]) { c.beginPath(); c.arc(h, h, r * m, 0, TAU); c.stroke(); }
+    if (battle.ground && !battle.town) this.relief(battle.ground, eye, at, m, h);
     const t = battle.town;
     if (t && battle.rampart) { // the wall, its gate, and the town behind it
       const a = at(-120, t.front), b = at(120, t.front), d = at(120, t.front + t.side * 90), e = at(-120, t.front + t.side * 90);
@@ -43,6 +44,22 @@ export class Radar {
     }
     c.restore();
     c.strokeStyle = 'rgba(196, 164, 104, 0.7)'; c.lineWidth = 1.5; c.beginPath(); c.arc(h, h, h - 2, 0, TAU); c.stroke();
+  }
+  /** The lie of the land under it all: lit from one side, paler the higher it is, a line for every metre and a half, and the water. */
+  relief(G, eye, at, m, h) {
+    if (this.lay !== G) {
+      this.lay = G; const n = 160, k = (this.map = document.createElement('canvas')); k.width = k.height = n; const g = k.getContext('2d'), d = g.createImageData(n, n), H = (i, j) => G.height(i * 2 - 159, j * 2 - 159);
+      let lo = 1e9, hi = -1e9; for (let j = 20; j < n - 20; j++) for (let i = 20; i < n - 20; i++) { const y = H(i, j); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      const span = Math.max(5, hi - lo);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const y = H(i, j), a = H(i + 1, j) - y, b = H(i, j + 1) - y, line = Math.floor(y / 1.5) !== Math.floor((y + a) / 1.5) || Math.floor(y / 1.5) !== Math.floor((y + b) / 1.5), o = (j * n + i) * 4, wet = G.depth(i * 2 - 159, j * 2 - 159);
+        const v = Math.max(0, Math.min(1, (y - lo) / span)), lit = Math.max(0.55, Math.min(1.5, 1 + (a + b) * 1.1)) * (line ? 1.28 : 1);
+        d.data.set(wet > 0.05 ? [52, 88, 108, 235] : [(44 + 78 * v) * lit, (46 + 60 * v) * lit, (27 + 34 * v) * lit, 215], o);
+      }
+      g.putImageData(d, 0, 0);
+    }
+    const c = this.c, [x0, y0] = at(-160, -160), [x1, y1] = at(160, -160), [x2, y2] = at(-160, 160); // (one corner, and where the two edges from it go)
+    c.save(); c.transform((x1 - x0) / 160, (y1 - y0) / 160, (x2 - x0) / 160, (y2 - y0) / 160, x0, y0); c.drawImage(this.map, 0, 0); c.restore();
   }
   /** The point of the field under a point of the screen, if that is on the plan. */
   at(px, py) {

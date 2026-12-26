@@ -65,4 +65,10 @@ const best = many({ tier: 3 }, 60), plain = many({}, 60); check('the best of the
   check('light horse have none', light.struck + light.turned === 0);
 }
 
+{ // X pressed in the middle of a blow
+  const b = new Battle({ seed: 1 }), p = b.addPlayer(0, 0, 0); b.equip(worth(newHero())); b.arm(); b.addUnit({ team: TEAM.GAUL, name: 'far', type: 'tribesman', count: 8, cols: 8, x: 0, z: 130, facing: Math.PI, order: 'hold' });
+  let changes = 0, asked = false; for (let t = 0; t < 4; t += DT) { b.input.aim = 0; b.input.attackDir = 'thrust'; b.input.attack = t > 0.2 && t < 0.5; if (!asked && p.state === 'attack') { asked = true; b.input.swap = true; } b.step(DT); changes += b.events.filter((e) => e.type === 'lance' && e.what === 'sword').length; b.events.length = 0; }
+  check('asked for in the middle of a blow, the change comes after it, once', asked && changes === 1 && !p.lance, `${changes}`);
+}
+
 console.log(bad ? `${bad} FAILED` : 'all well'); process.exit(bad ? 1 : 0);

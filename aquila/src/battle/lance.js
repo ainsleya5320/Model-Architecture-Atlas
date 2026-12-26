@@ -42,12 +42,14 @@ export function tilt(b, a) {
   if (m.hp <= 0) b.kill(m, a, side, 'lance'); else { m.state = 'hit'; m.stateT = 0; b.setAnim(m, 'hit', 0); }
 }
 
+const b0 = (t) => t > 0 && t < 1.2; // how long a change he asked for in the middle of a blow is remembered
 export class Lance {
   constructor(battle, p, inHand) { this.b = battle; this.p = p; this.left = LANCE.shafts + (p.worth.shafts || 0); this.swapT = 0; this.keeps = inHand; p.lance = inHand && p.mounted; p.couched = false; this.level = 0; }
   say(what, more) { this.b.events.push({ type: 'lance', what, a: this.p, ...more }); }
   /** Changes one weapon for the other. */
   swap() {
-    const p = this.p; if (this.swapT > 0 || p.saddling > 0 || (p.state !== 'idle' && p.state !== 'guard' && p.state !== 'chamber')) return;
+    const p = this.p; if (this.swapT > 0 || p.saddling > 0 || (p.state !== 'idle' && p.state !== 'guard' && p.state !== 'chamber')) { this.asked = this.b.time; return; } // (busy: as soon as his hands are free)
+    this.asked = -9;
     if (!p.lance) { if (!p.mounted) return this.say('foot'); if (!this.left) return this.say('none'); }
     p.lance = this.keeps = !p.lance; p.couched = false; this.swapT = LANCE.swap; if (p.state === 'chamber') p.state = 'idle'; this.say(p.lance ? 'spear' : 'sword');
   }
@@ -56,6 +58,7 @@ export class Lance {
   /** Before the player's own turn: true while his hands are too busy changing over to fight. */
   step(dt) {
     const p = this.p; this.swapT = Math.max(0, this.swapT - dt);
+    if (b0(this.b.time - this.asked) && p.mounted && p.state === 'idle' && this.swapT <= 0) this.swap();
     if (!p.mounted) { p.lance = p.couched = false; return; }
     if (this.off && !(p.saddling > 0)) { this.off = false; if (this.keeps && this.left) { p.lance = true; this.swapT = LANCE.swap; } } // back in the saddle, he takes it up again
     const at = p.lance && p.state === 'chamber' && p.kind !== 'throw' && p.stateT > LANCE.ready && p.speed > (p.couched ? LANCE.pace - 0.8 : LANCE.pace) && p.stamina > 3 && Math.abs(wrap(this.b.input.aim - p.yaw)) < (p.couched ? 1.5 : 1.1);

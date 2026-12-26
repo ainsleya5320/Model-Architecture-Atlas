@@ -28,8 +28,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   check('the best of everything, and then no more', H.SLOTS.every((s) => H.mayBuy(h, s, 1e6) === 'best'), `${spent} silver in all`);
   check('and no enemy has better', H.spoil(h, 0.5) === null);
   let up = true; for (const s of H.SLOTS) H.GEAR[s].tiers.forEach((t, i, l) => { if (i && !(t.cost > (l[i - 1].cost || 0) && t.need > (l[i - 1].need || 0))) up = false; if (gearOf(s, i) < 0) up = false; });
-  check('each piece costs more than the last, and has its picture', up && SHEETS.gear.shots.length === 20);
-  const t = H.newHero(), got = []; for (let i = 0; i < 12; i++) got.push(H.spoil(t, (i * 0.37) % 1)); check('spoils go to what he is worst off for, and stop short of the best', got.filter(Boolean).length === 10 && H.SLOTS.every((s) => t.gear[s] === 2));
+  check('each piece costs more than the last, and has its picture', up && SHEETS.gear.shots.length === 24);
+  const t = H.newHero(), got = []; for (let i = 0; i < 14; i++) got.push(H.spoil(t, (i * 0.37) % 1)); check('spoils go to what he is worst off for, and stop short of the best', got.filter(Boolean).length === 12 && H.SLOTS.every((s) => t.gear[s] === 2));
 }
 {
   const l = (b) => H.lessonsOf({ won: true, kills: 0, edge: 1, ...b }).total;

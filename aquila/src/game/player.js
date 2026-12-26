@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { splitClip, RIDE_LEAN } from '../soldier/anim.js';
 import { VAULT as LEAP, vaultWay } from '../soldier/vault.js';
 import { STOW, CARRY } from '../soldier/labour.js';
+import { WITH_LANCE, TAKE } from '../soldier/lancework.js';
+import { LANCE } from '../battle/lance.js';
 import { DRAW, OUT } from '../battle/hands.js';
 
 const SHEATHE = 0.24; // seconds to put the sword up when he reaches for a javelin
@@ -27,7 +29,7 @@ export class PlayerView {
         this.layers[layer][name] = { action, weight: 0 };
       }
     }
-    this.drawT = 9; this.glad = false; this.talk = null;
+    this.drawT = 9; this.takeT = 9; this.lance = false; this.glad = false; this.talk = null;
     this.legT = 0; this.twist = 0; this.lean = 0;
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => figure.getObjectByName(n)).filter(Boolean);
     this.neck = figure.getObjectByName('neck_01');
@@ -111,19 +113,29 @@ export class PlayerView {
       else if (p.carry && CARRY[lower]) { lower = upper = CARRY[lower]; upperT = lowerT; }
     }
     if (this.leap) { lower = upper = this.leap.clip; lowerT = upperT = this.leap.u; }
+    // the spear taken up from where it hangs by the saddle, or put back and the sword drawn
+    const driven = p.lance && p.state === 'attack' && p.drove && p.stateT < p.drove + 0.3; if (p.state !== 'attack') p.drove = 0; // (the spear has just gone home with the horse behind it: he holds it in and takes the shock)
+    if (this.lance === null) { this.lance = !!p.lance; this.takeT = 9; } // (a new battle: he has it already)
+    if (this.lance !== !!p.lance) { this.lance = !!p.lance; if (seat && !p.dead) { if (p.lance) this.takeT = 0; else { this.takeT = 9; this.drawT = 0; } } }
     // the javelin gone, he draws his sword; and with the enemy running and nothing else to do, he raises it
     const threw = (p.state === 'attack' || p.state === 'chamber') && p.kind === 'throw';
     if (threw && !this.threw && !(this.drawT < DRAW * OUT)) this.sheathT = SHEATHE;
     this.threw = threw; this.sheathT = threw && p.state === 'chamber' ? Math.max(0, (this.sheathT || 0) - dt) : 0; // the sword goes home before the javelin comes up
-    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || this.leap || upper === 'serve' || upper === 'heave' || upper === 'climb' || p.work) this.drawT = 9;
+    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || this.leap || upper === 'serve' || upper === 'heave' || upper === 'climb' || p.work || p.lance) this.drawT = 9;
     const drawing = this.drawT < DRAW && !threw;
     if (this.sheathT > 0) { upper = 'drawR'; upperT = DRAW * (OUT + 0.35 * (this.sheathT / SHEATHE)); }
     else if (drawing) { upper = 'drawR'; upperT = this.drawT; this.drawT += dt; }
     else if (this.glad && !p.dead && p.state === 'idle' && Math.abs(p.speed) < 0.5 && (upper === 'stand' || upper === 'guard')) { upper = 'cheer'; upperT = this.cheerT = (this.cheerT || 0) + dt; }
     if (this.talk !== null && !p.dead && p.state === 'idle') { upper = 'speak'; upperT = this.talk; if (!seat) { lower = 'speak'; lowerT = this.talk; } this.drawT = 0; }
-    const stow = p.dead ? 0 : drawing && this.drawT < DRAW * OUT ? 1 : upper === 'speak' ? 3 : STOW[upper] || (threw && !(this.sheathT > 0) ? 1 : 0);
+    let spear = 0;
+    if (p.lance && !p.dead && !threw && upper !== 'speak' && !this.leap) {
+      if (this.takeT < TAKE.time && (p.state === 'idle' || p.state === 'guard')) { upper = 'x_take'; upperT = this.takeT; spear = this.takeT > TAKE.time * TAKE.has ? 32 : 0; this.takeT += dt; }
+      else { spear = 32; this.takeT = 9; if (p.couched || driven) { upper = 'x_couch'; upperT = this.legT; } else upper = upper === 'cheer' ? upper : WITH_LANCE[upper] || upper; }
+    }
+    const stow = p.dead ? 0 : p.lance ? spear + (upper === 'speak' ? 3 : 1) : drawing && this.drawT < DRAW * OUT ? 1 : upper === 'speak' ? 3 : STOW[upper] || (threw && !(this.sheathT > 0) ? 1 : 0);
     this.root.userData.mesh.material.userData.uniforms.stow.value = stow;
-    const cut = this.leap && this.leap.first ? 1 : dt; // (the clip begins where he stands, so it is not faded into)
+    if (this.held) [upper, upperT] = this.held; // test: one pose, held
+    const cut = this.held ? 1 : this.leap && this.leap.first ? 1 : dt; // (the clip begins where he stands, so it is not faded into)
     this.set('lower', lower, lowerT, cut);
     this.set('upper', upper, upperT, cut);
     if (this.leap) { this.leap.first = false; if (this.leap.t >= 1) { this.leap = null; this.vault = 1; this.drawT = 0; } }
@@ -134,11 +146,11 @@ export class PlayerView {
     for (const t of this.turned) if (t.on) { t.bone.quaternion.copy(t.pose); t.on = false; }
     this.mixer.update(0);
     let want = 0;
-    if (seat && !p.dead && !this.leap && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = Math.max(-1.5, Math.min(1.5, d)); }
+    if (seat && !p.dead && !this.leap && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = p.couched || driven ? Math.max(-LANCE.swing, Math.min(LANCE.across, d)) : Math.max(-1.5, Math.min(1.5, d)); }
     this.twist += (want - this.twist) * Math.min(1, dt * 9);
     // he leans into the gallop, less so with a blow in hand, and keeps his head up
     const fast = seat && !p.dead ? Math.max(0, Math.min(1, (Math.abs(p.speed) - 3.5) / 4.5)) : 0;
-    this.lean += (fast * RIDE_LEAN * (p.state === 'idle' ? 1 : 0.45) - this.lean) * Math.min(1, dt * 4);
+    this.lean += (fast * RIDE_LEAN * (p.state === 'idle' ? 1 : p.couched ? 0.2 : 0.45) - this.lean) * Math.min(1, dt * 4);
     if (this.lean > 0.005 && this.spine.length) {
       SIDE.set(Math.cos(this.root.rotation.y), 0, -Math.sin(this.root.rotation.y));
       this.turn(this.spine[0], SIDE, this.lean);

@@ -3,7 +3,7 @@
 // work the legs too) are placed by IK. While a man does any of it his sword is in its scabbard, and if he needs both
 // hands his shield is on his back (see `stow` in crowd.js).
 import * as THREE from 'three';
-import { poser, rotX } from './ik.js';
+import { poser, recorder, rotX } from './ik.js';
 
 const V3 = THREE.Vector3;
 const LEGS = ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
@@ -19,36 +19,10 @@ export const STOW = { climb: 1, c_stand: 1, c_walk: 1, c_jog: 1, push: 3, swing:
 
 export function labourClips(rig, all) {
   const { guard, stand, walk, jog, sprint, b_stand: free, b_walk: freeWalk } = all;
-  const { B, worldQ, worldP, setWorld, limb, borrow } = poser(rig);
+  const poses = poser(rig), { B, worldQ, worldP, setWorld, limb } = poses;
   const out = {};
 
-  /** Samples `src` and hands each frame to `pose`, recording the bones named. */
-  function over(name, src, posed, pose, { duration = src.duration, fps = 20, data = {} } = {}) {
-    borrow(() => {
-      const mixer = new THREE.AnimationMixer(rig.scene), act = mixer.clipAction(src);
-      act.play();
-      const n = Math.max(2, Math.round(duration * fps)), times = [], keys = [], hips = [];
-      for (let k = 0; k <= n; k++) {
-        const u = k / n;
-        // (from the top each time: the mixer leaves alone any bone whose value has not changed)
-        mixer.setTime(0); act.reset(); mixer.setTime(Math.min(u * src.duration, src.duration - 1e-4));
-        for (const t of src.tracks) { const [node, prop] = t.name.split('.'); if (posed.includes(node) || node === 'pelvis') { const v = t.createInterpolant().evaluate(Math.min(u * src.duration, src.duration - 1e-4)); if (prop === 'quaternion') B(node).quaternion.fromArray(v); else if (prop === 'position') B(node).position.fromArray(v); } }
-        rig.scene.updateMatrixWorld(true);
-        pose(u, worldP(B('root')));
-        times.push(u * duration); hips.push(...B('pelvis').position.toArray());
-        keys.push(Object.fromEntries(posed.map((b) => [b, B(b).quaternion.toArray()])));
-      }
-      act.stop(); mixer.uncacheClip(src);
-      const stretch = duration / src.duration;
-      const tracks = src.tracks.filter((t) => { const [node, prop] = t.name.split('.'); return !(posed.includes(node) && prop === 'quaternion') && !(node === 'pelvis' && prop === 'position'); }).map((t) => { const c = t.clone(); c.times = c.times.map((x) => x * stretch); return c; });
-      for (const b of posed) tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, keys.flatMap((k) => k[b])));
-      tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, hips));
-      const clip = new THREE.AnimationClip(name, duration, tracks);
-      clip.userData = { name, loop: true, duration, ...data };
-      out[name] = clip;
-    });
-  }
-
+  const over = recorder(rig, poses, out);
   const lean = (bone, a) => setWorld(B(bone), rotX(a).multiply(worldQ(B(bone))));
   /** Both hands on a bar `y` up and `z` in front, elbows down and a little out. */
   const hands = (o, y, z, w = 0.23) => { for (const [s, k] of [['l', 1], ['r', -1]]) limb(...arm(s), new V3(o.x + k * w, o.y + y + 0.03, o.z + z - 0.09), new V3(k * 0.7, -1, -0.2)); };

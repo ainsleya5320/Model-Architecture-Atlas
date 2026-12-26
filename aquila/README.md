@@ -175,11 +175,11 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   *butcher*, heavy taxes a *grasping* governor, a bad defeat a *shaken* man until he wins again. Three traits at most, and none
   beside its opposite. They count the same for every power, on the field and off it. **G** opens the page of commanders:
   records, traits, the enemy's generals, and the dead. When the campaign ends there is an account of the war.
-- **You are somebody too.** Whichever general you ride as, the man in the saddle is yours: he starts with a cavalry spatha, an
+- **You are somebody too.** Whichever general you ride as, the man in the saddle is yours: he starts with a cavalry spatha, a spear, an
   oval horseman's shield and a mail shirt, and gets better. Battles you lead in person teach him (kills, victories, enemy commanders
   dead; half as much if he is carried off, and nothing for those your officers settle). Each of fifteen levels brings a rank in one of
   six skills: swordsmanship, shield work, riding, the javelin, endurance and command. There are eighteen ranks and fourteen
-  choices, so nobody has them all. Silver buys better swords, shields, armour, helmets and horses, four grades of each, the finer
+  choices, so nobody has them all. Silver buys better swords, spears, shields, armour, helmets and horses, four grades of each, the finer
   ones only once he has a name; kill an enemy commander, win and stay on your feet, and one piece comes free. All of it shows on the
   field. **H** opens his page. Battles outside a campaign are fought with what he starts with.
 - **Hoards leak.** Each season 8% of whatever a treasury holds beyond 2,500 silver goes missing.
@@ -256,6 +256,7 @@ Then open the printed address. Other commands:
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run pursuit` | Checks surrender and the chase: that it ends, what it brings in, and that nobody else harms a man on his knees |
+| `npm run lance` | Checks the player's cavalry spear headless: who it reaches, what it does at each pace, how it breaks and is changed, and what the other side's spears do to him |
 | `npm run rearguard` | Checks what happens when the player loses: who comes after his men, what standing in the road is worth, and that heavy ground slows everybody |
 | `npm run breather` | Checks the pauses in a fight: that the lines part, rest, hold where told to, and go in again |
 | `npm run speech` | Checks what each speech before a battle does, and the promise kept and broken |
@@ -291,6 +292,7 @@ Add `?q=low` to the address on a weak GPU, or choose Lighter under Settings (few
 | Mounted: Space | From a halt or a walk, puts the horse's shoulder into the man in front and staggers him; men with locked shields may stand |
 | Mounted: S, A D | Rein in (keep holding to back up); turn the horse. The view turns with it |
 | E | Get down from your horse (it is reined in first if it is moving), or back up when you are standing beside it |
+| Mounted: X | Changes between your cavalry spear and your sword (see “The spear”) |
 | Q | Whistle your horse to you |
 | 1 – 5 | Orders: hold, follow me, advance, charge, shield wall |
 | Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
@@ -406,6 +408,21 @@ instead, men braced to receive you can get a blade into it, and if it is killed 
 fight on where you land. E gets you down (reining in first if need be); the horse waits where you
 leave it and comes to your whistle (Q), shouldering through whoever is in the way.
 
+**The spear.** In the saddle you start with a cavalry spear, and X changes it for the sword and back (half a second, during which you can
+do nothing else). Hold the left mouse button at a canter or better and the spear comes down under your arm: you need only steer, and the
+first man on its line, up to about three metres ahead, has it with the horse's whole weight behind it. It reaches well round to your
+right but hardly across the horse's neck. At a full gallop it nearly always kills a man who does not get his shield to it; at a slow
+canter it does far less, and below that it does not come down at all. It tires you to hold it down. Tapping the button gives a thrust by
+hand, under the arm or (flick up) over it: long, good against horsemen, and nearly useless against a man who is already inside the point,
+which is what the sword is for. Shafts snap; you have two, and better ones can be bought (`GEAR.spear` in `campaign/hero.js`). On foot it
+stays on the saddle. `src/battle/lance.js` holds the rules.
+
+**So have they.** Troopers of the line, ours and theirs, and armoured horse carry spears too: upright on the way in, down for the last
+twenty paces, and changed for the sword once they are stopped. Against men on foot this is only what a charge looks like, and is worth
+what it was before. Horse against horse, a spear now finds the other rider as they meet (`tilt` in `lance.js`). If one is coming for you,
+face him with your shield up: it costs you wind and nothing else. Light horse have javelins instead. Men on foot who are standing when
+horse come at them, yours or theirs, get down behind their shields (only to look at: what it is worth is in `rideDown`).
+
 ### Hired men and old soldiers
 
 - **Light javelinmen** told to advance come within a cast, throw, and run back as the enemy comes on, until
@@ -435,7 +452,9 @@ leave it and comes to your whistle (Q), shouldering through whoever is in the wa
 | `src/soldier/mirror.js` | Turns a clip left for right, so that two recorded falls make four. |
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
-| `src/world/fire.js` | Flames, smoke, and the dust and blood of the field: pools of soft puffs. |
+| `src/world/fire.js` | Flames and smoke: pools of soft puffs. |
+| `src/world/dust.js` | What hooves and feet throw up: a jet and clods at each footfall, and dust that hangs, spreads, drifts and catches the sun. How much depends on the ground under it; rain lays it, water splashes, and snow flies white. Also splinters and blood. |
+| `src/battle/lance.js`, `src/soldier/lancework.js` | The cavalry spear: its rules, and its poses made in code. |
 | `src/campaign/affairs.js` | The affairs of state: when they come up, their options, and what each does. |
 | `src/battle/general.js` | The enemy's general: choosing a plan and seeing it through. |
 | `src/settings.js` | The player's settings and the panel that changes them. |
@@ -581,6 +600,8 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 
 ## Known limits
 
+- Your spear passes through whoever is not the one man it hits, and through the horse's mane when you aim to the left. A trooper's spear is gone when he draws his sword, and is back in his hand a few
+  seconds after the fight has left him; neither is shown being put away. Nobody can be lifted out of the saddle on a point, and nobody throws one.
 - Slopes and water count in the open field only, not in a storm, and a battle settled by your officers takes no notice of them. A stream has no bridge, and nobody is swept away or drowned in it.
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
   shining through a blade. The campaign map has light and shadow but none of the rest of the picture work above.

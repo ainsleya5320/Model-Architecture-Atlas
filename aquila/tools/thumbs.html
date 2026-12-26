@@ -89,6 +89,7 @@ const SHOTS = {
     const mb = new MeshBuilder(rig), at = new THREE.Matrix4(); let view;
     if (slot === 'sword') { kit.sword(mb, at.makeRotationZ(-0.72), 'hand_r', 'spatha', L); view = { cam: [0.27, 0.31, 2.4], look: [0.27, 0.31, 0], fov: 17 }; }
     if (slot === 'shield') { kit.ovalShield(mb, at.makeRotationZ(-0.2).premultiply(new THREE.Matrix4().makeRotationY(0.42)), 'hand_l', { style: L }); view = { cam: [0, 0.05, 3.4], look: [0, 0, 0], fov: 19.5 }; }
+    if (slot === 'spear') { kit.lance(mb, at.makeRotationZ(-0.72), 'hand_r', L); view = { cam: [1.22, 1.4, 3.4], look: [1.22, 1.4, 0], fov: 17 }; }
     if (slot === 'helmet') { kit.helmet(mb, L); view = { cam: [-0.72, 1.8, 1.35], look: [0, 1.735, -0.01], fov: 17 }; }
     if (slot === 'armour') {
       kit.tunicSkirt(mb, L.armour === 'mail' ? { top: 0.88 } : {}); kit.sleeves(mb, L.armour === 'mail' ? { from: 0.25 } : {}); kit.scarf(mb);

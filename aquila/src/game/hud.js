@@ -33,6 +33,9 @@ export class Hud {
     this.pila = document.createElement('div');
     this.pila.className = 'order own'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
     $('orders').appendChild(this.pila);
+    this.arms = document.createElement('div');
+    this.arms.className = 'order own'; this.arms.innerHTML = '<kbd>X</kbd><span></span>'; this.arms.style.display = 'none';
+    $('orders').appendChild(this.arms);
     this.mount = document.createElement('div');
     this.mount.className = 'order own'; this.mount.innerHTML = '<kbd>E</kbd>Dismount';
     $('orders').appendChild(this.mount);
@@ -143,6 +146,10 @@ export class Hud {
     const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), gun = p.dead ? null : p.aloft || battle.gunBy(p), task = p.dead ? null : p.work || battle.taskBy(p);
     this.siege(battle, dt);
     this.pila.lastChild.textContent = mark ? `Fire pot × ${battle.rampart.pots}` : `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', !mark && p.ammo === 0);
+    { // spear or sword, which is a rider's choice: the chip says what X would put in his hand
+      const S = battle.lance, on = !!S && p.mounted && !p.dead; this.arms.style.display = on ? '' : 'none';
+      if (on) { const text = p.lance ? 'Draw sword' : S.left ? `Spear × ${S.left}` : 'Spears gone'; if (this.arms.lastChild.textContent !== text) this.arms.lastChild.textContent = text; this.arms.classList.toggle('cool', !p.lance && !S.left); }
+    }
     // the horse: how it is, and what E would do just now
     const h = p.horse;
     $('horseMeter').style.display = h && !h.dead ? '' : 'none';
@@ -185,7 +192,7 @@ export class Hud {
     const aim = $('aimDir'), threat = $('threat');
     let stance = '';
     if (p.state === 'guard') { aim.className = 'on block'; this.arrow(aim, p.blockDir, 26); stance = p.roof ? 'shield overhead' : 'shield up'; }
-    else if (p.state === 'chamber' || p.state === 'attack') { const way = ATTACK_ARROW[p.kind]; aim.className = way ? 'on' : ''; if (way) this.arrow(aim, way, 26); stance = ATTACK_NAME[p.kind]; }
+    else if (p.state === 'chamber' || p.state === 'attack') { const way = ATTACK_ARROW[p.kind]; aim.className = way ? 'on' : ''; if (way) this.arrow(aim, way, 26); stance = p.couched ? 'spear couched · keep him in front of you' : p.lance ? (p.kind === 'overhead' ? 'spear, overarm' : 'spear') : ATTACK_NAME[p.kind]; aim.classList.toggle('lance', !!p.couched); }
     else {
       aim.className = '';
       if (p.aloft) { const s = p.aloft; stance = s.bolts <= 0 ? 'no bolts left' : (s.t > 0 ? `winding back, ${Math.ceil(s.t)}` : 'ready to loose') + ` · ${s.bolts} bolts`; }

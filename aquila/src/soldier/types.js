@@ -32,9 +32,9 @@ export const TYPES = {
   chief_gaul: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze', crest: 'fore-aft', crestColor: [0.5, 0.06, 0.04] }, moustache: FAIR, shield: 'oval', sword: 'long' },
   chief_civ: { faction: 'rome', armour: 'cuirass', helmet: { style: 'imperial', tile: 'bronze', crest: 'transverse', crestColor: [0.86, 0.83, 0.76] }, beard: { color: BLACK, length: 0.02 }, shield: 'round', sword: 'gladius', greaves: true, plain: true },
   // horsemen (the horse is drawn separately)
-  eques: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'long' },
-  horseman: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, shield: 'oval', sword: 'long' },
-  horseman_b: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, shield: 'oval', sword: 'long' },
+  eques: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'long', lance: { pennon: [0.46, 0.05, 0.035] } },
+  horseman: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, shield: 'oval', sword: 'long', lance: {} },
+  horseman_b: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, shield: 'oval', sword: 'long', lance: { wood: [0.78, 0.66, 0.5] } },
   rider: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, shield: 'round', sword: 'gladius', plain: true },
   // archers
   archer: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, bow: true, sword: 'knife', plain: true },
@@ -51,7 +51,7 @@ export const TYPES = {
   skirmisher_b: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BROWN, length: 0.012 }, shield: 'small', sword: 'gladius', plain: true },
   falxman: { faction: 'gaul', armour: 'tunic', hair: LONG, beard: { color: BROWN, length: 0.03 }, shield: 'oval', sword: 'falx' },
   falxman_b: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze', crest: 'fore-aft', crestColor: [0.3, 0.07, 0.04] }, beard: { color: RED, length: 0.03 }, shield: 'oval', sword: 'falx' },
-  cataphract: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.16, 0.13, 0.12] }, beard: { color: BLACK, length: 0.018 }, shield: 'round', sword: 'long', greaves: true, plain: true },
+  cataphract: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.16, 0.13, 0.12] }, beard: { color: BLACK, length: 0.018 }, shield: 'round', sword: 'long', greaves: true, plain: true, lance: { wood: [0.6, 0.46, 0.34] } },
 
   aquilifer: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, standard: 'eagle', sword: 'gladius' },
   standard_gaul: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, standard: 'boar', sword: 'long' },
@@ -126,6 +126,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   mb.hold = HELD.sword;
   if (def.spear) { kit.spear(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r'); mb.hold = HELD.second; } // (and the sword for when it breaks)
   kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword, def.swordStyle);
+  if (def.lance) { mb.hold = HELD.lance; kit.lance(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.lance); }
   mb.hold = 0;
   return mb.shade().toGeometry();
 }

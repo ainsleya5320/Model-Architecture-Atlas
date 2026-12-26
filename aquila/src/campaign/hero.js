@@ -8,7 +8,7 @@
 export const SKILLS = {
   sword: { name: 'Swordsmanship', per: { dmg: 0.07, wind: -0.1, draw: 0.2 }, text: ['Your cuts bite deeper, tire you less and gather their weight sooner.'] },
   shield: { name: 'Shield work', per: { guard: -0.14, parry: 0.07, bash: -0.15 }, text: ['Blows on the shield cost you less, a barge is cheaper, and there is longer to turn a cut aside.'] },
-  riding: { name: 'Riding', per: { gallop: 0.035, turn: 0.12, charge: 0.12 }, text: ['Your horse runs faster and turns tighter, and its speed tells more behind the blade.'] },
+  riding: { name: 'Riding', per: { gallop: 0.035, turn: 0.12, charge: 0.12, lance: 0.05 }, text: ['Your horse runs faster and turns tighter, and its speed tells more behind sword and spear.'] },
   javelin: { name: 'The javelin', per: { pila: 1, aim: 0.3, cast: 0.1 }, text: ['One more to throw, a steadier eye and a harder cast.'] },
   body: { name: 'Endurance', per: { hp: 14, breath: 0.12 }, text: ['You can take more before you fall, and get your wind back faster.'] },
   voice: { name: 'Command', per: { rally: -5, voice: 9, calm: 0.08 }, text: ['Your rallying cry carries further, steadies men better, and can be given again sooner.'] },
@@ -49,6 +49,12 @@ export const GEAR = {
     { name: 'Gaulish charger', need: 2, cost: 200, gives: { horseHp: 25 }, text: 'Bigger in the bone, and used to shouting.' },
     { name: 'Thessalian bay', need: 5, cost: 500, gives: { horseHp: 45, gallop: 0.03, turn: 0.06 }, text: 'From the plains where they have bred horses since before they could write.' },
     { name: 'Black Iberian', need: 9, cost: 1000, gives: { horseHp: 70, gallop: 0.05, turn: 0.12 }, text: 'Kings have asked to buy it. It bit one of them.' },
+  ] },
+  spear: { name: 'Spear', tiers: [
+    { name: 'Cavalry spear', text: 'Ash, iron, and nearly twice your height. For use from the saddle.' },
+    { name: 'Cornel spear', need: 2, cost: 120, gives: { lance: 0.08, shaft: -0.25 }, text: 'Cornel wood, which bends when ash would break.' },
+    { name: 'Winged spear', need: 5, cost: 300, gives: { lance: 0.16, shaft: -0.35, shafts: 1 }, text: 'Bronze lugs below the head, so that you get it back out again.' },
+    { name: 'Gilded lance', need: 9, cost: 750, gives: { lance: 0.25, shaft: -0.5, shafts: 1 }, text: 'Gilt at the socket, with a pennon. It does look better before the battle than after.' },
   ] },
 };
 export const SLOTS = Object.keys(GEAR);
@@ -121,7 +127,7 @@ export function spoil(h, r) {
 
 // ---------- worth ----------
 /** An ordinary man's: nothing better and nothing worse. The battle rules read these off the player (see sim.js, equip). */
-export const PLAIN = { hp: 0, armour: 0, dmg: 1, wind: 1, draw: 1, guard: 1, parry: 0, bash: 1, horseHp: 0, gallop: 1, turn: 1, charge: 1, pila: 0, aim: 1, cast: 1, breath: 1, rally: 0, voice: 0, calm: 0 };
+export const PLAIN = { hp: 0, armour: 0, dmg: 1, wind: 1, draw: 1, guard: 1, parry: 0, bash: 1, horseHp: 0, gallop: 1, turn: 1, charge: 1, pila: 0, aim: 1, cast: 1, breath: 1, rally: 0, voice: 0, calm: 0, lance: 1, shaft: 1, shafts: 0 };
 /** Everything he has learned and carries, added up. */
 export function worth(h) {
   const w = { ...PLAIN };
@@ -133,7 +139,7 @@ export function worth(h) {
 
 const pc = (v) => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`, n = (v) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`;
 const SAY = {
-  dmg: (v) => `${pc(v)} harm`, wind: (v) => `cuts tire you ${Math.round(-v * 100)}% less`, draw: (v) => `weight gathers ${Math.round(v * 100)}% faster`, guard: (v) => `blocking costs ${Math.round(-v * 100)}% less`, parry: (v) => `${v.toFixed(2)} s longer to turn a cut`,
+  dmg: (v) => `${pc(v)} harm`, lance: (v) => `${pc(v)} harm with the spear`, shaft: (v) => `breaks ${Math.round(-v * 100)}% less`, shafts: (v) => `${n(v)} to spare`, wind: (v) => `cuts tire you ${Math.round(-v * 100)}% less`, draw: (v) => `weight gathers ${Math.round(v * 100)}% faster`, guard: (v) => `blocking costs ${Math.round(-v * 100)}% less`, parry: (v) => `${v.toFixed(2)} s longer to turn a cut`,
   bash: (v) => `barging costs ${Math.round(-v * 100)}% less`, gallop: (v) => `${pc(v)} speed`, turn: (v) => `${pc(v)} turning`, charge: (v) => `${pc(v)} from the horse's speed`, pila: (v) => `${n(v)} javelin`, aim: (v) => `aim steadies ${Math.round(v * 100)}% faster`,
   cast: (v) => `${pc(v)} javelin harm`, hp: (v) => `${n(v)} health`, breath: (v) => `breath returns ${Math.round(v * 100)}% faster`, rally: (v) => `${-v} s sooner`, voice: (v) => `carries ${v} m further`, calm: (v) => `steadies men ${Math.round(v * 100)}% more`, armour: (v) => `turns ${+(v * 100).toFixed(1)}% more of a blow`, horseHp: (v) => `${n(v)} horse's health`,
 };
@@ -151,12 +157,13 @@ const LOOKS = {
   helmet: [
     { style: 'imperial', crest: 'transverse' }, { style: 'imperial', tile: 'bronze', crest: 'fore-aft' }, { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.92, 0.9, 0.84] }, { style: 'imperial', tile: 'bronze', color: GILT, crest: 'fore-aft', crestColor: [0.4, 0.13, 0.42] },
   ],
+  spear: [{}, { wood: [0.82, 0.62, 0.48] }, { wood: [0.62, 0.42, 0.34], lugs: true }, { wood: [0.5, 0.36, 0.3], lugs: true, color: GILT, pennon: [0.55, 0.08, 0.07] }],
   // coat, mane, saddle cloth, white socks and blaze (see the coats in stage.js)
   horse: [{ coat: 0xb4aea4, mane: 0x5a5652, cloth: 0x8f2a20 }, { coat: 0x7c4522, mane: 0x5e3318, cloth: 0x8f2a20 }, { coat: 0x5a2a15, mane: 0x110e0c, cloth: 0xc9bfa6 }, { coat: 0x1d1917, mane: 0x0b0a09, cloth: 0x5b2a60 }],
 };
 /** How the figure is to be made for what he has on: { def, accent, cloth, horse } (see types.js and stage.js). */
 export function outfit(h) {
   const g = h.gear, S = LOOKS.shield[g.shield];
-  return { key: SLOTS.map((s) => g[s]).join(''), def: { ...LOOKS.armour[g.armour], helmet: LOOKS.helmet[g.helmet], shieldStyle: S, swordStyle: LOOKS.sword[g.sword] }, accent: S.paint, cloth: 0x8f2a20, horse: LOOKS.horse[g.horse] };
+  return { key: SLOTS.map((s) => g[s]).join(''), def: { ...LOOKS.armour[g.armour], helmet: LOOKS.helmet[g.helmet], shieldStyle: S, swordStyle: LOOKS.sword[g.sword], lance: LOOKS.spear[g.spear] }, accent: S.paint, cloth: 0x8f2a20, horse: LOOKS.horse[g.horse] };
 }
 export const lookOf = (slot, tier) => LOOKS[slot][tier];

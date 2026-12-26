@@ -668,6 +668,24 @@ export function spear(mb, matrix, bone) {
   part(new THREE.CylinderGeometry(0.0165, 0.0165, 0.13, 7), 0, 'leather');
 }
 
+/** The player's cavalry spear: longer than a foot soldier's, and gripped nearer its middle so that it can be carried upright. style: see LOOKS in campaign/hero.js */
+export const LANCE = { fore: 2.08, aft: 1.0 };
+export function lance(mb, matrix, bone, style = {}) {
+  const wood = style.wood || [0.95, 0.84, 0.68], metal = style.color ? 'bronze' : 'steel', at = (y, rot, scale) => new THREE.Matrix4().multiplyMatrices(matrix, place([0, y, 0], rot || [0, 0, 0], scale));
+  const part = (g, y, tile, more = {}) => addProp(mb, g, at(y, more.rot, more.scale), bone, tile, { uvScale: more.uv || [0.3, 1], color: more.color });
+  part(new THREE.CylinderGeometry(0.0135, 0.0175, LANCE.fore + LANCE.aft, 9), (LANCE.fore - LANCE.aft) / 2, 'wood', { color: wood, uv: [0.3, 2] });
+  mb.wash = style.color || null; part(new THREE.CylinderGeometry(0.0145, 0.019, 0.15, 9), LANCE.fore, metal); mb.wash = null;
+  part(bladeGeometry(0.31, 0.047, 0.014, 0.2), LANCE.fore + 0.06, 'steel');
+  if (style.lugs) for (const s of [1, -1]) part(new THREE.ConeGeometry(0.0085, 0.075, 6), LANCE.fore + 0.02, 'bronze', { rot: [0, 0, -s * 1.25], scale: undefined });
+  part(new THREE.ConeGeometry(0.018, 0.17, 8).rotateX(Math.PI), -LANCE.aft - 0.07, 'bronze');
+  part(new THREE.CylinderGeometry(0.019, 0.019, 0.17, 9), 0, 'leather');
+  if (style.pennon) { // a swallowtail below the head, trailing back along the shaft: it hangs when the spear is up, and streams when it is down
+    const o = new THREE.Vector3(); mb.wash = style.pennon;
+    surface(mb, { rows: 7, segs: 3, weights: bone, tile: 'cloth', tint: TINT.none, uv: [0.6, 0.9], loose: (u, v) => 0.7 * v ** 1.3, point: (u, v, out) => { const w = 0.075 * (1 - 0.35 * v), fork = 0.1 * v * v * Math.abs(u - 0.5) * 2; o.set(0.004 * Math.sin(v * 7), LANCE.fore - 0.13 + (0.5 - u) * w * 2.3 - v * 0.27 - fork * 0.8, -0.018 - v * 0.17 - fork * 0.5).applyMatrix4(matrix); return out.copy(o); } });
+    mb.wash = null;
+  }
+}
+
 /** The empty scabbard at his hip, and in it the hilt that shows only while the sword is put away. */
 export function scabbard(mb, { side = -1, length = 0.5, sword = 'gladius', kept = false, style = {} } = {}) {
   const at = place([side * 0.19, 1.0 - length / 2, -0.01], [0.1, 0, side * 0.03]);

@@ -6,6 +6,7 @@
 // rear), directional attacks and blocks, javelins, archers, and cavalry that charges home, fights,
 // pulls out and comes again.
 
+import { Lance, LANCE, TILT, tilt } from './lance.js';
 import { Ground, GROUND } from './ground.js';
 import { Challenge } from './challenge.js';
 import { Breather } from './breather.js';
@@ -49,9 +50,9 @@ export const STATS = {
   skirmisher: { hp: 82, armour: 0.06, guard: 0.44, damage: 29, reach: 1.5, morale: 58, speed: 5.3, mix: [0.6, 0.25, 0.15], skirmish: true },
   falxman: { hp: 100, armour: 0.14, guard: 0.34, damage: 41, reach: 1.8, morale: 74, speed: 4.5, mix: [0, 0.45, 0.55], cleave: true },
   // horse and rider are one target; speed is the gallop
-  cavalry: { hp: 150, armour: 0.35, guard: 0.5, damage: 40, reach: 1.95, morale: 76, speed: 9.4, mix: [0.15, 0.6, 0.25], mounted: true },
+  cavalry: { hp: 150, armour: 0.35, guard: 0.5, damage: 40, reach: 1.95, morale: 76, speed: 9.4, mix: [0.15, 0.6, 0.25], mounted: true, lancer: true },
   lighthorse: { hp: 125, armour: 0.1, guard: 0.42, damage: 35, reach: 1.95, morale: 64, speed: 10.2, mix: [0.2, 0.6, 0.2], mounted: true },
-  cataphract: { hp: 188, armour: 0.55, guard: 0.54, damage: 43, reach: 1.95, morale: 84, speed: 8.3, mix: [0.15, 0.55, 0.3], mounted: true },
+  cataphract: { hp: 188, armour: 0.55, guard: 0.54, damage: 43, reach: 1.95, morale: 84, speed: 8.3, mix: [0.15, 0.55, 0.3], mounted: true, lancer: true },
   archer: { hp: 70, armour: 0.05, guard: 0.2, damage: 20, reach: 1.35, morale: 52, speed: 4.6, mix: [1, 0, 0], bow: true },
 };
 // Spears. close: nearer than this (m) the point is past his man, and the blow is worth `cramped` of itself. horse: what it is worth against a
@@ -221,6 +222,7 @@ export class Battle {
     h.x = p.x; h.z = p.z; h.yaw = p.yaw; h.called = false;
     if (how === 'thrown') { h.dead = true; h.speed = 0; h.hAnim = 'hDeath'; h.hT = 0; h.hBlend = 0; }
     else { h.speed = Math.max(0, p.speed); h.hAnim = p.hAnim; h.hT = p.hT; h.hPrev = p.hPrev; h.hPrevT = p.hPrevT; h.hBlend = p.hBlend; } // a horse that loses its rider at speed runs on a little
+    if (this.lance) this.lance.off = true; p.lance = p.couched = false;
     p.mounted = false; p.r = 0.36; p.speed = 0; p.vx = p.vz = 0; p.mountWait = 0.7; p.rein = 0; p.getDown = false; p.saddling = 0;
     if (how === 'down') { p.saddling = SADDLE.down; p.mountWait = SADDLE.down; this.events.push({ type: 'dismount' }); }
     p.x += Math.cos(p.yaw) * side; p.z -= Math.sin(p.yaw) * side; // to the near (left) side
@@ -1604,8 +1606,8 @@ export class Battle {
 
   /** The blade lands: who is in the way and do they stop it? */
   resolveStrike(a) {
-    const reach = this.reach(a) + (a.kind === 'thrust' ? 0.25 : 0.1) + (a.isPlayer && a.mounted ? HORSE.reach : 0);
-    const arc = a.kind === 'slash' || a.kind === 'backhand' ? 0.95 : 0.5;
+    const reach = this.reach(a) + (a.kind === 'thrust' ? 0.25 : 0.1) + (a.isPlayer && a.mounted ? HORSE.reach : 0) + (a.lance ? LANCE.thrust : 0);
+    const arc = a.kind === 'slash' || a.kind === 'backhand' ? 0.95 : a.lance ? LANCE.arc : 0.5;
     const max = a.isPlayer && (a.kind === 'slash' || a.kind === 'backhand') ? 2 : 1;
     const hits = [];
     // a rider leans out and cuts to either side: his blow goes where his man is, not where the horse points
@@ -1665,6 +1667,7 @@ export class Battle {
 
     if (a.isPlayer) { a.landed = blocked ? 'block' : 'wound'; a.hitch = blocked ? 0.05 : 0.07; }
     if (a.kind !== 'bash') this.shiver(a, blocked ? SPEAR.crack : SPEAR.crack * 0.6);
+    if (a.lance && a.kind !== 'bash') this.lance.strain(LANCE.prods);
     if (blocked) {
       a.stopped = true;
       if (parried) {
@@ -1692,7 +1695,7 @@ export class Battle {
     if (this.ground) dmg *= (1 + GROUND.blow * above) * (1 - GROUND.splash * this.ground.wet(a));
     if (b.climb > 0 && !b.span && !b.isPlayer) dmg *= TUNE.ladderHurt; else if (a.climb > 0 && !a.span && !a.isPlayer) dmg *= TUNE.ladderBlow; // the man above has the best of it
     if (b.champion) dmg *= b.champion.hurt; else if (a.champion) dmg *= a.champion.deals;
-    if (a.isPlayer) dmg *= 2.6 * a.worth.dmg; // the player's blows are worth two or three of anyone else's
+    if (a.isPlayer) dmg *= 2.6 * (a.lance ? this.lance.prod(b) : a.worth.dmg); // the player's blows are worth two or three of anyone else's
     if (a.isPlayer && a.mounted) dmg *= 1 + 0.7 * a.worth.charge * clamp(a.speed / HORSE.gallop, 0, 1); // and the horse's speed is behind them
     if (b.isPlayer && b.mounted && this.rand() < HORSE.share) return this.hurtHorse(b, dmg, a);
     b.hp -= dmg; b.lastHitBy = a;
@@ -2022,6 +2025,7 @@ export class Battle {
       if (d < st.reach + 0.2 && (t.isPlayer ? t.harried <= 0 : this.pressing(t) < 2)) { this.startAttack(a, t); a.cooldown = -1; }
     }
     this.ride(a, gx, gz, max, face, dt, arrive);
+    if (st.lancer && a.speed > TILT.pace && a.state === 'idle' && !a.bearer) tilt(this, a);
     if (a.speed > 4.2) this.rideDown(a);
     this.gait(a, dt);
     if (a.state === 'idle') { this.setAnim(a, t ? 'guard' : 'stand', a.animT); a.animT += dt; }
@@ -2135,7 +2139,10 @@ export class Battle {
   }
 
   // ---------- player ----------
+  /** Gives the player a cavalry spear, in his hand or not. (Call it after equip.) */
+  arm(inHand = true) { if (this.player) this.lance = new Lance(this, this.player, inHand); }
   playerTurn(p, dt) {
+    if (this.lance) { if (this.input.swap) this.lance.swap(); this.lance.step(dt); } this.input.swap = false;
     if (!(p.saddling > 0)) return this.updatePlayer(p, dt);
     // getting up or down he can do nothing else, unless a blow puts an end to it
     const I = this.input; p.saddling = p.state === 'hit' || p.state === 'stagger' ? 0 : p.saddling - dt;
@@ -2163,7 +2170,7 @@ export class Battle {
     if (p.state === 'attack' || p.state === 'hit' || p.state === 'stagger') {
       this.advanceState(p, dt);
       // once a blow has done its work the next can follow, or the shield come up, without waiting out the swing
-      if (p.state === 'attack' && p.struck && p.kind !== 'throw' && (p.stateT - T[p.kind].hit) * p.rate > (FOLLOW[p.landed] ?? 0.4)) {
+      if (p.state === 'attack' && p.struck && p.kind !== 'throw' && (p.stateT - T[p.kind].hit) * p.rate > (FOLLOW[p.landed] ?? 0.4) + (p.lance ? LANCE.after : 0)) {
         if (I.block) this.playerGuard(p); else if ((I.attack || I.strike > 0) && p.stamina > 8) this.playerDraw(p); else if (p.stopped) p.state = 'idle';
       }
     } else if (p.state === 'chamber' && p.kind === 'throw') {
@@ -2185,7 +2192,7 @@ export class Battle {
       else if (!I.attack && p.stateT >= info.chamber) {
         p.state = 'attack'; p.rate = 1; p.struck = p.stopped = false; p.landed = null; p.victim = null;
         p.stateT = info.chamber; p.stamina = Math.max(0, p.stamina - 12 * w.wind);
-      } else if (p.stateT > 3.5) p.state = 'idle';
+      } else if (p.stateT > 3.5 && !p.couched) p.state = 'idle';
     } else if (p.state === 'guard') {
       p.stamina = Math.min(100, p.stamina + 5 * w.breath * dt);
       if (bash) this.playerBash(p); else if (!I.block) p.state = 'idle';
@@ -2258,7 +2265,7 @@ export class Battle {
   }
 
   playerGuard(p) { p.state = 'guard'; p.stateT = 0; p.blockDir = this.input.blockDir; }
-  playerDraw(p) { p.state = 'chamber'; p.stateT = 0; p.kind = this.input.attackDir; p.charge = 1; this.input.strike = 0; }
+  playerDraw(p) { if (this.lance?.swapT > 0) return; p.state = 'chamber'; p.stateT = 0; p.kind = p.lance ? (this.input.attackDir === 'overhead' ? 'overhead' : 'thrust') : this.input.attackDir; p.charge = 1; this.input.strike = 0; }
   /** The player drives his horse at the man in front, from a halt or a walk. */
   spurAt(p) {
     if (p.bashWait > 0 || p.stamina < BASH.cost * p.worth.bash || p.speed > SURGE.pace || p.speed < -0.2 || p.state === 'hit' || p.state === 'stagger') return;

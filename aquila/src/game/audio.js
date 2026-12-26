@@ -179,6 +179,12 @@ export class BattleAudio {
       case 'swing': if (!mine(e.a)) { this.play('swing', e.a.x, e.a.z, 0.5, { gapMs: 60 }); if (Math.random() < 0.14) this.play('effort', e.a.x, e.a.z, 0.5, { gapMs: 160 }); } break;
       case 'throw': if (mine(e.a)) { this.play('swing', undefined, undefined, 0.7, { rate: 0.8, delay: 0.45 - (e.lead || 0), must: true }); this.play('effort', undefined, undefined, 0.5, { delay: 0.4 - (e.lead || 0), must: true }); } else this.play('swing', e.a.x, e.a.z, 0.6, { rate: 0.8, delay: 0.5, gapMs: 25 }); break;
       case 'shiver': this.play('block', e.a.x, e.a.z, 0.8, { rate: 1.75, gapMs: 90 }); break; // a shaft snapping
+      case 'lance': // his own spear
+        if (e.what === 'struck' || e.what === 'turned') { this.play('block', e.b.x, e.b.z, 1, { rate: 0.6, gapMs: 60, must: mine(e.b) }); break; }
+        if (e.what === 'home' || e.what === 'held') { this.play('block', undefined, undefined, 1.1, { rate: 0.5, must: true }); this.play('armour', undefined, undefined, 0.8, { rate: 0.8, delay: 0.03, must: true }); this.play('effort', undefined, undefined, 0.6, { must: true }); }
+        else if (e.what === 'snapped') { this.play('block', undefined, undefined, 1, { rate: 1.75, delay: 0.04, must: true }); this.play('block', undefined, undefined, 0.6, { rate: 2.2, delay: 0.09, must: true }); }
+        else if (e.what === 'spear') this.play('cloth', undefined, undefined, 0.6, { rate: 1.1, must: true }); else if (e.what === 'couched') this.play('armour', undefined, undefined, 0.45, { rate: 1.15, must: true });
+        break;
       case 'loose': this.play('swing', e.a.x, e.a.z, 0.45, { rate: 1.7, gapMs: 45 }); break;
       case 'impact':
         this.play('block', e.b.x, e.b.z, 0.7 + e.power * 0.5, { rate: 0.5, gapMs: 70, must: mine(e.b) });

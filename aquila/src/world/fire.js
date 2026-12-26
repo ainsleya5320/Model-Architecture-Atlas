@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { AUX } from '../render/chunks.js';
 
 /** A soft, slightly ragged puff. */
-function puff() {
+export function puff() {
   const S = 64, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
   for (const [x, y, r, a] of [[32, 34, 26, 0.55], [25, 28, 16, 0.4], [40, 27, 15, 0.4], [33, 20, 13, 0.35], [24, 41, 14, 0.35], [41, 42, 14, 0.35]]) {
@@ -13,8 +13,9 @@ function puff() {
   return new THREE.CanvasTexture(c);
 }
 
-class Pool {
-  constructor(n, map, blending, order, wind, { tone = null, fall = 0 } = {}) {
+/** Pieces that fly, each a small square facing the camera. tone: a flat colour in place of fire or smoke; hard: solid, with a sharp edge. */
+export class Pool {
+  constructor(n, map, blending, order, wind, { tone = null, fall = 0, hard = false } = {}) {
     this.n = n; this.fall = fall; this.wind = wind; this.at = 0;
     this.p = Array.from({ length: n }, () => ({ life: 0, age: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0, s1: 0, a: 0, spin: 0 }));
     const geo = new THREE.BufferGeometry();
@@ -37,7 +38,7 @@ class Pool {
         float wide = 0.4 * pow(max(v, 0.0), 0.4) * pow(max(1.0 - v, 0.0), 0.75) * 1.5, off = abs(c.x + (n - 0.5) * 0.5 * v) / max(wide, 0.02);
         a = smoothstep(1.0, 0.25, off) * smoothstep(0.0, 0.16, v) * smoothstep(0.25, 0.62, n + 0.45 * (1.0 - v)) * vDat.x;
         float heat = clamp((1.0 - off) * (1.15 - 0.9 * v) * (1.0 - 0.6 * t) * (0.6 + 0.8 * n), 0.0, 1.0);
-        vec3 col = mix(vec3(0.75, 0.09, 0.012), vec3(1.0, 0.34, 0.05), smoothstep(0.02, 0.35, heat)); col = mix(col, vec3(1.0, 0.72, 0.3), smoothstep(0.35, 0.8, heat)) * 1.7;` : tone ? 'vec3 col = tone;' : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
+        vec3 col = mix(vec3(0.75, 0.09, 0.012), vec3(1.0, 0.34, 0.05), smoothstep(0.02, 0.35, heat)); col = mix(col, vec3(1.0, 0.72, 0.3), smoothstep(0.35, 0.8, heat)) * 1.7;` : tone ? (hard ? 'if (a < 0.4) discard; a = 1.0; vec3 col = tone * (0.75 + 0.5 * fract(vDat.z * 3.7)) * (1.0 - 0.45 * c.y);' : 'vec3 col = tone;') : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
         gl_FragColor = vec4(col, a);
         #include <display_fragment>
         outAux = vec4(0.0);
@@ -111,31 +112,4 @@ export class Fire {
     const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
     this.smoke.tick(dt, s); this.flame.tick(dt, s);
   }
-}
-
-/** Dust kicked up by hooves and running feet, clods where missiles land, and the spatter of a wound. */
-export class Dust {
-  constructor() {
-    const map = puff(); this.tone = new THREE.Color(0.4, 0.34, 0.24);
-    this.cloud = new Pool(1800, map, THREE.NormalBlending, 4, 0.9, { tone: this.tone });
-    this.spray = new Pool(240, map, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.13, 0.008, 0.006), fall: 7 });
-    this.chaff = new Pool(260, map, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.3, 0.2, 0.11), fall: 8 });
-    this.drops = new Pool(700, map, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.55, 0.6, 0.6), fall: 8 });
-    this.group = new THREE.Group(); this.group.add(this.cloud.points, this.spray.points, this.chaff.points, this.drops.points);
-  }
-  /** The field's earth gives the dust its colour. */
-  clear(tint = [1, 1, 1]) { this.cloud.clear(); this.spray.clear(); this.chaff.clear(); this.drops.clear(); this.tone.setRGB(0.66 * tint[0], 0.58 * tint[1], 0.45 * tint[2]); }
-  /** One footfall's worth. k: 1 for a galloping horse, less for a man. (vx, vz) is how fast he was going. */
-  kick(x, y, z, vx, vz, k) { this.cloud.add(x + R(0.35), y + 0.12, z + R(0.35), vx * 0.18 + R(0.4), 0.35 + Math.random() * 0.5 * k, vz * 0.18 + R(0.4), 1 + Math.random() * 1.6 * k, 0.35 * k + 0.12, 2.3 * k + 0.4, 0.22 + 0.4 * k); }
-  /** A foot or a hoof going through water: drops thrown up and forward, and the white of it round the leg. */
-  splash(x, y, z, vx, vz, k) {
-    for (let i = 0; i < 4 + 7 * k; i++) this.drops.add(x + R(0.3), y + 0.03, z + R(0.3), vx * (0.15 + Math.random() * 0.4) + R(1.6), 1 + Math.random() * 2.4 * (0.5 + k), vz * (0.15 + Math.random() * 0.4) + R(1.6), 0.4 + Math.random() * 0.35, 0.045 + Math.random() * 0.06, 0.05, 0.75);
-    this.drops.add(x + R(0.2), y + 0.04, z + R(0.2), R(0.2), 0.25, R(0.2), 0.35, 0.3 + 0.3 * k, 1.1, 0.3);
-  }
-  /** Something heavy meeting the ground. */
-  thud(x, y, z, k) { for (let i = 0; i < 5 * k; i++) this.cloud.add(x + R(0.5 * k), y + 0.1, z + R(0.5 * k), R(0.9), 0.3 + Math.random() * 0.5, R(0.9), 0.8 + Math.random(), 0.25, 1.5 * k, 0.3); }
-  /** Splinters off a gate. `dz`: the way they fly. */
-  splinters(x, y, z, dz, n) { for (let i = 0; i < n; i++) this.chaff.add(x + R(0.7), y + R(0.5), z, R(2.6), 0.5 + Math.random() * 3, dz * (0.5 + Math.random() * 3), 0.6 + Math.random() * 0.5, 0.05 + Math.random() * 0.08, 0.05, 1); this.thud(x, y - 0.4, z, 1.4); }
-  wound(x, y, z, dx, dz, k) { for (let i = 0; i < 4 + 6 * k; i++) this.spray.add(x + R(0.08), y + R(0.12), z + R(0.08), dx * (0.6 + Math.random() * 1.6) + R(0.8), 0.4 + Math.random() * 1.5, dz * (0.6 + Math.random() * 1.6) + R(0.8), 0.3 + Math.random() * 0.25, 0.05, 0.1 + 0.08 * k, 0.75); }
-  tick(dt, camera, height) { const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360)); this.cloud.tick(dt, s); this.spray.tick(dt, s); this.chaff.tick(dt, s); this.drops.tick(dt, s); }
 }

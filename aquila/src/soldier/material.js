@@ -28,7 +28,9 @@ export const LOOSE_CLOTH = `
     d *= w * 0.25; d.y += dot(d, d) * 1.6 + w * w * 0.05 * pace * (beat + 0.6); return d;
   }`;
 /** Shrinks away the gear a man is not using: `stow` is 1 with his sword sheathed (or his spear gone), 2 with his shield slung, 3 with both; 4 more with a spearman's sword drawn. 10: he has thrown it all down; 20: nothing but what he threw down. */
-export const STOWED = (stow) => `(${stow} > 15.0 ? step(0.5, held) * step(held, 2.5) : ${stow} > 8.0 ? step(held, 0.5) : held < 0.5 ? 1.0 : held < 1.5 ? step(mod(${stow}, 2.0), 0.5) : held < 2.5 ? step(mod(${stow}, 4.0), 1.5) : held < 3.5 ? step(0.5, mod(${stow}, 2.0)) : held < 4.5 ? step(1.5, mod(${stow}, 4.0)) : held < 5.5 ? step(3.5, ${stow}) : step(${stow}, 3.5))`;
+const OTHERS = (stow) => `(${stow} > 15.0 ? step(0.5, held) * step(held, 2.5) : ${stow} > 8.0 ? step(held, 0.5) : held < 0.5 ? 1.0 : held < 1.5 ? step(mod(${stow}, 2.0), 0.5) : held < 2.5 ? step(mod(${stow}, 4.0), 1.5) : held < 3.5 ? step(0.5, mod(${stow}, 2.0)) : held < 4.5 ? step(1.5, mod(${stow}, 4.0)) : held < 5.5 ? step(3.5, ${stow}) : step(${stow}, 3.5))`;
+// (32 and over: the player has his cavalry spear in his hand; what is left after taking 32 away says how he carries the rest)
+export const STOWED = (stow) => `(held > 6.5 ? step(31.5, ${stow}) : ${OTHERS(`mod(${stow}, 32.0)`)})`;
 
 // smooth random blotches in space, 0..1
 const SOIL = `

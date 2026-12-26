@@ -26,6 +26,15 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose one of e
 - **Commands.** Office brings a province, towns and legions on the map, with orders from the Senate
   and a date by which you must come home. Dispatches, bounties and the war chest are yours to use
   or abuse, and there are people in Rome who keep count.
+- **Protégés.** Up to four young men can be taken up and helped up the same ladder: quaestor, tribune of the people, praetor, consul. In spring and
+  summer you put your name, your money or your soldiers on leave behind them; in the autumn they win or lose. A man in office can be asked for
+  something once a season: money from the Treasury, a veto on a plot or a prosecution, a law that lengthens your command, a friendly jury, two
+  legions. Each favour uses up some of what he owes you, and the rest wears off by itself, at a speed that depends on what sort of man he is, which you find out by
+  having him to dinner. One who has finished paying may go over to a rival; one who has done too much for you may be prosecuted for it. They bring
+  votes and senators with them, and take sides at the river.
+- **Governing.** A quaestor, praetor or consul in a province chooses how hard to take from it, and hears what is brought before him: twelve cases,
+  one at a time, each with a price. Goodwill keeps the towns quiet and sends you recruits, or does the opposite, and is settled on the day
+  you leave.
 - **Raiders.** Every command has a border, and bands come over it: they sit on a road near one of your towns, live off
   it and help themselves to the war chest, and go home after three seasons unless you catch them.
 - **The Senate floor.** Laws come up for debate while you are in Rome. Six groups of senators, three hundred seats, are for,
@@ -57,7 +66,7 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose one of e
   or over (he is grown by the time he takes over), with the house, the debts, some of the household and the name. If his father was murdered, the men who did it are still about.
 - Scenes with choices come up as you go, and six moments are played as cut scenes.
 
-The rules are in `src/career/career.js`, the debates in `floor.js`, trials in `courts.js`, the dictatorship in `reign.js`, succession in `heir.js`, plots, ambitions and names in `intrigue.js`, the scenes in
+The rules are in `src/career/career.js`, the debates in `floor.js`, trials in `courts.js`, the dictatorship in `reign.js`, succession in `heir.js`, plots, ambitions and names in `intrigue.js`, protégés in `men.js`, the province in `govern.js` (the scenes for both in `following.js`), the scenes in
 `scenes.js`, `more.js` and `later.js`, the cast in `people.js`; none of
 them touch the screen. `ui.js` draws the pages, `theatre.js`, `places.js`, `villa.js` and `cast.js`
 build and light the rooms and people behind them, and `walk.js` is the walk through the house.
@@ -607,7 +616,8 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   shining through a blade. The campaign map has light and shadow but none of the rest of the picture work above.
 
 - The people of the career share a small stock of faces: five men, two old men and three women stand in for every witness, client and
-  passer-by. Daughters all look alike, and nobody's face ages with the years. The boy and the girl have no photographed
+  passer-by. Everybody else goes grey and lined with the years, in
+  four steps (`src/career/ages.js`), but soldiers on the battlefield do not. The boy and the girl have no photographed
   face, as everybody else has, and look plainer for it.
 - In a battle the player wears whichever of the soldiers' faces is nearest to the one he chose in his career, not that face itself, and
   his lips do not move when he speaks to his men. In the campaign of 280 BC he has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never

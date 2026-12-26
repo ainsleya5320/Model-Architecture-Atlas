@@ -7,6 +7,9 @@ import * as R from '../src/campaign/rules.js';
 import { endTurn, aiTurn, marchToward, engage } from '../src/campaign/ai.js';
 import * as C from '../src/career/career.js';
 import * as S from '../src/career/scenes.js';
+import * as M from '../src/career/men.js';
+import { oldOf, STEPS_OLD } from '../src/career/ages.js';
+import * as G from '../src/career/govern.js';
 import { MORE } from '../src/career/more.js';
 import * as F from '../src/career/floor.js';
 import { AIMS, namesOf } from '../src/career/intrigue.js';
@@ -27,6 +30,7 @@ const check = (s, at) => {
   for (const x of c.clients) if (!(x.bond >= 0 && x.bond <= 100)) fail(`client ${JSON.stringify(x)}`);
   for (const m of c.retinue) if (!COMPANIONS[m.id] || !(m.loyal >= 0 && m.loyal <= 100)) fail(`companion ${JSON.stringify(m)}`);
   if (new Set(c.retinue.map((m) => m.id)).size < c.retinue.length) fail('the same companion twice');
+  for (const m of M.men(c)) if (!(m.thanks >= 0 && m.thanks <= 100) || !(m.step >= 0 && m.step <= 4) || (m.office && s.turn > m.until + 1)) fail(`his man ${JSON.stringify(m)}`); for (const id of ['hero' + c.me.face, 'mother', ...Object.keys(c.people), ...(c.wife ? [c.wife.id] : []), ...M.men(c).map(M.faceOf)]) { const o = oldOf(s, id); if (!Number.isInteger(o) || o < 0 || o > STEPS_OLD) fail(`${id} is ${o} steps old`); } if (M.men(c).length > M.MOST || new Set(M.men(c).map((m) => m.id)).size < M.men(c).length) fail('his men'); if (new Set([c.me.face, ...M.men(c).map((m) => m.face)]).size <= M.men(c).length) fail('two of them have one face'); if (c.gov && !(c.gov.well >= 0 && c.gov.well <= 100)) fail(`province at ${c.gov.well}`);
   const mine = R.unitsOfFaction(s, PLAYER), me = mine.filter((u) => u.gen?.me);
   if (me.length > 1) fail('he leads two units');
   if (c.place === 'province' && c.phase === 'rise' && mine.some((u) => !u.gen) && !me.length) fail('an army of his without him');
@@ -37,6 +41,7 @@ const check = (s, at) => {
   if (!Number.isFinite(s.treasury[0])) fail('war chest ' + s.treasury[0]);
   const again = JSON.parse(JSON.stringify(s)); if (again.career.queue.length !== c.queue.length) fail('cannot be saved');
 };
+const men = { took: 0, won: {}, lost: 0, turned: 0 }, wells = [];
 const laws = {}, plots = {}, aims = { won: 0, lost: 0 }, names = {};
 /** A law debated to the end, or slept through. */
 const debate = (s, q, log) => {
@@ -57,6 +62,7 @@ const trial = (s, q, log) => {
 };
 const FACES = new Set(JSON.parse(/const F = (\[[^\]]*\])/.exec((await import('fs')).readFileSync(new URL('../src/career/pictures.js', import.meta.url), 'utf8'))[1])); // whoever has had a portrait taken
 const show = (s, q, log) => {
+  if (q.id === 'men_vote') for (const v of q.x.came) if (v.won) men.won[v.office] = (men.won[v.office] || 0) + 1; else men.lost++; if (q.id === 'men_turn') men.turned++; if (q.id === 'gov_end') wells.push(q.x.well);
   if (q.id === 'trial') return trial(s, q, log);
   if (q.id === 'debate') return debate(s, q, log); if (q.id.startsWith('plot_')) plots[q.id.slice(5)] = (plots[q.id.slice(5)] || 0) + 1; if (q.id === 'aimed') aims.won++; if (q.id === 'aimlost') aims.lost++;
   if (q.id === 'homecoming') posts.push(`${s.career.back.kind}/${s.career.back.where}: ${s.career.back.won} won, ${s.career.back.killed} killed, ${s.career.back.taken} taken${q.x.won ? ' (triumph)' : ''}`);
@@ -84,7 +90,17 @@ for (let g = 0; g < N; g++) {
       if (['ides', 'first', 'laid'].includes(c.end)) { reigns++; reigned += s.turn - c.from; } ends[c.end] = (ends[c.end] || 0) + 1; succeed(s, one(h)); c = s.career; life++; log.push(`   ==== ${C.fullName(c)}, ${C.ageOf(s)}, son of ${c.father.name}`); check(s, `career ${g + 1}, heir ${life}`); if (C.ageOf(s) < 18 || C.ageOf(s) > 60) { bad++; console.log(`  !! an heir of ${C.ageOf(s)}`); } drain();
     }
     if (c.phase === 'dictator') { for (const id of Object.keys(D.DECREES).sort(() => rnd() - 0.5)) if (!D.mayDecree(s, id) && rnd() < (way === 'bold' ? 0.8 : 0.4)) { const r = D.decree(s, id); decreed[id] = (decreed[id] || 0) + 1; if (/undefined|NaN/.test(r.text)) { bad++; console.log(`  !! decree ${id}: ${r.text}`); } } if (!D.mayListen(s) && rnd() < 0.3) D.listen(s); }
-    // his season
+    // his season: first his men, and his province
+    if (rnd() < 0.8) {
+      const told = (r, what) => { if (r && (!r.text || /undefined|NaN|\[object|null/.test(r.text))) { bad++; console.log(`  !! ${what}: ${r.text}`); } return r; };
+      if (c.place === 'rome' && c.phase === 'rise' && M.men(c).length < 3 && c.days > 1 && rnd() < 0.4) { const y = one(M.seekers(s)); if (y && told(M.take(s, y.id), 'taken')) men.took++; }
+      for (const m of [...M.men(c)]) {
+        for (const k of M.canDo(m)) if (rnd() < 0.3 && told(M.ask(s, m.id, k), k)) men[k] = (men[k] || 0) + 1;
+        if (M.STEPS[m.step + 1] && rnd() < 0.7) for (const k of ['name', 'men', 'money']) if (rnd() < 0.5) told(M.back(s, m.id, k), k);
+        if (m.thanks < 45 && g % 2) for (const k of Object.keys(M.TEND)) if (rnd() < 0.4) told(M.tend(s, m.id, k), k);
+      }
+      if (G.governing(c)) G.setHand(s, way === 'bold' ? 2 : way === 'meek' ? 0 : Math.floor(rnd() * 3));
+    }
     if (c.place === 'rome') {
       const o = C.nextOffice(s); for (const k of ['praetor', 'aedile', 'quaestor', 'consul']) if (k === (o.key || o.id)) C.stand(s, k);
       if (!c.race && !c.elect && c.held.includes('aedile') === false && c.held.includes('quaestor')) C.stand(s, 'aedile');
@@ -126,5 +142,6 @@ console.log('ends', JSON.stringify(ends), '\nhighest', JSON.stringify(tops), '\n
 console.log('laws', Object.entries(laws).map(([k, L]) => `${k} ${L.n} (passed ${L.passed}, carried ${L.won} of ${L.stood})`).join(', '), '\nplots', JSON.stringify(plots), 'aims', JSON.stringify(aims), 'names', JSON.stringify(names));
 console.log('trials', Object.entries(trials).map(([k, J]) => `${k} ${J.won}/${J.n}`).join(', '), '\ndecrees', JSON.stringify(decreed), reigns ? `, reigns of ${(reigned / reigns).toFixed(1)} seasons` : '', '\nlives', JSON.stringify(lives));
 console.log('commands:\n  ' + posts.join('\n  '));
+console.log('his men', JSON.stringify(men), '\nprovinces left at', wells.sort((a, b) => a - b).join(' '));
 console.log(`raiders: ${bands} seasons of them, ${fights} fights, ${broken} bands broken`);
 console.log(bad ? `${bad} problems` : 'no problems'); process.exit(bad ? 1 : 0);

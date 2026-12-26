@@ -1,6 +1,8 @@
 // A career: one man's climb from a borrowed command to the consulship, and what he does when the climb runs out. Pure rules, no page.
 // The world he climbs in is the campaign's own (see campaign/rules.js): the player is power 0, his command; the Republic is power 2,
 // bound to him in every war until he crosses into Italy. Everything that is his own is in state.career, called c throughout.
+import * as M from './men.js';
+import * as G from './govern.js';
 import { raid } from './raiders.js';
 import { TOWNS, NEIGHBOURS, UNITS, FACTIONS, PLAYER, REBELS, REPUBLIC, STACK_LIMIT, OWNERS_100, TOWNS_OF, isTown, speedOf, setAge, the } from '../campaign/data.js';
 import * as R from '../campaign/rules.js';
@@ -38,6 +40,8 @@ export function record(state, text, tone = '') { state.career.story.push([state.
 // ---------- what things do to him ----------
 // Every change goes through fx, so that whoever is showing the scene can show what it cost: chips() hands over what has gathered.
 let got = [];
+/** For the rules that live elsewhere: something that has changed, to be shown under what is told. */
+export const tell = (name, n) => chip(name, n);
 export const chips = () => { const g = got; got = []; return g; };
 const chip = (name, n, good = n > 0) => { n = Math.round(n); if (!n) return; const g = got.find((x) => x.name === name); if (!g) got.push({ name, n, good }); else if (g.n + n) { const bad = g.good !== g.n > 0; g.n += n; g.good = g.n > 0 !== bad; } else got = got.filter((x) => x !== g); };
 export function fx(state, d) {
@@ -205,8 +209,8 @@ export function endPost(state, quiet = false) {
   const chest = Math.max(0, Math.round(state.treasury[PLAYER]));
   R.handOver(state, PLAYER, REPUBLIC);
   state.treasury[REPUBLIC] += chest; state.treasury[PLAYER] = 0;
-  c.queue = c.queue.filter((q) => !FIELD.includes(q.id)); // (nothing that was waiting for him there follows him home)
-  c.place = 'rome'; c.post = null; c.days = daysOf(c); c.back = { ...did, where: p.where, kind: p.kind, chest };
+  c.queue = c.queue.filter((q) => !FIELD.includes(q.id) && !/^gov_/.test(q.id)); // (nothing that was waiting for him there follows him home)
+  if (!quiet) G.leaves(state, p); c.place = 'rome'; c.post = null; c.days = daysOf(c); c.back = { ...did, where: p.where, kind: p.kind, chest };
   if (!quiet) { record(state, `Comes home from ${THEATRES[p.where].name}: ${did.won} battles won, ${did.taken} towns taken.`); c.queue.push({ id: 'homecoming', x: { won } }); }
   return c.back;
 }
@@ -271,7 +275,7 @@ export const ACTS = {
   gift: { name: 'Pay the men a bounty', pic: 'camp', where: 'province', cost: (s) => 40 + 12 * R.unitsOfFaction(s, PLAYER).length, text: 'From your own purse, by your own hand, so that they know whose hand it was.',
     run(s) { fx(s, { love: 9 }); return 'You count it out yourself, by torchlight, a man at a time. You use their names. It takes all night, and it is the best money you have ever spent.'; } },
   fair: { name: 'Hear the provincials', pic: 'court', where: 'province', text: 'Sit in judgment, and do it honestly. They will not know what to make of it.',
-    run(s) { const c = s.career; for (const i of c.post?.towns || []) if (s.towns[i].owner === PLAYER) s.towns[i].unrest = Math.max(-10, s.towns[i].unrest - 8); const k = c.post?.where === 'sicily' ? 'sicily' : c.post?.where === 'macedonia' || c.post?.where === 'east' ? 'greeks' : null; fx(s, { auct: 1 }); if (k && rand(s) < 0.6 && addClient(c, k)) return `They look for the trick for three days, and cannot find one. ${CLIENTS.find((x) => x.kind === k).name} ask to be under your protection.`; return 'You find against a tax farmer. He is so surprised that he pays.'; } },
+    run(s) { const c = s.career, matter = G.governing(c) ? G.nextMatter(s) : null; if (matter) { c.queue.push({ id: matter }); for (const i of R.townsOf(s, PLAYER)) s.towns[i].unrest = Math.max(-10, s.towns[i].unrest - 3); return pick(s, ['There are forty people waiting, and one of them has been pushed to the front.', 'You have a chair put out where everyone can see it. By the time that you sit down there is a queue.', 'Most of it is goats. One matter, however, is not.']); } for (const i of c.post?.towns || []) if (s.towns[i].owner === PLAYER) s.towns[i].unrest = Math.max(-10, s.towns[i].unrest - 8); const k = c.post?.where === 'sicily' ? 'sicily' : c.post?.where === 'macedonia' || c.post?.where === 'east' ? 'greeks' : null; fx(s, { auct: 1 }); if (k && rand(s) < 0.6 && addClient(c, k)) return `They look for the trick for three days, and cannot find one. ${CLIENTS.find((x) => x.kind === k).name} ask to be under your protection.`; return 'You find against a tax farmer. He is so surprised that he pays.'; } },
 };
 export const GAMES = {
   small: { name: 'A day of beast fights', cost: 180, pop: 5, told: 'Bears, mostly, and one that had plainly been somebody’s pet. The crowd enjoys itself.' },
@@ -362,7 +366,7 @@ export function favourOf(state, b, race = state.career.race) {
     country: name('mercy', 1, 3) + (c.flags.allies === 1 ? 8 : c.flags.allies === -1 ? -4 : 0) + 10 + c.pop * 0.25 + c.auct * 0.3 + (c.me.stock === 'soldier' ? 10 : 0),
     soldiers: name('mercy', -1, 4) + 8 + Math.min(40, c.rec.won * 4 + c.rec.killed / 90) + 14 * c.rec.triumphs + friends(['felix']) * 0.06,
   }[b];
-  return Math.max(3, base + cl + work);
+  return Math.max(3, base + cl + work + M.votes(c, b));
 }
 const foeFavour = (p, b) => ({ fathers: p.auct * 0.95, knights: 10 + p.auct * 0.3 + (p.money || 20) * 0.4, city: p.pop * 0.95, country: 8 + p.auct * 0.3 + p.pop * 0.25, soldiers: 6 + (p.war || 0) + p.auct * 0.25 }[b]);
 /** The field as it stands: every candidate, his share of each bloc and of the whole. luck > 0 shakes it, as the day itself will. */
@@ -497,7 +501,7 @@ export function season(state, pickScene) {
   const w = warEnds(state); if (w === 'won') { submit(state); c.queue.push({ id: 'victory' }); } else if (w === 'lost') c.queue.push({ id: 'ruin' });
   else if (c.phase === 'war') { const long = state.turn - (c.warFrom ??= state.turn); if (long >= 20 && (long - 20) % 8 === 0) c.queue.push({ id: 'weary' }); }
   for (const d of c.due.filter((x) => x.turn <= state.turn)) c.queue.push({ id: d.id, x: d.x }); c.due = c.due.filter((x) => x.turn > state.turn);
-  reigning(state); I.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
+  G.reckon(state); M.turn(state); reigning(state); I.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
   if (pickScene && c.queue.length < 2) { const id = pickScene(state); if (id) c.queue.push(id); }
 }
 const pickFavour = (state) => ({ ...pick(state, FAVOURS) });

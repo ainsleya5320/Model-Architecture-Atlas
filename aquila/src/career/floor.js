@@ -1,5 +1,6 @@
 // The floor of the Senate: a law is proposed, he takes a side or stays away, and three hundred men make up their minds while he talks.
 // Pure rules. A debate D is kept only while it lasts: { id, side: 1 for the law or -1 against, lean: { group: + for the law }, round, used, ... }.
+import { benches } from './men.js';
 import * as R from '../campaign/rules.js';
 import { CAST } from './people.js';
 import * as C from './career.js';
@@ -131,6 +132,7 @@ export function nextLaw(state) {
 export function rise(state, id, side) {
   const c = state.career, L = LAWS[id], lean = {}, known = Math.max(-1, Math.min(1, (c.auct - 35) / 45));
   for (const g in SIDES) { const h = heads(c, g); lean[g] = L.mind[g] * (h || g === 'back' ? 36 : 22) + side * ((h ? c.people[h].rel * 0.2 : 0) + known * (g === 'back' ? 12 : 5)) + (L.own ? 13 : 0) + (R.rand(state) * 8 - 4); } // (a consul who brings in a law presides over the debate about it)
+  if (side) lean.back += side * benches(c); // (his own men sit at the back, and bring their friends)
   if (side && c.named?.true === 1) for (const g of ['old', 'law']) lean[g] += side * 6; // (a man known for his word)
   return { id, side, lean, round: 0, used: [], asked: false, last: null };
 }

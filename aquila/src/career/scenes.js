@@ -10,6 +10,8 @@ import { rel, up, later, roll, speech, units } from './help.js';
 import { MORE, MORE_POOL } from './more.js';
 import { LAWS, OWN } from './floor.js';
 import { REIGN_POOL } from './later.js';
+import { FOLLOWING, FOLLOWING_POOL, FOLLOWING_REIGN } from './following.js';
+import * as Men from './men.js';
 import { hate, safe as survives } from './reign.js';
 import { telling } from './intrigue.js';
 
@@ -313,7 +315,8 @@ function verdict(s, free, how) {
 function crossing(s) {
   const o = C.cross(s), name = (i) => TOWNS[i].name, foe = CAST[s.career.flags.foe].call;
   later(s, 'offer', 2);
-  return `The water is very cold. Nobody makes a speech.\n\n${o.went.length ? `${o.went.map((id) => COMPANIONS[id].name).join(' and ')} ${o.went.length > 1 ? 'are' : 'is'} not at the muster. You have the baggage sent on after ${o.went.length > 1 ? 'them' : 'him'}. ` : ''}${o.left ? `${o.left} ${o.left === 1 ? 'unit has' : 'units have'} slipped away in the dark. ` : 'Not one unit has stayed behind. '}${o.came.length ? `By nightfall there are messengers from ${o.came.map(name).join(' and ')}: the gates are open.` : 'No town has sent to you. They are waiting to see who wins.'}\n\n${foe} is at Rome, with the best army the Republic could find him. Take the city, and beat him, and it is done.`;
+  const own = Men.men(s.career), lost = own.filter((m) => m.nature !== 'true' && m.thanks < 36); for (const m of lost) Men.lose(s, m.id, s.career.flags.foe); const first = Men.men(s.career).sort((a, b) => b.thanks - a.thanks)[0]; if (first) later(s, 'men_road', 1, { m: first.id });
+  return `The water is very cold. Nobody makes a speech.\n\n${o.went.length ? `${o.went.map((id) => COMPANIONS[id].name).join(' and ')} ${o.went.length > 1 ? 'are' : 'is'} not at the muster. You have the baggage sent on after ${o.went.length > 1 ? 'them' : 'him'}. ` : ''}${lost.length ? `${lost.map((m) => m.name).join(' and ')}, who owed ${lost.length > 1 ? 'their' : 'his'} office to you, ${lost.length > 1 ? 'have' : 'has'} stayed in Rome, and made a speech. ` : ''}${o.left ? `${o.left} ${o.left === 1 ? 'unit has' : 'units have'} slipped away in the dark. ` : 'Not one unit has stayed behind. '}${o.came.length ? `By nightfall there are messengers from ${o.came.map(name).join(' and ')}: the gates are open.` : 'No town has sent to you. They are waiting to see who wins.'}\n\n${foe} is at Rome, with the best army the Republic could find him. Take the city, and beat him, and it is done.`;
 }
 
 /** Scenes that come up by themselves. when(s, c): whether it could; every: seasons before it may come again (once only without it); w: how likely against the others. */
@@ -339,7 +342,7 @@ const POOL = [
   { id: 'comet', w: 2, when: (s, c) => c.place === 'rome' && c.rank >= 2 },
   { id: 'steam', w: 3, every: 6, when: (s, c) => c.place === 'rome' && c.rooms.baths },
   { id: 'mother', w: 2, every: 20, when: (s, c) => c.place === 'rome' && c.rank >= 2 },
-  { id: 'suit', w: 8, every: 6, when: (s, c) => c.place === 'rome' && !C.inOffice(c) && !c.elect && wrongs(c) >= 3 && up(c, 'corvinus') && !c.split && c.phase === 'rise' },
+  { id: 'suit', w: 8, every: 6, when: (s, c) => c.place === 'rome' && !C.inOffice(c) && !c.elect && wrongs(c) >= 3 && !((c.shield || 0) > s.turn) && up(c, 'corvinus') && !c.split && c.phase === 'rise' },
   { id: 'law', w: 14, every: 1, when: (s, c) => C.inOffice(c) === 'consul' && up(c, 'corvinus') },
   { id: 'judge', w: 9, when: (s, c) => C.inOffice(c) === 'praetor' },
   { id: 'retire', w: 1, every: 12, when: (s, c) => c.place === 'rome' && c.held.includes('consul') && !c.post && c.phase === 'rise' },
@@ -353,7 +356,7 @@ const POOL = [
   { id: 'spear', w: 3, when: (s, c) => c.place === 'province' && c.rec.won >= 2 },
   { id: 'home', w: 3, every: 12, when: (s, c) => c.place === 'province' && s.turn > 3 },
 ];
-POOL.push(...MORE_POOL);
+POOL.push(...MORE_POOL, ...FOLLOWING_POOL); Object.assign(MORE, FOLLOWING); REIGN_POOL.push(...FOLLOWING_REIGN);
 const inOfficeHigh = (c) => ['praetor', 'consul'].includes(C.inOffice(c));
 /** Something for this season, or nothing: { id, x }. */
 export function pickScene(s) {

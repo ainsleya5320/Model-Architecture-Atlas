@@ -239,6 +239,7 @@ export function open(state, id) {
   const c = state.career, K = CASES[id], self = K.role === 'self', him = K.role === 'accuse' && CAST[id] ? c.people[id] : null;
   const base = self ? -8 - 3.6 * Math.min(12, strength(c)) : K.base - 12 - (him ? Math.max(-6, Math.min(10, (him.auct - 40) * 0.2)) : 0), side = self ? 1 : 0.55;
   const lean = { sen: base + side * (c.auct - 35) * 0.3, kni: base + side * ((c.auct - 35) * 0.12 + (up(c, 'crassipes') ? c.people.crassipes.rel * 0.12 : 0)), men: base + side * (c.pop - 35) * 0.3 };
+  if ((c.jury || 0) > state.turn) for (const p in lean) lean[p] += 11; // (a praetor of his has chosen them)
   if (c.named?.true === 1) lean.sen += 5; if (c.named?.mercy === 1) lean.men += 4;
   let who = K.who; if (self) { const kinds = [...new Set([...c.crimes].sort((a, b) => b.n - a.n).map((k) => kindOf(k.what)))]; for (const k of ['friend', 'clerk']) if (kinds.length < 2 && !kinds.includes(k)) kinds.push(k); who = kinds.slice(0, 2).map((k) => AGAINST_HIM[k]); }
   const foe = advocateFor(c, K.role, id);

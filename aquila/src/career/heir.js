@@ -3,6 +3,7 @@
 import * as H from '../campaign/hero.js';
 import { CAST, COMPANIONS, OFFICES, BRIDES } from './people.js';
 import * as C from './career.js';
+import { daughterFace } from './ages.js';
 import { giveBack } from './reign.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -13,7 +14,7 @@ export const ageIn = (state, k) => Math.floor((state.turn - k.born) / 4);
 // after his mother's people, and an adopted one looks like nobody in the family.
 const nextFace = (c, k) => { const own = c.children.filter((x) => x.boy && !x.adopted), nth = Math.max(0, own.findIndex((x) => x.name === k.name && x.born === k.born)); return (c.me.face + (k.adopted ? 7 : nth % 2 ? 6 : 4)) % 8; };
 /** The face of one of his children, who grows up; and which of them still live at home. */
-export const faceOf = (state, k) => (!k.boy ? 'girl' : ageIn(state, k) >= 17 ? 'hero' + nextFace(state.career, k) : 'boy');
+export const faceOf = (state, k) => (!k.boy ? daughterFace(state.career, k, ageIn(state, k)) : ageIn(state, k) >= 17 ? 'hero' + nextFace(state.career, k) : 'boy');
 export const atHome = (state) => state.career.children.filter((k) => !k.dead && state.turn - k.born > 11 && (!k.wed || k.wed.who === 'nobody, yet')).slice(0, 2);
 
 // ---------- those who come after the great men ----------

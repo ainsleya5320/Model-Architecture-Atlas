@@ -1,5 +1,6 @@
 // The campaign map as it is seen: the land (land.js) under a leaning camera, with the towns, armies and ships on it, and the
 // borders, roads and orders drawn on the ground. ui.js tells it what there is to show, and lays the names over it. In the browser only.
+import { PHONE, sharpness } from '../phone.js';
 import * as THREE from 'three';
 import { ASSETS } from '../assets.js';
 import { loadTownTextures } from '../world/town.js';
@@ -86,13 +87,13 @@ export async function createMapView({ canvas, low = false, fast = false, onView 
   if (!low) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12; sun.shadow.radius = 3; }
 
   // ---------- the camera ----------
-  const view = { x: 420, z: 480, k: 3 }; let width = 1, height = 1, dirty = true, elev = 1, least = 1;
+  const view = { x: 420, z: 480, k: 3 }; let width = 1, height = 1, dirty = true, elev = 1, least = 1, foot = 240; // foot: how much of the screen's foot may be covered, so that the south of the map can be brought clear of it
   const lean = (k) => { const t = clamp(Math.log(k / 1.7) / Math.log(9 / 1.7), 0, 1); return (71 - 25 * t * t * (3 - 2 * t)) * RAD; };
   const ray = new THREE.Vector3();
   function place() {
     least = Math.max(width / 1290, height / 900); view.k = clamp(view.k, least, 15);
     const hw = width / 2 / view.k, hh = height / 2 / view.k, edge = (v, half, size, a, b) => { const lo = half - a, hi = size - half + b; return lo > hi ? (lo + hi) / 2 : clamp(v, lo, hi); };
-    view.x = edge(view.x, hw, W, 70 + 60 / view.k, 40 + 380 / view.k); view.z = edge(view.z, hh, H, 34 + 60 / view.k, 40 + 240 / view.k);
+    view.x = edge(view.x, hw, W, 70 + 60 / view.k, 40 + 380 / view.k); view.z = edge(view.z, hh, H, 34 + 60 / view.k, 40 + foot / view.k);
     elev = lean(view.k); const d = height / (2 * TAN * view.k);
     camera.position.set(view.x, d * Math.sin(elev), view.z + d * Math.cos(elev)); camera.lookAt(view.x, 0, view.z); camera.near = d * 0.35; camera.far = d * 3 + 400; camera.aspect = width / height; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     land.look(view.k, 0.62 * Math.tan(elev) * 0.42);
@@ -114,8 +115,8 @@ export async function createMapView({ canvas, low = false, fast = false, onView 
   let ease = 0; // how far the picture has been lightened because this computer is slow with it (see tire)
   function resize() {
     width = Math.max(2, canvas.parentElement.clientWidth); height = Math.max(2, canvas.parentElement.clientHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, [low ? 1 : 1.75, 1, 1, 0.85][ease])); renderer.setSize(width, height, false);
-    const f = low ? 1 : 1.5, w = Math.min(3072, Math.round(width * f)), h = Math.min(2304, Math.round(height * f * 1.25));
+    const fine = PHONE ? sharpness(width, height) : 1; renderer.setPixelRatio(PHONE ? Math.max(0.85, fine * [1, 0.8, 0.8, 0.65][ease]) : Math.min(devicePixelRatio || 1, [low ? 1 : 1.75, 1, 1, 0.85][ease])); renderer.setSize(width, height, false);
+    const f = low ? fine : 1.5, w = Math.min(3072, Math.round(width * f)), h = Math.min(2304, Math.round(height * f * 1.25));
     marks.setSize(w, h); signs.setSize(w, h); place();
   }
 
@@ -261,7 +262,7 @@ export async function createMapView({ canvas, low = false, fast = false, onView 
 
   const api = {
     view, land, camera, renderer, ready, project, pick, flat, townRadius, figureScale, resize,
-    get least() { return least; }, get width() { return width; }, get height() { return height; }, get tris() { return renderer.info.render.triangles; }, get calls() { return renderer.info.render.calls; },
+    get least() { return least; }, set foot(v) { foot = v; }, get width() { return width; }, get height() { return height; }, get tris() { return renderer.info.render.triangles; }, get calls() { return renderer.info.render.calls; },
     set(x, z, k = view.k) { view.x = x; view.z = z; view.k = k; place(); },
     /** Brings a point of the ground back under a point of the screen, at a new zoom. */
     hold(p, px, py, k = view.k) { view.k = clamp(k, least, 15); place(); for (let i = 0; i < 2; i++) { const q = flat(px, py); view.x += p.x - q.x; view.z += p.z - q.z; place(); } },

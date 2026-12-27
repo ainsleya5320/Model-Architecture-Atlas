@@ -141,7 +141,7 @@ export async function loadLand({ low = false, tick = () => Promise.resolve() } =
         outgoingLight = mix(FAR, outgoingLight, within(vAt.xz));
         #include <opaque_fragment>`);
   };
-  const terrain = new THREE.Group(), C = 50, step = low ? 2 : 1, per = C + 1, idx = [step, 2 * step].map((s) => { const out = []; for (let y = 0; y < C; y += s) for (let x = 0; x < C; x += s) { const a = y * per + x, b = a + s, c = a + s * per, d = c + s; out.push(a, c, b, b, c, d); } return new THREE.BufferAttribute(new Uint16Array(out), 1); });
+  const terrain = new THREE.Group(), C = 50, step = low ? 2 : 1, per = C + 1, idx = (low ? [2, 5] : [1, 2]).map((s) => { const out = []; for (let y = 0; y < C; y += s) for (let x = 0; x < C; x += s) { const a = y * per + x, b = a + s, c = a + s * per, d = c + s; out.push(a, c, b, b, c, d); } return new THREE.BufferAttribute(new Uint16Array(out), 1); });
   const up = new THREE.BufferAttribute(new Int8Array(per * per * 3).map((_, i) => (i % 3 === 1 ? 127 : 0)), 3, true), chunks = [];
   for (let cy = 0; cy < H / C; cy++) for (let cx = 0; cx < W / C; cx++) {
     const pos = new Float32Array(per * per * 3); let top = -99;

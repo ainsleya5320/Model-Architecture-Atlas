@@ -12,6 +12,8 @@ import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
 import { openSettings, LEVELS } from './settings.js';
 import { SAVE, LIFE, changed, open as openStore, wrap, unwrap, take } from './keep.js';
+import { PHONE, say } from './phone.js';
+import './lighter.js';
 import { music } from './game/music.js';
 import { voice } from './game/voice.js';
 import { films } from './game/films.js';
@@ -86,8 +88,8 @@ async function fight(ctx) {
     const holed = kit.mine ? `a length of the ${wall} is already down` : '';
     const pots = kit.ram || kit.tower ? ctx.guards?.pitch : 0, bolts = ctx.guards?.scorpion;
     const onWall = attacking
-      ? [`The storming of ${name}`, `${holed ? `After the siege, ${holed}. ` : ''}${engines ? `Order the foot to advance or charge (3 or 4) and they will push up ${engines} and raise the ladders; on Hold they will not. Or go and push it yourself: E beside it, on foot.` : `Order the foot to advance or charge (3 or 4) and they will raise the ladders against the ${wall}.`} ${kit.ram ? 'The ram has the gate to break. ' : ''}${pots || bolts ? `The garrison has ${[pots && 'fire pots for your engines', bolts && 'bolt-throwers on the gate towers'].filter(Boolean).join(' and ')}. ` : ''}E at a ladder carries it to the wall or, once it is up, climbs it, but a horse cannot, so get down (E) first; your horsemen fight on foot today.`]
-      : [`The storming of ${name}`, `The besiegers are coming on with ladders${engines ? `${engines.includes(' and ') ? ',' : ' and'} ${engines}` : ''}${holed ? `, and ${holed}` : ''}. ${kit.ram ? 'Kill the crew and the ram stops until others take their places. ' : ''}${pots ? 'There is pitch ready on the wall: F throws a fire pot at an engine near you. ' : ''}${bolts ? 'Your bolt-throwers are on the gate towers. ' : ''}E heaves a ladder away. Your garrison mans the wall; you stand on the walkway beside the gate, with your horse in the street behind.`];
+      ? [`The storming of ${name}`, `${holed ? `After the siege, ${holed}. ` : ''}${engines ? `Order the foot to advance or charge ${say('(3 or 4) ', '')}and they will push up ${engines} and raise the ladders; on Hold they will not. Or go and push it yourself${say(': E beside it, on foot', ', on foot')}.` : `Order the foot to advance or charge ${say('(3 or 4) ', '')}and they will raise the ladders against the ${wall}.`} ${kit.ram ? 'The ram has the gate to break. ' : ''}${pots || bolts ? `The garrison has ${[pots && 'fire pots for your engines', bolts && 'bolt-throwers on the gate towers'].filter(Boolean).join(' and ')}. ` : ''}${say('E at a ladder carries it to the wall or, once it is up, climbs it, but a horse cannot, so get down (E) first;', 'At a ladder you can carry it to the wall or, once it is up, climb it, but a horse cannot, so get down first;')} your horsemen fight on foot today.`]
+      : [`The storming of ${name}`, `The besiegers are coming on with ladders${engines ? `${engines.includes(' and ') ? ',' : ' and'} ${engines}` : ''}${holed ? `, and ${holed}` : ''}. ${kit.ram ? 'Kill the crew and the ram stops until others take their places. ' : ''}${pots ? `There is pitch ready on the wall: ${say('F throws', 'throw')} a fire pot at an engine near you. ` : ''}${bolts ? 'Your bolt-throwers are on the gate towers. ' : ''}${say('E heaves a ladder away.', 'By the head of a ladder you can heave it away.')} Your garrison mans the wall; you stand on the walkway beside the gate, with your horse in the street behind.`];
     const foe = the(attacking ? ctx.defender : ctx.attacker, true);
     const intro = {
       assault: attacking ? [`The assault on ${name}`, `The enemy ${wall ? `has come out from the ${wall} to meet you` : 'is drawn up before the town'}, and will hold that ground until you close.`] : [`The defence of ${name}`, `${foe} ${ctx.sea ? 'came ashore this morning' : 'came up the road this morning'}. Your men are drawn up before the town.`],
@@ -168,7 +170,7 @@ $('levels').addEventListener('click', async (e) => {
   if (level === '') choose(false); else if (level) { setAge('campaign'); await films.play('film:campaign'); startCampaign(R.newCampaign(+(params.get('seed') || 0) || (Date.now() % 1e9), +level)); }
 });
 $('newlife').addEventListener('click', async () => {
-  if (store.load(LIFE) && !$('newlife').dataset.sure) { $('newlife').dataset.sure = 1; $('newlife').querySelector('small').textContent = 'The life you have begun will be lost. Click again if you mean it.'; return; }
+  if (store.load(LIFE) && !$('newlife').dataset.sure) { $('newlife').dataset.sure = 1; $('newlife').querySelector('small').textContent = `The life you have begun will be lost. ${say('Click', 'Tap')} again if you mean it.`; return; }
   delete $('newlife').dataset.sure; menu.hidden = true; const me = await life.create(+(params.get('seed') || 0) || (Date.now() % 1e9)); if (!me) return showMenu(); $('career').hidden = true; life.theatre?.stop(); await films.play('film:life'); startCampaign(C.newCareer(me));
 });
 $('life').addEventListener('click', () => { const s = store.load(LIFE); if (s) startCampaign(s); });
@@ -220,12 +222,13 @@ else if (params.get('career') === 'continue' && store.load(LIFE)) startCampaign(
 else if (params.get('campaign') === 'new') startCampaign(R.newCampaign(+(params.get('seed') || 1), +(params.get('level') ?? 1)));
 else if (params.get('campaign') === 'continue' && store.load()) startCampaign(store.load());
 else {
+  if (PHONE) $('menuNote').textContent = 'Turn the phone on its side for battles. The campaign saves in this browser at the end of every season.'; else $('menuNote').textContent = `Plays best on a computer with a mouse. ${$('menuNote').textContent}`;
   showMenu();
   // played as an artifact: the saves are kept there too, and may be newer than this browser's
   const note = $('menuNote'), said = note.textContent;
   if (window.claude?.use) note.textContent = 'Looking for your saved games…';
   openStore(() => !menu.hidden && !menu.classList.contains('choosing')).then((kept) => {
-    note.textContent = kept ? 'Plays best on a computer with a mouse. Your games are saved here at the end of every season, whichever computer you play on.' : said;
+    note.textContent = kept ? "Your games are saved here at the end of every season, and you can go on with them on a computer or on a phone." : said;
     if (kept && !menu.hidden && !menu.classList.contains('choosing')) showMenu();
   });
 }

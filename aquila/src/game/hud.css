@@ -171,3 +171,52 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
   #self { left: 10px; top: 144px; bottom: auto; width: 128px; transform: none; } #orders { flex-wrap: wrap; justify-content: center; width: calc(100vw - 16px); row-gap: 4px; } #units { bottom: 78px; }
   #command .time { top: 50px !important; right: 10px !important; } #command .tip { max-width: calc(100vw - 40px); }
 }
+
+/* ---------- played with a finger (see phone.js, touch.js) ---------- */
+#helptouch { display: none; }
+.phone, .phone body { overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; position: fixed; inset: 0; width: 100%; }
+.phone * { -webkit-touch-callout: none; } .phone :not(input):not(textarea) { -webkit-user-select: none; user-select: none; }
+.phone { --l: max(10px, env(safe-area-inset-left)); --r: max(10px, env(safe-area-inset-right)); --t: max(8px, env(safe-area-inset-top)); --b: max(8px, env(safe-area-inset-bottom)); }
+#pad { position: absolute; inset: 0; }
+#pad .ground { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+#pad button, .phone .order { pointer-events: auto; touch-action: none; }
+#pad button { font: inherit; color: var(--ink); background: rgba(18, 15, 12, 0.5); border: 1px solid var(--line); }
+#pad .stick { position: absolute; left: -52px; top: -52px; width: 104px; height: 104px; border-radius: 50%; border: 2px solid rgba(233, 226, 208, 0.4); background: rgba(18, 15, 12, 0.18); opacity: 0; transition: opacity 0.12s; } #pad .stick.on { opacity: 1; }
+#pad .stick b { position: absolute; left: 28px; top: 28px; width: 44px; height: 44px; border-radius: 50%; background: rgba(233, 226, 208, 0.42); } #pad .stick.far b { background: var(--gold); opacity: 0.75; }
+#pad .strike, #pad .shield { position: absolute; display: grid; place-items: center; padding: 0; border-radius: 50%; } #pad svg { width: 52%; fill: var(--ink); opacity: 0.88; pointer-events: none; }
+#pad .strike { right: calc(var(--r) + 10px); bottom: calc(var(--b) + 12px); width: 84px; height: 84px; background: rgba(110, 34, 24, 0.55); } #pad .shield { right: calc(var(--r) + 106px); bottom: calc(var(--b) + 4px); width: 70px; height: 70px; }
+#pad button:active, #pad button.down, .phone .order.down { border-color: var(--gold); background: rgba(122, 88, 40, 0.75); }
+#acts { position: absolute; right: var(--r); bottom: calc(var(--b) + 108px); width: 250px; display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 7px; pointer-events: none; }
+.phone .order { display: flex; align-items: center; padding: 0 12px; min-height: 38px; font-size: 14px; background: rgba(18, 15, 12, 0.55); } .phone .order.own { color: var(--ink); } .phone .order kbd { display: none; }
+#pad .top { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 7px; } #pad .top button, #pad .above button { min-height: 38px; min-width: 42px; padding: 0 12px; font-variant: small-caps; letter-spacing: 0.05em; font-size: 15px; }
+#pad .above { display: none; position: absolute; right: var(--r); bottom: var(--b); gap: 8px; } #hud.above #pad .above { display: flex; } #pad .above .time { background: rgba(120, 44, 34, 0.85); border-color: var(--gold); }
+#hud.above #pad .strike, #hud.above #pad .shield, #hud.above #acts, #hud.above #pad .top [data-code], #hud.above #pad .stick { display: none; }
+.phone #hud.talk #pad .ground { visibility: visible; } .phone #hud.fallen #pad .strike, .phone #hud.fallen #pad .shield, .phone #hud.fallen #acts > :not(:first-child) { display: none !important; }
+
+.phone #orders { display: none; left: auto; right: var(--r); top: calc(var(--t) + 46px); bottom: auto; transform: none; width: min(340px, calc(100vw - 20px)); flex-wrap: wrap; justify-content: flex-end; gap: 7px; } .phone #hud.ordering #orders { display: flex; }
+.phone #orders .order { flex: 1 0 29%; justify-content: center; background: rgba(18, 15, 12, 0.82); } .phone #orders .order.group { flex-basis: 100%; margin: 0; } .phone #orders .order.on { background: rgba(80, 58, 26, 0.92); }
+.phone #hud.ordering #command .tip, .phone #hud.ordering #feed, .phone #hud.ordering #acts, .phone #hud.ordering #tip, .phone #hud.ordering #siege { visibility: hidden; }
+.phone #radar { left: var(--l); top: var(--t); width: 104px; height: 104px; } .phone #mates { left: calc(var(--l) + 112px); top: calc(var(--t) + 62px); } .phone #mates div, .phone #mates span { width: 26px; } .phone #mates span { height: 32px; }
+.phone #self { left: var(--l); top: calc(var(--t) + 108px); bottom: auto; width: 104px; transform: none; } .phone #stance { font-size: 12px; min-height: 0; margin-top: 4px; }
+.phone #balance { left: calc(var(--l) + 112px); right: auto; top: var(--t); transform: none; width: min(330px, calc(100vw - 350px)); padding: 5px 9px; gap: 7px; } .phone #balance .side { min-width: 0; gap: 5px; } .phone #balance .name { display: none; } .phone #balance .bar { flex: 1; width: auto; min-width: 40px; } .phone #balance .count { font-size: 14px; }
+.phone #feed { left: calc(var(--l) + 112px); right: auto; top: calc(var(--t) + 32px); width: min(400px, calc(100vw - 340px)); transform: none; text-align: left; } .phone #feed p { font-size: 13px; line-height: 1.25; margin: 2px 0; }
+.phone #units { left: 50%; bottom: var(--b); gap: 3px; } .phone .unit, .phone #hud.above .unit { width: min(40px, calc((100vw - 420px) / var(--n) - 3px)); } .phone .unit b { font-size: 11px; } .phone .unit .doing { width: 9px; height: 9px; } .phone .unit .num { font-size: 9px; }
+.phone #hud.above .unit { width: min(46px, calc((100vw - 300px) / var(--n) - 3px)); }
+.phone #tip { left: 50%; right: auto; bottom: 76px; width: min(380px, calc(100vw - 440px)); min-width: 250px; transform: translateX(-60%); padding: 8px 12px; font-size: 13px; line-height: 1.35; border-right: 0; border-left: 3px solid var(--gold); } .phone #tip b { font-weight: normal; color: var(--gold); }
+.phone #siege { top: calc(var(--t) + 46px); right: var(--r); width: 176px; padding: 5px 9px; font-size: 11px; } .phone #siege b { font-size: 13px; }
+.phone #command .pointer, .phone #command .time { display: none; } .phone #command .tip { left: calc(var(--l) + 112px); right: auto; top: calc(var(--t) + 34px); bottom: auto; transform: none; width: min(420px, calc(100vw - 330px)); max-width: none; padding: 5px 10px; font-size: 12.5px; text-align: left; } .phone #hud.above #feed { top: calc(var(--t) + 104px); } .phone #command .flag { width: 38px; }
+.phone #chase { pointer-events: auto; bottom: 76px; white-space: normal; width: 300px; padding: 6px 12px; font-size: 14px; } .phone #chase b { font-size: 17px; }
+.phone #hud.fallen #self { left: 50%; top: auto; bottom: 74px; width: 320px; transform: translateX(-50%); }
+.phone #help { display: none !important; } .phone #helptouch { display: table; border-collapse: collapse; text-align: left; font-size: 13.5px; line-height: 1.4; } .phone #helptouch th { padding: 3px 12px 3px 0; font-weight: normal; color: var(--gold); white-space: nowrap; vertical-align: top; } .phone #helptouch td { padding: 3px 0; vertical-align: top; }
+.phone .card { touch-action: pan-y; } .phone #overlay .card { max-height: 100dvh; padding: 12px max(18px, env(safe-area-inset-left)) 12px; } .phone #overlay .card h1 { font-size: 22px; } .phone #overlay .card .sub { margin: 2px 0 8px; } .phone #helpbox { max-height: none; } .phone #begin, .phone #overlay .minor { min-height: 44px; }
+.phone #overlay .card:not(.report) { display: flex; flex-flow: row wrap; justify-content: center; align-content: flex-start; gap: 8px; } .phone #overlay .card:not(.report) > * { flex: 1 0 100%; margin: 0; } .phone #overlay .card:not(.report) > button { flex: 0 1 auto; order: 1; } .phone #overlay .card > #words, .phone #overlay .card > .fine { order: 2; } .phone #overlay .card > #helpbox { order: 3; } .phone #overlay .card > #progress { flex-basis: 60%; }
+.phone.starting #helpbox { visibility: hidden; }
+
+@media (orientation: portrait) {
+  .phone #balance { width: auto; right: var(--r); } .phone #pad .top { top: calc(var(--t) + 36px); } .phone #orders { top: calc(var(--t) + 82px); }
+  .phone #feed { width: auto; left: var(--l); right: var(--r); top: calc(var(--t) + 172px); text-align: center; } .phone #mates { left: calc(var(--l) + 112px); top: calc(var(--t) + 82px); }
+  .phone #units { bottom: var(--b); } .phone .unit, .phone #hud.above .unit { width: min(44px, calc((100vw - 20px) / var(--n) - 3px)); }
+  .phone #pad .strike { bottom: calc(var(--b) + 84px); } .phone #pad .shield { bottom: calc(var(--b) + 76px); } .phone #acts { bottom: calc(var(--b) + 184px); width: 200px; }
+  .phone #pad .above { bottom: calc(var(--b) + 76px); } .phone #tip { bottom: auto; top: calc(var(--t) + 190px); left: 50%; transform: translateX(-50%); width: calc(100vw - 40px); } .phone #siege { top: calc(var(--t) + 86px); }
+  .phone #command .tip { left: var(--l); width: calc(100vw - 20px); top: calc(var(--t) + 116px); } .phone #hud.above #feed { top: calc(var(--t) + 190px); } .phone #hud.fallen #self { bottom: 96px; } .phone #chase { bottom: 190px; }
+}

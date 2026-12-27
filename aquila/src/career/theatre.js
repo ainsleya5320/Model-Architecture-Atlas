@@ -1,5 +1,6 @@
 // The stage behind the career's pages: one canvas on which a place is lit and peopled. It shows a scene's setting, plays the cut scenes,
 // and lets him walk about his own house.
+import { PHONE, sharpness } from '../phone.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { load } from '../bytes.js';
@@ -89,7 +90,7 @@ export async function createTheatre(canvas) {
   let place = null, held = new Map(), people = [], extras = [], light = null, look = 'day', running = false, fade = null, still = 0, shot = null, walk = null, onFrame = null, frames = 0;
   const target = V(0, 1.4, 0);
 
-  function resize() { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, most = 2.6e6, pr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(most / (w * h))) * api.scale; if (w === resize.w && h === resize.h && pr === resize.p) return; Object.assign(resize, { w, h, p: pr }); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut(); }
+  function resize() { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, most = 2.6e6, pr = (PHONE ? sharpness(w, h) : Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(most / (w * h)))) * api.scale; if (w === resize.w && h === resize.h && pr === resize.p) return; Object.assign(resize, { w, h, p: pr }); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut(); }
   function setLight(name, over = {}) {
     const L = light = { ...LIGHT[name], ...over }; look = name; sunDir.set(...L.sun).normalize(); sun.intensity = L.power; sun.color.set(L.sunCol); scene.environmentIntensity = L.sky; scene.fog.color.set(L.haze); if (HDR) unfilmic(scene.fog.color); scene.fog.density = L.fog;
     const c = new THREE.Color(L.sunCol), A = ATMO.value, u = sky.material.uniforms, k = HDR ? L.glow || 0 : 0; A.set([sunDir.x, sunDir.y, sunDir.z, 0.03, c.r * k * 0.5, c.g * k * 0.5, c.b * k * 0.5, L.grey || 0]); u.top.value.set(L.top); u.low.value.set(L.low); u.photo.value = L.photo; u.stars.value = L.stars || 0; u.grey.value = L.grey || 0; u.sun.value.copy(sunDir); u.glow.value.copy(c).multiplyScalar(L.stars ? 0 : L.glow || 0);
@@ -131,7 +132,8 @@ export async function createTheatre(canvas) {
   function aim(dt) {
     if (!shot) return; shot.age += dt; const k0 = shot.to ? Math.min(1, shot.age / (shot.t || 8)) : 0, k = shot.ease === false ? k0 : k0 * k0 * (3 - 2 * k0), e = shot.eye, a = shot.at, E = shot.to?.eye || e, T = shot.to?.at || a, n = clock.t;
     A.set(e[0] + (E[0] - e[0]) * k, e[1] + (E[1] - e[1]) * k, e[2] + (E[2] - e[2]) * k); B.set(a[0] + (T[0] - a[0]) * k, a[1] + (T[1] - a[1]) * k, a[2] + (T[2] - a[2]) * k); const s = (shot.shake ?? 1) * A.distanceTo(B) * 0.0016; B.x += Math.sin(n * 0.53) * s; B.y += Math.sin(n * 0.71 + 1) * s; if (shot.rise !== false) { const f = shot.fov || 38, wide = shot.wide === false ? 1 : Math.max(1, 1.6 / camera.aspect); camera.fov = Math.min(75, (f + ((shot.to?.fov || f) - f) * k) * wide); camera.updateProjectionMatrix(); }
-    camera.position.copy(A); if (shot.side) shift(shot.side); camera.lookAt(B);
+    camera.position.copy(A); if (shot.side && !(PHONE && innerHeight > innerWidth)) shift(shot.side * (PHONE ? 1.75 : 1)); // (held upright, the page is under the picture and not beside it)
+    camera.lookAt(B);
   }
   /** Moves what is looked at off to one side of the picture, clear of a panel. */
   function shift(s) { const d = B.clone().sub(A), r = V(-d.z, 0, d.x).normalize().multiplyScalar(d.length() * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * s); B.sub(r); }

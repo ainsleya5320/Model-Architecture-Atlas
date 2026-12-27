@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Aquila</title>
-<meta name="claude:search" content="Aquila, a game of ancient Rome played in the browser: a strategy campaign on a 3D map of the Mediterranean, a career in Roman politics from first post to consul or dictator, and real-time 3D battles and sieges fought on foot or horseback at the head of your men. Total-war-style strategy with medieval-sword-game combat. Dark red and gold, realistic. Needs a computer with a mouse.">
+<meta name="claude:search" content="Aquila, a game of ancient Rome played in the browser: a strategy campaign on a 3D map of the Mediterranean, a career in Roman politics from first post to consul or dictator, and real-time 3D battles and sieges fought on foot or horseback at the head of your men. Total-war-style strategy with medieval-sword-game combat. Dark red and gold, realistic. Plays on a computer with a mouse, or on a phone by touch.">
 <link rel="stylesheet" href="./src/game/hud.css">
 <link rel="stylesheet" href="./src/campaign/campaign.css">
 </head>
@@ -25,8 +25,8 @@
     <button id="new">New campaign<small>280 BC: take Rome from two towns to fourteen great cities</small></button>
     <div id="levels" hidden><p></p><button data-level="0">Easy<small>A fuller treasury, poorer rivals, and longer before they turn on you</small></button><button data-level="1">Normal<small>Every power by the same rules</small></button><button data-level="2">Hard<small>Richer rivals, who will come for you sooner</small></button><button data-level="">Back</button></div>
     <button id="quick">Field battle<small>Three centuries against four warbands, no strings attached</small></button>
-    <button id="setup">Settings<small>Battle difficulty, mouse, sound, graphics</small></button>
-    <p class="fine" id="menuNote">Plays best on a computer with a mouse. The campaign saves in this browser at the end of every season.</p>
+    <button id="setup">Settings<small>Battle difficulty, controls, sound, graphics</small></button>
+    <p class="fine" id="menuNote">The campaign saves in this browser at the end of every season.</p>
   </div>
 </div>
 
@@ -79,6 +79,16 @@
       <tr><th>G</th><td colspan="3">call their commander out to fight you man to man, before the lines meet; answer him if he calls you; or break it off</td></tr>
       <tr><th>R</th><td>rally nearby men</td><th>Esc</th><td>pause</td></tr>
       <tr><th>M · B</th><td>sound · blood, on or off</td><th>If you fall</th><td>click to watch another unit, Space to hurry the battle on</td></tr>
+    </table>
+    <table id="helptouch">
+      <tr><th>Left thumb</th><td>put it down anywhere on the left and push: he walks that way, and runs with it pushed right up. On horseback, up lets the horse out, down reins in, sideways turns; it keeps its pace when you let go</td></tr>
+      <tr><th>Right thumb</th><td>drag anywhere on the right to look about</td></tr>
+      <tr><th>Sword</th><td>tap to strike, a new side each time, or flick it left, right, up or down to choose. Hold it to draw back and let go to land it harder. With the bow or the spear, hold it, and slide the same thumb to aim</td></tr>
+      <tr><th>Shield</th><td>hold it as the blow comes. It meets the blow by itself; raise it at the last moment and you turn the blow aside and stagger the man</td></tr>
+      <tr><th>By your thumb</th><td>barge, javelin, bow, spear or sword, and your horse. Beside a ram, a tower or a ladder, a button comes up to put your hands to it</td></tr>
+      <tr><th>Orders</th><td>who is to listen, and what they are to do. Foot told to advance or charge push the engines and raise the ladders</td></tr>
+      <tr><th>Field</th><td>the battle from above, with time slowed; also where you draw up your men beforehand. Tap your units, then a place or an enemy. Hold a finger still, then drag, to draw their line. One finger moves the view, two turn it and bring it nearer</td></tr>
+      <tr><th>If you fall</th><td>tap to watch another unit</td></tr>
     </table></div>
     <button id="begin" disabled>Take the field</button>
     <button id="options" class="minor">Settings</button>

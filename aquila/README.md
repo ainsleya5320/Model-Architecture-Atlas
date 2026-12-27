@@ -457,6 +457,21 @@ what it was before. Horse against horse, a spear now finds the other rider as th
 face him with your shield up: it costs you wind and nothing else. Light horse have javelins instead (see below). Men on foot who are standing when
 horse come at them, yours or theirs, get down behind their shields (only to look at: what it is worth is in `rideDown`).
 
+### On a phone or a tablet
+
+Opened where the main pointer is a finger, the game gives itself buttons, roomier pages and a lighter picture (`src/phone.js`; `?touch=1` and
+`?touch=0` in the address decide it by hand). A computer is left as it was, one with a touch screen too.
+
+- **Fighting** (`src/game/touch.js`): the left thumb has a stick wherever it is put down, and pushing it right to the rim runs; the right thumb looks about.
+  Tap the sword for a cut, flick it to choose the side, hold it to draw back or to draw the bow, and slide while holding to aim. Hold the shield to raise it:
+  it turns to meet the blow that is coming. Whatever else can be done just now (javelin, bow, horse, ladder) is a button above them.
+- **Commanding**: “Orders” opens the orders, “Field” the view from above. There, one finger moves the field, two bring it nearer and turn it, a tap picks a unit or
+  sends it, and a finger held still and then drawn along the ground forms the men on that line.
+- **The map**: drag to move, pinch for nearer and farther. With men picked, a tap on a halt shows what the march would mean, and “March” sends them. The panel tucks
+  away behind its tab; the small map and the news are behind their buttons, and the rest of the top bar behind “More”.
+- **The career**: every page scrolls. Walking about the house is two thumbs, and what is before you is a button.
+- The map and the career can be held either way up. Battles can too, but on its side the phone shows far more of the field.
+
 ### Hired men and old soldiers
 
 - **Light javelinmen** told to advance come within a cast, throw, and run back as the enemy comes on, until
@@ -715,6 +730,9 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   and the people in a scene do not move their lips to it. One narrator does most of it.
 - The films were made by a video model, each on its own: a building or a uniform is not the same from one to the next, and the men in them are nobody in the cast.
 - The single file is large, and is read whole before the menu comes up.
+- The phone's controls and pages have been tried only on an imitated phone, never on a real one: its speed, heat, battery and sound are unknown. It draws at “Lighter” to begin with, with the
+  large pictures at half size. It fetches a good deal the first time (the voices alone are 26 MB), so Wi-Fi is wise, and a phone short of memory may lose the picture (it says so, and offers the last save).
+- On a phone the shield finds its own side, and a cut on foot turns you a little towards the nearest enemy; neither happens with a mouse.
 - Played as an artifact, saves are also kept in the artifact's own store, private to the player, and the newer copy wins (`src/keep.js`). Settings → “Carry a save across” moves a save
   between that and the downloaded file by copying text; nothing carries itself over.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and

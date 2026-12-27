@@ -1,5 +1,6 @@
 // Reads the pages of a life aloud. Every paragraph that was recorded lies end to end in one file (voice.bin); voice.json says where each begins.
 // A paragraph nobody recorded, or one just read on the page before, is passed over.
+import { PHONE } from '../phone.js';
 import url from '../assets/voice.bin?url';
 import AT from '../assets/voice.json';
 import { keyOf } from '../career/spoken.js';
@@ -32,3 +33,5 @@ export const voice = {
   get speaking() { return !!el && !el.paused; },
 };
 onSettings(() => { if (el) el.volume = loud(); if (!loud() && voice.speaking) voice.stop(); });
+// A phone lets a sound start by itself only from something that a finger has started before: the first touch plays it a moment of nothing.
+if (PHONE) { const first = () => { if (el) return; el = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='); el.play().catch(() => {}); for (const k of ['pointerup', 'touchend']) window.removeEventListener(k, first, true); }; for (const k of ['pointerup', 'touchend']) window.addEventListener(k, first, true); }

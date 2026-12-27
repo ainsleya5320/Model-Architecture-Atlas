@@ -1,4 +1,5 @@
 // The campaign screen: map, town panel, diplomacy and the prompts around a battle. Plain DOM and SVG.
+import { PHONE, say, upright } from '../phone.js';
 import { voice } from '../game/voice.js';
 import { films } from '../game/films.js';
 const PAINTED = import.meta.glob('../assets/events/*.webp', { query: '?url', import: 'default', eager: true });
@@ -57,6 +58,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     <div id="way" hidden></div>
     <div id="toast"></div>
     <button id="endTurn">End season</button>
+    ${PHONE ? '<div id="dock"><button data-act="dock" data-k="mini">Map</button><button data-act="dock" data-k="log">News</button></div><button id="tuck" data-act="tuck" aria-label="Open or close the panel"></button>' : ''}
     <div id="modal" hidden></div>`;
   const $ = (id) => root.querySelector('#' + id);
   const mapEl = $('map'), svg = $('mapSvg'), side = $('side'), modalEl = $('modal'), miniEl = $('mini'), powersEl = document.createElement('canvas'), small = new Image(); small.src = mapUrl;
@@ -72,25 +74,43 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   let aim = -1, plan = null, shut = null, wayPins = [];
   let tab = 'troops', fresh = null, folded = false;
 
+  // ---------- on a phone: the panel slides away, and the small map and the news are behind buttons ----------
+  let shut0 = false; // the panel is out of the way
+  /** What of the map lies under the panel: so much on the right, or (upright) at the foot. */
+  const gutter = () => (!PHONE ? { r: 348, b: 0 } : shut0 ? { r: 0, b: 0 } : upright() ? { r: 0, b: Math.round(root.clientHeight * 0.46) } : { r: Math.min(312, Math.round(root.clientWidth * 0.42)), b: 0 });
+  /** The place on the map to look at so that a point of it stands in the middle of what can be seen. */
+  const clear = (x, z, k) => { const g = gutter(); return [x + g.r / 2 / k, z + g.b / 2 / k]; };
+  function tuck(on) { if (!PHONE) return; shut0 = on; fit(); }
+  function fit() { if (!PHONE) return; const g = gutter(); root.style.setProperty('--gr', `${g.r}px`); root.style.setProperty('--gb', `${g.b}px`); root.classList.toggle('shut', shut0); if (view) { view.foot = Math.max(240, g.b); if (state) layout(); } }
+  function dock(k) { if (PHONE) root.dataset.dock = k && root.dataset.dock !== k ? k : ''; }
+
   // ---------- map view ----------
   // The land itself is drawn by mapview.js; what is written on it (names, numbers) lies over it and is moved along with it.
   let view = null, wish = null, marks = [], people = [];
   const showing = () => !root.hidden && !document.hidden;
   function centreOn(i, k) {
     const p = nodeXY(i); if (!view) { wish = { x: p.x, z: p.y, k }; return; }
-    k ??= Math.max(view.view.k, view.least); view.set(p.x + 174 / k, p.y, k); // (clear of the panel on the right)
+    k ??= Math.max(view.view.k, view.least); view.set(...clear(p.x, p.y, k), k); // (clear of the panel)
   }
   const glide = (i) => { // to a place not far off the map slides, so that one sees which way it lies
     if (!view || FAST) return centreOn(i);
-    const k = view.view.k, p = nodeXY(i), x0 = view.view.x, z0 = view.view.z, x1 = p.x + 174 / k, z1 = p.y, far = Math.hypot(x1 - x0, z1 - z0) * k; if (far > 2600 || far < 4) return centreOn(i);
+    const k = view.view.k, p = nodeXY(i), x0 = view.view.x, z0 = view.view.z, [x1, z1] = clear(p.x, p.y, k), far = Math.hypot(x1 - x0, z1 - z0) * k; if (far > 2600 || far < 4) return centreOn(i);
     const t0 = performance.now(), ms = 260 + far * 0.18, mine = (gliding = {}); const step = () => { if (mine !== gliding) return; const t = Math.min(1, (performance.now() - t0) / ms), e = 1 - (1 - t) ** 3; view.set(x0 + (x1 - x0) * e, z0 + (z1 - z0) * e); if (t < 1) requestAnimationFrame(step); }; step();
   };
-  let gliding = null, drag = null;
+  let gliding = null, drag = null, pinch = null; const fingers = new Map();
   const spotOf = (e) => { const b = mapEl.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  mapEl.addEventListener('pointerdown', (e) => { gliding = null; if (e.button === 0 && view) { const [x, y] = spotOf(e); drag = { x: e.clientX, y: e.clientY, p: view.flat(x, y), moved: false }; mapEl.setPointerCapture(e.pointerId); } });
+  const span = () => { const [a, b] = [...fingers.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; };
+  if (PHONE) { // two fingers: nearer and farther, about the point between them
+    mapEl.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, spotOf(e)); if (fingers.size === 2 && view) { const s = span(); drag = null; pinch = { p: view.flat(s.x, s.y), d: s.d, k: view.view.k }; } });
+    mapEl.addEventListener('pointermove', (e) => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, spotOf(e)); if (pinch && fingers.size === 2) { const s = span(); view.hold(pinch.p, s.x, s.y, (pinch.k * s.d) / pinch.d); pinch.p = view.flat(s.x, s.y); } });
+    const off = (e) => { if (!fingers.delete(e.pointerId) || !pinch) return; if (fingers.size === 1) { const [[x, y]] = fingers.values(), b = mapEl.getBoundingClientRect(); drag = { x: x + b.left, y: y + b.top, p: view.flat(x, y), moved: true }; } if (fingers.size < 2) pinch = null; };
+    for (const k of ['pointerup', 'pointercancel']) mapEl.addEventListener(k, (e) => { if (k === 'pointercancel') drag = null; setTimeout(off, 0, e); });
+  }
+  mapEl.addEventListener('pointerdown', (e) => { gliding = null; if (fingers.size > 1) return; if (e.button === 0 && view) { const [x, y] = spotOf(e); drag = { x: e.clientX, y: e.clientY, p: view.flat(x, y), moved: false }; mapEl.setPointerCapture(e.pointerId); } });
   mapEl.addEventListener('pointermove', (e) => {
+    if (PHONE && (pinch || !drag)) return;
     if (!drag) return hover(e);
-    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 5) drag.moved = true;
+    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > (PHONE ? 11 : 5)) drag.moved = true;
     if (drag.moved) { const [x, y] = spotOf(e); view.hold(drag.p, x, y); drag.p = view.flat(x, y); }
   });
   // ---------- territories and the small map ----------
@@ -102,11 +122,11 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     if (t === over) return;
     over = t; drawSigns(); caption(); layout();
   }
-  mapEl.addEventListener('pointerleave', () => { if (!drag) hover(null); });
+  mapEl.addEventListener('pointerleave', () => { if (!drag && !PHONE) hover(null); });
   /** The line over the small map: the territory under the pointer, or else the one being looked at. */
   function caption() {
     const t = over >= 0 ? over : sel, w = miniEl.querySelector('.where');
-    w.innerHTML = t < 0 ? 'Click any land to open its town' : t === WILDS ? 'Beyond the known world' : `<i class="dotc" style="background:${FACTIONS[state.towns[t].owner].colour}"></i><b>${TOWNS[t].name}</b> ${PROVINCES[TOWNS[t].prov]}`;
+    w.innerHTML = t < 0 ? say('Click any land to open its town', 'Tap any land to open its town') : t === WILDS ? 'Beyond the known world' : `<i class="dotc" style="background:${FACTIONS[state.towns[t].owner].colour}"></i><b>${TOWNS[t].name}</b> ${PROVINCES[TOWNS[t].prov]}`;
   }
   function renderMini() {
     const g = miniEl.querySelector('canvas').getContext('2d'), k = 440 / MAP.w;
@@ -129,13 +149,13 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   }
   function setMode(m) { mode = m; try { localStorage.setItem('aquila.map', m); } catch { /* it will be forgotten, no more */ } renderMap(); }
   { // a click or a drag on the small map moves the large one
-    const frame = miniEl.querySelector('.frame'), go = (e) => { if (!view) return; gliding = null; const b = frame.getBoundingClientRect(); view.set(((e.clientX - b.left) / b.width) * MAP.w + 174 / view.view.k, ((e.clientY - b.top) / b.height) * MAP.h); };
+    const frame = miniEl.querySelector('.frame'), go = (e) => { if (!view) return; gliding = null; const b = frame.getBoundingClientRect(); view.set(...clear(((e.clientX - b.left) / b.width) * MAP.w, ((e.clientY - b.top) / b.height) * MAP.h, view.view.k)); };
     frame.addEventListener('pointerdown', (e) => { frame.setPointerCapture(e.pointerId); go(e); }); frame.addEventListener('pointermove', (e) => { if (e.buttons & 1) go(e); });
   }
   // the land takes a moment to get ready; until then the rest of the screen can be used
   let making = null;
   const make = () => (making ??= Promise.all([loadTerritory(), createMapView({ canvas: $('land'), low: (new URLSearchParams(location.search).get('q') || settings.quality) === 'low', fast: FAST, onView: () => layout() })]).then(([, v]) => {
-    view = v; root.dataset.land = 'in'; v.resize(); if (wish) { v.set(wish.x, wish.z, wish.k ? wish.k * v.least : v.view.k); wish = null; const k = v.view.k; v.set(v.view.x + 174 / k, v.view.z, k); }
+    view = v; root.dataset.land = 'in'; v.resize(); if (wish) { v.set(wish.x, wish.z, wish.k ? wish.k * v.least : v.view.k); wish = null; const k = v.view.k; v.set(...clear(v.view.x, v.view.z, k), k); fit(); }
     v.ready.then(() => { root.dataset.men = 'in'; if (!root.hidden) layout(); });
     if (state && !root.hidden) render(); wake();
   }).catch((e) => { console.error('the map could not be drawn', e); $('unrolling').textContent = 'This computer could not draw the map. The panel on the right and the small map still work.'; }));
@@ -144,18 +164,24 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   loadPics().then(() => { root.dataset.pics = 'in'; if (state && !root.hidden) render(); });
 
   const hitAt = (e) => {
-    const t = document.elementFromPoint(e.clientX, e.clientY), a = t?.closest?.('[data-army]'), g = t?.closest?.('[data-node]');
+    let t = document.elementFromPoint(e.clientX, e.clientY);
+    if (PHONE && !t?.closest?.('[data-army], [data-node]')) for (let i = 0; i < 16; i++) { // a finger is broad: what is nearly under it will do
+      const r = i < 8 ? 11 : 20, q = document.elementFromPoint(e.clientX + r * Math.cos(i * Math.PI / 4), e.clientY + r * Math.sin(i * Math.PI / 4)); if (q?.closest?.('[data-army], [data-node]')) { t = q; break; }
+    }
+    const a = t?.closest?.('[data-army]'), g = t?.closest?.('[data-node]');
     const army = a ? +a.dataset.army : -1;
     return { army, node: g ? +g.dataset.node : army >= 0 ? R.armyById(state, army)?.at ?? -1 : -1 };
   };
   mapEl.addEventListener('pointerup', (e) => {
     const d = drag; drag = null;
     if (!d || d.moved || busy) return;
-    const h = hitAt(e);
+    const h = hitAt(e); if (PHONE) dock(null);
+    if (PHONE && h.army < 0 && h.node >= 0 && !isTown(h.node) && h.node !== aim) { if (ways.has(h.node) || far.has(h.node)) { aim = h.node; findPlan(); drawSigns(); layout(); } return; } // (the first tap shows what the march would mean, the second gives the order)
     if (h.army >= 0) selectArmy(h.army);
     else if (h.node >= 0 && !isTown(h.node)) { if (ways.has(h.node)) marchTo(h.node); else if (far.has(h.node)) marchFar(h.node); }
     else if (h.node >= 0) select(h.node);
     else { const t = groundAt(e); select(t < WILDS ? t : -1); } // the ground of a territory stands for its town
+    if (PHONE && view) { const n = sel >= 0 ? sel : armySel >= 0 ? R.armyById(state, armySel)?.at ?? -1 : -1; if (n >= 0) { const p = nodeXY(n), q = view.project(p.x, p.y), g = gutter(); if (q.x > view.width - g.r - 40 || q.y > view.height - g.b - 50 || q.x < 30 || q.y < 80) glide(n); } } // (the panel must not come down on what it is about)
   });
   mapEl.addEventListener('contextmenu', (e) => {
     e.preventDefault(); if (busy || !state) return;
@@ -167,7 +193,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     e.preventDefault(); if (!view) return; gliding = null;
     const [x, y] = spotOf(e), p = view.flat(x, y); view.hold(p, x, y, view.view.k * Math.exp(-Math.max(-160, Math.min(160, e.deltaY)) * 0.0016));
   }, { passive: false });
-  window.addEventListener('resize', () => { if (!root.hidden) view?.resize(); });
+  window.addEventListener('resize', () => { if (!root.hidden) { view?.resize(); fit(); } });
 
   const el = (name, attrs, parent = svg) => { const n = document.createElementNS(SVG, name); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
   // ---------- whose orders ----------
@@ -201,7 +227,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     if (!plan) return;
     // a number at each halt: the season they would be there
     for (const x of plan.stops) { const p = nodeXY(x.n), g = el('g', { class: 'stage' + (x.n === plan.to && plan.hostile ? ' war' : '') }); el('circle', { r: 9 }, g); el('text', { y: 3.8 }, g).textContent = x.season; wayPins.push({ g, x: p.x, z: p.y, up: isTown(x.n) ? view?.townRadius(x.n, sizeAt(x.n)) || 0 : 0 }); }
-    if (!strip.hidden) strip.innerHTML = `<p><b>${ORDER[plan.kind] === 'March' ? 'To' : ORDER[plan.kind].replace('…', '') + ':'} ${placeName(plan.to)}</b> · ${when(plan)}</p>${inShort(plan).map((t) => `<p class="${plan.gives.concat(plan.finds).find((x) => x.text === t)?.bad ? 'bad' : ''}">${t}.</p>`).join('')}<p class="hint">${isTown(plan.to) ? 'Click to weigh it up · right-click to march' : 'Click to march'}</p>`;
+    if (!strip.hidden) strip.innerHTML = `<p><b>${ORDER[plan.kind] === 'March' ? 'To' : ORDER[plan.kind].replace('…', '') + ':'} ${placeName(plan.to)}</b> · ${when(plan)}</p>${inShort(plan).map((t) => `<p class="${plan.gives.concat(plan.finds).find((x) => x.text === t)?.bad ? 'bad' : ''}">${t}.</p>`).join('')}<p class="hint">${PHONE ? '' : isTown(plan.to) ? 'Click to weigh it up · right-click to march' : 'Click to march'}</p>${PHONE ? `<div class="btns"><button data-act="goAim" class="primary">${ORDER[plan.kind]}</button><button data-act="noAim">Not there</button></div>` : ''}`;
   }
   const when = (w) => `${w.seasons === 1 ? (w.hostile && w.stops.every((x) => x.n !== w.to) ? 'at its gates this season' : 'this season') : `${w.hostile ? 'at its gates' : 'there'} in ${plural(w.seasons, 'season')}, ${R.dateOf(w.arrives)}`}`;
   /** The road an army will take from where it stands, as points on the map. */
@@ -252,12 +278,12 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   /** Everything written on the map is put where the land beneath it now is; names that would run into each other give way, the lesser to the greater. */
   function layout() {
     if (!view || !state || root.hidden) return;
-    const k = view.view.k, ls = Math.max(0.92, Math.min(1.3, 0.86 + k * 0.045)), W2 = view.width, H2 = view.height, used = [];
+    const G = gutter(), k = view.view.k, ls = Math.max(0.92, Math.min(1.3, 0.86 + k * 0.045)), W2 = view.width, H2 = view.height, used = [];
     if (Math.abs(k - zoomed) > 0.05 * k) { zoomed = k; drawSigns(); sendMen(); } // (rings and men keep their size on the screen)
     const squash = Math.sin(view.camera.rotation.x * -1), take = (x, y, w, h) => { const b = [x - w / 2, y, x + w / 2, y + h]; if (used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) return false; used.push(b); return true; };
-    for (const m of people) { if (afield.length && afoot(m.a)) { m.g.style.display = 'none'; continue; } const p = m.at(), q = view.project(p.x, p.z), S = view.figureScale() * k, on = q.x > -60 && q.x < W2 - 340 && q.y > -80 && q.y < H2 + 80; m.g.style.display = on ? '' : 'none'; if (!on) continue; m.g.setAttribute('transform', `translate(${q.x.toFixed(1)},${q.y.toFixed(1)})`); m.hit.setAttribute('x', -S * 1.5); m.hit.setAttribute('width', S * 3); m.hit.setAttribute('y', -S * 2.7); m.hit.setAttribute('height', S * 3.4); m.tag.setAttribute('transform', `translate(0,${(S * 0.95 + 4).toFixed(1)}) scale(${ls})`); take(q.x, q.y + S * 0.9, 34 * ls, 18 * ls); }
+    for (const m of people) { if (afield.length && afoot(m.a)) { m.g.style.display = 'none'; continue; } const p = m.at(), q = view.project(p.x, p.z), S = view.figureScale() * k, on = q.x > -60 && q.x < W2 - G.r + 8 && q.y > -80 && q.y < H2 - G.b + 80; m.g.style.display = on ? '' : 'none'; if (!on) continue; m.g.setAttribute('transform', `translate(${q.x.toFixed(1)},${q.y.toFixed(1)})`); m.hit.setAttribute('x', -S * 1.5); m.hit.setAttribute('width', S * 3); m.hit.setAttribute('y', -S * 2.7); m.hit.setAttribute('height', S * 3.4); m.tag.setAttribute('transform', `translate(0,${(S * 0.95 + 4).toFixed(1)}) scale(${ls})`); take(q.x, q.y + S * 0.9, 34 * ls, 18 * ls); }
     for (const m of marks) {
-      const q = view.project(m.x, m.z), on = q.x > -90 && q.x < W2 - 330 && q.y > -60 && q.y < H2 + 60; m.g.style.display = on ? '' : 'none'; if (!on) continue;
+      const q = view.project(m.x, m.z), on = q.x > -90 && q.x < W2 - G.r + 18 && q.y > -60 && q.y < H2 - G.b + 60; m.g.style.display = on ? '' : 'none'; if (!on) continue;
       m.g.setAttribute('transform', `translate(${q.x.toFixed(1)},${q.y.toFixed(1)})`);
       if (m.halt) continue;
       const rad = view.townRadius(m.i, m.size) * k, ry = rad * squash, y = ry + 5; m.hit.setAttribute('rx', rad + 3); m.hit.setAttribute('ry', ry + 4); m.above?.setAttribute('transform', `translate(0,${(-ry - 12).toFixed(1)}) scale(${ls})`);
@@ -265,7 +291,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     }
     for (const p of wayPins) { const q = view.project(p.x, p.z); p.g.setAttribute('transform', `translate(${q.x.toFixed(1)},${(q.y - (p.up ? p.up * k * squash + 14 : 0)).toFixed(1)}) scale(${ls})`); }
     // what part of the map is in sight, on the small one
-    const c = 220 / MAP.w, a = view.flat(0, H2), b = view.flat(W2 - 348, 0), box = miniEl.querySelector('.frame i').style, x0 = view.view.x - W2 / 2 / k; box.left = x0 * c + 'px'; box.top = b.z * c + 'px'; box.width = ((W2 - 348) / k) * c + 'px'; box.height = (a.z - b.z) * c + 'px';
+    const c = 220 / MAP.w, a = view.flat(0, H2 - G.b), b = view.flat(W2 - G.r, 0), box = miniEl.querySelector('.frame i').style, x0 = view.view.x - W2 / 2 / k; box.left = x0 * c + 'px'; box.top = b.z * c + 'px'; box.width = ((W2 - G.r) / k) * c + 'px'; box.height = (a.z - b.z) * c + 'px';
   }
   let afield = []; // armies on the march, while they are shown
   const afoot = (a) => afield.some((m) => m.from === a.id || (a.f === m.f && a.at === m.to && !m.there.has(a.id))); // shown on its way, and so not yet where it is going
@@ -354,7 +380,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       ${left >= 0 ? `<span title="Then you go home">Command <b>${left}</b> ${left === 1 ? 'season' : 'seasons'} left</span>` : c.phase === 'war' ? '<span class="senate"><b>Take Rome</b></span>' : ''}
       ${p?.task && c.phase === 'rise' ? `<span class="senate" title="Worth ${p.task.auct} auctoritas and ${p.task.purse} silver">Orders <b>${C.taskText(state)}</b> <i>by ${R.dateOf(p.task.due)}</i></span>` : ''}
       <span class="gap"></span>
-      ${idleT ? `<button data-act="nextWork" class="nudge">Idle town <small>${idleT}</small></button>` : ''}${n ? `<button data-act="next" ${idleA ? 'class="nudge" ' : ''}title="Go to the next army without orders (Tab)">Next army${idleA ? ` <small>${idleA}</small>` : ''}</button>` : ''}<button data-act="life" class="nudge" title="Your own affairs (L)">${c.place === 'rome' ? 'Back to Rome' : 'Your career'}</button><button data-act="realm" title="All your towns on one page (R)">Towns</button>${c.phase === 'rise' ? '' : '<button data-act="diplomacy">Diplomacy</button>'}<button data-act="menu">Menu</button>`;
+      ${idleT ? `<button data-act="nextWork" class="nudge">Idle town <small>${idleT}</small></button>` : ''}${n ? `<button data-act="next" ${idleA ? 'class="nudge" ' : ''}title="Go to the next army without orders (Tab)">Next army${idleA ? ` <small>${idleA}</small>` : ''}</button>` : ''}<button data-act="life" class="nudge" title="Your own affairs (L)">${c.place === 'rome' ? 'Back to Rome' : 'Your career'}</button><button data-act="realm" title="All your towns on one page (R)">Towns</button>${c.phase === 'rise' ? '' : '<button data-act="diplomacy">Diplomacy</button>'}<button data-act="menu">Menu</button>${PHONE ? '<button data-act="more" class="more">More</button>' : ''}`;
   }
   function renderTop() {
     const idleT = busy ? 0 : R.idleTowns(state, PLAYER).length, idleA = busy ? 0 : idleArmies().length;
@@ -367,7 +393,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       <span title="Hold ${WIN_CITIES} of the ${TOWNS_OF.length} chief cities, one to a province, to win. You hold ${plural(n, 'town')} in all.">Cities <b>${R.citiesOf(state, PLAYER)}</b> / ${WIN_CITIES} <i class="all">${plural(n, 'town')}</i></span>
       ${state.mission ? `<span class="senate" title="Worth ${state.mission.reward} to the war chest">Senate <b>${R.missionText(state)}</b> <i>by ${R.dateOf(state.mission.due)}</i></span>` : ''}
       <span class="gap"></span>
-      ${idleT ? `<button data-act="nextWork" class="nudge" title="${plural(idleT, 'town')} building nothing: go to the next">Idle town <small>${idleT}</small></button>` : ''}<button data-act="next" ${idleA ? 'class="nudge" ' : ''}title="Go to the next army without orders (Tab)">Next army${idleA ? ` <small>${idleA}</small>` : ''}</button><button data-act="me" ${state.hero.points ? 'class="nudge" ' : ''}title="${state.hero.points ? 'You have something to learn' : 'What you have learned, and what you carry'} (H)">Yourself${state.hero.points ? ` <small>${state.hero.points}</small>` : ''}</button><button data-act="realm" title="All your towns on one page (R)">Your realm</button><button data-act="diplomacy" title="Treat with the other powers (D)">Diplomacy</button><button data-act="save">Save</button><button data-act="menu">Menu</button>`;
+      ${idleT ? `<button data-act="nextWork" class="nudge" title="${plural(idleT, 'town')} building nothing: go to the next">Idle town <small>${idleT}</small></button>` : ''}<button data-act="next" ${idleA ? 'class="nudge" ' : ''}title="Go to the next army without orders (Tab)">Next army${idleA ? ` <small>${idleA}</small>` : ''}</button><button data-act="me" ${state.hero.points ? 'class="nudge" ' : ''}title="${state.hero.points ? 'You have something to learn' : 'What you have learned, and what you carry'} (H)">Yourself${state.hero.points ? ` <small>${state.hero.points}</small>` : ''}</button><button data-act="realm" title="All your towns on one page (R)">Your realm</button><button data-act="diplomacy" title="Treat with the other powers (D)">Diplomacy</button><button data-act="save">Save</button><button data-act="menu">Menu</button>${PHONE ? '<button data-act="more" class="more">More</button>' : ''}`;
   }
   const pips = (n, max) => '<span class="pips">' + '●'.repeat(n) + '○'.repeat(max - n) + '</span>';
   /** One unit as a card: its picture, how many men are left of it, what it has been through. A ticked card is lit. */
@@ -398,7 +424,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       if (t && t.owner !== PLAYER) there.push(`${plural(t.units.length, 'unit')}`);
       return `<div class="road"><button class="row" data-act="look" data-i="${n}"><span>${t ? `<i class="dotc" style="background:${lead}"></i>` : ''}${whereLabel(n, at)}${w.sea ? (R.isWinter(state) ? ' <small class="cold" title="Nearly half of all winter crossings meet storms, and men drown">by winter sea</small>' : ' <small>by sea</small>') : ''}</span><span>${there.length ? there.join(' · ') + ' · ' : ''}${plural(w.cost, 'march')}</span></button><button data-act="march" data-to="${n}" class="${FRIENDLY[w.kind] ? '' : 'attack'}">${ORDER[w.kind]}</button></div>`;
     }).join('');
-    return `<h3>Marching orders <small>${plural(m.length, 'unit')} · ${plural(R.marchesLeft(m), 'march')} left</small></h3>${rows || '<p class="hint">There is nowhere these units can go this season.</p>'}${far.size ? '<p class="hint">Further off: click any other halt on the map, or open a town and order the march from its panel. The army will keep marching each season until it is there.</p>' : ''}`;
+    return `<h3>Marching orders <small>${plural(m.length, 'unit')} · ${plural(R.marchesLeft(m), 'march')} left</small></h3>${rows || '<p class="hint">There is nowhere these units can go this season.</p>'}${far.size ? `<p class="hint">Further off: ${say('click', 'tap')} any other halt on the map, or open a town and order the march from its panel. The army will keep marching each season until it is there.</p>` : ''}`;
   }
   /** The button that sends the ticked units to the place now in the panel. */
   const marchIn = (n) => {
@@ -526,7 +552,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       for (const a of field) for (const u of a.units) if (u.gen) leaders.push({ g: u.gen, act: 'army', i: a.id, where: isTown(a.at) ? `before ${TOWNS[a.at].name}` : 'on the road' });
       const camp = (a) => (isTown(a.at) ? (state.towns[a.at].siege ? `Besieging ${TOWNS[a.at].name}` : `Outside ${TOWNS[a.at].name}`) : whereLabel(a.at, -1));
       const k = state.career, orders = k?.post?.task;
-      if (k && k.place === 'rome' && k.phase === 'rise') { side.innerHTML = `<h2>The world</h2><p>From here it is a map on a table. Somebody else’s legions are out there this year, making somebody else’s name.</p><p class="hint">Click a province to see who holds it. When you are given a command of your own, it will be one of these.</p><button class="big" data-act="life">Back to Rome</button>`; return; }
+      if (k && k.place === 'rome' && k.phase === 'rise') { side.innerHTML = `<h2>The world</h2><p>From here it is a map on a table. Somebody else’s legions are out there this year, making somebody else’s name.</p><p class="hint">${say('Click', 'Tap')} a province to see who holds it. When you are given a command of your own, it will be one of these.</p><button class="big" data-act="life">Back to Rome</button>`; return; }
       side.innerHTML = `${k ? `<h2>${k.phase === 'war' ? 'The civil war' : k.phase === 'dictator' ? 'Your Rome' : 'Your command'}</h2><p>${k.phase === 'war' ? 'Take <b>Rome</b>, and break the army the Senate has raised against you. The towns and the legions are watching to see who wins.' : k.phase === 'dictator' ? 'It all answers to you, for as long as you care to hold it.' : `Everything here goes home with your name on it. ${orders ? '' : 'The Senate has no particular orders for you.'}`}</p>${orders && k.phase === 'rise' ? `<h3>The Senate’s orders</h3><p class="mission"><b>${C.taskText(state)}</b> by ${R.dateOf(orders.due)}.</p>` : ''}` : `<h2>The campaign</h2>
         <p>Hold <b>${WIN_CITIES}</b> of the ${TOWNS_OF.length} chief cities and the world is Rome's. Lose your last town and it is not.</p>
         <h3>The Senate's instruction</h3>
@@ -538,10 +564,10 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
         ${mine.map((i) => `<button class="row" data-act="goto" data-i="${i}"><span>${TOWNS[i].name}${state.towns[i].siege ? ' <small>under siege</small>' : ''}</span><span>${plural(state.towns[i].units.length, 'unit')} · +${R.townIncome(state, i)}</span></button>`).join('')}
         <h3>How to play</h3>
         <ul class="how">
-          <li><b>Click a town</b> to see it. In your own towns you can raise buildings, muster troops, set the tax and hold games. <b>Your realm</b> (R) has all of them on one page.</li>
-          <li><b>The land is divided into provinces</b>, most of two or three towns under one chief city. Hold every town of one and all of them pay a tenth more and are quieter. A click on any land opens its town; the buttons under the small map (or <b>M</b>) change how the map is coloured.</li>
-          <li><b>To march</b>, tick units in a garrison (click their cards) and give them one of the "Marching orders" — or right-click any glowing place on the map. They leave the walls as an <b>army</b>: a standard on the map that you click to command.</li>
-          <li><b>To march further than a season allows</b>, click any halt or town beyond the glow. The army keeps to its road season after season, and stops a march short of anything it would have to fight.</li>
+          <li><b>${say('Click', 'Tap')} a town</b> to see it. In your own towns you can raise buildings, muster troops, set the tax and hold games. <b>Your realm</b>${say(' (R)', '')} has all of them on one page.</li>
+          <li><b>The land is divided into provinces</b>, most of two or three towns under one chief city. Hold every town of one and all of them pay a tenth more and are quieter. ${say('A click on any land opens its town; the buttons under the small map (or <b>M</b>)', 'A tap on any land opens its town; the buttons under the small map')} change how the map is coloured.</li>
+          <li><b>To march</b>, ${say('tick units in a garrison (click their cards) and give them one of the "Marching orders" — or right-click any glowing place on the map.', 'pick units in a garrison (tap their cards) and give them one of the "Marching orders", or tap any glowing place on the map.')} They leave the walls as an <b>army</b>: a standard on the map that you ${say('click', 'tap')} to command.</li>
+          <li><b>To march further than a season allows</b>, ${say('click', 'tap')} any halt or town beyond the glow. The army keeps to its road season after season, and stops a march short of anything it would have to fight.</li>
           <li><b>An army can halt on the road</b>, hold it against all comers, and be attacked there. Foot cover two stages of road a season, horse three; a sea crossing takes two and cannot be broken.</li>
           <li><b>Marching onto an enemy army is a battle in the open.</b> An open town can be assaulted at once. A walled one must be besieged: the garrison starves, the walls count for less each season, you may storm after the first, and it yields when its stores are gone — if no one breaks your lines first.</li>
           <li><b>Winter</b> kills. An army that spends it in the open, with no town of yours within a march, loses about one man in eight, and ships that sail in it may not arrive.</li>
@@ -602,8 +628,9 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   function renderLog() {
     const news = fresh ? state.log.filter((l) => !fresh.old.has(l)) : state.log.filter((l) => l.turn >= state.turn - 1), list = news.map((l, i) => ({ l, i })).sort((a, b) => RANK[a.l.tone] - RANK[b.l.tone] || a.i - b.i).map((x) => x.l), at = $('log').querySelector('.news')?.scrollTop || 0;
     const now = Math.round(state.treasury[PLAYER]), coin = fresh && fresh.turn === state.turn && fresh.silver !== fresh.after ? `<span class="${fresh.after < fresh.silver ? 'bad' : ''}" title="What the season did to your treasury">${fresh.after > fresh.silver ? '+' : '−'}${Math.abs(fresh.after - fresh.silver)} silver</span>` : '';
-    $('log').innerHTML = `<div class="head"><button data-act="fold" title="${folded ? 'Open' : 'Roll up'}">${folded ? '▸' : '▾'} Dispatches${folded && list.length ? ` (${list.length})` : ''}</button>${coin}<button data-act="chronicle" title="Everything that has happened (C)">Chronicle</button></div>${folded ? '' : `<div class="news">${list.map(newsRow).join('') || '<p>A quiet season. Nobody of any importance has died.</p>'}</div>`}`;
+    $('log').innerHTML = `<div class="head"><button data-act="fold" title="${folded ? 'Open' : 'Roll up'}">${PHONE ? '' : folded ? '▸ ' : '▾ '}Dispatches${folded && list.length ? ` (${list.length})` : ''}</button>${coin}<button data-act="chronicle" title="Everything that has happened (C)">Chronicle</button></div>${folded ? '' : `<div class="news">${list.map(newsRow).join('') || '<p>A quiet season. Nobody of any importance has died.</p>'}</div>`}`;
     const box = $('log').querySelector('.news'); if (box) box.scrollTop = at;
+    if (PHONE) { const b = $('dock').lastChild, bad = list.filter((l) => l.tone === 'bad').length; b.textContent = list.length ? `News ${list.length}` : 'News'; b.classList.toggle('bad', bad > 0); }
   }
   /** What has been given nothing to do: builders with money to spend, and armies standing in the field. */
   const idleArmies = () => state.armies.filter((a) => a.f === PLAYER && a.goal === undefined && R.marchesLeft(a.units) > 0 && !(isTown(a.at) && state.towns[a.at].siege));
@@ -614,7 +641,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   const pickAll = (units) => { picked = new Set(units.filter((u) => u.mp > 0).map((u) => u.id)); };
   /** Show a town. One of the player's own becomes the source of marching orders; another keeps the source if it can be marched on. */
   function select(i) {
-    sel = i; armySel = -1;
+    sel = i; armySel = -1; if (PHONE) { aim = -1; tuck(i < 0); }
     if (i >= 0 && state.towns[i].owner === PLAYER) { src = { town: i }; pickAll(state.towns[i].units); }
     else if (i < 0) { src = null; picked = new Set(); }
     render();
@@ -622,7 +649,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   function selectArmy(id) {
     const a = R.armyById(state, id);
     if (!a) return select(-1);
-    sel = -1; armySel = id;
+    sel = -1; armySel = id; if (PHONE) { aim = -1; tuck(false); }
     if (a.f === PLAYER) { src = { army: id }; pickAll(a.units); }
     else if (!(ways.has(a.at) || far.has(a.at))) { src = null; picked = new Set(); }
     render();
@@ -936,7 +963,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       r = await ask(`<h2>Your realm</h2><p class="sub">Treasury <b>${Math.round(state.treasury[PLAYER])}</b>, <b class="${l.net < 0 ? 'bad' : ''}">${l.net >= 0 ? '+' : '−'}${Math.abs(l.net)}</b> a season</p>
         <div class="sums">${line('Towns', l.income)}${line('Governors and tax farmers', -l.admin, 'More towns, more hands in the purse')}${line('Lost from the hoard', -l.waste, `So much of anything over ${R.HOARD.over} goes missing each season. Spend it.`)}${line('Pay and bread for the army', -l.upkeep)}${line('Tribute', l.tribute)}</div>
         <table class="diplo realm"><tr><th>Town</th><th>Income</th><th>Order</th><th>Tax</th><th>Games</th>${Object.values(BUILDINGS).map((b) => `<th title="${b.effect}">${b.name.split(' ')[0]}</th>`).join('')}<th>Builders</th></tr>${rows}</table>
-        <p class="hint">Click a building to order its next level. Orders beyond the first wait their turn, and are paid for when work begins.</p><div class="btns"><button data-r="close" class="primary">Close</button></div>`, 'realmcard', true);
+        <p class="hint">${say('Click', 'Tap')} a building to order its next level. Orders beyond the first wait their turn, and are paid for when work begins.</p><div class="btns"><button data-r="close" class="primary">Close</button></div>`, 'realmcard', true);
       const [act, a, key] = r.split(':'), i = +a;
       if (act === 'build') R.orderBuild(state, i, key);
       else if (act === 'tax') state.towns[i].tax = (state.towns[i].tax + 1) % TAXES.length;
@@ -1139,6 +1166,11 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     else if (act === 'army') { selectArmy(i); const a = R.armyById(state, i); if (a) glide(a.at); }
     else if (act === 'look') { if (isTown(i)) select(i); glide(i); }
     else if (act === 'close') select(-1);
+    else if (act === 'tuck') tuck(!shut0);
+    else if (act === 'dock') { dock(k); if (root.dataset.dock && upright()) tuck(true); }
+    else if (act === 'more') $('topbar').classList.toggle('open');
+    else if (act === 'goAim') { const n = aim; aim = -1; $('way').hidden = true; if (ways.has(n)) marchTo(n); else if (far.has(n)) marchFar(n); }
+    else if (act === 'noAim') { aim = -1; findPlan(); drawSigns(); layout(); }
     else if (act === 'march') marchTo(+b.dataset.to);
     else if (act === 'marchFar') marchFar(+b.dataset.to);
     else if (act === 'attackHere' || act === 'enter' || act === 'haltArmy') armyAct(act);
@@ -1177,6 +1209,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     render();
   });
   $('endTurn').addEventListener('click', endSeason);
+  if (PHONE) root.addEventListener('click', (e) => { const b = e.target.closest('button'), t = e.target.closest('[title]'); if (b?.closest('#topbar') && b.dataset.act !== 'more') $('topbar').classList.remove('open'); if (t && !b && !t.closest('label') && t.title) toast(t.title); }); // (what a mouse would be told by resting on a thing)
   window.addEventListener('keydown', (e) => {
     if (root.hidden || busy || !state || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#settings')) return;
     if (!modalEl.hidden) { if (e.key === 'Escape') modalEl.querySelector('[data-r="close"]')?.click(); return; }
@@ -1187,12 +1220,12 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   return {
     start(s) {
       state = s; sel = -1; armySel = -1; src = null; picked = new Set(); ways = new Map(); busy = false; overShown = false; fresh = null; tab = 'troops'; tinted = ''; over = -1; afield = []; modalEl.hidden = true;
-      root.hidden = false; queueMicrotask(wake); view?.resize();
+      root.hidden = false; queueMicrotask(wake); view?.resize(); if (PHONE) { shut0 = false; root.dataset.dock = ''; fit(); }
       const home = R.townsOf(state, PLAYER)[0] ?? 0;
       if (view) centreOn(home, view.least * 2.6); else centreOn(home, 2.6);
       render(); if (!s.career) checkOver();
     },
-    show(on) { root.hidden = !on; if (on) { view?.resize(); render(); } }, me,
+    show(on) { root.hidden = !on; if (on) { view?.resize(); fit(); render(); } }, me,
     /** The player leaves the campaign for the menu: nothing more is to be shown of it. */
     get busy() { return busy; },
     hooks, get view() { return view; }, get land() { return making; }, march: marchTo, marchFar, siegeAct, select, selectArmy, endSeason, get state() { return state; },

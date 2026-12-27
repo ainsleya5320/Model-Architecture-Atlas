@@ -38,6 +38,8 @@ import { Hud } from '../game/hud.js';
 import { Tips } from '../game/tips.js';
 import { Command } from '../game/command.js';
 import { BattleAudio } from '../game/audio.js';
+import { PHONE, say, sharpness } from '../phone.js';
+import { Touch } from '../game/touch.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -71,9 +73,10 @@ export async function createStage() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const MOST = 3.7e6; // the full pipeline keeps several copies of the picture: no more than this many pixels, however big the screen
-  let pixelRatio = Math.min(window.devicePixelRatio || 1, LOW ? 1 : 1.5);
+  let pixelRatio = PHONE ? sharpness(window.innerWidth, window.innerHeight) : Math.min(window.devicePixelRatio || 1, LOW ? 1 : 1.5);
   const camera = new THREE.PerspectiveCamera(58, 1, 0.15, 1600);
   function resize() {
+    if (PHONE) pixelRatio = Math.min(pixelRatio, sharpness(window.innerWidth, window.innerHeight)); // (as sharp as a small screen needs: see phone.js)
     renderer.setPixelRatio(HDR ? Math.min(pixelRatio, Math.max(0.75, Math.sqrt(MOST / (window.innerWidth * window.innerHeight)))) : pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
@@ -232,7 +235,7 @@ export async function createStage() {
   const hud = new Hud();
   const audio = new BattleAudio(), tips = new Tips();
   const input = new Input(canvas);
-  const command = new Command({ camera, scene: world.scene, input, hud, heightAt });
+  const command = new Command({ camera, scene: world.scene, input, hud, heightAt }), pad = PHONE ? new Touch({ input, hud, command }) : null;
   /** Opens the ranks of whoever is listening, or closes them. */
   function openOrder() {
     const up = command.on && command.picked(), { n, on, near } = battle.openRanks(up && up.length ? up : null, command.on ? 'all' : group);
@@ -289,7 +292,7 @@ export async function createStage() {
   /** What he might say to them, on the card before the battle. He need not say anything. */
   let words = null, talk = null, yieldSaid = false, oursSaid = -99;
   const caption = document.createElement('div'); caption.id = 'caption'; caption.hidden = true; $('hud').parentNode.insertBefore(caption, overlay);
-  const chaseEl = document.createElement('div'); let chaseText = ''; chaseEl.id = 'chase'; chaseEl.hidden = true; $('hud').append(chaseEl); // how the chase is going
+  const chaseEl = document.createElement('div'); let chaseText = ''; chaseEl.id = 'chase'; chaseEl.hidden = true; if (PHONE) chaseEl.addEventListener('pointerdown', (e) => { e.preventDefault(); input.pressed.push('Enter'); }); $('hud').append(chaseEl); // how the chase is going
   function offerWords(btn) {
     words = null; const said = opts.hero?.said, box = document.createElement('div'); box.id = 'words';
     box.innerHTML = `<h2>Say something to your men?</h2><div class="picks">${battle.speech.offers().map((id) => { const S = SPEECHES[id]; return `<button type="button" data-say="${id}"><b>${S.name}</b><small>${said === id ? 'They heard this one last time, and it will not go down so well. ' : ''}${S.told}</small></button>`; }).join('')}</div>`;
@@ -311,7 +314,7 @@ export async function createStage() {
   function finish() {
     running = false; mode = 'idle';
     audio.quiet();
-    document.exitPointerLock?.();
+    input.unlock();
     overlay.hidden = true; hud.show(false); canvas.hidden = true;
     const b = battle, d = done; done = null;
     d?.(b);
@@ -322,7 +325,7 @@ export async function createStage() {
     const first = mode === 'ready';
     mode = 'play'; overlay.hidden = true; hud.show(true);
     input.lock();
-    const begun = () => { audio.begin(battle); if (words) { speak(words); words = null; } if (battle.player.mounted) hud.say('You are mounted. Hold W to let the horse out, S to rein in. E to get down.'); };
+    const begun = () => { audio.begin(battle); if (words) { speak(words); words = null; } if (battle.player.mounted) hud.say(say('You are mounted. Hold W to let the horse out, S to rein in. E to get down.', 'You are mounted. Push the stick up to let the horse out, down to rein in, and to the side to turn.')); };
     const drawnUp = first && !command.deploy(begun); // (men on a wall have their places already)
     audio.unlock().then(() => { if (drawnUp) begun(); });
   });
@@ -353,7 +356,7 @@ export async function createStage() {
       shake = Math.min(1, shake + 0.35 * e.power); hud.landed(e.what === 'turned' ? 'spear turned aside' : 'a spear past your shield');
       if (e.what === 'struck' && !tiltSaid) { tiltSaid = true; hud.say('Their horse carry spears too. Face him and raise your shield, or get out of his line.'); } return; }
     if (e.what === 'foot') hud.say('The spear is for the saddle. On foot you have your sword.'); else if (e.what === 'none') hud.say('You have no spears left.');
-    else if (e.what === 'snapped') hud.say(e.left > 0 ? `Your spear has snapped. ${e.left === 1 ? 'One' : e.left} left: X to take it up.` : 'Your last spear has snapped.', e.left > 0 ? '' : 'bad');
+    else if (e.what === 'snapped') hud.say(e.left > 0 ? `Your spear has snapped. ${e.left === 1 ? 'One' : e.left} left${say(': X to take it up.', ' to take up.')}` : 'Your last spear has snapped.', e.left > 0 ? '' : 'bad');
     else if (e.what === 'home' || e.what === 'held') { shake = Math.min(1, shake + 0.22 + 0.3 * e.power); }
   }
   /** Tells the player what his own blow came to. */
@@ -439,7 +442,7 @@ export async function createStage() {
         case 'impact': if (e.b === p) shake = Math.min(1, shake + 0.6); else if (e.a === p) shake = Math.min(1, shake + 0.2); break;
         case 'horsehit': shake = Math.min(1, shake + 0.2); if (p.horse.hp > 0 && p.horse.hp < p.horse.maxHp * 0.35 && !horseWarned) { horseWarned = true; hud.say('Your horse is badly hurt.', 'bad'); } break;
         case 'unhorsed': shake = 1; hud.say('Your horse is killed under you.', 'bad'); break;
-        case 'mount': if (e.reining) hud.say('You rein in to get down.'); else if (e.refused === 'far') hud.say('Your horse is too far off. Q to call it.'); break;
+        case 'mount': if (e.reining) hud.say('You rein in to get down.'); else if (e.refused === 'far') hud.say(`Your horse is too far off.${say(' Q to call it.', '')}`); break;
         case 'call': hud.say(e.refused ? 'Your horse is dead.' : 'You whistle for your horse.'); break;
         case 'lance': lanceSaid(e); break;
         case 'bow': bowSaid(e); break;
@@ -466,7 +469,7 @@ export async function createStage() {
         case 'dared': gladden(TEAM.ROME, e.x, e.z, 34, 2.5); hud.say('Between the lines, with everyone watching! The men roar.', 'good'); break;
         case 'yield': if (e.a.team === TEAM.GAUL && !yieldSaid) { yieldSaid = true; hud.say('He throws down his arms. Men who are caught running will give themselves up, and are yours afterwards.', 'good'); } else if (e.a.team === TEAM.ROME && battle.time - oursSaid > 20) { oursSaid = battle.time; hud.say('Some of yours are giving themselves up.', 'bad'); } break;
         case 'butchered': hud.say(e.n === 1 ? 'He had put down his sword. The others have seen it, and will be slower to kneel.' : e.n === 3 ? 'Your own men have stopped looking at you.' : 'He was on his knees.', 'bad'); break;
-        case 'pursuit': resultTimer = 60; if (e.lost) { hud.say(e.horse ? 'Your line has gone, and their horse are riding your men down. Stand in their road and more will get away. Enter to save yourself.' : 'Your line has gone, and they are after your men. Stand in their road and more will get away. Enter to save yourself.', 'bad'); break; } hud.say(`${e.horse ? 'Your horse are after them. ' : ''}4 sends the rest: whoever is caught is a prisoner. Enter to call it a day.`, 'good'); break;
+        case 'pursuit': resultTimer = 60; if (e.lost) { hud.say(e.horse ? 'Your line has gone, and their horse are riding your men down. Stand in their road and more will get away. ' + say('Enter to save yourself.', 'Or save yourself.') : 'Your line has gone, and they are after your men. Stand in their road and more will get away. ' + say('Enter to save yourself.', 'Or save yourself.'), 'bad'); break; } hud.say(`${e.horse ? 'Your horse are after them. ' : ''}${say('4 sends the rest: whoever is caught is a prisoner. Enter to call it a day.', 'Order a charge to send the rest: whoever is caught is a prisoner.')}`, 'good'); break;
         case 'pursued': resultTimer = Math.min(resultTimer, 3.5); if (e.lost) { hud.say(battle.player.dead ? 'You are down, and there is nobody left to stand.' : e.stopped ? `The rest are clear. You stopped ${e.stopped} of them on the road.` : 'It is over. Those who could run have run.', e.stopped && !battle.player.dead ? 'good' : ''); break; } hud.say(e.n ? `The chase is over. ${Math.round(e.n * (battle.scale || 1))} of them are on their knees.` : 'The chase is over. They have got clean away.', e.n ? 'good' : ''); break;
         case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
@@ -490,12 +493,12 @@ export async function createStage() {
           const y = heightAt(e.x, e.z); rubble.push({ x: e.x, y: y + 0.07, z: e.z, a: e.x * 7, b: e.z * 5 }); if (rubble.length > 200) rubble.shift(); if (!skipping) dust.thud(e.x, y, e.z, 0.8); break; }
         case 'alight': { const what = e.kind === 'ram' ? 'ram' : 'tower'; hud.say(e.team === TEAM.ROME ? `Our ${what} is well alight and lost! The crew have left it. The ladders are still yours to climb.` : `Their ${what} is burning!`, e.team === TEAM.ROME ? 'bad' : 'good'); break; }
         case 'weary': hud.say(e.team === TEAM.ROME ? 'Ladder after ladder comes down. The men are losing heart: find another way in, or call it off.' : 'Ladder after ladder goes over. They are losing heart.', e.team === TEAM.ROME ? 'bad' : 'good'); break;
-        case 'shoved': if (e.mine) { shake = Math.min(1, shake + 0.3); hud.say('Over it goes.', 'good'); } else if (!shovedSaid) { shovedSaid = true; hud.say(e.team === TEAM.ROME ? 'Our men have thrown a ladder down.' : 'They have thrown down a ladder! E beside it takes it up again.', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
-        case 'work': hud.say(e.kind === 'ram' ? 'Shoulder to the ram! Men are coming to help. (E lets go.)' : e.kind === 'tower' ? 'Shoulder to the tower! Men are coming to help. (E lets go.)' : e.kind === 'ladder' ? 'You take the ladder to the wall. Once it is up, E climbs it.' : 'Up you go. You can strike and guard on the way.', 'good'); break;
+        case 'shoved': if (e.mine) { shake = Math.min(1, shake + 0.3); hud.say('Over it goes.', 'good'); } else if (!shovedSaid) { shovedSaid = true; hud.say(e.team === TEAM.ROME ? 'Our men have thrown a ladder down.' : `They have thrown down a ladder! ${say('E beside it takes', 'Go to it and you can take')} it up again.`, e.team === TEAM.ROME ? 'good' : 'bad'); } break;
+        case 'work': hud.say(e.kind === 'ram' ? `Shoulder to the ram! Men are coming to help.${say(' (E lets go.)', '')}` : e.kind === 'tower' ? `Shoulder to the tower! Men are coming to help.${say(' (E lets go.)', '')}` : e.kind === 'ladder' ? `You take the ladder to the wall. Once it is up, ${say('E climbs it', 'you can climb it')}.` : 'Up you go. You can strike and guard on the way.', 'good'); break;
         case 'shove': if (e.refused) hud.say('They are too near the top. Fight them off first.'); break;
         case 'flanking': hud.say(`They are working round our ${e.side}!`, 'bad'); break;
         case 'reserve': hud.say('The enemy sends in his reserve.', 'bad'); break;
-        case 'gun': hud.say(e.up ? 'Look where you want the bolt to go, and loose with the left button. E takes you down again.' : 'Back on the wall.'); break;
+        case 'gun': hud.say(e.up ? say('Look where you want the bolt to go, and loose with the left button. E takes you down again.', 'Look where you want the bolt to go, and strike to loose it.') : 'Back on the wall.'); break;
         case 'bolt': if (e.mine) shake = Math.min(1, shake + 0.25); else if (e.team === TEAM.GAUL && !boltSaid) { boltSaid = true; hud.say('Bolt-throwers on the gate towers! Do not stand about in the open.', 'bad'); } break;
         case 'bridge': hud.say(e.team === TEAM.ROME ? 'The tower is at the wall. The bridge is down!' : 'Their tower is at the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); break;
         case 'ram': { if (!skipping) dust.splinters(e.x, heightAt(e.x, e.z) + 1.5, e.z - battle.town.side * 0.2, -battle.town.side, e.left > 0 ? 14 : 60); const near = Math.hypot(e.x - p.x, e.z - p.z); if (near < 16) shake = Math.min(1, shake + 0.3 * (1 - near / 16)); if (!ramSaid) { ramSaid = true; hud.say(e.team === TEAM.ROME ? 'The ram is at the gate.' : 'The ram is at our gate!', e.team === TEAM.ROME ? 'good' : 'bad'); } break; }
@@ -507,13 +510,13 @@ export async function createStage() {
     if (battle.rampart && !p.dead && p.team === battle.home) {
       // and, holding a wall, the first time there is a ladder to heave away or an engine to burn
       if (!(wallHint & 8) && battle.ladderBy(p)) { wallHint |= 8; hud.say('E puts your shoulder to the ladder and heaves it off the wall.'); }
-      if (!(wallHint & 32) && battle.gunBy(p)) { wallHint |= 32; hud.say('There is a bolt-thrower on this tower. E takes you up to it.'); }
+      if (!(wallHint & 32) && battle.gunBy(p)) { wallHint |= 32; hud.say(`There is a bolt-thrower on this tower. ${say('E takes you up to it.', 'You can go up to it.')}`); }
       if (!(wallHint & 16) && battle.potMark(p, battle.input.aim)) { wallHint |= 16; hud.say('F throws a pot of burning pitch at the engine you are looking at.'); }
     }
     if (battle.rampart && wallHint < 7 && !p.dead && p.team !== battle.home) {
       // the first time he rides up under a wall, and the first time he stands by a ladder: how it is done
       const R = battle.rampart, d = battle.depth(p.z);
-      if (!(wallHint & 1) && p.mounted && d > R.face - 12 && d < R.face && !gapAt(R, p.x, -8)) { wallHint |= 1; hud.say('A horse cannot climb. E gets you down; then E again, beside a ram or a ladder, puts your hands to it.'); }
+      if (!(wallHint & 1) && p.mounted && d > R.face - 12 && d < R.face && !gapAt(R, p.x, -8)) { wallHint |= 1; hud.say(say('A horse cannot climb. E gets you down; then E again, beside a ram or a ladder, puts your hands to it.', 'A horse cannot climb. Get down, and go to a ram or a ladder to put your hands to it.')); }
       if (!(wallHint & 2) && !p.mounted && d > R.face - R.run - 5 && d < R.face && R.lanes.some((l) => l.up && !l.tower && Math.abs(l.x - p.x) < 4)) { wallHint |= 2; hud.say('E climbs the ladder. You can strike and guard from it.'); }
       if (!(wallHint & 4) && !p.mounted && d > R.face - 13 && d < R.face - 4 && R.lanes.some((l) => l.up && l.tower && Math.abs(l.tower.x - p.x) < 5)) { wallHint |= 4; hud.say('E at the back of the tower takes you up inside it; the bridge at the top leads onto the wall.'); }
     }
@@ -613,8 +616,8 @@ export async function createStage() {
       battle.input.mark = p.aloft || (p.state === 'chamber' && p.kind === 'throw') ? groundMark() : null; battle.input.sight = p.bow && !p.dead ? eye() : null;
       if (p.dead && (downT += dt) > 6 && !watch) watchNext(); // first he sees where he fell
       if (watch && (watch.u.alive <= 0 || watch.u.routed)) watchNext();
-      hud.watching = p.dead && downT > 1.5 ? `${watch ? `with ${watch.u.name}` : 'you have fallen'} · click for another unit · Space ${hurry ? 'for the usual pace' : 'to hurry on'} · V to see the field` : null;
-      { const P = battle.pursuit; if (P.on && !P.over) { const n = (x) => Math.round(x * (battle.scale || 1)), text = P.lost ? `<b>${n(P.runners.length)}</b> of yours running, <b>${n(P.taken[0])}</b> taken<small>${P.stopped ? `You have stopped ${P.stopped}` : 'Stop their riders'} · Enter saves yourself</small>` : `<b>${n(P.taken[1])}</b> taken, <b>${n(P.runners.length)}</b> still running<small>4 after them · 1 let them go · Enter ends the day</small>`; if (chaseEl.hidden || chaseText !== text) { chaseEl.innerHTML = chaseText = text; chaseEl.hidden = false; } } else chaseEl.hidden = true; }
+      hud.watching = p.dead && downT > 1.5 ? `${watch ? `with ${watch.u.name}` : 'you have fallen'}${say(` · click for another unit · Space ${hurry ? 'for the usual pace' : 'to hurry on'} · V to see the field`, ' · tap for another unit')}` : null;
+      { const P = battle.pursuit; if (P.on && !P.over) { const n = (x) => Math.round(x * (battle.scale || 1)), text = P.lost ? `<b>${n(P.runners.length)}</b> of yours running, <b>${n(P.taken[0])}</b> taken<small>${P.stopped ? `You have stopped ${P.stopped}` : 'Stop their riders'} · ${say('Enter saves yourself', 'tap here to save yourself')}</small>` : `<b>${n(P.taken[1])}</b> taken, <b>${n(P.runners.length)}</b> still running<small>${say('4 after them · 1 let them go · Enter ends the day', 'Orders: Charge after them, or Hold to let them go · tap here to end the day')}</small>`; if (chaseEl.hidden || chaseText !== text) { chaseEl.innerHTML = chaseText = text; chaseEl.hidden = false; } } else chaseEl.hidden = true; }
       if (battle.result && command.on) command.close();
       const pace = command.on ? command.pace : p.dead && hurry && !battle.result ? 3 : 1;
       acc += dt * pace;
@@ -673,9 +676,10 @@ export async function createStage() {
     camera.lookAt(look);
     // the field of view opens a little at the gallop
     fovNow += (58 - (p.state === 'chamber' && p.kind === 'throw' ? 13 : 0) - camBow * (15 + 12 * (p.worth?.zoom || 0)) + (p.mounted ? 7 * Math.max(0, Math.min(1, (Math.abs(p.speed) - 4) / 5)) : 0) - fovNow) * Math.min(1, (dt || 0.016) * 3);
-    if (Math.abs(camera.fov - fovNow) > 0.05) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
+    const fov = fovNow + (camera.aspect < 1 ? (1 - camera.aspect) * 30 : 0); // (a screen held upright sees taller, or it would see next to nothing)
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
-    if (mode === 'play') command.update(dt || 0.016);
+    if (mode === 'play') { if (pad) { pad.hurry = hurry; pad.update(battle, dt, !!talk); } command.update(dt || 0.016); }
 
     let enemyNear = false, hand = null, rider = false;
     crowd.begin(camera, battle.time); pins.begin();
@@ -881,7 +885,7 @@ export async function createStage() {
     if (skip || until) for (let k = 0; k < 30; k++) for (const a of battle.agents) if (!a.gone) hands.step(a, 1 / 30); // (their hands as they would be by now)
     skipping = false;
     canvas.hidden = false; resize();
-    window.__game = { post, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
+    window.__game = { post, pad, command, hud, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
     if (AUTO && params.get('say')) { const [id, t = 0] = params.get('say').split(','); speak(id); talk.t = +t; } // test: say=front,3 has him three seconds into it
     if (AUTO) { mode = 'play'; overlay.hidden = true; hud.show(!params.has('nohud')); if (params.has('sound')) audio.unlock().then(() => audio.begin(battle)); }
     else { mode = 'ready'; showOverlay('start'); }

@@ -1,5 +1,6 @@
 // The people of the career, in the round: heads of their own (tools/build-cast.mjs), clothes that hang in folds (tools/build-clothes.mjs), faces
 // that blink, talk, smile and frown, and the ways people stand, walk and sit at home.
+import { PHONE } from '../phone.js';
 import { AGE, ALSO } from './ages.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -24,7 +25,7 @@ export const loadCast = () => (ready ??= (async () => {
   const [people, clothes, rig, civic, maps] = await Promise.all([pack(ASSETS.cast), pack(ASSETS.clothes), loadRig(), load(new GLTFLoader(), ASSETS.civic), loadSoldierMaps()]);
   for (const c of civic.animations) c.tracks = c.tracks.filter((t) => !/(index|middle|pinky|ring|thumb)_/.test(t.name));
   const textures = new Map(), tex = (key, colour = true) => {
-    if (!textures.has(key)) textures.set(key, createImageBitmap(new Blob([people.get(people.meta.textures[key])], { type: 'image/webp' }), { premultiplyAlpha: 'none', imageOrientation: 'flipY', colorSpaceConversion: 'none' }).then((img) => { const t = new THREE.Texture(img); t.flipY = false; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; }));
+    if (!textures.has(key)) textures.set(key, createImageBitmap(new Blob([people.get(people.meta.textures[key])], { type: 'image/webp' }), { premultiplyAlpha: 'none', imageOrientation: 'flipY', colorSpaceConversion: 'none' }).then((img) => (PHONE && img.width * img.height > 1.5e6 ? createImageBitmap(img, { resizeWidth: img.width >> 1, resizeHeight: img.height >> 1, resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((small) => { img.close(); return small; }, () => img) : img)).then((img) => { const t = new THREE.Texture(img); t.flipY = false; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; }));
     return textures.get(key);
   };
   const hers = Object.fromEntries(civic.animations.map((c) => [c.name, new THREE.AnimationClip(c.name, c.duration, c.tracks.filter((t) => !/\.position$/.test(t.name) || /^(root|pelvis)\./.test(t.name)))])); // (a woman's arms hang from where her own shoulders are)

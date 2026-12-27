@@ -1,5 +1,6 @@
 // The pages of a career: the city and what a man does there, the Senate, his house, his people, the vote; the scenes that happen to him,
 // and the cut scenes. All of it is laid over a live stage (theatre.js). The rules are in career.js.
+import { PHONE } from '../phone.js';
 import { narrator } from '../game/narrator.js';
 import { voice } from '../game/voice.js';
 import { films } from '../game/films.js';
@@ -232,8 +233,12 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
     const note = { ladder: k.race ? '•' : '', clients: k.favours.length || '', people: '', men: M.men(k).some((m) => m.race || m.elect) ? '•' : '' };
     nav.innerHTML = `${PAGES().map(([id, name]) => `<button data-page="${id}" class="${page === id ? 'on' : ''}">${name}${note[id] ? ` <small>${note[id]}</small>` : ''}</button>`).join('')}<span></span><button data-do="self">Arms and skills${state.hero.points ? ` <small>${state.hero.points}</small>` : ''}</button><button data-do="map">${k.place === 'rome' ? 'See the world' : 'To the map'}</button><button data-do="menu">Menu</button><button data-do="end" class="end">End season</button>`;
   }
+  /** On a phone the tab he is on is brought into sight, for they do not all fit. */
+  const inSight = () => { if (PHONE) { const b = nav.querySelector('.on'); if (b) nav.scrollLeft = b.offsetLeft - nav.clientWidth / 2 + b.offsetWidth / 2; main.scrollTop = 0; } };
+  if (PHONE) root.addEventListener('click', (e) => { const t = e.target.closest('header [title]'); if (t) { head.querySelector('.told0')?.remove(); const p = document.createElement('p'); p.className = 'told0'; p.textContent = t.title; head.append(p); setTimeout(() => p.remove(), 5000); } });
+  let last = '';
   function open(p = page) {
-    const ok = PAGES().map((x) => x[0]); page = ok.includes(p) ? p : ok[0]; root.hidden = false; box.hidden = true; main.className = 'p-' + page; frame(); main.innerHTML = VIEW[page]() + (result && result.page === page ? `<div class="came">${paras(result.text)}${chipsOf(result.chips)}</div>` : ''); if (choice) main.querySelector('.asking')?.scrollIntoView({ block: 'nearest' }); if (result?.page === page) main.querySelector('.came')?.scrollIntoView({ block: 'nearest' });
+    const ok = PAGES().map((x) => x[0]); page = ok.includes(p) ? p : ok[0]; root.hidden = false; box.hidden = true; main.className = 'p-' + page; frame(); if (page !== last) { last = page; inSight(); } main.innerHTML = VIEW[page]() + (result && result.page === page ? `<div class="came">${paras(result.text)}${chipsOf(result.chips)}</div>` : ''); if (choice) main.querySelector('.asking')?.scrollIntoView({ block: 'nearest' }); if (result?.page === page) main.querySelector('.came')?.scrollIntoView({ block: 'nearest' });
     const k = c(), rome = k.place === 'rome'; if (page === 'house') { const kids = atHome(state).map((x, i) => ({ id: faceOf(state, x), dress: WEAR[faceOf(state, x)] || 'toga', at: [1.6 + i * 0.7, -2.5 + i * 0.3], turn: -0.6, name: 'kid' + i, look: 'hero' })); setBack(rome ? 'atrium' : 'camp', 'page', { who: rome ? (k.wife?.id || (k.mother ? 'mother' : null)) : null, extra: rome ? kids : null }); }
     else if (page === 'clients') setBack(rome ? 'atrium' : 'camp', 'page', { light: rome ? 'dawn' : null, extra: rome ? k.clients.slice(0, 5).map((x, i) => { const [id, dress] = clientFace(x.kind, k.me.face); return { id, dress, name: 'client' + i, at: [[0.75, -3.0], [1.5, -3.7], [0.2, -4.1], [2.2, -3.0], [1.0, -4.6]][i], turn: -0.7 + i * 0.12, look: 'hero' }; }) : null });
     else if (page === 'men') { const l = M.men(k); setBack(rome ? 'atrium' : 'camp', 'page', { light: rome ? 'day' : null, extra: rome ? l.map((m, i) => ({ id: M.faceOf(m), dress: gown(m), name: 'man' + i, at: [[0.75, -3.0], [1.55, -3.6], [0.15, -4.2], [2.3, -3.1]][i], turn: [-0.5, -0.65, 0.05, -0.9][i], look: 'hero' })) : null }); }

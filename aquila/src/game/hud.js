@@ -1,4 +1,5 @@
 // On-screen battle interface (plain DOM over the canvas).
+import { say } from '../phone.js';
 import { TEAM, ORDERS, BLOCK_FOR } from '../battle/sim.js';
 import { Cards } from './cards.js';
 import { Radar } from './radar.js';
@@ -69,7 +70,7 @@ export class Hud {
     let h = '';
     for (const E of R.engines) {
       const ram = E.kind === 'ram', hands = E.hands, few = hands < 3;
-      const how = E.burning ? 'on fire and lost' : ram && gate.open ? 'the gate is down' : !ram && E.done ? 'at the wall, bridge down' : few ? (mine ? (E.mate ? 'men are coming to help you' : 'nobody pushing: order Advance, or push it (E)') : 'nobody pushing it') : E.at ? 'breaking the gate' : `${hands} of ${E.want || E.need} pushing, ${Math.max(1, Math.round(E.stop - E.d))} m to go`;
+      const how = E.burning ? 'on fire and lost' : ram && gate.open ? 'the gate is down' : !ram && E.done ? 'at the wall, bridge down' : few ? (mine ? (E.mate ? 'men are coming to help you' : `nobody pushing: order Advance, or push it${say(' (E)', '')}`) : 'nobody pushing it') : E.at ? 'breaking the gate' : `${hands} of ${E.want || E.need} pushing, ${Math.max(1, Math.round(E.stop - E.d))} m to go`;
       h += `<p class="${E.burning ? 'gone' : ''}"><b>${mine ? '' : 'Their '}${ram ? 'Ram' : 'Siege tower'}</b> ${how}</p>`;
       if (!E.burning && E.heat > 0.05) h += `<div>Fire ${bar(E.heat, 'fire')}</div>`;
       if (ram && E.at && !gate.open && !E.burning) h += `<div>Gate ${bar(gate.hp / full, 'gate')}</div>`;
@@ -224,6 +225,7 @@ export class Hud {
     let incoming = null;
     if (!p.dead) battle.near(p.x, p.z, 3, (a) => { if (a.team !== p.team && a.state === 'attack' && a.victim === p && !a.struck) incoming = a; });
     if (incoming && incoming.kind === 'bash') { threat.className = 'on barge'; threat.style.transform = ''; } else if (incoming) { threat.className = 'on'; this.arrow(threat, BLOCK_FOR[incoming.kind], 44); } else threat.className = '';
+    this.threatDir = incoming && incoming.kind !== 'bash' ? BLOCK_FOR[incoming.kind] : null;
 
     // the marks of blows given and taken, fading
     this.markT = Math.max(0, this.markT - dt); this.blowT = Math.max(0, this.blowT - dt); this.hurtT = Math.max(0, this.hurtT - dt * 1.1);

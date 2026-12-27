@@ -1,5 +1,6 @@
 // The films: short pieces shown whole-screen before the great moments, with the voice over them where there is one, and one behind the menu.
 // A browser that cannot play them simply goes on without.
+import { say } from '../phone.js';
 import { settings, onSettings } from '../settings.js';
 import { voice } from './voice.js';
 import { narrator } from './narrator.js';
@@ -26,7 +27,7 @@ export const films = {
   /** Shows one film (`triumph`) or one of the longer ones (`film:life`). Resolves when it is over or he has clicked it away. */
   async play(name) {
     const shots = SHOTS[name] || [name]; if (OFF || on || !settings.films || !shots.every(url)) return false; on = true;
-    const box = document.createElement('div'); box.id = 'film'; box.innerHTML = '<video playsinline></video><p></p><small>Click or press Space to skip</small>'; document.body.append(box);
+    const box = document.createElement('div'); box.id = 'film'; box.innerHTML = `<video playsinline></video><p></p><small>${say('Click or press Space to skip', 'Tap to skip')}</small>`; document.body.append(box);
     const v = box.firstChild, words = box.querySelector('p'), said = TEXT[name] ? lines(TEXT[name]) : []; let gone = false, skip; const skipped = new Promise((r) => { skip = () => { gone = true; r(); }; });
     const key = (e) => { e.stopImmediatePropagation(); if (/^(Escape| |Enter)$/.test(e.key)) { e.preventDefault(); if (!e.repeat) skip(); } }, click = (e) => { e.stopPropagation(); skip(); };
     window.addEventListener('keydown', key, true); box.addEventListener('click', click); narrator.stop(); voice.stop(); let shown = false, timer = 0;

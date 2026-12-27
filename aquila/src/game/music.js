@@ -25,8 +25,10 @@ function tick() {
     d.el.volume = Math.max(0, Math.min(1, Math.sin(d.at * Math.PI / 2) * LEVEL[d.name] * loud() * (FIELD.test(d.name) ? hushed : low)));
   }
 }
-function start() { if (ready) return; ready = true; for (const k of ['pointerdown', 'keydown']) window.removeEventListener(k, start, true); last = performance.now(); if (!timer) timer = setInterval(tick, 60); tick(); }
-function listen() { for (const k of ['pointerdown', 'keydown']) window.addEventListener(k, start, true); }
+// (a phone lets sound begin when a finger is lifted, not when it is put down)
+const SIGNS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+function start(e) { if (ready || (e?.type === 'pointerdown' && e.pointerType === 'touch')) return; ready = true; for (const k of SIGNS) window.removeEventListener(k, start, true); last = performance.now(); if (!timer) timer = setInterval(tick, 60); tick(); }
+function listen() { for (const k of SIGNS) window.addEventListener(k, start, true); }
 
 export const music = {
   /** What should be playing now: a piece, and the sound of a room under it. Asking for what is already playing does nothing. */

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { SNOW } from './bounce.js';
 
-const SPAN = 284, N = 400; // the map of the field: metres from edge to edge, and dots
+const SPAN = 330, N = 440; // the map of the field: metres from edge to edge, and dots
 
 /** One clump: blades standing about a middle, each bent its own way. rows: how many joints a blade has. */
 function clump(blades, rows, spread, seed) {
@@ -75,8 +75,8 @@ export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, ti
   group.rebuild = () => {
     const d = map.image.data; tint.value.fromArray(F.tint);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = ((i + 0.5) / N - 0.5) * SPAN, z = ((j + 0.5) / N - 0.5) * SPAN, o = (j * N + i) * 4, c = coverAt(x, z), rim = i < 3 || j < 3 || i > N - 4 || j > N - 4;
-      d[o] = heightAt(x, z); d[o + 1] = rim || c.wet > 0 ? 0 : Math.max(0, 1 - c.dirt * 1.15); d[o + 2] = c.dry; d[o + 3] = 0;
+      const x = ((i + 0.5) / N - 0.5) * SPAN, z = ((j + 0.5) / N - 0.5) * SPAN, o = (j * N + i) * 4, c = coverAt(x, z), out = Math.max(0, Math.min(1, (Math.hypot(x, z) - 122) / 38)); // (it thins out towards the edge of the map, and has no edge of its own)
+      d[o] = heightAt(x, z); d[o + 1] = c.wet > 0 ? 0 : Math.max(0, 1 - c.dirt * 1.15) * (1 - out * out * (3 - 2 * out)); d[o + 2] = c.dry; d[o + 3] = 0;
     }
     map.needsUpdate = true;
   };

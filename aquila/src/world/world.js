@@ -7,6 +7,7 @@ import { makeBlades } from './blades.js';
 import { COUNTRY, MOUNTAINS, lie, worked } from './country.js';
 import { makeRain, makeSnow } from './rain.js';
 import { loadTreeMaps, makeTrees, plantTrees } from './trees.js';
+import { loadGround, makeDressing } from './dressing.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { load } from '../bytes.js';
@@ -92,7 +93,7 @@ export function coverAt(x, z) {
     dirt = Math.max(dirt, Math.min(1, Math.max(inside, road) * (0.5 + n2 * 0.75)));
   }
   let wet = 0;
-  if (F.stream) { const d = fromStream(x, z); wet = waterOver(x, z, heightAt(x, z)); dirt = Math.max(dirt, 1 - sstep(F.stream.half + 0.6, F.stream.half + 2.6 + n2 * 2, d)); }
+  if (F.stream) { const d = fromStream(x, z); wet = waterOver(x, z, heightAt(x, z)); dirt = Math.max(dirt, 1 - sstep(F.stream.half + 0.1, F.stream.half + 0.5 + sstep(0.35, 0.8, n2) * 4, d)); }
   return { dry: sstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35 + F.dry), dirt, wet };
 }
 
@@ -144,11 +145,11 @@ function makeTerrain(tex) {
           float road = (1.0 - smoothstep(1.4, 3.4, abs(wp.x + (n1 - 0.5) * 9.0))) * smoothstep(-78.0, -50.0, td) * step(td, 4.0);
           wDirt = max(wDirt, min(1.0, max(tIn, road) * (0.5 + n2 * 0.75))); trod = max(tIn * smoothstep(-6.0, 3.0, td), road);
         }
-        float bank = 0.0;
+        float bank = 0.0, damp = 0.0;
         if (uStream.w > 0.0) { // bare, wet earth and shingle along the water
           vec2 wp = tuv * ${TILE.toFixed(1)};
           float off = abs(wp.y - uStream.x - uBends.x * sin(wp.x * uBends.y + uPhase.x) - uBends.z * sin(wp.x * uBends.w + uPhase.y));
-          bank = 1.0 - smoothstep(uStream.y + 0.6, uStream.y + 2.6 + n2 * 2.0, off); wDirt = max(wDirt, bank);
+          bank = 1.0 - smoothstep(uStream.y + 0.1, uStream.y + 0.5 + smoothstep(0.35, 0.8, n2) * 4.0, off); wDirt = max(wDirt, bank); damp = 1.0 - smoothstep(uStream.y - 0.6, uStream.y + 0.8, off);
         }
         vec2 mk = texture2D(tMarks, tuv * ${(TILE / MARKS.span).toFixed(6)} + 0.5).rg;
         wDirt = max(wDirt, smoothstep(0.12, 0.85, mk.r * (0.5 + n2 * 1.1)) * 0.92);
@@ -164,7 +165,7 @@ function makeTerrain(tex) {
         float rank = texture2D(tNoise, tuv * 0.055 + 0.15).b, broad = texture2D(tNoise, tuv * 0.004 + 0.5).r;
         ground *= mix(vec3(0.66, 0.82, 0.62), vec3(1.34, 1.16, 0.92), smoothstep(0.3, 0.7, rank * 0.55 + broad * 0.45)) * (1.0 - wDirt * 0.25);
         ground *= mix(vec3(1.0), vec3(1.42, 1.5, 1.2), smoothstep(14.0, 46.0, length(vViewPosition)) * (1.0 - wDirt)); ground *= mix(vec3(1.0), mix(vec3(1.35, 1.32, 1.26), vec3(1.85, 1.8, 1.68), smoothstep(10.0, 46.0, length(vViewPosition))), wDirt * (1.0 - bank)); // (from afar one sees the tips of the grass, not the earth between)
-        ground *= mix(0.36, 0.52, broad) * uTint; ground *= 1.0 - 0.42 * bank;
+        ground *= mix(0.36, 0.52, broad) * uTint; ground *= 1.0 + 0.25 * bank - 0.72 * damp;
         // past the battlefield the land is worked, and there are woods on the hills (see country.js)
         vec2 afar = tuv * ${TILE.toFixed(1)}; float ro = length(afar), wild = 0.0, crop = 0.0;
         if (ro > 130.0) {
@@ -414,7 +415,7 @@ function weathered(m) {
 const LOWTREES = (grass) => (grass < 50000 ? 320 : 460);
 
 export async function createWorld(renderer, { assets = ASSETS, grass = 70000, shadowSize = 2048 } = {}) {
-  const [tex, treeMaps, hdr] = await Promise.all([loadTextures(assets), loadTreeMaps(), load(new RGBELoader().setDataType(THREE.FloatType), assets.skyHdr), loadTownTextures(assets)]);
+  const [tex, treeMaps, hdr, , groundMaps] = await Promise.all([loadTextures(assets), loadTreeMaps(), load(new RGBELoader().setDataType(THREE.FloatType), assets.skyHdr), loadTownTextures(assets), loadGround(grass < 40000)]);
   const scene = new THREE.Scene();
   const noonAt = sunDirection(hdr); unsun(hdr);
   hdr.mapping = THREE.EquirectangularReflectionMapping;
@@ -431,6 +432,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   // (the same sums as the ground's shader does for the woods on the hills)
   const wooded = (x, z) => { const u = x / TILE, v = z / TILE, r = Math.hypot(x, z); return sstep(0.5, 0.56, noiseAt(u * 0.0125 + 0.27, v * 0.0125 + 0.27, 1) * 0.6 + noiseAt(u * 0.05, v * 0.05, 0) * 0.4 + sstep(230, 420, r) * 0.13 - 0.02) * sstep(205, 245, r); };
   const trees = makeTrees(treeMaps, LOWTREES(grass), { F, heightAt, rng: mulberry, wind: WIND, country: blades ? 1100 : 0, wooded }); scene.add(trees);
+  const dressing = makeDressing(groundMaps, { F, heightAt, coverAt, rng: mulberry, wind: WIND, plain: grass < 40000, copses: () => trees.copses || [] }); scene.add(dressing);
   const water = makeWater(WIND, NOISE, heightAt); scene.add(water);
   let town = null;
   /**
@@ -454,7 +456,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     { const r = rnd(), side = rnd() < 0.5 ? -1 : 1; F.sunAt = side * (settlement ? (defender > 0 ? 1.75 + 0.35 * r : 1.05 + 0.35 * r) : 0.95 + 0.5 * r); }
     SNOW.value = WEATHER[weather]?.snow ? Math.max(0.6, snow) : snow; F.snow = SNOW.value;
     setWeather(weather);
-    terrain.rebuild(); water.rebuild(); grassMesh.rebuild(); blades?.rebuild(); trees.rebuild(); sky.material.uniforms.uRange.value = F.ox * 0.31 + seed % 50;
+    terrain.rebuild(); water.rebuild(); grassMesh.rebuild(); blades?.rebuild(); trees.rebuild(); dressing.rebuild(); sky.material.uniforms.uRange.value = F.ox * 0.31 + seed % 50;
     if (town) { scene.remove(town); town.dispose(); town = null; }
     if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, camp: settlement.camp, seed, heightAt, rampart, plain: grass < 40000 }); scene.add(town);
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
@@ -503,7 +505,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     u.haze.value.set(w.haze); u.gain.value.set(...w.tint); u.grey.value = w.grey; u.veil.value = w.veil; u.night.value = w.night ? 1 : 0;
     rain.visible = w.rain > 0; flakes.visible = !!w.snow;
     // wet earth and grass are darker
-    for (const m of [terrain.material, grassMesh.material]) m.color.setScalar(1 - 0.3 * w.rain);
+    for (const m of [terrain.material, grassMesh.material]) m.color.setScalar(1 - 0.3 * w.rain); dressing.wet(w.rain);
   }
   const tmp = new THREE.Vector3();
   /** Keeps the shadowed area centred ahead of the camera, snapped to shadow texels so edges do not shimmer. */
@@ -532,5 +534,5 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   setField();
   /** The water on the field, as the rules want to know it. */
   const waterHere = () => (F.stream ? { depth: (x, z) => waterOver(x, z, heightAt(x, z)), level: F.stream.level, at: F.stream } : null);
-  return { scene, front, calm, ease, waterHere, sun, sunDir, terrain, sky, grass: grassMesh, blades, update, heightAt, coverAt, haze: HAZE, setField, field: F };
+  return { scene, dressing, front, calm, ease, waterHere, sun, sunDir, terrain, sky, grass: grassMesh, blades, update, heightAt, coverAt, haze: HAZE, setField, field: F };
 }

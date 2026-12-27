@@ -1,7 +1,7 @@
 # Shrinks the raw pictures from build-trees.mjs, spreads colour out past the outlines (so mipmaps have no dark fringe) and packs the sheets.
 import sys, json, numpy as np
 from PIL import Image
-tmp, out, rows, views, cell, ss = sys.argv[1], sys.argv[2], *map(int, sys.argv[3:7])
+tmp, out, rows, views, cell, ss = sys.argv[1], sys.argv[2], *map(int, sys.argv[3:7]); name = sys.argv[7] if len(sys.argv) > 7 else 'trees'
 N = cell * ss
 def spread(rgb, a):
     # fill the empty pixels from the nearest coarser level that has something in it
@@ -29,6 +29,6 @@ for r in range(rows):
             m = box(full[..., :3] * a[..., None]) / np.maximum(sa, 1e-6)[..., None]
             dst[y, x, :3] = spread(m, sa)
         col[y, x, 3] = sa * edge
-Image.fromarray((np.clip(col, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(f'{out}/trees_col.webp', quality=78, alpha_quality=80, method=6, exact=True)
-im = Image.fromarray((np.clip(nor, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGB'); im.save(f'{out}/trees_nor.webp', quality=80, method=6)
-json.dump({'views': views, 'trees': [json.load(open(f'{tmp}/{r}.json')) for r in range(rows)]}, open(f'{out}/trees.json', 'w'))
+Image.fromarray((np.clip(col, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(f'{out}/{name}_col.webp', quality=78, alpha_quality=80, method=6, exact=True)
+im = Image.fromarray((np.clip(nor, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGB'); im.save(f'{out}/{name}_nor.webp', quality=80, method=6)
+json.dump({'views': views, 'trees': [json.load(open(f'{tmp}/{r}.json')) for r in range(rows)]}, open(f'{out}/{name}.json', 'w'))

@@ -166,7 +166,10 @@ export class Battle {
     for (const a of this.agents) { a.in = this.depth(a.z) >= R.d0; a.y = this.surface(a.x, a.z); }
   }
   /** From here on the slopes and the water of the field count (see ground.js). water: { depth(x, z) } or null. */
-  setGround(water) { this.ground = this.rampart ? null : new Ground(this, water); if (this.ground) { this.ground.step(1); this.general?.takeGround(); } }
+  setGround(water) {
+    for (const a of this.agents) if (!a.aloft) a.y = this.surface(a.x, a.z); const h = this.player?.horse; if (h) h.y = this.surface(h.x, h.z); // (they stand on it before the first step is taken)
+    this.ground = this.rampart ? null : new Ground(this, water); if (this.ground) { this.ground.step(1); this.general?.takeGround(); }
+  }
   /** How far into the town a point lies, measured from the wall line (negative: outside). */
   depth(z) { return (z - this.town.front) * this.town.side; }
   /** The height a man stands at: the ground, or the walkway of a rampart. */

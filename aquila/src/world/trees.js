@@ -7,7 +7,7 @@ import { ASSETS } from '../assets.js';
 import { BOUNCE, SNOW } from './bounce.js';
 import SHEET from '../assets/trees.json';
 
-const V = SHEET.views, ROWS = SHEET.trees.length, SCRUB = ROWS - 1;
+const SCRUB = SHEET.trees.length - 1;
 /** How much of each kind grows on each sort of ground; the last kind is scrub, which is planted by itself. */
 const MIX = { meadow: [0.42, 0.3, 0.28], downs: [0.3, 0.3, 0.4], hillside: [0.2, 0.25, 0.55], woodland: [0.62, 0.28, 0.1], heath: [0.06, 0.2, 0.74] };
 
@@ -18,9 +18,11 @@ export async function loadTreeMaps() {
   return { col, nor };
 }
 
-/** shadow: for the picture the sun takes of them, in which each card faces the sun. */
-function material(maps, wind, shadow = false) {
+/** shadow: for the picture the sun takes of them, in which each card faces the sun. sheet, cell: which sheet of pictures, and how many pixels across each is. */
+export function cardMaterial(maps, wind, { shadow = false, sheet = SHEET, cell = 384 } = {}) {
+  const V = sheet.views, ROWS = sheet.trees.length;
   const mat = shadow ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: maps.col, alphaTest: 0.42, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: maps.col, normalMap: maps.nor, roughness: 0.9, metalness: 0, envMapIntensity: 0.75, alphaTest: 0.42, side: THREE.DoubleSide });
+  mat.customProgramCacheKey = () => `card ${shadow} ${V} ${ROWS} ${cell}`; // (or one sheet would be cut up by the other's pattern)
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = wind; sh.uniforms.uBounce = BOUNCE; sh.uniforms.uSnow = SNOW;
     sh.vertexShader = sh.vertexShader
@@ -47,7 +49,7 @@ function material(maps, wind, shadow = false) {
         varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind, uBounce, uSnow;
         vec2 cell(float v) { return vec2((v + clamp(vCard.x + sin(uWind * 2.3 + vCard.y * 21.0 + vCard.x * 9.0) * 0.0022 * vCard.y, 0.004, 0.996)) / ${V}.0, (${ROWS - 1}.0 - floor(vPick.w + 0.5) + clamp(vCard.y, 0.004, 0.996)) / ${ROWS}.0); }`)
       .replace('#include <map_fragment>', `
-        vec2 px = vCard * 384.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+        vec2 px = vCard * ${cell}.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
         lod = clamp(lod - 0.9, 0.0, 5.0);
         vec4 leaf = mix(textureLod(map, cell(vPick.x), lod), textureLod(map, cell(vPick.y), lod), vPick.z);
         leaf.a *= 1.0 + lod * 0.22; // shrinking the picture thins the leaves; this keeps far crowns full
@@ -63,7 +65,7 @@ function material(maps, wind, shadow = false) {
 }
 
 /** The soft dark patch under a crown or bush, which seats it on the ground. */
-function shade() {
+export function shade() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 31);
   r.addColorStop(0, 'rgba(12,14,6,0.62)'); r.addColorStop(0.55, 'rgba(12,14,6,0.36)'); r.addColorStop(1, 'rgba(12,14,6,0)');
@@ -81,7 +83,7 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind, country = 0, wo
   const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const where = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), kind = new THREE.InstancedBufferAttribute(new Float32Array(total), 1);
   card.setAttribute('iTree', where); card.setAttribute('iKind', kind);
-  const mesh = new THREE.InstancedMesh(card, material(maps, wind), total); mesh.frustumCulled = false; if (country) { mesh.castShadow = true; mesh.customDepthMaterial = material(maps, wind, true); }
+  const mesh = new THREE.InstancedMesh(card, cardMaterial(maps, wind), total); mesh.frustumCulled = false; if (country) { mesh.castShadow = true; mesh.customDepthMaterial = cardMaterial(maps, wind, { shadow: true }); }
   const patch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade(), total); patch.frustumCulled = false; patch.renderOrder = 1;
   const group = new THREE.Group(); group.add(patch, mesh);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), n3 = new THREE.Vector3(), col = new THREE.Color();
@@ -93,6 +95,7 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind, country = 0, wo
     for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = 130 + rnd() * 230; copses.push([Math.cos(a) * r, Math.sin(a) * r, 12 + rnd() * 40]); }
     // woodland: the trees close in on both flanks and behind
     if (F.copses) for (let i = 0; i < 34; i++) { const a = rnd() * 6.28, r = 78 + rnd() * 70; copses.push([Math.cos(a) * r * 1.05, Math.sin(a) * r, 14 + rnd() * 26]); }
+    group.copses = copses.filter(([x, z]) => clear(x, z));
     const mix = MIX[F.kind] || MIX.meadow;
     let n = 0;
     const plant = (x, z, k, height) => {
@@ -143,7 +146,7 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind, country = 0, wo
 /** A few trees where they are wanted, for the career's scenes. list: {x, y, z, kind 0-3, height, tint}. */
 export function plantTrees(maps, list, wind = { value: 0 }) {
   const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), n = list.length, where = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), kind = new THREE.InstancedBufferAttribute(new Float32Array(n), 1), m = new THREE.Matrix4(), col = new THREE.Color();
-  card.setAttribute('iTree', where); card.setAttribute('iKind', kind); const mesh = new THREE.InstancedMesh(card, material(maps, wind), n), patch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade(), n), group = new THREE.Group(); mesh.frustumCulled = patch.frustumCulled = false; patch.renderOrder = 1; group.add(patch, mesh);
+  card.setAttribute('iTree', where); card.setAttribute('iKind', kind); const mesh = new THREE.InstancedMesh(card, cardMaterial(maps, wind), n), patch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade(), n), group = new THREE.Group(); mesh.frustumCulled = patch.frustumCulled = false; patch.renderOrder = 1; group.add(patch, mesh);
   list.forEach((t, i) => { const size = t.height * SHEET.trees[t.kind].frame, v = t.tint ?? 1.2; where.setXYZW(i, t.x, (t.y || 0) - 0.05, t.z, i * 2.4); kind.setX(i, t.kind); mesh.setMatrixAt(i, m.makeScale(size, size, size)); mesh.setColorAt(i, col.setRGB(v, v, v * 0.95)); patch.setMatrixAt(i, m.makeScale(t.height, 1, t.height).setPosition(t.x, (t.y || 0) + 0.03, t.z)); });
   return group;
 }

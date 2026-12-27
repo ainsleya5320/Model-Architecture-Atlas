@@ -529,6 +529,7 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/soldier/mirror.js` | Turns a clip left for right, so that two recorded falls make four. |
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
+| `src/world/dressing.js` | Outcrops, loose stones, dead wood, reeds, ferns, broom, thorn and tussocks, each country with its own share. For looks only: the rules know nothing of them, so big pieces stand clear of the fighting. |
 | `src/world/fire.js` | Flames on engines, braziers and burning roofs: a pool of soft puffs. Their smoke is in `dust.js`, with the dust that hangs over a melee. |
 | `src/world/dust.js` | What hooves and feet throw up: a jet and clods at each footfall, and dust that hangs, spreads, drifts and catches the sun. How much depends on the ground under it; rain lays it, water splashes, and snow flies white. Also splinters and blood. |
 | `src/battle/lance.js`, `src/soldier/lancework.js` | The cavalry spear: its rules, and its poses made in code. |
@@ -556,6 +557,9 @@ not in the repository. Put them in `assets-src/`:
 - `head/LeePerrySmith.glb`, `head/Map-COL.jpg`, `head/Infinite-Level_02_Tangent_SmoothUV.jpg`: from the three.js examples (`examples/models/gltf/LeePerrySmith/`).
 - `trees/<name>/`: the glTF downloads of Poly Haven's `jacaranda_tree`, `tree_small_02`, `island_tree_02` and
   `searsia_lucida` (1k size); `npm run trees` turns them into the pictures in `src/assets/trees_*`.
+- `ground/<name>/`: Poly Haven's `boulder_01`, `rock_07`, `rock_moss_set_01`, `dead_tree_trunk`, `tree_stump_01` (made light by
+  `node tools/build-ground.mjs`) and `fern_02`, `wild_rooibos_bush`, `searsia_burchellii`, `nettle_plant` (1k size, with the
+  `_alpha_1k.png` outline of each beside its textures; `node tools/build-trees.mjs under` turns them into `src/assets/under_*`).
 - `polyhaven/`: fetched by `node tools/fetch-polyhaven.mjs` (see the top of that file for the texture and HDRI ids).
   `node tools/build-voice.mjs`, `build-films.mjs` and `build-pieces.mjs` pack the recordings, films, paintings, music and models from `assets-src/hf2/`.
   `node tools/build-town.mjs` makes the stone, tiles, timber, thatch and plaster of towns from them (its first lines say which to fetch).

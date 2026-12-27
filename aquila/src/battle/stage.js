@@ -17,6 +17,7 @@ import { HDR, EXPOSURE, tracked } from '../render/chunks.js';
 import { Post } from '../render/post.js';
 import { FRONT } from '../world/rain.js';
 import { createWorld, heightAt, coverAt, TERRAINS } from '../world/world.js';
+import { FROST } from '../world/bounce.js';
 import { loadRig } from '../soldier/body.js';
 import { shadeGround } from '../world/shade.js';
 import { loadSoldierMaps, lidded, CLEAR } from '../soldier/material.js';
@@ -790,6 +791,7 @@ export async function createStage() {
     if (mode === 'play') { if (pad) { pad.hurry = hurry; pad.update(battle, dt, !!(talk || opening || ending)); } command.update(dt || 0.016); }
 
     let enemyNear = false, hand = null, rider = false; tremble = 0;
+    FROST.value = world.field.weather === 'snow' ? 0.45 + 0.55 * Math.min(1, battle.time / 150) : 0; // (they marched here in it)
     crowd.begin(camera, battle.time + still); pins.begin(camera.position, CLEAR.at.value); jolts.step(mode === 'play' ? dt * calm : 0);
     /** Which way his eyes are: on the man he is fighting, or about him while he waits. The dead lie with their heads as they fell. */
     const glance = (a) => {

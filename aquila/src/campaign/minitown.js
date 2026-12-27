@@ -2,6 +2,21 @@
 import * as THREE from 'three';
 import { PIECES } from '../world/town.js';
 
+const OWN = new Map();
+/** Gives a model materials of the map's own. The battlefield's would bring its snow, rain, sky and lamplight along to the map after a battle. */
+function apart(model) {
+  for (const m of model.children) {
+    let own = OWN.get(m.material.uuid);
+    if (!own) {
+      own = m.material.clone(); own.userData = {}; own.envMap = null; own.envMapIntensity = 1.25; OWN.set(m.material.uuid, own);
+      // (a blue below nothing marks a door or a shutter with somebody behind it: see lamp() in world/dwellings.js)
+      own.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n#ifdef USE_COLOR\nif (vColor.b < 0.0) diffuseColor.b *= vColor.b < -1.0 ? -(vColor.b + 1.0) / vColor.b : -1.0;\n#endif'); };
+    }
+    m.material = own;
+  }
+  return model;
+}
+
 /** In metres, about its middle: its walls stand 23, 29 or 35 from there by size (0 to 2). culture: 'roman', 'civilised' or 'barbarian'; walls: none, a palisade or stone (0 to 2). */
 export function miniatureTown(culture, size, walls) {
   const { Builder, box, house, temple, mulberry } = PIECES, B = new Builder(), rnd = mulberry(77 + size * 5 + (culture === 'barbarian' ? 100 : culture === 'roman' ? 0 : 50)), M = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
@@ -28,7 +43,7 @@ export function miniatureTown(culture, size, walls) {
       if (open) for (const s of [-1, 1]) { const t = at(mx + s * (gate / 2 + 1.6), mz, 0); B.add('timber', box(2.8, 7, 2.8), { matrix: t, tint: [0.8, 0.76, 0.7] }); B.add('thatch', new THREE.ConeGeometry(2.9, 2.4, 4, 1, true).rotateY(Math.PI / 4).translate(0, 8.1, 0), { matrix: t, mapping: 'round', su: 12, sv: 3, grime: 0 }); }
     }
   }
-  return B.build();
+  return apart(B.build());
 }
 
 /** A farmstead or a hamlet of the country round a town: two or three roofs, in metres about its middle. */
@@ -38,5 +53,5 @@ export function miniatureFarm(culture, seed) {
     const a = rnd() * 6.283, r = 3 + rnd() * 11, x = Math.cos(a) * r, z = Math.sin(a) * r; if (spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < 11)) continue;
     spots.push([x, z]); house(B, rnd, new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromAxisAngle(UP, rnd() * 6.283), new THREE.Vector3(1.2, 1.2, 1.2)), culture);
   }
-  return B.build();
+  return apart(B.build());
 }

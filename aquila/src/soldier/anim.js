@@ -104,6 +104,26 @@ function eyesUp(rig, clip) {
   out.userData = clip.userData; return out;
 }
 
+/** Walking and running, how far his trunk leans ahead of his hips (radians): the clips as recorded have an athlete's sprint, bent like a jack-knife, which nobody does in a helmet with a shield on his arm. */
+const RUN_LEAN = { sprint: 0.3, b_sprint: 0.3, jog: 0.17, b_jog: 0.17, walk: 0.06, b_walk: 0.06 }, STEADY = 0.06;
+/** Straightens a runner's back to `lean`, joint by joint, keeping a third of its sway; his face stays towards where he is going. */
+function upright(rig, clip, lean) {
+  const mixer = new THREE.AnimationMixer(rig.scene), bone = (n) => rig.bones[rig.boneIndex[n]], hips = bone('pelvis'), neck = bone('neck_01'), kept = rig.bones.map((b) => [b.position.clone(), b.quaternion.clone()]);
+  const PARTS = [['spine_01', 0.4], ['spine_02', 0.35], ['spine_03', 0.25], ['neck_01', 0.5], ['Head', 0.5]], qs = PARTS.map(() => []), X = new THREE.Vector3(1, 0, 0), rest = rig.boneQuat.Head.clone().invert();
+  const n = Math.max(2, Math.round(clip.duration * 30) + 1), times = Array.from({ length: n }, (_, i) => (i / (n - 1)) * clip.duration), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion(), t = new THREE.Quaternion(), leans = [];
+  const pose = (at) => { mixer.setTime(Math.min(clip.duration - 1e-4, at)); rig.scene.updateMatrixWorld(true); }, pitch = () => { hips.getWorldPosition(a); neck.getWorldPosition(b).sub(a); return Math.atan2(b.z, b.y); };
+  const turn = (i, by) => { const e = bone(PARTS[i][0]), p = e.parent.getWorldQuaternion(q); t.setFromAxisAngle(X, by * PARTS[i][1]).multiply(p).premultiply(p.clone().invert()); e.quaternion.premultiply(t); e.updateMatrixWorld(true); };
+  mixer.clipAction(clip).play(); for (const at of times) { pose(at); leans.push(pitch()); } const mean = leans.reduce((x, y) => x + y, 0) / n;
+  times.forEach((at, k) => {
+    pose(at); const want = lean + (leans[k] - mean) / 3; for (let go = 0; go < 3; go++) { const by = want - pitch(); for (const i of [0, 1, 2]) turn(i, by); }
+    a.set(0, 0, 1).applyQuaternion(bone('Head').getWorldQuaternion(q).multiply(rest)); const up = Math.asin(Math.max(-1, Math.min(1, a.y))) + STEADY; turn(3, up); turn(4, up);
+    PARTS.forEach(([name], i) => qs[i].push(...bone(name).quaternion.toArray()));
+  });
+  mixer.stopAllAction(); mixer.uncacheClip(clip); rig.bones.forEach((x, i) => { x.position.copy(kept[i][0]); x.quaternion.copy(kept[i][1]); }); rig.scene.updateMatrixWorld(true);
+  const mine = new Set(PARTS.map(([name]) => name + '.quaternion')), out = new THREE.AnimationClip(clip.name, clip.duration, [...clip.tracks.filter((x) => !mine.has(x.name)), ...PARTS.map(([name], i) => new THREE.QuaternionKeyframeTrack(name + '.quaternion', times, qs[i]))]);
+  out.userData = { ...clip.userData, leant: mean }; return out;
+}
+
 export function buildActionClips(rig) {
   const byName = Object.fromEntries(rig.clips.map((c) => [c.name, c]));
   const shieldSrc = byName.Idle_Shield_Loop;
@@ -151,6 +171,7 @@ export function buildActionClips(rig) {
     out[name] = clip;
   }
   for (const name of WATCHFUL) if (out[name]) out[name] = eyesUp(rig, out[name]);
+  for (const name in RUN_LEAN) out[name] = upright(rig, out[name], RUN_LEAN[name]);
   out.shoot = shootClip(rig, out.b_stand);
   out.sling = slingClip(rig, out.b_stand);
   Object.assign(out, waitClips(rig, out));

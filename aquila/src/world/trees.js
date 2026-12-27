@@ -34,7 +34,7 @@ export function cardMaterial(maps, wind, { shadow = false, sheet = SHEET, cell =
         vec3 rt = vec3(to.z, 0.0, -to.x);
         float size = instanceMatrix[0][0];
         // looked down upon, a picture taken from the side would be squashed flat: so it leans back from the eye, a low plant further than a tree
-        vec3 down = normalize(cameraPosition - iTree.xyz); float steep = smoothstep(0.25, 0.8, down.y) * ${low ? '0.9' : '0.45'}; vec3 stem = normalize(mix(vec3(0.0, 1.0, 0.0), cross(down, rt), steep));
+        vec3 down = normalize(cameraPosition - iTree.xyz); float steep = smoothstep(0.45, 0.85, down.y) * ${low ? '0.9' : '0.45'}; vec3 stem = normalize(mix(vec3(0.0, 1.0, 0.0), cross(down, rt), steep));
         vec3 wpos = iTree.xyz + rt * position.x * size + ${shadow ? 'vec3(0.0, position.y * size, 0.0)' : 'stem * position.y * size'}${shadow ? ' - to * size * 0.12' : ''};
         // the crown leans and comes back in the wind, each tree in its own time, the foot staying put
         float gust = uWind * 1.15 + iTree.x * 0.11 + iTree.z * 0.07;

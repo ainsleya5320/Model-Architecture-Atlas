@@ -1,4 +1,4 @@
-import { BOUNCE, WET, BREEZE } from '../world/bounce.js';
+import { BOUNCE, WET, BREEZE, FROST } from '../world/bounce.js';
 import { MOTION } from '../render/chunks.js';
 import * as THREE from 'three';
 import { ASSETS } from '../assets.js';
@@ -175,7 +175,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
   // where a single figure's body was a frame ago (see figure.js); a crowd's men each carry their own (see crowd.js)
   if (!instanced) Object.assign(u, { wasBones: { value: null } });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u); sh.uniforms.uNowVP = MOTION.now; sh.uniforms.uWasVP = MOTION.was; sh.uniforms.uMoving = MOTION.on; sh.uniforms.uWet = WET; sh.uniforms.uClear = CLEAR.at; sh.uniforms.uTick = CLEAR.tick; sh.uniforms.uBreeze = BREEZE;
+    Object.assign(sh.uniforms, u); sh.uniforms.uNowVP = MOTION.now; sh.uniforms.uWasVP = MOTION.was; sh.uniforms.uMoving = MOTION.on; sh.uniforms.uWet = WET; sh.uniforms.uFrost = FROST; sh.uniforms.uClear = CLEAR.at; sh.uniforms.uTick = CLEAR.tick; sh.uniforms.uBreeze = BREEZE;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 tintMask;
@@ -206,7 +206,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     // how far this point has moved on the screen since the last frame
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNowAt = (uNowVP * modelMatrix * vec4(transformed, 1.0)).xyw; vWasAt = (uWasVP * wasAt).xyw;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn; uniform sampler2D faceMap, skinMap;' + (instanced ? 'varying float vFade; uniform float uTick;' : '') + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn, uFrost; uniform sampler2D faceMap, skinMap;' + (instanced ? 'varying float vFade; uniform float uTick;' : '') + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, shut);')
       .replace('#include <map_fragment>', `${instanced ? 'if (vFade > 0.02 && fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTick * 5.588238, vec2(0.06711056, 0.00583715)))) < vFade * 0.76) discard;' : ''}
 vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
@@ -224,6 +224,12 @@ ${hide ? '' : LIVED_IN}
         float gore = vWear.y < 0.01 ? 0.0 : smoothstep(0.0, 0.16, sn * 0.62 + sf * 0.38 - mix(0.8, 0.52, vWear.y)) * smoothstep(0.2, 0.75, vRest.y) * (vFace.z > 0.5 ? 0.5 : 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.115, 0.075) * (0.7 + 0.6 * sf), mud);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.092, 0.009, 0.007) * (0.6 + 0.8 * sf), gore);`);
+    // falling snow settles on whatever faces the sky: helmets, shoulders, the backs of horses and of the fallen. On skin it melts
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (uFrost > 0.0) {
+        float sky = (vec4(normal, 0.0) * viewMatrix).y, lies = smoothstep(0.42, 0.86, sky + (sn - 0.5) * 0.75 + (sf - 0.5) * 0.45 - 0.22 * (1.0 - uFrost)) * uFrost * (vFace.z > 0.5 ? 0.12 : vSkin.z > 0.5 ? 0.2 : ${hide ? '0.62' : '0.94'});
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.6, 0.66), lies); roughnessFactor = mix(roughnessFactor, 0.92, lies); metalnessFactor *= 1.0 - lies;
+      }`);
     // Mail: rows of rings, each row leaning the other way from the last, and here and there one that catches the light. Farther off, where
     // single rings are lost, it is worked out for patches of them, so that it never smooths out into plain cloth. It sags in folds of its own.
     // And steel is greyer than the sky it reflects.

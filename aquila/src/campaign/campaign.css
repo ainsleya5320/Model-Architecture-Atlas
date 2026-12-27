@@ -105,6 +105,8 @@ button { font: inherit; color: var(--ink); }
 #modal .odds { position: relative; height: 9px; margin: 14px 0 4px; border: 1px solid rgba(0, 0, 0, 0.6); display: flex; } #modal .odds i { display: block; } #modal .odds b { flex: 1; }
 #modal .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 #modal .btns button { flex: 1; padding: 9px 14px; font-size: 15px; }
+/* a page taller than the window: its buttons stay in sight along the bottom */
+#modal .card:has(> .btns:last-child:not(.minor)) { padding-bottom: 0; } #modal .card > .btns:last-child:not(.minor), #modal .card:has(> .btns.minor:last-child) > .btns:not(.minor) { position: sticky; bottom: 0; z-index: 3; margin: 14px -30px 0; padding: 12px 30px 20px; background: linear-gradient(rgba(22, 18, 13, 0), rgb(22, 18, 13) 10px); }
 #modal .btns button.primary { background: rgba(120, 44, 34, 0.94); border-color: var(--gold); }
 #modal .btns button small { display: block; margin-top: 4px; font-variant: normal; letter-spacing: 0; font-style: italic; font-size: 12.5px; color: var(--dim); }
 .diplo { width: 100%; border-collapse: collapse; margin-top: 12px; }
@@ -234,6 +236,8 @@ button { font: inherit; color: var(--ink); }
 #topbar > span, #topbar button { white-space: nowrap; flex-shrink: 0; } #topbar .senate { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1420px) { #topbar { gap: 14px; font-size: 14px; } #topbar button { padding: 5px 9px; font-size: 13.5px; letter-spacing: 0.05em; } }
 @media (max-width: 1180px) { #topbar .senate { display: none; } }
+@media (max-width: 1120px) { #campaign:not(.phone *) #topbar { gap: 11px; font-size: 13px; padding: 8px 10px; } #campaign:not(.phone *) #topbar b { font-size: 15px; } #campaign:not(.phone *) #topbar button { margin-left: -9px; padding: 5px 7px; font-size: 12.5px; letter-spacing: 0.02em; } }
+@media (max-width: 980px) { #campaign:not(.phone *) #topbar i { display: none; } }
 /* ---------- commanders, and the account of the war ---------- */
 .trait { display: inline-block; padding: 0 7px 1px; margin: 1px 4px 1px 0; font-size: 12.5px; font-style: normal; border: 1px solid rgba(169, 194, 138, 0.5); color: #c3d8a6; } .trait.bad { border-color: rgba(210, 87, 63, 0.6); color: #eea48f; }
 #side .habits { display: block; font-style: italic; font-size: 12px; color: var(--dim); } #side h3 .more { padding: 0 7px; font-size: 12px; font-variant: normal; letter-spacing: 0; background: none; color: #e2c98f; }
@@ -312,7 +316,7 @@ canvas.fitting { width: 270px; height: 440px; cursor: grab; touch-action: none; 
 .phone #way { left: calc((100vw - var(--gr)) / 2); top: calc(var(--th, 46px) + 8px); width: min(420px, calc(100vw - var(--gr) - 20px)); box-sizing: border-box; pointer-events: auto; padding: 6px 12px 8px; } .phone #way p { font-size: 12.5px; line-height: 1.3; } .phone #way .hint { display: none; } #way .btns { display: flex; gap: 8px; margin-top: 6px; } #way .btns button { flex: 1; min-height: 38px; background: rgba(44, 35, 24, 0.92); border: 1px solid var(--line); font-variant: small-caps; } #way .btns .primary { background: rgba(120, 44, 34, 0.94); border-color: var(--gold); }
 .phone #toast { max-width: 84vw; box-sizing: border-box; z-index: 9; font-size: 13.5px; }
 .phone #modal .card, .phone #modal .card.wide, .phone #modal .card.realmcard { max-height: 100dvh; width: min(860px, 100vw); box-sizing: border-box; padding: 12px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
-.phone #modal h2 { font-size: 22px; } .phone #modal .card > .btns:last-child { position: sticky; bottom: 0; left: 0; margin: 10px -16px 0; padding: 9px 16px max(10px, env(safe-area-inset-bottom)); background: rgb(22, 18, 13); border-top: 1px solid rgba(196, 164, 104, 0.25); z-index: 3; } .phone #modal .forces { gap: 14px; }
+.phone #modal h2 { font-size: 22px; } .phone #modal .card > .btns:last-child:not(.minor), .phone #modal .card:has(> .btns.minor:last-child) > .btns:not(.minor) { position: sticky; bottom: 0; left: 0; margin: 10px -16px 0; padding: 9px 16px max(10px, env(safe-area-inset-bottom)); background: rgb(22, 18, 13); border-top: 1px solid rgba(196, 164, 104, 0.25); z-index: 3; } .phone #modal .forces { gap: 14px; } .phone #modal .card > .btns.minor:last-child { margin-bottom: 14px; }
 @media (orientation: portrait) {
   .phone #topbar .nudge { display: none; } .phone #topbar.open .nudge { display: block; }
   .phone #side { width: 100%; top: auto; height: var(--gb); border-left: 0; border-top: 1px solid var(--line); } #tuck { right: 50%; margin-right: -30px; top: auto; bottom: var(--gb); width: 60px; height: 26px; border: 1px solid var(--line); border-bottom: 0; } #tuck::before { content: '\25BE'; } .shut #tuck::before { content: '\25B4'; }

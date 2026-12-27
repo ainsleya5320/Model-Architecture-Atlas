@@ -418,7 +418,7 @@ function weathered(m) {
     // no two stretches of it have weathered alike: broad patches of light and dark, and long stains where the water runs down
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float homely = 0.0, ajar = 0.0;
-        #ifdef USE_COLOR
+        #if defined( USE_COLOR ) && defined( USE_FOG ) // (indoors, in the career's scenes, there is neither mist nor lamplight to look up)
         if (vColor.b < 0.0) { homely = smoothstep(3.0, 5.0, uLampAt.w); ajar = step(vColor.b, -1.0); diffuseColor.b *= ajar > 0.5 ? -(vColor.b + 1.0) / vColor.b : -1.0; } // (a door or a shutter with somebody behind it: see lamp() in dwellings.js)
         #endif
         float alongIt = vOnField.x + vOnField.z, patchy = texture2D(tNoise, vec2(alongIt, vOnField.y * 1.6) * 0.021).r * 0.6 + texture2D(tNoise, vec2(alongIt, vOnField.y) * 0.09 + 0.4).g * 0.4;
@@ -430,7 +430,11 @@ function weathered(m) {
         if (homely > 0.0) { float slat = fract(vOnField.y * 8.5), hearth = 0.8 + 0.2 * texture2D(tNoise, vOnField.xz * 0.013).g; totalEmissiveRadiance += vec3(1.0, 0.36, 0.075) * homely * hearth * mix(0.05 + 0.75 * smoothstep(0.62, 0.74, slat) * smoothstep(1.0, 0.88, slat), 0.18 + 0.5 * texture2D(tNoise, vec2(vOnField.x + vOnField.z, vOnField.y) * 0.16).r, ajar); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float flatUp = (vec4(nonPerturbedNormal, 0.0) * viewMatrix).y, up = mix(flatUp, (vec4(normal, 0.0) * viewMatrix).y, 0.42) + 0.16 * (texture2D(tNoise, vOnField.xz * 0.11 + vOnField.y * 0.07).r - 0.5); // it lies on what the builder made level, and only catches on the roughest of a wall
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.56, 0.62), smoothstep(0.25, 0.6, up) * smoothstep(0.1, 0.6, uSnow) * 0.92);`);
+        float cold = 1.0;
+        #ifdef USE_COLOR
+        cold = smoothstep(0.13, 0.17, max(vColor.r, vColor.g)); // (the iron and the coals of a brazier are the only things painted so black)
+        #endif
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.56, 0.62), smoothstep(0.25, 0.6, up) * smoothstep(0.1, 0.6, uSnow) * 0.92 * cold);`);
   };
   m.needsUpdate = true;
 }

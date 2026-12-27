@@ -304,6 +304,7 @@ Then open the printed address. Other commands:
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run provinces` | Gives every town its land again (`src/assets/provinces.png`, `src/campaign/borders.js`) and checks them and the miniatures. Needed if the land or the list of towns changes |
 | `npm run land` | Makes the land of the campaign map again out of real geography, then the roads and provinces on it. `tools/build-land.py` says what to download first. Needs Python with numpy, scipy and Pillow |
+| `node tools/clicks.cjs 4 "campaign=new&seed=5" "career=new&seed=5"` | Sits a random player at the campaign and career pages for four minutes each, clicking whatever can be clicked, and prints whatever goes wrong with the last things it did. Battles are settled at once. Needs `npm run dev` running. |
 | `node tools/soak.cjs 240 "seed=4" "muster=kind:hold,foes:260,men:120,works:ladders,walls:2"` | Plays whole battles through the screen code (`stage.js`) without drawing them and prints whatever goes wrong; the tests only play the rules. `MONKEY=7` in front of it also sits a monkey at the keys and the mouse, at random but the same each time for the same number. Needs `npm run dev` running, and Playwright |
 | `npm run thumbs` | Photographs the unit cards, portraits, towns, buildings and the player's gear again from the game's own models. Needs `npm run dev` running; pass its address if it is not port 5173 |
 | `npm run roads` | Lays every road and sea lane again, over the easiest ground, into `src/campaign/roads.js` (only needed if the land or the route list changes) |
@@ -755,7 +756,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   and now and then join each other's sieges, but do not time their marches to the season. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.
 - Late in a long campaign the powers still sit on a few thousand silver each. They hire freely when they are rich, and still end with more than they can use.
-- Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead. Prints in it are scattered where feet have passed, thicker the more there were: they are not one man's steps, and a horse leaves the same ones.
+- Falling snow settles on men, horses and the dead by how long the battle has lasted, the same on all of them, and never falls off. Prints in it are scattered where feet have passed, thicker the more there were: they are not one man's steps, and a horse leaves the same ones.
   Trees keep their leaves in winter.
 - Holding a town is holding its land: ground cannot be taken without the town. The borders are the game's own, not a map of 280 BC, and some
   towns bear names from a later century. Heights on the campaign map are much exaggerated.

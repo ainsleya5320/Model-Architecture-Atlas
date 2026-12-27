@@ -70,7 +70,7 @@ const R = (k) => (Math.random() - 0.5) * 2 * k;
 export class Fire {
   constructor() {
     const map = puff();
-    this.smoke = new Pool(700, map, THREE.NormalBlending, 5, 1.6); this.flame = new Pool(1300, map, THREE.AdditiveBlending, 6, 0.5);
+    this.smoke = new Pool(700, map, THREE.NormalBlending, 5, 1.6); this.flame = new Pool(1900, map, THREE.AdditiveBlending, 6, 0.5);
     this.group = new THREE.Group(); this.group.add(this.smoke.points, this.flame.points);
     this.due = new Map();
   }
@@ -88,12 +88,20 @@ export class Fire {
     for (let i = 0; i < 26; i++) this.flame.add(x + R(0.5), y + Math.random() * 0.4, z + R(0.5), R(1.6), 1 + Math.random() * 2.4, R(1.6), 0.4 + Math.random() * 0.6, 1.3, 0.5, 0.85);
     for (let i = 0; i < 7; i++) this.smoke.add(x + R(0.6), y + 0.5, z + R(0.6), R(0.5), 1.3 + Math.random(), R(0.5), 2 + Math.random() * 1.6, 0.7, 2.8, 0.35);
   }
-  /** The men's cooking fires in a camp: a small flame each, and smoke that shows where the camp is from across the field. */
+  /** The men's cooking fires in a camp, and the braziers behind a wall: a small flame each, and smoke that shows where they are from across the field. */
   hearths(list, dt) {
     list.forEach((f, i) => {
+      if (f.hot) { for (let n = this.count('c' + i, 26, dt); n > 0; n--) this.flame.add(f.x + R(0.2), f.y + 0.1, f.z + R(0.2), R(0.1), 0.7 + Math.random() * 0.9, R(0.1), 0.3 + Math.random() * 0.35, 0.62, 0.16, 0.8); if (this.count('e' + i, 1.6, dt)) this.flame.add(f.x, f.y + 0.4, f.z, R(0.5), 1.4 + Math.random(), R(0.5), 0.8, 0.07, 0.04, 1); return; }
       for (let n = this.count('c' + i, 13, dt); n > 0; n--) this.flame.add(f.x + R(0.2), f.y + 0.1, f.z + R(0.2), R(0.08), 0.5 + Math.random() * 0.6, R(0.08), 0.3 + Math.random() * 0.3, 0.42, 0.12, 0.7);
       for (let n = this.count('d' + i, 1.5, dt); n > 0; n--) this.smoke.add(f.x + R(0.2), f.y + 0.9, f.z + R(0.2), R(0.15), 1.1 + Math.random() * 0.5, R(0.15), 5 + Math.random() * 3, 0.35, 2.6, 0.17);
     });
+  }
+  /** A roof on fire. b: { x, y, z, yaw, hw, hd, h }; k: how well alight (0 to 1). */
+  roof(b, i, k, dt) {
+    const c = Math.cos(b.yaw), s = Math.sin(b.yaw), rise = b.hd * 0.45, reach = 0.25 + 0.75 * k; // (it runs along the ridge from one end)
+    const spot = () => { const u = b.hw * (-1 + 2 * reach * Math.random()), v = R(b.hd * 0.85); return [b.x + u * c + v * s, b.y + b.h + rise * (1 - Math.abs(v) / b.hd) - 0.15, b.z - u * s + v * c]; };
+    for (let n = this.count('r' + i, 170 * k, dt); n > 0; n--) { const [x, y, z] = spot(), big = 0.7 + 0.6 * Math.random() * k; this.flame.add(x, y, z, 0.3 + R(0.4), 1.4 + Math.random() * 2.6, R(0.4), 0.5 + Math.random() * 0.7, 2.3 * big, 0.8, 0.75); }
+    for (let n = this.count('q' + i, 9 * k, dt); n > 0; n--) { const [x, y, z] = spot(); this.flame.add(x, y + 0.6, z, 0.6 + R(1.3), 2.6 + Math.random() * 3, R(1.3), 1.2 + Math.random() * 1.4, 0.13, 0.06, 1); }
   }
   /** An engine: licked by flames as its heat rises, then well alight, then a smouldering heap. (x, y, z) is the middle of its base. */
   engine(E, i, x, y, z, height, dt) {
@@ -104,7 +112,7 @@ export class Fire {
     const spot = () => [x + R(E.hw), y + (E.burning ? Math.random() ** 1.3 : 0.6 + 0.4 * Math.random()) * h, z + R(E.hl)];
     for (let n = this.count('f' + i, 330 * k * (E.kind === 'tower' ? 1.25 : 1), dt); n > 0; n--) { const [a, b, c] = spot(); this.flame.add(a, b, c, R(0.35), 1.6 + Math.random() * 2.4, R(0.35), 0.5 + Math.random() * 0.6, (1.6 + Math.random() * 1.5) * big, 0.7 * big, 0.7); }
     for (let n = this.count('e' + i, 20 * k, dt); n > 0; n--) { const [a, b, c] = spot(); this.flame.add(a, b + 0.4, c, R(1.1), 2.6 + Math.random() * 2.6, R(1.1), 0.9 + Math.random() * 0.9, 0.1, 0.05, 1); } // sparks
-    for (let n = this.count('s' + i, 26 * Math.max(k, E.burnt ? 0.5 : 0), dt); n > 0; n--) { const [a, , c] = spot(); this.smoke.add(a, y + h * (0.7 + Math.random() * 0.4), c, R(0.4), 1.8 + Math.random() * 1.3, R(0.4), 5 + Math.random() * 3, 1.3 * big, 6, 0.42); }
+    for (let n = this.count('s' + i, 9 * Math.max(k, E.burnt ? 0.5 : 0), dt); n > 0; n--) { const [a, , c] = spot(); this.smoke.add(a, y + h * (0.7 + Math.random() * 0.4), c, R(0.4), 1.8 + Math.random() * 1.3, R(0.4), 5 + Math.random() * 3, 1.3 * big, 6, 0.42); }
   }
   /** Not yet alight: here and there a patch has caught and is being beaten out, more of them and bigger the nearer it is to being lost. */
   singe(E, i, x, y, z, height, dt) {

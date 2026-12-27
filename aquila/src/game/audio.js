@@ -89,6 +89,10 @@ export class BattleAudio {
     return this.muted;
   }
 
+  /** A unit starting on its shields, or on the other side's mothers. */
+  bluster(u, shields) { for (let i = 0; i < (shields ? 2 : 6); i++) this.play(i % 2 ? 'shout' : 'cry', u.cx + (Math.random() - 0.5) * 14, u.cz + (Math.random() - 0.5) * 4, 1, { rate: 0.8 + Math.random() * 0.25, delay: i * 0.28 + Math.random() * 0.2 }); }
+  /** One blow of all their weapons on all their shields: a few of them near enough together to sound like a great many. */
+  shields(u, k) { for (let i = 0; i < 4; i++) this.play('block', u.cx + (i - 1.5) * 4, u.cz, 0.75 * k, { rate: 0.62 + i * 0.07, delay: i * 0.018 + Math.random() * 0.012, gapMs: 0 }); }
   splash(x, z, k) { this.play('splash', x, z, 0.5 * k, { rate: 1.15 - 0.3 * k, gapMs: 45 }); }
   /** Play one clip of a group at a place on the field (or, with no place, in the listener's ear). */
   play(group, x, z, gain = 1, { rate = 1, delay = 0, gapMs = 30, must = false } = {}) {
@@ -287,6 +291,7 @@ export class BattleAudio {
     const S = battle.ground?.water?.at; this.brook.gain.gain.setTargetAtTime(S ? (playing ? 0.34 : 0.2) * (9 / (9 + Math.abs(this.lz - S.z))) : 0, now, 0.6);
     this.wind.gain.gain.setTargetAtTime(battle.weather.wind * (playing ? 0.16 : 0.08) * (1 + 0.5 * Math.sin(now * 0.37) * Math.sin(now * 0.11)), now, 0.5);
     let burn = 0;
+    for (const b of (playing && battle.town?.blazes) || []) if (battle.time > b.at) burn += 0.5 * Math.min(1, (battle.time - b.at) / 28) * (14 / (14 + Math.hypot(b.x - battle.player.x, b.z - battle.player.z)));
     if (playing && battle.rampart) for (const E of battle.rampart.engines) if (E.burning) burn += Math.max(0.15, E.burnt ? 1 - (E.burn - 14) * 0.05 : Math.min(1, E.burn / 3)) * (14 / (14 + Math.hypot(E.x - this.lx, battle.town.front + battle.town.side * E.d - this.lz)));
     this.blaze.gain.gain.setTargetAtTime(Math.min(0.8, burn), now, 0.5);
     // horses at speed: one loop, as loud as the nearest of them makes it

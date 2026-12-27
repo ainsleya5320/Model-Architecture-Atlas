@@ -96,10 +96,10 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind, country = 0, wo
     const mix = MIX[F.kind] || MIX.meadow;
     let n = 0;
     const plant = (x, z, k, height) => {
-      const y = heightAt(x, z), size = height * SHEET.trees[k].frame, v = (0.82 + rnd() * 0.32) * (k === SCRUB ? 0.62 : 0.86), warm = (rnd() - 0.5) * 0.14;
-      where.setXYZW(n, x, y - 0.12, z, rnd() * 6.28); kind.setX(n, k);
+      const y = heightAt(x, z), size = height * SHEET.trees[k].frame, v = (0.82 + rnd() * 0.32) * (k === SCRUB ? 0.78 : 0.86), warm = (rnd() - 0.5) * 0.14;
+      where.setXYZW(n, x, y - (k === SCRUB ? 0.2 * height : 0.12), z, rnd() * 6.28); kind.setX(n, k);
       mesh.setMatrixAt(n, m.makeScale(size, size, size));
-      mesh.setColorAt(n, col.setRGB(v * (1 + warm) * F.tint[0] * 1.75, v * F.tint[1] * 1.75, v * (1 - warm) * 0.95 * F.tint[2] * 1.75));
+      mesh.setColorAt(n, col.setRGB(v * (1 + warm) * F.tint[0] * (k === SCRUB ? 1.55 : 1.75), v * F.tint[1] * (k === SCRUB ? 1.95 : 1.75), v * (1 - warm) * (k === SCRUB ? 0.75 : 0.95) * F.tint[2] * 1.75));
       n3.set(heightAt(x - 1, z) - heightAt(x + 1, z), 2, heightAt(x, z - 1) - heightAt(x, z + 1)).normalize();
       const w = height * (k === SCRUB ? 1.15 : 1.05);
       patch.setMatrixAt(n, m.compose(p.set(x, y + 0.05, z), q.setFromUnitVectors(up, n3), s.set(w, 1, w)));
@@ -118,7 +118,9 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind, country = 0, wo
       let x, z;
       if (rnd() < 0.62) { const cp = copses[Math.floor(rnd() * copses.length)], a = rnd() * 6.28, r = cp[2] * (0.7 + rnd() * 0.5); x = cp[0] + Math.cos(a) * r; z = cp[1] + Math.sin(a) * r; }
       else { const a = rnd() * 6.28, r = 58 + rnd() * 150; x = Math.cos(a) * r; z = Math.sin(a) * r + 12; }
-      if (clear(x, z) && !inTown(x, z, 3)) plant(x, z, SCRUB, T.lo + rnd() * rnd() * (T.hi - T.lo));
+      // (in clumps, a tall one and smaller ones leaning on it: a bush by itself looks from afar like a boulder)
+      const h = T.lo + rnd() * rnd() * (T.hi - T.lo);
+      for (let i = 0, more = Math.floor(rnd() * 4.4); i <= more && n < trees + bushes; i++) { const a = rnd() * 6.28, r = i ? h * (0.45 + rnd() * 0.65) : 0, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r; if (clear(bx, bz) && !inTown(bx, bz, 3)) plant(bx, bz, SCRUB, i ? h * (0.4 + rnd() * 0.45) : h); }
     }
     // the country beyond: hedges along the plots, with a tree in them here and there, and the near edges of the woods on the hills (see country.js)
     if (country && worked()) for (let row = -6; row <= 6; row++) for (let k = 0; k < 230 && n < total; k++) {

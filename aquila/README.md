@@ -287,6 +287,8 @@ Then open the printed address. Other commands:
 | `npm run pursuit` | Checks surrender and the chase: that it ends, what it brings in, and that nobody else harms a man on his knees |
 | `npm run lance` | Checks the player's cavalry spear headless: who it reaches, what it does at each pace, how it breaks and is changed, and what the other side's spears do to him |
 | `npm run rearguard` | Checks what happens when the player loses: who comes after his men, what standing in the road is worth, and that heavy ground slows everybody |
+| `npm run muster` | Checks battles made to order: that the numbers asked for turn up, that nothing impossible can be asked for, and that sieges end |
+| `npm run towns` | Checks the plans of the towns, that every building stands clear of the streets and of the rest, and fights storms through them |
 | `npm run breather` | Checks the pauses in a fight: that the lines part, rest, hold where told to, and go in again |
 | `npm run speech` | Checks what each speech before a battle does, and the promise kept and broken |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
@@ -370,6 +372,16 @@ help where it is attacked; a shield wall stops more and tires less, but only thr
 on Normal with the player standing idle, holding wins about seven times in ten and a plain charge at a waiting enemy about one in three.
  Every unit of a dozen men or more carries a standard; losing its bearer
 shakes the unit.
+
+**A battle to order**: Quick battle on the menu opens a page (`src/quick.js`) where you choose to hold a town, storm one or meet in the open; who the enemy
+is; how many of them and how many of you, ten at a time; the wall; what the besiegers bring and what the garrison has ready; the country, the weather and the
+difficulty. The numbers are real: 500 men asked for are 500 on the field. A field holds 800 men in all, both sides together, and 420 on a phone, beyond which it would stop running
+smoothly; the page says so when it is full. The choices are kept for next time, and the page comes back after the battle. The rules of it are in `src/battle/muster.js`.
+
+**Before the lines meet** the tribes beat their weapons on their shields and jeer, again and again; a cohort does it once, when it is close (`src/game/bluster.js`).
+
+**Nerve** goes over some seconds and not all at once, so a unit that is about to break can be seen wavering, and helped. The longer the enemy is inside a town, the further off the
+garrison comes from to meet him.
 
 **Drawing up the army**: a field battle, and the attack in a siege, opens in the commander's view with time
 standing still. Whatever you do there to place units happens at once, on your own side of the dotted line; 1 to 5
@@ -506,11 +518,13 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/world/shape.js` | The lie of the land for each kind of battlefield (seven), with nothing in it that draws, so that the rules can be tested. |
 | `src/world/water.js` | The stream: its water, ripples and fords. |
 | `src/world/world.js` | Terrain (rebuilt for each battle), ground-texture blending, sky, sun and shadows, grass, trees. |
+| `src/game/bluster.js` | Men beating their shields and jeering before the lines meet. |
+| `src/quick.js`, `src/battle/muster.js` | The quick battle page, and the rules behind it: what may be asked for, and the two armies made up to order. |
 | `src/soldier/labour.js`, `ik.js` | Work poses made in code: pushing an engine, swinging the ram, carrying a ladder, heaving one off, serving a bolt-thrower. |
 | `src/soldier/mirror.js` | Turns a clip left for right, so that two recorded falls make four. |
 | `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
-| `src/world/fire.js` | Flames and smoke: pools of soft puffs. |
+| `src/world/fire.js` | Flames on engines, braziers and burning roofs: a pool of soft puffs. Their smoke is in `dust.js`, with the dust that hangs over a melee. |
 | `src/world/dust.js` | What hooves and feet throw up: a jet and clods at each footfall, and dust that hangs, spreads, drifts and catches the sun. How much depends on the ground under it; rain lays it, water splashes, and snow flies white. Also splinters and blood. |
 | `src/battle/lance.js`, `src/soldier/lancework.js` | The cavalry spear: its rules, and its poses made in code. |
 | `src/campaign/affairs.js` | The affairs of state: when they come up, their options, and what each does. |
@@ -522,7 +536,8 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/game/opening.js` | The looks at the field before a battle and the one after it, and the words across them. |
 | `src/game/cards.js`, `src/game/radar.js` | The unit cards and the small plan of the field. |
 | `src/battle/hands.js` | What a man has in his right hand: a javelin carried upright until he throws or meets the enemy, then the sword, drawn. Only for show. |
-| `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
+| `src/world/town.js`, `dwellings.js` | The town behind the defenders: paved streets, houses, shops, temple, fountain and stalls, or round houses, halls and pens, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
+| `src/battle/townplan.js` | Where everything in a town stands: plain numbers, shared by the picture and the rules, so that a house that is seen is a house that is in the way. |
 | `src/game/` | Input, the player's layered animation, the HUD, and `audio.js` (battle sound from one sprite of recordings). |
 | `tools/` | Asset pipeline and test scripts. `tools/lineup.html` (open it through the dev server) shows the soldier models close up; `tools/cavalry.html` shows horses and riders. |
 | `dev/` | Preview pages for a single figure, the crowd renderer, and the world. |
@@ -622,7 +637,7 @@ close again; any one company does this twice at most, and fights longer each tim
 does the stepping back. Charge or advance sends yours in first: worth it if they have more wind left than the enemy (the game says when
 they have), and not if they have less. The enemy judges it the same way. There is no rest for a side that is outflanked, badly outnumbered,
 about to break, or fighting on a wall. Fair fights are won as often as before (`fair-test`, 26 battles each, before and after: charging 9 and
-10 on Normal, 4 and 5 on Hard; holding 19 and 19, 15 and 16; on Easy the enemy is made less steady to allow for it), and a line that holds is in action for about a quarter longer.
+10 on Normal, 4 and 5 on Hard; holding 19 and 19, 15 and 16; on Easy the enemy is made less steady to allow for it; since nerve goes more slowly, charging 12 of 26 on Normal and 4 on Hard, holding 21 and 16, with an enemy who stands to be attacked made a little less steady to allow for it: `TUNE.stood`), and a line that holds is in action for about a quarter longer.
 
 Before a battle the player may say something to his men (`src/battle/speech.js`): three or four speeches suited to the day, each of which
 goes home with some troops and not with others. “Follow me” is a promise, to kill two men himself soon after the lines meet, and it is held

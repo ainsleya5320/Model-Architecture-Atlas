@@ -5,6 +5,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rampartHeight, wallTop } from '../battle/rampart.js';
 import { makeRam, makeScorpion, makeTower } from './engines.js';
+import { planTown } from '../battle/townplan.js';
+import * as D from './dwellings.js';
+
+const { box, gable } = D;
 
 function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -89,6 +93,22 @@ const PAINTERS = {
       for (let i = 0; i < n; i++) { const x = x0 + dx * (i + 0.5), y = y0 + dy * (i + 0.5); g.beginPath(); if (dx) { g.moveTo(x - 2, y - 5); g.lineTo(x + 2, y + 5); } else { g.moveTo(x - 5, y - 2); g.lineTo(x + 5, y + 2); } g.stroke(); }
     }
   },
+  // plain weave, dyed by its tint and faded in folds
+  cloth(g, S, rnd) { mottle(g, S, rnd, [214, 208, 196], 90, 0.16, 40); g.globalAlpha = 0.16; for (let i = 0; i < S; i += 2) { g.fillStyle = i % 4 ? '#8d8674' : '#fffaf0'; g.fillRect(i, 0, 1, S); g.fillRect(0, i, S, 1); } g.globalAlpha = 1; },
+  water(g, S, rnd) { mottle(g, S, rnd, [46, 74, 72], 60, 0.4, 40); },
+  // a street: many-sided blocks of dark stone, worn smooth, earth between them
+  paving(g, S, rnd) {
+    const n = 9, c = S / n, at = [], hue = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { at.push([(i + 0.5 + (rnd() - 0.5) * 0.66 + (j % 2) * 0.35) * c, (j + 0.5 + (rnd() - 0.5) * 0.66) * c]); hue.push([0.86 + rnd() * 0.26, rnd() * 12 - 4]); }
+    const img = g.createImageData(S, S), wrap = (v) => v - S * Math.round(v / S), clamp = (v) => Math.min(1, Math.max(0, v)), blot = Array.from({ length: 26 }, () => [rnd() * S, rnd() * S, 12 + rnd() * 34, (rnd() - 0.45) * 0.3]);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      let a = 1e9, b = 1e9, k = 0; const row = Math.floor(y / c); // (only the stones near enough to matter)
+      for (let q = row - 2; q <= row + 2; q++) for (let i = 0; i < n; i++) { const t = ((q + n) % n) * n + i, d = Math.hypot(wrap(x - at[t][0]), wrap(y - at[t][1])); if (d < a) { b = a; a = d; k = t; } else if (d < b) b = d; }
+      let soil = 0; for (const [bx, by, br, ba] of blot) { const d = Math.hypot(wrap(x - bx), wrap(y - by)) / br; if (d < 1) soil += ba * (1 - d); }
+      const m = clamp((b - a - 0.7 - rnd() * 0.8) / 1.5), worn = 0.8 + 0.2 * clamp((b - a - 1.5) / 6), r = 0.92 + rnd() * 0.16, v = hue[k][0] * r * worn * (1 - soil * 0.5), w = hue[k][1], o = (y * S + x) * 4;
+      img.data[o] = (66 * (1 - m) + (104 + w) * m) * v; img.data[o + 1] = (56 * (1 - m) + (95 + w * 0.5) * m) * v; img.data[o + 2] = (43 * (1 - m) + (82 - w * 0.4) * m) * v; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  },
   // trodden earth of a rampart: soil with a thin skin of grass
   earth(g, S, rnd) {
     mottle(g, S, rnd, [108, 94, 66], 240, 0.5, 22);
@@ -109,15 +129,16 @@ export async function loadTownTextures(urls) {
     (SCANS[k] ??= {})[m] = t;
   })));
 }
-const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4, earth: 3, hide: 2.2 }; // world size of one texture repeat
+const METRES = { thatch: 2.6, wattle: 2.4, plaster: 3.2, tile: 2.4, timber: 1.6, stone: 3.4, earth: 3, hide: 2.2, cloth: 1.2, water: 2, paving: 4.2 }; // world size of one texture repeat
 const SCAN_METRES = { stone: 3.6, tile: 2.6, timber: 1.7, thatch: 1.5, plaster: 3.4, earth: 3 }, DEEP = { stone: 1.15, tile: 1, timber: 1, thatch: 1.1, plaster: 1.3, earth: 1 };
 const metres = (k) => (SCANS[k]?.Nor ? SCAN_METRES[k] : METRES[k]);
-const BUMP = { thatch: 3, wattle: 3, plaster: 1, tile: 4, timber: 2.5, stone: 4, earth: 2, hide: 1 }; // how far the painted relief stands out in the light
+const BUMP = { thatch: 3, wattle: 3, plaster: 1, tile: 4, timber: 2.5, stone: 4, earth: 2, hide: 1, cloth: 0.6, water: 0.5, paving: 4 }; // how far the painted relief stands out in the light
 let mats = null;
 function materials() {
   if (mats) return mats;
   mats = {};
-  for (const k of Object.keys(PAINTERS)) { const scan = SCANS[k]?.Nor && SCANS[k], map = scan ? scan.Col : paint(256, PAINTERS[k]), n = DEEP[k]; mats[k] = new THREE.MeshStandardMaterial({ map, ...(scan ? { normalMap: scan.Nor, normalScale: new THREE.Vector2(n, n) } : { bumpMap: map, bumpScale: BUMP[k] ?? 2 }), vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 1.25, side: k === 'thatch' || k === 'tile' ? THREE.DoubleSide : THREE.FrontSide }); }
+  for (const k of Object.keys(PAINTERS)) { const scan = SCANS[k]?.Nor && SCANS[k], map = scan ? scan.Col : paint(256, PAINTERS[k]), n = DEEP[k]; mats[k] = new THREE.MeshStandardMaterial({ map, ...(scan ? { normalMap: scan.Nor, normalScale: new THREE.Vector2(n, n) } : { bumpMap: map, bumpScale: BUMP[k] ?? 2 }), vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 1.25, side: k === 'thatch' || k === 'tile' || k === 'cloth' || k === 'wattle' ? THREE.DoubleSide : THREE.FrontSide }); }
+  mats.water.roughness = 0.12; mats.paving.roughness = 0.82; mats.paving.polygonOffset = true; mats.paving.polygonOffsetFactor = mats.paving.polygonOffsetUnits = -1;
   return mats;
 }
 
@@ -126,7 +147,7 @@ function materials() {
 class Builder {
   constructor() { this.parts = {}; }
   /** mapping: 'box' (by facing), 'roof' (rows run along local x), 'round' (keeps the geometry's own UVs, scaled) */
-  add(mat, geo, { tint = [1, 1, 1], mapping = 'box', matrix = null, su = 1, sv = 1, grime = 1 } = {}) {
+  add(mat, geo, { tint = [1, 1, 1], mapping = 'box', matrix = null, su = 1, sv = 1, grime = 1, eaves = 0 } = {}) {
     const g = geo.index ? geo.toNonIndexed() : geo;
     const P = g.attributes.position, N = g.attributes.normal, n = P.count, t = matrix && matrix.elements, uo = t ? t[12] + t[14] : 0, vo = t ? t[13] : 0, uv = g.attributes.uv ? g.attributes.uv.array : new Float32Array(n * 2), col = new Float32Array(n * 3), M = metres(mat);
     let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, P.getY(i));
@@ -137,7 +158,8 @@ class Builder {
       else if (ay > 0.8) { uv[i * 2] = x / M; uv[i * 2 + 1] = z / M; }
       else if (ax > az) { uv[i * 2] = (z + uo) / M; uv[i * 2 + 1] = (y + vo) / M; }
       else { uv[i * 2] = (x + uo) / M; uv[i * 2 + 1] = (y + vo) / M; } // (reckoned from where the piece stands, so that the courses run on from one to the next)
-      const k = 1 - 0.3 * grime * Math.max(0, 1 - (y - lo) / 1.1) ** 2;
+      let k = 1 - 0.3 * grime * Math.max(0, 1 - (y - lo) / 1.1) ** 2;
+      if (eaves && y > eaves - 1) k *= 1 - 0.34 * Math.min(1, (y - eaves + 1) / 0.85); // (the shade under the eaves)
       col[i * 3] = tint[0] * k; col[i * 3 + 1] = tint[1] * k; col[i * 3 + 2] = tint[2] * k;
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -154,18 +176,7 @@ class Builder {
     return group;
   }
 }
-const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
-/** A gable roof with its ridge along x: two slopes (returned first) and the two gable-end triangles. */
-function gable(w, d, rise, over = 0.4) {
-  const hw = w / 2 + over, hd = d / 2 + over, y0 = -rise * (over / (d / 2));
-  const slope = (s) => { const v = [-hw, y0, s * hd, hw, y0, s * hd, hw, rise, 0, -hw, y0, s * hd, hw, rise, 0, -hw, rise, 0]; if (s < 0) for (let i = 0; i < 18; i += 9) { for (let k = 0; k < 3; k++) { const t = v[i + 3 + k]; v[i + 3 + k] = v[i + 6 + k]; v[i + 6 + k] = t; } } return v; };
-  const roof = new THREE.BufferGeometry(); roof.setAttribute('position', new THREE.Float32BufferAttribute([...slope(1), ...slope(-1)], 3)); roof.computeVertexNormals();
-  const e = w / 2, f = d / 2;
-  const ends = new THREE.BufferGeometry(); ends.setAttribute('position', new THREE.Float32BufferAttribute([e, 0, f, e, 0, -f, e, rise, 0, -e, 0, -f, -e, 0, f, -e, rise, 0], 3)); ends.computeVertexNormals();
-  return [roof, ends];
-}
-
-/** Builds one house and returns the shape of its walls: { r } or { hw, hd }, and h, the height of the eaves. */
+/** Builds one plain house, for the small towns of the campaign map, and returns the shape of its walls: { r } or { hw, hd }, and h, the height of the eaves. */
 function house(B, rnd, m, culture) {
   const at = (g, y = 0) => g.translate(0, y, 0);
   if (culture === 'barbarian') {
@@ -202,7 +213,7 @@ function house(B, rnd, m, culture) {
   return { hw: w / 2, hd: d / 2, h: wall };
 }
 
-/** The one public building: a small temple on a podium, its porch towards the field. */
+/** The same for its temple. */
 function temple(B, m) {
   const pale = [1.04, 1.02, 0.97];
   B.add('stone', box(17, 1.3, 9.5), { matrix: m, tint: [1.05, 1.03, 0.98] });
@@ -290,24 +301,30 @@ export function makeTown(t) {
   const { side, front, half, depth, gate, culture, walls, heightAt } = t, R = t.rampart || null;
   const rnd = mulberry(1000 + t.seed * 31), B = new Builder(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
   const place = (x, d, yaw = 0, sink = 0.25) => { const z = front + side * d; return new THREE.Matrix4().compose(P.set(x, heightAt(x, z) - sink, z), Q.setFromAxisAngle(UP, yaw), S); };
-  const facing = side > 0 ? Math.PI / 2 : -Math.PI / 2; // turns local +x to face the field
-
+  
   // houses, kept off the street that runs in from the gate
-  const spots = [], houses = []; // houses: their footprints, for the rules (see battle/houses.js)
+  const houses = []; // houses: their footprints, for the rules (see battle/houses.js)
   const stand = (x, d, yaw, shape) => { const z = front + side * d; houses.push({ x, z, y: heightAt(x, z), yaw, ...shape }); };
   const masonry = culture !== 'barbarian' && !t.camp, fires = [];
   if (t.camp) pitch(B, rnd, { half, depth, inside: R ? R.inside : 3, tidy: culture !== 'barbarian', facing: side, place, stand, fires });
-  if (masonry) { spots.push([34 * (rnd() < 0.5 ? -1 : 1), 34, 11]); temple(B, place(spots[0][0], spots[0][1], facing, 0.1)); stand(spots[0][0], spots[0][1], facing, { hw: 8.5, hd: 4.75, h: 7.4 }); }
-  const want = masonry ? 60 : 72, gapMin = masonry ? 10.5 : 8.5;
-  for (let tries = 0; !t.camp && tries < 4000 && spots.length < want; tries++) {
-    const d0 = R ? R.inside + 12 : walls ? 9 : 3; // (a stormed town keeps the ground behind its wall clear for the garrison)
-    const x = (rnd() * 2 - 1) * (half - 9), d = d0 + rnd() * (depth - 5 - d0);
-    if (Math.abs(x) < 6.5 && d < depth * 0.7) continue;
-    if (spots.some((s) => Math.hypot(s[0] - x, s[1] - d) < (s[2] || gapMin))) continue;
-    spots.push([x, d]);
-    const yaw = masonry ? (rnd() < 0.5 ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.25 : rnd() * 6.28;
-    stand(x, d, yaw, house(B, rnd, place(x, d, yaw), culture));
+  const plan = t.camp ? null : planTown({ side, half, depth, culture, walls, seed: t.seed, inside: R ? R.inside : null }), paved = [];
+  for (const l of plan?.lots || []) {
+    const z = front + side * l.d, y0 = heightAt(l.x, z), m = place(l.x, l.d, l.yaw, 0), c = Math.cos(l.yaw), n = Math.sin(l.yaw), G = (u, v) => heightAt(l.x + u * c + v * n, z - u * n + v * c) - y0;
+    const own = mulberry(Math.floor((l.look ?? 0.5) * 1e6) + 7);
+    if (l.kind === 'house') D.cityHouse(B, own, m, l, culture, t.plain, G); else if (l.kind === 'temple') D.cityTemple(B, own, place(l.x, l.d, l.yaw, 0.1), culture);
+    else ({ round: D.roundHouse, long: D.longHouse, hall: D.longHouse, granary: D.granary, stack: D.stack, pen: D.pen, fountain: D.fountain, stall: D.stall, stones: D.stones, javelins: D.javelins, brazier: D.brazier, cart: (b, r, q) => cart(b, q), hearth: (b, r, q) => hearth(b, r, q) })[l.kind](B, own, m, l, t.plain, G);
+    if (l.kind === 'hearth') fires.push([l.x, l.d]); if (l.kind === 'brazier') fires.push([l.x, l.d, 0.9]);
+    stand(l.x, l.d, l.yaw, { hw: l.hw, hd: l.hd, r: l.r, h: l.h });
   }
+  // the streets, laid over the ground as it lies, with a kerb along the one from the gate
+  for (const q of masonry ? plan.streets : []) {
+    const L = Math.hypot(q.x1 - q.x0, q.d1 - q.d0), ux = (q.x1 - q.x0) / L, ud = (q.d1 - q.d0) / L, n = Math.ceil(L / 1.0), k = Math.max(2, Math.ceil((q.half * 2) / 1.0)), up = q.main ? 0.085 : 0.075;
+    const top = (x, z) => { let y = heightAt(x, z); for (const [u, v] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) y = Math.max(y, (y + heightAt(x + u, z + v)) / 2, heightAt(x + u, z + v) - 0.05); return y; }; // (never under a hump between two corners)
+    const at = (i, j) => { const a = (i / n) * L, b = (j / k - 0.5) * 2 * (q.half + (j === 0 || j === k ? 0.12 * Math.sin(a * 2.3) + 0.1 * Math.sin(a * 5.1) : 0)), x = q.x0 + ux * a - ud * b, z = front + side * (q.d0 + ud * a + ux * b); return [x, top(x, z) + up, z]; };
+    for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), e = at(i, j + 1); paved.push(...(side > 0 ? [a, c, b, a, e, c] : [a, b, c, a, c, e]).flat()); }
+    if (q.main && !t.plain) for (const s of [-1, 1]) for (let d = R ? R.inside + 1.5 : 2; d < q.d1 - 1; d += 1.55) { if (plan.streets.some((o) => o !== q && d > Math.min(o.d0, o.d1) - o.half - 0.6 && d < Math.max(o.d0, o.d1) + o.half + 0.6 && (!o.square || Math.sign(o.x1) === s))) continue; const v = 0.86 + rnd() * 0.22; B.add('stone', box(0.34, 0.42, 1.5), { matrix: place(s * (q.half + 0.18) + (rnd() - 0.5) * 0.04, d, (rnd() - 0.5) * 0.03, 0.24), tint: [v, v * 0.98, v * 0.94], grime: 0.5 }); }
+  }
+  if (paved.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(paved, 3)); g.computeVertexNormals(); B.add('paving', g, { grime: 0 }); }
   const group = new THREE.Group();
 
   const span = (x0, x1) => [Math.min(x0, x1), Math.abs(x1 - x0)];
@@ -372,6 +389,12 @@ export function makeTown(t) {
     for (const x of [-half, half]) for (const d of [depth * 0.5, depth]) tower(x, d);
     tower(-G, 0.4, 10.2, 5.8); tower(G, 0.4, 10.2, 5.8);
     archway(gate + 0.1, 2.75, 4.42, 7.8, -1.3, 1.2);
+    // long banners down the towers of the gate, on the side towards the field
+    for (const k of [-1, 1]) {
+      const m = place(k * G, 0.4 - 2.9 - 0.1, 0, 0), [dye, edge] = culture === 'roman' ? [[0.5, 0.07, 0.05], [0.85, 0.62, 0.24]] : [[0.2, 0.26, 0.46], [0.88, 0.8, 0.62]], fold = (w, h, x, y, out) => { const g = new THREE.PlaneGeometry(w, h, 8, 6), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, 0.045 * Math.sin(P.getX(i) * 7 + P.getY(i) * 0.7) * (0.6 - P.getY(i) / h) + out); if (side > 0) g.rotateY(Math.PI); g.translate(x, y, 0); g.computeVertexNormals(); return g; };
+      B.add('cloth', fold(1.5, 4.1, 0, 6.35, 0.06), { matrix: m, tint: dye, grime: 0 }); for (const e of [-1, 1]) B.add('cloth', fold(0.12, 4.1, e * 0.66, 6.35, 0.075), { matrix: m, tint: edge, grime: 0 }); B.add('cloth', fold(1.5, 0.22, 0, 4.42, 0.075), { matrix: m, tint: edge, grime: 0 });
+      B.add('cloth', new THREE.RingGeometry(0.28, 0.4, 20).rotateY(side > 0 ? Math.PI : 0).translate(0, 6.9, -side * 0.13), { matrix: m, tint: edge, grime: 0 }); B.add('timber', new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6).rotateZ(Math.PI / 2).translate(0, 8.42, -side * 0.06), { matrix: m, mapping: 'round', tint: [0.6, 0.5, 0.4], grime: 0 });
+    }
     B.add('stone', box(gate * 2 + 0.2, 3.4, 2.2, 0, 4.4, 0), { matrix: place(0, 1.0, 0, 0), grime: 0 });
     if (!R) for (const k of [-1, 1]) B.add('timber', box(0.22, 4.3, gate - 0.2, 0, 0, 0), { matrix: place(k * (gate - 0.15), 2.6 + gate / 2, 0, 0.1), tint: [0.7, 0.66, 0.6] });
   } else if (walls === 1) {
@@ -568,6 +591,8 @@ export function makeTown(t) {
   }
 
   group.dispose = () => group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.own) o.userData.own[1].dispose(); } });
-  group.houses = houses; group.fires = fires.map(([x, d]) => { const z = front + side * d; return { x, y: heightAt(x, z), z }; });
+  group.houses = houses; group.fires = fires.map(([x, d, up = 0]) => { const z = front + side * d; return { x, y: heightAt(x, z) + up, z, hot: up > 0 }; });
+  group.blazes = (plan?.blazes || []).map(({ lot: l, at }) => { const z = front + side * l.d; return { x: l.x, y: heightAt(l.x, z), z, yaw: l.yaw, hw: l.r ? l.r * 0.7 : l.hw, hd: l.r ? l.r * 0.7 : l.hd, h: l.h, at }; });
+  group.grove = (plan?.trees || []).map(({ x, d, kind }) => { const z = front + side * d; return { x, y: heightAt(x, z), z, tall: kind === 'tall' }; });
   return group;
 }

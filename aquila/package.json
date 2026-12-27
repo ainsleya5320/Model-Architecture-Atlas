@@ -40,6 +40,8 @@
     "march": "node tools/march-test.mjs && node tools/ally-siege-test.mjs",
     "treaty": "node tools/treaty-test.mjs",
     "campaign": "node tools/campaign-test.mjs",
+    "muster": "node tools/muster-test.mjs",
+    "towns": "node tools/town-test.mjs",
     "armies": "node tools/armies-test.mjs",
     "provinces": "node tools/build-provinces.mjs && node tools/provinces-test.mjs",
     "thumbs": "node tools/build-thumbs.mjs",

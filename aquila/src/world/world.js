@@ -6,7 +6,7 @@ import { ATMO, AUX, CLOUDS, HDR, SUNGLOW, unfilmic } from '../render/chunks.js';
 import { makeBlades } from './blades.js';
 import { COUNTRY, MOUNTAINS, lie, worked } from './country.js';
 import { makeRain, makeSnow } from './rain.js';
-import { loadTreeMaps, makeTrees } from './trees.js';
+import { loadTreeMaps, makeTrees, plantTrees } from './trees.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { load } from '../bytes.js';
@@ -135,13 +135,14 @@ function makeTerrain(tex) {
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
         float wDry = smoothstep(0.5, 0.72, n1 * 0.65 + n2 * 0.35 + uBias.x);
         float wDirt = smoothstep(0.64, 0.78, n3 * 0.62 + n2 * 0.38 + uBias.y);
+        float trod = 0.0;
         if (uTown.y != 0.0) {
           vec2 wp = tuv * ${TILE.toFixed(1)};
           float td = (wp.y - uTown.x) * uTown.y;
           float tIn = smoothstep(-6.0, 2.0, td) * (1.0 - smoothstep(uTown.w, uTown.w + 25.0, td)) * (1.0 - smoothstep(uTown.z, uTown.z + 14.0, abs(wp.x)));
           if (uDitch > 0.0) tIn = max(tIn, smoothstep(-5.9 - n2, -4.9, td) * (1.0 - step(4.0, td)) * (1.0 - smoothstep(uTown.z, uTown.z + 1.5, abs(wp.x))) * 1.6);
           float road = (1.0 - smoothstep(1.4, 3.4, abs(wp.x + (n1 - 0.5) * 9.0))) * smoothstep(-78.0, -50.0, td) * step(td, 4.0);
-          wDirt = max(wDirt, min(1.0, max(tIn, road) * (0.5 + n2 * 0.75)));
+          wDirt = max(wDirt, min(1.0, max(tIn, road) * (0.5 + n2 * 0.75))); trod = max(tIn * smoothstep(-6.0, 3.0, td), road);
         }
         float bank = 0.0;
         if (uStream.w > 0.0) { // bare, wet earth and shingle along the water
@@ -151,16 +152,18 @@ function makeTerrain(tex) {
         }
         vec2 mk = texture2D(tMarks, tuv * ${(TILE / MARKS.span).toFixed(6)} + 0.5).rg;
         wDirt = max(wDirt, smoothstep(0.12, 0.85, mk.r * (0.5 + n2 * 1.1)) * 0.92);
+        wDirt = smoothstep(0.1, 0.92, wDirt + (texture2D(tNoise, tuv * 1.9 + 0.3).r * 0.6 + texture2D(tNoise, tuv * 0.6).g * 0.4 - 0.5) * 2.6 * wDirt * (1.0 - wDirt)); // (it frays into the grass)
         float wet = smoothstep(0.18, 0.7, mk.g * (0.55 + texture2D(tNoise, tuv * 0.9 + 0.2).r * 1.0));
         // each layer is sampled at two scales so the repeat does not show from a distance
         vec3 cGrass = mix(texture2D(map, tuv).rgb, texture2D(map, tuv * 0.19 + 0.3).rgb, 0.45);
         vec3 cDry = mix(texture2D(tDry, tuv * 0.8).rgb, texture2D(tDry, tuv * 0.17 + 0.6).rgb, 0.45);
         vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
-        vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * mix(vec3(0.6, 0.52, 0.41), vec3(0.5, 0.37, 0.24), smoothstep(0.03, 0.3, mk.r)), wDirt);
+        cDirt = mix(cDirt, vec3(dot(cDirt, vec3(0.3, 0.5, 0.2))) * vec3(2.35, 2.2, 2.0) * (0.72 + 0.56 * n2), trod * 0.85);
+        vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * mix(vec3(0.6, 0.52, 0.41), vec3(0.56, 0.45, 0.33), smoothstep(0.03, 0.3, mk.r)), wDirt); // (paler and drier where people walk every day)
         // no two stretches of a meadow are the same green: rank and dark in one place, thin and yellow in the next
         float rank = texture2D(tNoise, tuv * 0.055 + 0.15).b, broad = texture2D(tNoise, tuv * 0.004 + 0.5).r;
         ground *= mix(vec3(0.66, 0.82, 0.62), vec3(1.34, 1.16, 0.92), smoothstep(0.3, 0.7, rank * 0.55 + broad * 0.45)) * (1.0 - wDirt * 0.25);
-        ground *= mix(vec3(1.0), vec3(1.42, 1.5, 1.2), smoothstep(14.0, 46.0, length(vViewPosition)) * (1.0 - wDirt)); // (from afar one sees the tips of the grass, not the earth between)
+        ground *= mix(vec3(1.0), vec3(1.42, 1.5, 1.2), smoothstep(14.0, 46.0, length(vViewPosition)) * (1.0 - wDirt)); ground *= mix(vec3(1.0), mix(vec3(1.35, 1.32, 1.26), vec3(1.85, 1.8, 1.68), smoothstep(10.0, 46.0, length(vViewPosition))), wDirt * (1.0 - bank)); // (from afar one sees the tips of the grass, not the earth between)
         ground *= mix(0.36, 0.52, broad) * uTint; ground *= 1.0 - 0.42 * bank;
         // past the battlefield the land is worked, and there are woods on the hills (see country.js)
         vec2 afar = tuv * ${TILE.toFixed(1)}; float ro = length(afar), wild = 0.0, crop = 0.0;
@@ -339,6 +342,7 @@ function makeGrass(count, radius) {
       vec3 look = normalize(cameraPosition - wp.xyz); vSteep = max(smoothstep(0.3, 0.85, look.y), smoothstep(7.0, 15.0, cameraPosition.y - wp.y) * 0.9);
       vec2 splay = -normalize(look.xz + vec2(1e-4)) * uv.y * vSteep * 0.34;
       transformed.x += dot(splay, normalize(instanceMatrix[0].xz)); transformed.z += dot(splay, normalize(instanceMatrix[2].xz));
+      transformed *= 1.0 - 0.8 * smoothstep(0.34, 0.72, look.y) * smoothstep(6.0, 17.0, cameraPosition.y - wp.y); // (and from high up there is only the ground to see)
       #include <project_vertex>`);
     // Blades are lit as if they were the ground (straight up), whichever way a card faces.
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep, vTop, vCold; uniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), max(vCold * 0.85, uSnow * 0.45));\ndiffuseColor.rgb *= mix(0.95, 1.32, smoothstep(0.0, 0.55, vTop + vSteep * 0.4));' /* little light gets down to the roots */)
@@ -353,7 +357,7 @@ function makeGrass(count, radius) {
   for (let tries = 0; tries < count * 3 && n < count; tries++) {
     const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * radius;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const cov = coverAt(x, z);
+    const cov = coverAt(x, z), t = F.town; if (t && Math.abs(x) < t.half && (z - t.front) * t.side > 0 && (z - t.front) * t.side < t.depth && rnd() < 0.8) continue; // (trodden out where people live)
     if (cov.wet > 0 || rnd() < cov.dirt * 0.95 + 0.05) continue;
     let k = 0.7 + rnd() * 0.7; if (F.stream && fromStream(x, z) < F.stream.half + 7) k *= 1.35; // (it grows rank by the water)
     p.set(x, heightAt(x, z) - 0.035 * k, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k, k * (0.6 + rnd() * 0.9), k);
@@ -439,13 +443,14 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     setWeather(weather);
     terrain.rebuild(); water.rebuild(); grassMesh.rebuild(); blades?.rebuild(); trees.rebuild(); sky.material.uniforms.uRange.value = F.ox * 0.31 + seed % 50;
     if (town) { scene.remove(town); town.dispose(); town = null; }
-    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, camp: settlement.camp, seed, heightAt, rampart }); scene.add(town);
+    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, camp: settlement.camp, seed, heightAt, rampart, plain: grass < 40000 }); scene.add(town);
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
       town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; weathered(m); } }); turnTown();
+      if (town.grove.length) { const g = plantTrees(treeMaps, town.grove.map((o, i) => ({ ...o, kind: o.tall ? 1 : 1 + (i % 2), height: o.tall ? 8 + (i % 3) : 5 + (i % 4) * 0.7, tint: 1.3 })), WIND); g.children.forEach((c) => { c.userData.grove = true; }); town.add(g); }
     }
-    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses, fires: town.fires };
+    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses, fires: town.fires, blazes: town.blazes };
   }
-  const turnTown = () => town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) m.envMapRotation.copy(scene.environmentRotation); });
+  const turnTown = () => town.traverse((o) => { if (o.userData.grove) return; for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) m.envMapRotation.copy(scene.environmentRotation); });
   const sunDir = noonAt;
   if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows a readable length
   const noon = sunDir.clone();

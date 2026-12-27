@@ -111,19 +111,19 @@ const FALLS = {
 export class Dust {
   constructor() {
     const soft = puff(), hard = lump();
-    this.cloud = new Cloud(2000);
+    this.cloud = new Cloud(2000); this.reek = new Cloud(420); this.reek.mesh.renderOrder = 3; // (smoke: the same billows, dark and rising)
     this.spray = new Pool(240, soft, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.13, 0.008, 0.006), fall: 7 });
     this.chaff = new Pool(260, hard, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.3, 0.2, 0.11), fall: 8, hard: true });
     this.clods = new Pool(420, hard, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.1, 0.078, 0.045), fall: 9.8, hard: true });
     this.drops = new Pool(700, soft, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.55, 0.6, 0.6), fall: 8 });
     this.flakes = new Pool(160, hard, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.42, 0.27, 0.16), fall: 9, hard: true }); this.sparks = new Pool(140, hard, THREE.NormalBlending, 5, 0, { tone: new THREE.Color(5.5, 3.1, 1.1), fall: 7, hard: true });
     this.pools = [this.spray, this.chaff, this.clods, this.drops, this.flakes, this.sparks];
-    this.group = new THREE.Group(); this.group.add(this.cloud.mesh, ...this.pools.map((p) => p.points));
+    this.group = new THREE.Group(); this.group.add(this.reek.mesh, this.cloud.mesh, ...this.pools.map((p) => p.points));
     this.earth = new THREE.Color(); this.col = new THREE.Color(); this.snow = this.rain = 0; this.last = new Map();
   }
   /** A new field: its earth gives the dust its colour, its weather how much of it there is. */
   clear({ tint = [1, 1, 1], snow = 0 } = {}, rain = 0) {
-    for (const p of [this.cloud, ...this.pools]) p.clear();
+    for (const p of [this.cloud, this.reek, ...this.pools]) p.clear(); this.due = {};
     this.last.clear(); this.snow = snow; this.rain = rain;
     this.earth.setRGB(0.66 * tint[0], 0.555 * tint[1], 0.415 * tint[2]).lerp(new THREE.Color(1.0, 1.04, 1.1), snow * 0.96); if (rain) this.earth.multiplyScalar(0.7);
     this.clods.mat.uniforms.tone.value.setRGB(0.12 * tint[0], 0.092 * tint[1], 0.05 * tint[2]).lerp(new THREE.Color(0.7, 0.74, 0.8), snow * 0.8);
@@ -169,13 +169,19 @@ export class Dust {
     for (let i = iron ? 7 : Math.random() < 0.35 ? 3 : 0; i > 0; i--) this.sparks.add(x + R(0.05), y + 0.1 + R(0.1), z + R(0.05), dx * U(0.5, 2.6) + R(2.2), U(0.4, 3), dz * U(0.5, 2.6) + R(2.2), U(0.1, 0.26), U(0.012, 0.022), 0.006, 1);
   }
   wound(x, y, z, dx, dz, k) { for (let i = 0; i < 4 + 6 * k; i++) this.spray.add(x + R(0.08), y + R(0.12), z + R(0.08), dx * U(0.6, 2.2) + R(0.8), U(0.4, 1.9), dz * U(0.6, 2.2) + R(0.8), U(0.3, 0.55), 0.05, 0.1 + 0.08 * k, 0.75); }
+  /** Smoke off something burning, `rate` billows a second: a column that leans with the wind and spreads as it climbs. */
+  plume(key, x, y, z, k, dt, wide = 1.5, rate = 4.2) {
+    let due = (this.due[key] || 0) + dt * rate * (0.4 + 0.6 * k); for (; due >= 1; due--) { const g = U(0.055, 0.13) + 0.08 * (1 - k); this.reek.add(x + R(wide), y + U(0, 1), z + R(wide), R(0.4), U(2.6, 3.9) * (0.6 + 0.4 * k), R(0.4), U(12, 18), 1.3 + 0.7 * k, U(6, 9) * (0.6 + 0.4 * k), 0.4 + 0.42 * k, { r: g, g: g * 0.96, b: g * 0.92 }, y - 4, 0.05); } this.due[key] = due;
+  }
+  /** What hangs over men who have been fighting on one spot: low, thin and slow to clear. */
+  pall(x, y, z, give) { this.cloud.add(x + R(1.2), y + 0.1, z + R(1.2), R(0.25), U(0.08, 0.26), R(0.25), U(4.5, 8), 0.8, U(2.0, 3.6), (0.04 + 0.12 * give) * (1 - 0.7 * this.snow), this.earth, y, 1.2); }
   /** The light it is seen by. */
   light(world) {
-    const u = this.cloud.u, s = world.scene; u.sunDir.value.copy(world.sunDir); u.sunCol.value.copy(world.sun.color).lerp(new THREE.Color(1, 1, 1), 0.25).multiplyScalar(world.sun.intensity / Math.PI);
-    u.hazeCol.value.copy(s.fog.color); u.haze.value = s.fog.density; u.skyCol.value.setRGB(0.5, 0.56, 0.66).multiplyScalar((s.environmentIntensity ?? 1) * 0.95);
+    for (const u of [this.cloud.u, this.reek.u]) { const s = world.scene; u.sunDir.value.copy(world.sunDir); u.sunCol.value.copy(world.sun.color).lerp(new THREE.Color(1, 1, 1), 0.25).multiplyScalar(world.sun.intensity / Math.PI);
+    u.hazeCol.value.copy(s.fog.color); u.haze.value = s.fog.density; u.skyCol.value.setRGB(0.5, 0.56, 0.66).multiplyScalar((s.environmentIntensity ?? 1) * 0.95); }
   }
   tick(dt, camera, height, wind = 0.7) {
     const s = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    this.cloud.tick(dt, camera.position, wind); for (const p of this.pools) p.tick(dt, s);
+    this.cloud.tick(dt, camera.position, wind); this.reek.tick(dt, camera.position, wind * 1.5 + 0.35); for (const p of this.pools) p.tick(dt, s);
   }
 }

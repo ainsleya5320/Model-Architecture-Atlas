@@ -101,6 +101,25 @@ const h = worldP(B('Head')); // hands behind his head, elbows out
     setWorld(B('hand_r'), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)));
   };
   for (const [name, src] of [['cheer', stand], ['b_cheer', free]]) over(name, src, ['spine_01', 'neck_01', ...arm('r')], cheer, { duration: 1.3 });
+  // beating his weapon on his shield, in time with all the rest: two blows to the clip, each of 0.62 s (see game/bluster.js)
+  const held = (turn) => new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), turn).multiply(worldQ(B('hand_l'))).multiply(rig.boneQuat.hand_l.clone().invert()); // (his shield as it is, but turned)
+  const beat = (blows, still) => (u, o) => {
+    const f = (u * blows) % 1, k = f < 0.3 ? (f / 0.3) ** 2 : (1 - (f - 0.3) / 0.7) ** 1.6, b = still ? 1 : 0.5; // (drawn back slowly, and brought in hard)
+    lean('spine_01', 0.05 + 0.05 * k * b); lean('neck_01', -0.12 - 0.05 * (1 - k)); setWorld(B('spine_03'), new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), 0.2 - 0.34 * k).multiply(worldQ(B('spine_03'))));
+    limb(...arm('l'), new V3(o.x + 0.23, o.y + 1.13 + 0.03 * k, o.z + 0.38 - 0.02 * k), new V3(1, -0.7, -0.1), held(0));
+    const at = new V3(o.x - 0.5 + 0.2 * k, o.y + 1.3 - 0.08 * k, o.z + 0.42 + 0.15 * k); limb(...arm('r'), at, new V3(-1, -0.5, -0.3));
+    const z = new V3(-0.1 + 1.0 * k, 0.95 - 0.5 * k, 0.4 - 0.34 * k).normalize(), y = at.clone().sub(worldP(B('lowerarm_r'))).normalize(); y.addScaledVector(z, -y.dot(z)).normalize();
+    setWorld(B('hand_r'), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)));
+  };
+  const UPPER = ['spine_01', 'spine_03', 'neck_01', ...arm('l'), ...arm('r')];
+  over('beat', stand, UPPER, beat(2, true), { duration: 1.24, fps: 26 }); over('beatWalk', walk, UPPER, beat(2, false), { fps: 26, data: { speed: walk.userData.speed } });
+  // arms flung wide, chest out: come on, then
+  over('jeer', stand, UPPER, (u, o) => {
+    const s = Math.sin(u * Math.PI * 2), q = 0.5 - 0.5 * Math.cos(u * Math.PI * 6), side = 0.06 * s; lean('spine_01', -0.12 + 0.12 * q); lean('neck_01', 0.02 + 0.1 * q);
+    limb(...arm('l'), new V3(o.x + 0.62 + side, o.y + 1.12 + 0.1 * s, o.z + 0.24 + 0.1 * q), new V3(0.4, -1, -0.5), held(0.75 + 0.15 * s)); const at = new V3(o.x - 0.64 + side, o.y + 1.42 + 0.14 * q, o.z + 0.2 + 0.14 * q); limb(...arm('r'), at, new V3(-0.4, -1, -0.4));
+    const z = new V3(-0.55 - 0.2 * s, 0.9, 0.3 + 0.4 * q).normalize(), y = at.clone().sub(worldP(B('lowerarm_r'))).normalize(); y.addScaledVector(z, -y.dot(z)).normalize();
+    setWorld(B('hand_r'), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)));
+  }, { duration: 2.1 });
   /** Turns the right hand so that what it grips (it lies along the hand's own z) points along `z`. */
   const aim = (z) => {
     const y = worldP(B('hand_r')).sub(worldP(B('lowerarm_r'))).normalize(); y.addScaledVector(z, -y.dot(z)).normalize();

@@ -6,9 +6,10 @@ const RANKS = 4;
 
 /**
  * side = { name, colour, units: [{ type, men, xp, name, look, fury, ref }] }
+ * most: how many soldiers the field may hold; abreast: how many units of foot to a line (left out: four, and then all the rest behind them).
  * Returns the Battle with .scale (men represented per soldier) and .sides for the HUD.
  */
-export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, enemyAttacks = true, moraleBonus = [0, 0], town = null }) {
+export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, enemyAttacks = true, moraleBonus = [0, 0], town = null, most = MAX_SOLDIERS, abreast = 0 }) {
   const b = new Battle({ seed, heightAt, timing });
   b.setTown(town);
   const R = b.rampart, home = b.home;
@@ -16,7 +17,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
   const afoot = (u) => { const g = u.look?.bearer; return u.type === 'horsearcher' ? 'archer' : u.type === 'cataphract' ? 'heavy' : g === 'standard_gaul' ? (u.type === 'cavalry' ? 'noble' : 'tribesman') : g === 'standard_civ' ? (u.type === 'cavalry' ? 'heavy' : 'levy') : 'auxiliary'; };
   if (R) for (const side of [mine, theirs]) side.units = side.units.map((u) => (STATS[u.type].mounted ? { ...u, type: afoot(u), ref: u.ref ?? u } : u));
   const total = [...mine.units, ...theirs.units].reduce((n, u) => n + u.men, 0);
-  const scale = Math.max(1, total / MAX_SOLDIERS);
+  const scale = Math.max(1, total / most);
   b.scale = scale;
   b.sides = [mine.name, theirs.name];
   b.colours = [mine.colour, theirs.colour];
@@ -39,16 +40,18 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
       return span;
     };
     // the foot: up to four units abreast; the rest form a second line
-    const every = group('foot'), light = every.filter((u) => STATS[u.type].skirmish), foot = every.filter((u) => !STATS[u.type].skirmish), lines = [foot.slice(0, 4), foot.slice(4)].filter((l) => l.length);
+    const every = group('foot'), light = every.filter((u) => STATS[u.type].skirmish), foot = every.filter((u) => !STATS[u.type].skirmish), lines = abreast ? Array.from({ length: Math.ceil(foot.length / abreast) }, (_, i) => foot.slice(i * abreast, (i + 1) * abreast)) : [foot.slice(0, 4), foot.slice(4)].filter((l) => l.length);
+    // (deep units want more room between one line and the next)
+    const step = abreast ? Math.max(9, ...foot.map((u) => 4 + Math.ceil(u.men / scale / 12) * (u.fury ? 1.35 : 1.15))) : 9;
     let front = 0;
     lines.forEach((line, li) => {
-      const span = row(line, z0 - fwd * li * 9, (u) => { const n = Math.max(4, Math.round(u.men / scale)), cols = Math.max(4, Math.min(12, Math.ceil(n / RANKS))); return { n, cols, w: cols * (u.fury ? 1.15 : 0.95), extra: u.fury ? { spacing: 1.15, rankSpacing: 1.35, loose: 0.7 } : {} }; }, (i) => 6 + i * 0.8 + li * 2);
+      const span = row(line, z0 - fwd * li * step, (u) => { const n = Math.max(4, Math.round(u.men / scale)), cols = Math.max(4, Math.min(12, Math.ceil(n / RANKS))); return { n, cols, w: cols * (u.fury ? 1.15 : 0.95), extra: u.fury ? { spacing: 1.15, rankSpacing: 1.35, loose: 0.7 } : {} }; }, (i) => 6 + i * 0.8 + li * 2);
       if (li === 0) front = span;
     });
     // light javelinmen out in front, where they can throw and be gone
     row(light, z0 + fwd * 9, (u) => { const A = ARRAY.skirmisher, n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(A.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 0.5 } }; }, (i) => 6 + i);
     // bowmen behind the foot, where they can shoot over it
-    row(group('bows'), z0 - fwd * (lines.length * 9 + 3), (u) => { const A = ARRAY[u.type], n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(A.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 0.6 } }; }, () => 8);
+    row(group('bows'), z0 - fwd * (lines.length * step + 3), (u) => { const A = ARRAY[u.type], n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(A.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 0.6 } }; }, () => 8);
     // horse on the wings, right first, a little behind the line
     const edge = [front / 2 + 7, front / 2 + 7];
     group('horse').forEach((u, i) => {

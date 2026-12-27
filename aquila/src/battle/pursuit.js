@@ -12,7 +12,7 @@ export const QUARTER = {
   longest: 50, // seconds the chase can last
   foot: 13, rear: 30, share: 0.2, // when the player has lost: how long their foot run after his men before they go back to strip the dead, how long the horse do, and how many go for each man running
   chased: 0.07, minds: 12, // how readily his men kneel then, and the seconds a man stands over the one he has caught
-  him: 26, drawn: 6, beside: 15, shy: 3, // and how near the player has to be before they would rather have him, how many he can draw off at once, how near his own men have to be to keep their heads up, and how many go home for each one he kills
+  him: 45, drawn: 10, beside: 24, shy: 3, // and how near the player has to be before they would rather have him, how many he can draw off at once, how near his own men have to be to keep their heads up, and how many go home for each one he kills
 };
 
 export class Pursuit {

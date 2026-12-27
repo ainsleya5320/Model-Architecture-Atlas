@@ -11,6 +11,8 @@ import { COMPANIONS } from './career/people.js';
 import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
 import { openSettings, LEVELS } from './settings.js';
+import { openQuick } from './quick.js';
+import { MOST, settle } from './battle/muster.js';
 import { SAVE, LIFE, changed, open as openStore, wrap, unwrap, take } from './keep.js';
 import { PHONE, say } from './phone.js';
 import './lighter.js';
@@ -52,6 +54,15 @@ const LIE = { stream: ['A stream lies between you, waist deep but for the fords,
 /** What is said to whoever must break into a camp, and to whoever must hold one. */
 const CAMP_OUT = 'The stakes went up in an evening: there are no doors to the gate, and one stretch of the ditch was never finished. Go for the openings, or put ladders to the rest.', CAMP_IN = 'Your men are along the palisade. The gate has no doors and one stretch was never finished, so that is where they will come. Hold (1) keeps the men on the bank.';
 
+/** What to tell the player who must get over a wall, or keep others from getting over it. wall: what it is called; kit: the besiegers' works; guards: what the garrison has ready. */
+function wallWords({ attacking, wall, kit, guards }) {
+  const engines = [kit.ram && 'a ram', kit.tower && (kit.tower > 1 ? 'two siege towers' : 'a siege tower')].filter(Boolean).join(' and ');
+  const holed = kit.mine ? `a length of the ${wall} is already down` : '';
+  const pots = kit.ram || kit.tower ? guards?.pitch : 0, bolts = guards?.scorpion;
+  return attacking ? `${holed ? `After the siege, ${holed}. ` : ''}${engines ? `Order the foot to advance or charge ${say('(3 or 4) ', '')}and they will push up ${engines} and raise the ladders; on Hold they will not. Or go and push it yourself${say(': E beside it, on foot', ', on foot')}.` : `Order the foot to advance or charge ${say('(3 or 4) ', '')}and they will raise the ladders against the ${wall}.`} ${kit.ram ? 'The ram has the gate to break. ' : ''}${pots || bolts ? `The garrison has ${[pots && 'fire pots for your engines', bolts && 'bolt-throwers on the gate towers'].filter(Boolean).join(' and ')}. ` : ''}${say('E at a ladder carries it to the wall or, once it is up, climbs it, but a horse cannot, so get down (E) first;', 'At a ladder you can carry it to the wall or, once it is up, climb it, but a horse cannot, so get down first;')} your horsemen fight on foot today.`
+    : `The besiegers are coming on with ladders${engines ? `${engines.includes(' and ') ? ',' : ' and'} ${engines}` : ''}${holed ? `, and ${holed}` : ''}. ${kit.ram ? 'Kill the crew and the ram stops until others take their places. ' : ''}${pots ? `There is pitch ready on the wall: ${say('F throws', 'throw')} a fire pot at an engine near you. ` : ''}${bolts ? 'Your bolt-throwers are on the gate towers. ' : ''}${say('E heaves a ladder away.', 'By the head of a ladder you can heave it away.')} Your garrison mans the wall; you stand on the walkway beside the gate, with your horse in the street behind.`;
+}
+
 /** Fight a campaign battle on the field. Returns the outcome in campaign terms, or null if the field cannot be shown. */
 async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
@@ -84,12 +95,8 @@ async function fight(ctx) {
     const where = here ? `before ${name}` : `on ${name}`;
     // a storm of a walled town is fought at the wall itself: ladders, and whatever the siege has opened
     const walled = ctx.kind === 'storm' && built > 0, breach = ctx.breach || 0;
-    const kit = ctx.works || { ram: 1, tower: 0, mine: +(breach >= 0.59) }, engines = [kit.ram && 'a ram', kit.tower && (kit.tower > 1 ? 'two siege towers' : 'a siege tower')].filter(Boolean).join(' and ');
-    const holed = kit.mine ? `a length of the ${wall} is already down` : '';
-    const pots = kit.ram || kit.tower ? ctx.guards?.pitch : 0, bolts = ctx.guards?.scorpion;
-    const onWall = attacking
-      ? [`The storming of ${name}`, `${holed ? `After the siege, ${holed}. ` : ''}${engines ? `Order the foot to advance or charge ${say('(3 or 4) ', '')}and they will push up ${engines} and raise the ladders; on Hold they will not. Or go and push it yourself${say(': E beside it, on foot', ', on foot')}.` : `Order the foot to advance or charge ${say('(3 or 4) ', '')}and they will raise the ladders against the ${wall}.`} ${kit.ram ? 'The ram has the gate to break. ' : ''}${pots || bolts ? `The garrison has ${[pots && 'fire pots for your engines', bolts && 'bolt-throwers on the gate towers'].filter(Boolean).join(' and ')}. ` : ''}${say('E at a ladder carries it to the wall or, once it is up, climbs it, but a horse cannot, so get down (E) first;', 'At a ladder you can carry it to the wall or, once it is up, climb it, but a horse cannot, so get down first;')} your horsemen fight on foot today.`]
-      : [`The storming of ${name}`, `The besiegers are coming on with ladders${engines ? `${engines.includes(' and ') ? ',' : ' and'} ${engines}` : ''}${holed ? `, and ${holed}` : ''}. ${kit.ram ? 'Kill the crew and the ram stops until others take their places. ' : ''}${pots ? `There is pitch ready on the wall: ${say('F throws', 'throw')} a fire pot at an engine near you. ` : ''}${bolts ? 'Your bolt-throwers are on the gate towers. ' : ''}${say('E heaves a ladder away.', 'By the head of a ladder you can heave it away.')} Your garrison mans the wall; you stand on the walkway beside the gate, with your horse in the street behind.`];
+    const kit = ctx.works || { ram: 1, tower: 0, mine: +(breach >= 0.59) };
+    const onWall = [`The storming of ${name}`, wallWords({ attacking, wall, kit, guards: ctx.guards })];
     const foe = the(attacking ? ctx.defender : ctx.attacker, true);
     const intro = {
       assault: attacking ? [`The assault on ${name}`, `The enemy ${wall ? `has come out from the ${wall} to meet you` : 'is drawn up before the town'}, and will hold that ground until you close.`] : [`The defence of ${name}`, `${foe} ${ctx.sea ? 'came ashore this morning' : 'came up the road this morning'}. Your men are drawn up before the town.`],
@@ -178,7 +185,25 @@ $('life').addEventListener('click', () => { const s = store.load(LIFE); if (s) s
 const carry = { wrap, unwrap, say: (saves) => [saves[LIFE] && 'a life', saves[SAVE] && 'a campaign'].filter(Boolean).join(' and '), clash: (saves) => [LIFE, SAVE].some((k) => saves[k] && store.load(k)), take: (saves) => { take(saves); showMenu(); } };
 $('setup').addEventListener('click', () => openSettings({ carry }));
 $('continue').addEventListener('click', () => { const s = store.load(); if (s) startCampaign(s); });
-$('quick').addEventListener('click', quickBattle);
+$('quick').addEventListener('click', () => openQuick({ start: orderedBattle, phone: PHONE }));
+
+/** A battle to order, from the quick battle page; the page comes up again after it, as it was left. */
+async function orderedBattle(choice) {
+  menu.hidden = true;
+  try {
+    const s = await getStage(), { battleFromArmies } = await import('./battle/scenario.js'), { muster, odds } = await import('./battle/muster.js'), one = (l) => l[Math.floor(Math.random() * l.length)];
+    const m = muster(choice), kinds = Object.keys(s.terrains).filter((t) => !m.town || !/ridge|stream/.test(t)), terrain = choice.terrain !== 'any' && kinds.includes(choice.terrain) ? choice.terrain : one(kinds);
+    const weather = choice.weather === 'any' ? weatherFor(Math.floor(Math.random() * 3), Math.random()) : choice.weather, wall = choice.walls > 1 ? 'stone walls' : 'palisade';
+    const chief = NAMES[choice.foe]; if (chief && m.theirs.units[0]) m.theirs.units[0].leader = `${one(chief.first)} ${one(chief.second)}`;
+    const fine = `${odds(choice)} ${m.town ? wallWords({ attacking: m.attack, wall, kit: m.storm.works, guards: m.storm.defences }) : `You are drawn up on ${s.terrains[terrain].label}, ${WEATHER[weather].label}. ${LIE[terrain]?.[0] || ''}`}`;
+    await s.run({
+      hero: (store.load(LIFE) || store.load())?.hero, build: (o) => battleFromArmies({ ...o, mine: m.mine, theirs: m.theirs, enemyAttacks: !m.attack || !m.town, moraleBonus: m.moraleBonus, most: MOST.desk, abreast: 5 }),
+      field: { terrain, snow: weather === 'snow' ? 0.8 : 0, weather, defender: m.attack && m.town ? 1 : -1, ...(m.town ? { town: m.town, storm: m.storm } : {}) },
+      intro: { sub: m.town ? (m.attack ? 'The storming of the town' : 'The defence of the town') : 'A field battle', fine }, exit: 'Back to the quick battle page', withdraw: 'Quit the field',
+    });
+  } catch (err) { console.error(err); $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true; showMenu(); $('menuNote').textContent = 'The battlefield needs WebGL 2, which this browser or machine would not provide.'; return; }
+  showMenu(); $('quick').click();
+}
 
 async function quickBattle() {
   menu.hidden = true;
@@ -216,7 +241,8 @@ async function quickBattle() {
 
 // test and deep-link entry points
 window.__app = { campaign, life, store, R, C, startCampaign, skirmish, march, attackHere, engage };
-if (params.has('auto') && !params.has('campaign')) quickBattle();
+if (params.has('muster')) orderedBattle(settle(Object.fromEntries(params.get('muster').split(',').map((kv) => kv.split(':'))))); // test: muster=kind:hold,foes:500,men:200,works:tower
+else if (params.has('auto') && !params.has('campaign')) quickBattle();
 else if (params.get('career') === 'new') startCampaign(C.newCareer({ seed: +(params.get('seed') || 1), level: +(params.get('level') ?? 1), stock: params.get('stock') || 'old', face: +(params.get('face') || 0) }));
 else if (params.get('career') === 'continue' && store.load(LIFE)) startCampaign(store.load(LIFE));
 else if (params.get('campaign') === 'new') startCampaign(R.newCampaign(+(params.get('seed') || 1), +(params.get('level') ?? 1)));

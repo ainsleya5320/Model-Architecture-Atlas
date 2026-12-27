@@ -13,8 +13,39 @@ const WRIST = new V3(0, 1.441, -0.065), OUT = new V3(1, 0, 0);
 const above = (y, z) => y - (1.503 - 0.3 * (z + 0.022));
 const drawIn = (p, by) => { const r = Math.hypot(p.x, p.z + 0.022), k = Math.max(0.3, 1 - by / Math.max(r, 0.001)); p.x *= k; p.z = (p.z + 0.022) * k - 0.022; };
 
+// A bare-chested man's neck is there to be seen. The scan's stands too far back for this body, and ends in a ragged edge: its foot is brought forward
+// and tucked in, the body's own stump is pressed down, and a piece of skin is laid from the one to the other (addNeck), out to where the shoulders begin.
+const NAPE = { z: 0.004, top: 1.549, foot: [0.073, 0.077, 0.084, 0.098, 0.094, 0.074, 0.064] }; // foot: how far out it ends, every 30 degrees from the throat to the nape
+const round = (list, th) => { const a = Math.min(5.9999, (Math.abs(Math.atan2(Math.sin(th), Math.cos(th))) / Math.PI) * 6), i = Math.floor(a), f = a - i; return list[i] + (list[i + 1] - list[i]) * f * f * (3 - 2 * f); };
+/** The body's height at a place about the neck, seen from above. */
+function shoulderAt(body, x, z) {
+  const { position: P, index: I } = body; let best = 1.4;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3; if (P[a + 1] < 1.36 || Math.abs(P[a]) > 0.2) continue;
+    const D = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]); if (Math.abs(D) < 1e-10) continue;
+    const u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / D, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / D; if (u < 0 || v < 0 || u + v > 1) continue;
+    best = Math.max(best, u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1]);
+  }
+  return best;
+}
+const landing = (body) => (body.landing ??= Array.from({ length: 7 }, (_, i) => { const a = (i / 6) * Math.PI, r = NAPE.foot[i]; return shoulderAt(body, Math.sin(a) * r, NAPE.z + Math.cos(a) * r); }));
+/** Lays skin from the foot of the scanned neck to the shoulders. girth: how thick the scan is there, every 30 degrees. */
+function addNeck(mb, girth) {
+  const body = mb.rig.body, land = landing(body), iHead = mb.rig.boneIndex.Head, iNeck = mb.rig.boneIndex.neck_01, ROWS = 9, SEGS = 32, grid = [], p = new V3(), n = new V3(), e = new V3(), f = new V3(), uv = [0, 0];
+  let near = 0, d0 = 9; for (let i = 0; i < body.count; i++) { const d = Math.hypot(body.position[i * 3] - 0.11, body.position[i * 3 + 1] - 1.47, body.position[i * 3 + 2] + 0.02); if (d < d0) { d0 = d; near = i; } } // (a plain patch of skin to take its picture from)
+  const at = (row, th, out) => { const v = Math.max(0, row / (ROWS - 1)), R = round(NAPE.foot, th), y0 = round(land, th) - 0.001, g = round(girth, th), a = Math.abs(Math.atan2(Math.sin(th), Math.cos(th))), cord = Math.exp(-(((a - 1.55 + 1.27 * v) / 0.2) ** 2)) * Math.sin(Math.PI * Math.min(1, 0.1 + 0.85 * v)), pit = Math.exp(-((a / 0.2) ** 2)) * v * v,
+    r = row < 0 ? g - 0.0025 : g + (R - g) * v + 0.0004 * (1 - v) + 0.0045 * cord - 0.006 * pit * (1 - v) * 4; at.shade = 1 + 0.1 * v - 0.08 * pit - 0.1 * v * Math.exp(-(((a - 1.0) / 0.3) ** 2)) * (1 - cord); return out.set(Math.sin(th) * r, row < 0 ? NAPE.top + 0.012 : y0 + (NAPE.top - y0) * (1 - v) ** 1.7, NAPE.z + Math.cos(th) * r); };
+  for (let j = -1; j < ROWS; j++) for (let i = 0; i <= SEGS; i++) {
+    const th = (i / SEGS) * TAU, v = Math.max(0, j / (ROWS - 1)); at(j, th, p);
+    e.subVectors(at(j, th + 0.02, f), at(j, th - 0.02, n)); f.subVectors(at(Math.min(ROWS - 1, j + 0.5), th, f), at(Math.max(-1, j - 0.5), th, n)); n.crossVectors(f, e).normalize(); if (j < 0) n.set(Math.sin(th), 0, Math.cos(th)); at(j, th, p); const shade = at.shade;
+    const k = THREE.MathUtils.clamp((p.y - 1.5) / 0.06, 0, 1), own = mb.nearestWeights(p), w = v * v * (3 - 2 * v), bones = [[iHead, k * (1 - w)], [iNeck, (1 - k) * (1 - w)], ...own.map(([b, x]) => [b, x * w])], sum = new Map(); for (const [b, x] of bones) if (x > 0) sum.set(b, (sum.get(b) || 0) + x);
+    grid.push(mb.vertex(p, n, skinUV(body.uv[near * 2] + 0.01 * Math.cos(th), body.uv[near * 2 + 1] + 0.012 * v + 0.006 * Math.sin(th), uv), [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), TINT.skin, [shade, shade * 0.985, shade * 0.98]));
+  }
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < SEGS; i++) { const a = j * (SEGS + 1) + i; mb.quad(grid[a], grid[a + SEGS + 1], grid[a + SEGS + 2], grid[a + 1]); }
+}
+
 /** Body skin. `hide(boneName, x, y, z)` drops vertices covered by clothing or replaced (head). */
-export function addBody(mb, hide = () => false, { bowHand = false, both = false } = {}) {
+export function addBody(mb, hide = () => false, { bowHand = false, both = false, bare = false } = {}) {
   const { position: P, normal: N, uv: U, index, dominant, count } = mb.rig.body;
   const names = mb.rig.bones.map((b) => b.name);
   let map = new Int32Array(count).fill(-1); const dead = new Uint8Array(count);
@@ -23,7 +54,8 @@ export function addBody(mb, hide = () => false, { bowHand = false, both = false 
   const get = (i) => {
     if (map[i] < 0) {
       p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); n.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
-      if (p.y > 1.45 && Math.abs(p.x) < 0.1) { const up = above(p.y, p.z) - 0.008 - 0.045 * THREE.MathUtils.smoothstep(-p.z, 0.03, 0.07); if (up > 0) drawIn(p, Math.min(0.03, up * 1.6)); }
+      if (bare && p.y > 1.4) { const r = Math.hypot(p.x, p.z - NAPE.z), th = Math.atan2(p.x, p.z - NAPE.z), R = round(NAPE.foot, th), y0 = round(landing(mb.rig.body), th), v = THREE.MathUtils.clamp((r - 0.062) / Math.max(0.004, R - 0.062), 0, 1); if (r < R) p.y = Math.min(p.y, y0 + (NAPE.top - y0) * (1 - v) ** 1.7 - 0.008 - 0.022 * (1 - v)); }
+      else if (p.y > 1.45 && Math.abs(p.x) < 0.1) { const up = above(p.y, p.z) - 0.008 - 0.045 * THREE.MathUtils.smoothstep(-p.z, 0.03, 0.07); if (up > 0) drawIn(p, Math.min(0.03, up * 1.6)); }
       if (bowHand && p.x > 0.5) { const roll = -(Math.PI / 2) * THREE.MathUtils.smoothstep(p.x, 0.5, 0.735); p.sub(WRIST).applyAxisAngle(OUT, roll).add(WRIST); n.applyAxisAngle(OUT, roll); } // he turns his forearm so that his palm meets the stave
       map[i] = mb.vertex(p, n, skinUV(U[i * 2], U[i * 2 + 1], uv), mb.bodyWeights(i), TINT.skin);
     }
@@ -42,17 +74,29 @@ export function addBody(mb, hide = () => false, { bowHand = false, both = false 
   mb.hold = 0;
 }
 
+/**
+ * How far a point of the head goes with the jaw when he opens his mouth: 0 to 1. The scan's lips are parted, with the inside of a mouth behind
+ * them. Between its corners the lips part cleanly; beyond them the cheek stretches. up: which way the surface looks, for what lies on the very seam.
+ */
+export function jawOf(x, y, z, up = 0) {
+  const { smoothstep } = THREE.MathUtils, side = Math.abs(x), seam = 1.6482 - 7 * side * side;
+  const lip = smoothstep(-(y - seam - 0.004 * up), -0.0008, 0.0008), cheek = 1 - smoothstep(y, 1.612, 1.664), at = smoothstep(side, 0.013, 0.024);
+  return (lip + (cheek - lip) * at) * smoothstep(z + Math.max(0, y - 1.59), 0.066, 0.1);
+}
+const THROAT = new V3(0, 1.642, 0.08);
+
 /** The scanned head, scaled onto the Head bone. Triangles below `cutY`, and the scan's shoulders, are dropped. */
-export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.012), cutY = 1.5, neckBlend = 0.06 } = {}) {
+export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.012), cutY = 1.5, neckBlend = 0.06, bare = false } = {}) {
   const P = head.attributes.position, N = head.attributes.normal, U = head.attributes.uv, I = head.index;
   const iHead = mb.rig.boneIndex.Head, iNeck = mb.rig.boneIndex.neck_01;
   const map = new Int32Array(P.count).fill(-1);
-  const p = new V3(), n = new V3(), uv = [0, 0];
+  const p = new V3(), n = new V3(), to = new V3(), uv = [0, 0];
   const y = (i) => P.getY(i) * scale + offset.y;
   // The scan's shoulders spread out below the jaw. What lies outside the column of the neck is drawn in to it, so that
   // the neck runs down inside the collar with no edge to be seen; what lies wholly outside is left out.
   const COLUMN = 0.081, LOW = cutY - 0.04, reach = (i) => (y(i) < 1.57 ? Math.hypot(P.getX(i) * scale * 1.13, P.getZ(i) * scale + offset.z + 0.012) : 0);
   const spare = (a, b, c) => Math.max(y(a), y(b), y(c)) < LOW || Math.min(reach(a), reach(b), reach(c)) > COLUMN + 0.004;
+  const seen = Array.from({ length: 7 }, () => [0, 0]);
   const get = (i) => {
     if (map[i] < 0) {
       p.fromBufferAttribute(P, i).multiplyScalar(scale).add(offset);
@@ -60,14 +104,20 @@ export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.0
       // drawn in gently as it nears the column's edge, so that the slope of the shoulder leaves no ledge
       const soft = 0.02, r = Math.hypot(p.x * 1.13, p.z + 0.012), on = 1 - THREE.MathUtils.smoothstep(p.y, 1.55, 1.605), past = (r - COLUMN + soft) / soft;
       if (past > 0 && on > 0) {
-        const to = COLUMN - soft * Math.exp(-past), k = 1 + (to / r - 1) * on, turn = on * (1 - Math.exp(-past * 0.8)), l = Math.hypot(p.x, p.z + 0.012) || 1;
+        const edge = COLUMN - soft * Math.exp(-past), k = 1 + (edge / r - 1) * on, turn = on * (1 - Math.exp(-past * 0.8)), l = Math.hypot(p.x, p.z + 0.012) || 1;
         n.set(n.x + (p.x / l - n.x) * turn, n.y * (1 - turn), n.z + ((p.z + 0.012) / l - n.z) * turn).normalize();
-        p.x *= k; p.z = (p.z + 0.012) * k - 0.012; p.y -= Math.max(0, r - to) * 0.8 * on;
+        p.x *= k; p.z = (p.z + 0.012) * k - 0.012; p.y -= Math.max(0, r - edge) * 0.8 * on;
       }
-      { const up = above(p.y, p.z); if (up < 0) drawIn(p, Math.min(0.045, -up * 1.6)); }
+      if (bare && p.y < 1.63) {
+        const w = THREE.MathUtils.smoothstep(1.625 - p.y, 0, 0.075), s = Math.sign(p.x), x = Math.abs(p.x); if (p.z < -0.03) p.z = -0.03 + (p.z + 0.03) * (1 - 0.35 * w); p.z += 0.026 * w; if (x > 0.055) p.x = s * (0.055 + (x - 0.055) * (1 - 0.6 * w));
+        if (Math.abs(p.y - NAPE.top - 0.002) < 0.009) { const r = Math.hypot(p.x, p.z - NAPE.z), a = (Math.abs(Math.atan2(p.x, p.z - NAPE.z)) / Math.PI) * 6; for (let k = 0; k < 7; k++) { const g = Math.exp(-((a - k) ** 2) * 5); seen[k][0] += g * r; seen[k][1] += g; } }
+        const in1 = 1 - 0.4 * THREE.MathUtils.smoothstep(NAPE.top - p.y, 0, 0.022); p.x *= in1; p.z = NAPE.z + (p.z - NAPE.z) * in1;
+      } else if (!bare) { const up = above(p.y, p.z); if (up < 0) drawIn(p, Math.min(0.045, -up * 1.6)); }
       // lower neck follows the neck bone so the collar doesn't tear when the head turns
-      const k = THREE.MathUtils.clamp((p.y - cutY) / neckBlend, 0, 1);
-      map[i] = mb.vertex(p, n, headUV(U.getX(i), U.getY(i), uv), [[iHead, k], [iNeck, 1 - k]], TINT.skin);
+      const k = THREE.MathUtils.clamp((p.y - cutY) / neckBlend, 0, 1), inside = Math.abs(p.x) < 0.046 && Math.abs(p.y - THROAT.y) < 0.034 && p.z > 0.02 && n.dot(to.subVectors(THROAT, p)) > 0;
+      mb.jaw = jawOf(p.x, p.y, p.z, n.y);
+      map[i] = mb.vertex(p, n, headUV(U.getX(i), U.getY(i), uv), [[iHead, k], [iNeck, 1 - k]], TINT.skin, inside ? [0.42, 0.2, 0.18] : undefined);
+      mb.jaw = 0;
     }
     return map[i];
   };
@@ -76,6 +126,15 @@ export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.0
     if (spare(a, b, c)) continue;
     mb.tri(get(a), get(b), get(c));
   }
+  if (bare) addNeck(mb, seen.map(([r, g]) => r / g));
+  // his teeth, which the scan has none of: an arch above and one below
+  const white = tileUV('cloth', 0.5, 0.5), row = (top, foot, jaw, tall) => {
+    const base = mb.count, N = 10; mb.jaw = jaw;
+    for (let i = 0; i <= N; i++) { const a = THREE.MathUtils.lerp(-1.15, 1.15, i / N), x = Math.sin(a) * 0.0235, z = 0.0915 - jaw * 0.0025 + Math.cos(a) * 0.0265; n.set(Math.sin(a), 0, Math.cos(a)); for (const up of [1, 0]) mb.vertex(p.set(x, up ? top : foot + tall * Math.abs(a), z), n, white, [[iHead, 1]], TINT.none, up === (jaw ? 0 : 1) ? [0.62, 0.4, 0.36] : [0.93, 0.88, 0.76]); }
+    for (let i = 0; i < N; i++) { const a = base + i * 2; mb.quad(a, a + 1, a + 3, a + 2); }
+    mb.jaw = 0;
+  };
+  row(1.6585, 1.6432, 0, 0.0022); row(1.6462, 1.6365, 1, 0);
 }
 
 /**

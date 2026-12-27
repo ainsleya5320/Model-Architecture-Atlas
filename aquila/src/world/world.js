@@ -1,5 +1,6 @@
 // The battlefield: rolling terrain with blended ground textures, photographic sky, sun with shadows,
 // haze, grass and a distant tree line.
+import { SHADE, SHADED } from './shade.js';
 import { WEATHER } from './weather.js';
 import { BOUNCE, SNOW, WET } from './bounce.js';
 import { ATMO, AUX, CLOUDS, HDR, SUNGLOW, unfilmic } from '../render/chunks.js';
@@ -128,9 +129,9 @@ function makeTerrain(tex) {
   mat.normalScale.set(0.9, 0.9);
   const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tRough: { value: tex.terrain_rough }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uStream: { value: new THREE.Vector4() }, uBends: { value: new THREE.Vector4() }, uPhase: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() }, uDitch: { value: 0 }, uPlots: { value: new THREE.Vector4(1, 0, 0, 0) }, uSun: ATMO };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms); sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET; sh.uniforms.uWind = WIND;
+    Object.assign(sh.uniforms, uniforms, SHADE); sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET; sh.uniforms.uWind = WIND;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform float uDitch; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT + COUNTRY)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform float uDitch; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT + PRINTS + SHADED + COUNTRY)
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
@@ -185,10 +186,18 @@ function makeTerrain(tex) {
         }
         // snow lies in drifts, thin at their edges, is trodden to slush where men and horses have been and swept off the roads
         float fine = texture2D(tNoise, tuv * 0.7 + 0.4).g;
+        ground = mix(ground, dot(ground, vec3(0.3, 0.55, 0.15)) * vec3(1.22, 1.0, 0.68), uSnow * 0.95); // (what shows between is last year's grass)
         float lying = drifted(uSnow, n1, n2, fine);
-        lying *= 1.0 - smoothstep(0.05, 0.5, mk.r * (0.6 + n2 * 0.9)) * 0.88;
+        // footprints: one man's track first, then so many that nothing is left between them
+        float prints = 0.0, rims = 0.0;
+        if (uSnow > 0.0 && mk.r > 0.002) {
+          float often = 0.34 * smoothstep(0.002, 0.012, mk.r) + 0.6 * smoothstep(0.012, 0.11, mk.r), near = 1.0 - smoothstep(16.0, 42.0, length(vViewPosition));
+          if (near > 0.0) { prints = printed(afar, often); rims = printed(afar + uSun[0].xz * 0.045, often) - prints; }
+          prints = mix(often * 0.5, prints, near); rims *= near;
+        }
+        lying *= 1.0 - smoothstep(0.035, 0.32, mk.r * (0.6 + n2 * 0.9)) * 0.86;
         if (uTown.y != 0.0) lying *= 1.0 - wDirt * 0.55;
-        ground = mix(ground, vec3(0.37, 0.4, 0.45) * (0.62 + 0.4 * fine + 0.34 * n2), lying * 0.95);
+        ground = mix(ground, vec3(0.37, 0.4, 0.45) * (0.62 + 0.4 * fine + 0.34 * n2) * mix(vec3(1.0), vec3(0.46, 0.5, 0.56), prints) * (1.0 + 0.45 * rims) * (1.0 - 0.14 * smoothstep(0.012, 0.11, mk.r)), lying * (0.95 - 0.2 * prints));
         ground = mix(ground, ground * vec3(0.5, 0.24, 0.17) + vec3(0.006, 0.0, 0.0), wet * 0.8);
         // rain stands in the hollows, and more where the ground has been churned up
         float pool = 0.0;
@@ -196,7 +205,7 @@ function makeTerrain(tex) {
           float low = texture2D(tNoise, tuv * 0.31 + 0.7).b * 0.62 + texture2D(tNoise, tuv * 0.083 + 0.2).r * 0.38 + wDirt * 0.05 + mk.r * 0.1;
           pool = smoothstep(0.635, 0.675, low) * uWet; ground *= mix(1.0 - 0.38 * uWet, 0.4, pool);
         }
-        diffuseColor.rgb *= ground;`)
+        diffuseColor.rgb *= ground * (1.0 - shaded(afar));`)
       .replace('#include <roughnessmap_fragment>', `
         float roughnessFactor = mix(mix(texture2D(tRough, tuv).r, texture2D(tRough, tuv * 0.8).b, wDry), texture2D(tRough, tuv * 0.7).g, wDirt);
         roughnessFactor = mix(clamp(roughnessFactor * 1.1, 0.76, 1.0), 0.62, max(lying * 0.7, wet * 0.6 * uWet));
@@ -288,6 +297,18 @@ function sunDirection(hdr) {
 const WIND = { value: 0 }, NOISE = { value: null }, BLADES = { value: 0 }; // (whether there are blades of grass about the camera, see blades.js)
 /** Where drifts of snow lie, from the three noises a place has (0.5 on the whole). */
 const DRIFT = 'float drifted(float snow, float n1, float n2, float fine) { float d = n1 * 0.42 + n2 * 0.36 + fine * 0.22, at = mix(0.68, 0.27, snow); return snow <= 0.0 ? 0.0 : smoothstep(at - 0.05, at + 0.07, d); }';
+/** Footprints in snow about a point on the field (metres): 1 in the bottom of one. often: how many there are. Each lies somewhere in a square of its own, on three grids laid over each other. */
+const PRINTS = `
+float printed(vec2 at, float often) {
+  float deep = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float turn = float(i) * 0.9 + 0.1, c = cos(turn), s = sin(turn); vec2 q = vec2(c * at.x - s * at.y, s * at.x + c * at.y) * (2.05 + 0.27 * float(i)) + float(i) * 13.7, cell = floor(q);
+    vec4 h = fract(sin(vec4(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(113.5, 271.9)), dot(cell, vec2(246.1, 124.6))) + float(i)) * 43758.5453); if (h.x > often) continue;
+    vec2 p = q - cell - 0.5 - (h.yz - 0.5) * 0.4; float a = (h.w - 0.5) * 1.1 - turn; p = vec2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y);
+    p.x += 0.35 * p.y * p.y * (h.w > 0.5 ? 1.0 : -1.0); deep = max(deep, (1.0 - smoothstep(0.5, 1.2, length(p * vec2(9.4 - 5.0 * p.y, 3.7)))) * (0.55 + 0.45 * h.y));
+  }
+  return deep;
+}`;
 
 function grassTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
@@ -353,7 +374,7 @@ function makeGrass(count, radius) {
       transformed *= 1.0 - 0.8 * smoothstep(0.34, 0.72, look.y) * smoothstep(6.0, 17.0, cameraPosition.y - wp.y); // (and from high up there is only the ground to see)
       #include <project_vertex>`);
     // Blades are lit as if they were the ground (straight up), whichever way a card faces.
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep, vTop, vCold; uniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), max(vCold * 0.85, uSnow * 0.45));\ndiffuseColor.rgb *= mix(0.95, 1.32, smoothstep(0.0, 0.55, vTop + vSteep * 0.4));' /* little light gets down to the roots */)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep, vTop, vCold; uniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), max(vCold * 0.85, uSnow * 0.8));\ndiffuseColor.rgb *= mix(0.95, 1.32, smoothstep(0.0, 0.55, vTop + vSteep * 0.4));' /* little light gets down to the roots */)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);')
       .replace('#include <fog_fragment>', 'auxOut.z = -auxOut.z;\n#include <fog_fragment>'); // (less than nothing: takes no part in the short shadows, see render/post.js)
   };

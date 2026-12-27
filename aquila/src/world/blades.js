@@ -2,6 +2,7 @@
 // screen, the cards of world.js take over. There is one patch of it, which goes along with the camera: a clump that falls out of it behind comes
 // back in ahead, always at a place where a clump would have stood (so nothing is seen to move), and finds its height and its growth in a map of the field.
 import * as THREE from 'three';
+import { SHADE, SHADED } from './shade.js';
 import { SNOW } from './bounce.js';
 
 const SPAN = 330, N = 440; // the map of the field: metres from edge to edge, and dots
@@ -31,10 +32,11 @@ export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, ti
     g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 3)); g.instanceCount = n;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, envMapIntensity: 0.55, side: THREE.DoubleSide }); mat.defines = { ...mat.defines, LEAFY: '1.0' };
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uWind: wind, uSnow: SNOW, tNoise: noise, tMarks: { value: marks.texture }, tField: { value: map }, uMid: mid, uTint: tint });
+      Object.assign(sh.uniforms, { uWind: wind, uSnow: SNOW, tNoise: noise, tMarks: { value: marks.texture }, tField: { value: map }, uMid: mid, uTint: tint }, SHADE);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
         attribute vec4 aRoot; attribute vec3 iAt; uniform float uWind, uSnow; uniform sampler2D tNoise, tMarks, tField; uniform vec2 uMid; uniform vec3 uTint; varying vec3 vTone; varying float vUp;
         ${drift}
+        ${SHADED}
         vec4 fieldAt(vec2 p) { vec2 q = clamp((p / ${SPAN.toFixed(1)} + 0.5) * ${N.toFixed(1)} - 0.5, 0.0, ${(N - 1.001).toFixed(3)}); ivec2 i = ivec2(q); vec2 f = fract(q);
           return mix(mix(texelFetch(tField, i, 0), texelFetch(tField, i + ivec2(1, 0), 0), f.x), mix(texelFetch(tField, i + ivec2(0, 1), 0), texelFetch(tField, i + ivec2(1, 1), 0), f.x), f.y); }`)
         .replace('#include <beginnormal_vertex>', `
@@ -59,7 +61,9 @@ export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, ti
           vec3 objectNormal = normalize(vec3(bend.x * 0.35, 1.0, bend.y * 0.35) + vec3(across.x, 0.0, across.y) * position.x * 0.35);
           vUp = t; float dry = clamp(here.z * 1.1 + (kind - 0.5) * 0.5 + uSnow * 0.8, 0.0, 1.0);
           vTone = mix(mix(vec3(0.115, 0.185, 0.035), vec3(0.17, 0.225, 0.055), kind), vec3(0.36, 0.29, 0.13), dry) * uTint * (0.72 + 0.5 * fract(kind * 17.0));
+          vTone = mix(vTone, dot(vTone, vec3(0.3, 0.55, 0.15)) * vec3(1.3, 1.02, 0.66), uSnow);
           vTone *= mix(vec3(1.0), vec3(0.86, 0.8, 0.78), smoothstep(16.0, 44.0, far));
+          vTone *= 1.0 - shaded(at) * (1.0 - 0.45 * t);
           if (head > 0.0 && t > 0.7) vTone = kind > 0.99 ? vec3(0.55, 0.05, 0.03) : kind > 0.98 ? vec3(0.75, 0.6, 0.08) : vec3(0.62, 0.6, 0.52);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = stand;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTone; varying float vUp;')

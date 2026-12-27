@@ -576,11 +576,13 @@ The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in
 
 The soldiers' bodies are MakeHuman's, which its authors gave to the public domain. `tools/build-body.mjs` shapes a fit man from
 it, lays him over the animation library's skeleton limb by limb and closes his fingers round a grip, and writes `src/assets/body.glb`;
-`tools/build-skin.mjs` makes his skin (`skin_col.jpg`) to match the neck of the head scan. Both read the npm package `ara3d-data`
+`tools/build-skin.mjs` makes his skin (`skin_col.jpg`) to match the neck of the head scan, and shades it by the lie of his muscles, which `tools/muscle.mjs` takes from the difference between a muscular body and a slack one; the shader reads the same shading as height, so bare chests catch the light. Both read the npm package `ara3d-data`
 1.4.0, unpacked in `assets-src/npm/ara/x/`, through `tools/makehuman.mjs`. The scan was taken with its eyes shut: `tools/build-head.mjs`
 presses the lids back and sets in an eyeball with lids round it, and `tools/eyes.mjs` paints the eye it wears. After changing the shape
 of the eye there, run `build-head`, `build-faces` and `build-textures`, all three. The folds in cloth are worked out in the shader
 (`src/soldier/material.js`), and the shade under a skirt or a cheek-guard is baked into each model as it is built (`shade` in `meshbuilder.js`).
+Men open their mouths to shout as they charge, strike and are hit (`mouth` in `src/battle/stage.js`): the head scan has a hollow behind its lips, and each vertex knows how far it goes with the
+jaw (`jawOf` in `src/soldier/parts.js`; beards go with it, moustaches do not). The shaders turn the jaw about its hinge (`JAW` in `material.js`). Men far off keep their mouths shut.
 
 The sheet of faces (`src/assets/faces_col.jpg`) is built by `npm run faces` from the head scan's
 texture and seven edits of it in `assets-src/faces/` (the files named in that script, 2048² each). The
@@ -616,6 +618,7 @@ a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or th
 - **Sun and shade.** The sun stands off to one side of the armies, never behind you or full in your face, and the sky picture is turned to match. Two shadow maps: a sharp one near, a
   coarse one out to 128 m. Clouds drift over and darken the ground under them. The sun's own disc is taken out of the sky picture before that is used as light from all round,
   or everything would be lit twice, the second time with no shadow.
+- **What men keep the light off** (`src/world/shade.js`): the ground and the grass are darker about the feet of each man and horse near the camera, whatever the weather, so nobody seems to hover under a grey sky or by night.
 - **Grass** (`src/world/blades.js`) is made of blades near the camera, in two rings that travel with it, trodden down where men have been; farther off it goes over to painted tufts.
 - **The country** (`src/world/country.js`) round the field is worked land with hedges and plots, wooded hills, and mountains painted into the sky.
 - **The men** each carry marks of their own, worked out in `material.js` from one number per man: faded or checked cloth, chipped shields, tarnished helmets, chest hair, war paint.
@@ -750,7 +753,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   and now and then join each other's sieges, but do not time their marches to the season. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.
 - Late in a long campaign the powers still sit on a few thousand silver each. They hire freely when they are rich, and still end with more than they can use.
-- Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead; and feet leave no prints in it.
+- Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead. Prints in it are scattered where feet have passed, thicker the more there were: they are not one man's steps, and a horse leaves the same ones.
   Trees keep their leaves in winter.
 - Holding a town is holding its land: ground cannot be taken without the town. The borders are the game's own, not a map of 280 BC, and some
   towns bear names from a later century. Heights on the campaign map are much exaggerated.
@@ -766,7 +769,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   shut their eyes when they are hit or killed, but the eyes do not move by themselves and faces keep one expression.
 - Skirts, crests, flags, manes and tails blow about by rule, from a man's speed and a light breeze (`LOOSE_CLOTH` in `material.js`): they do not touch
   anything, so a flag can pass through its pole. Trousers and sleeves do not swing. Hair is still made of flat locks.
-- On a bare-chested man the join between the scanned neck and the body shows at the throat from very close.
+- A bare-chested man's neck is a piece of plain skin laid from the scanned head to the shoulders (`addNeck` in `src/soldier/parts.js`); from very close its lower edge can be made out.
 - A spearman draws his sword only when his spear is gone, not because the sword would serve him better.
 - A man draws his sword with a proper motion, standing or on the run, unless he has to strike first; but a second
   javelin appears in the fist once the first has gone. The player puts his sword away before the javelin comes up.
@@ -783,7 +786,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   between that and the downloaded file by copying text; nothing carries itself over.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
-- Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and men do not leave footprints.
+- Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and only snow takes footprints.
 - A corner of the tunic can show through a shield held in the deepest crouch.
 
 See `CREDITS.md` for asset licences.

@@ -56,7 +56,8 @@ export function cardMaterial(maps, wind, { shadow = false, sheet = SHEET, cell =
         diffuseColor *= leaf;`)
       .replace('#include <normal_fragment_maps>', `
         vec3 tn = mix(textureLod(normalMap, cell(vPick.x), max(0.0, lod - 1.0)).xyz, textureLod(normalMap, cell(vPick.y), max(0.0, lod - 1.0)).xyz, vPick.z) * 2.0 - 1.0;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.54, 0.6), uSnow * smoothstep(-0.05, 0.6, tn.y) * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) * vec3(1.06, 0.92, 0.72), uSnow * 0.7); // (winter has had the green out of it)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.54, 0.6), uSnow * (0.1 + 0.75 * smoothstep(-0.05, 0.6, tn.y)));
         normal = normalize((viewMatrix * vec4(vRight * tn.x + vec3(0.0, tn.y, 0.0) + vToCam * tn.z + vec3(0.0, 0.55, 0.0), 0.0)).xyz);`)
       // sunlight comes through leaves, so the shaded side of a crown is never black
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.5, 0.52, 0.34) * 0.75 * uBounce;\n#include <opaque_fragment>');

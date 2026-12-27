@@ -88,8 +88,8 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   const covered = (bone, x, y) => (/^(thigh|calf|pelvis)/.test(bone) && y > hem && y < (def.bare ? 1.0 : 9))
     || (!rome && y < 0.12)
     || (def.bare ? /^spine/.test(bone) && y < 1.0 : (/^(spine_0[123]|pelvis|neck_01)$/.test(bone) || (/^(clavicle|upperarm)/.test(bone) && Math.abs(x) < sleeve - 0.035)));
-  addBody(mb, covered, { bowHand: def.bow, both: !!def.ownBow });
-  if (!opts.headless) addHead(mb, rig.head); // (the people of the career bring heads of their own)
+  addBody(mb, covered, { bowHand: def.bow, both: !!def.ownBow, bare: !!def.bare && !opts.headless });
+  if (!opts.headless) addHead(mb, rig.head, { bare: !!def.bare }); // (the people of the career bring heads of their own)
 
   if (rome) {
     // under mail only the ends of the tunic show; the rest is left out, or it pushes through when he moves
@@ -111,7 +111,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     if (def.armour === 'mail') { kit.mail(mb); kit.yoke(mb, { tile: 'mail', uv: [4, 2], under: 0.024 }); kit.scarf(mb); }
     else if (def.armour === 'tunic') { kit.tunicBody(mb); kit.yoke(mb, { tile: 'cloth', tint: TINT.cloth, under: 0.016, uv: [8, 3] }); kit.scarf(mb); kit.sleeves(mb, { from: 0.1, to: 0.36 }); kit.tunicSkirt(mb, { hem: 0.8, flare: 0.03, follow: 0.2 }); }
     else kit.torc(mb);
-    kit.belt(mb, { y: 1.03, over: def.armour === 'mail' ? 0.038 : def.armour === 'tunic' ? 0.03 : 0.022 });
+    kit.belt(mb, { y: 1.03, over: def.armour === 'mail' ? 0.038 : def.armour === 'tunic' ? 0.03 : 0.029, weights: def.bare ? 'pelvis' : undefined }); // (on a bare man it holds his trousers up, and goes with them)
     kit.shoes(mb);
     kit.scabbard(mb, { side: 1, length: def.sword === 'knife' ? kit.KNIFE : 0.8, sword: def.sword });
   }

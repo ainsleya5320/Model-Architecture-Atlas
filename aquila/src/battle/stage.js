@@ -17,6 +17,7 @@ import { Post } from '../render/post.js';
 import { FRONT } from '../world/rain.js';
 import { createWorld, heightAt, coverAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
+import { shadeGround } from '../world/shade.js';
 import { loadSoldierMaps, lidded, CLEAR } from '../soldier/material.js';
 import { FACES } from '../soldier/atlas.js';
 import { gapAt } from './rampart.js';
@@ -801,7 +802,17 @@ export async function createStage() {
       const every = 2.2 + 3.4 * own(a.id, 13), t = ((battle.time / every + own(a.id, 14)) % 1) * every, wink = Math.max(0, 1 - Math.abs(t - 0.09) / 0.09);
       return Math.max(wink, a.state === 'attack' ? 0.3 : 0);
     };
-    const show = (a, x, y, z, rowA, rowB, blend, stow) => { crowd.look = glance(a); crowd.lid = lid(a); const J = jolts.read(a), yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw + J.twist; if (!rider) { x += J.dx; z += J.dz; if (a.dead && !a.aloft && !battle.town) y += heightAt(x, z) - heightAt(x - J.dx, z - J.dz); } crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : J.roll, rider ? tilt.pitch : J.pitch); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch, hand.torch); if (hand.dropped && !skipping) fire.drop(a.x + Math.cos(a.yaw) * 0.4, a.y, a.z - Math.sin(a.yaw) * 0.4); };
+    /** How far his mouth is open: a shout as he strikes or charges, a cry when he is hurt, panting when he is spent, and slack in death. */
+    const mouth = (a) => {
+      const loud = own(a.id, 15); if (a.dead) return a.stateT < 0.7 ? 0.75 * Math.max(0, 1 - Math.max(0, a.stateT - 0.25) / 0.45) + 0.14 * loud : 0.14 + 0.28 * loud * (loud > 0.4);
+      if (a.state === 'hit' || a.state === 'stagger') return 0.45 + 0.5 * loud;
+      if (a.state === 'attack') return (loud > 0.2) * (0.5 + 0.5 * loud) * Math.min(1, a.stateT * 5);
+      const t = battle.time / (1.6 + 2.2 * own(a.id, 16)) + loud * 40, turn = own(a.id + Math.floor(t) * 3.1, 17), swell = Math.sin(Math.min(1, (t % 1) * 1.35) * Math.PI) ** 0.6;
+      if (a.speed > 2.9 && !a.routing) return turn < 0.75 ? (0.65 + 0.35 * loud) * swell : 0.12; // (running at them, most of them roar)
+      if (a.target && !a.routing && turn < 0.35) return (0.4 + 0.5 * loud) * swell;
+      return a.speed > 2.4 || a.routing ? 0.16 + 0.12 * Math.sin(battle.time * 7 + a.id) : 0;
+    };
+    const show = (a, x, y, z, rowA, rowB, blend, stow) => { crowd.look = glance(a); crowd.lid = lid(a); crowd.mouth = mouth(a); const J = jolts.read(a), yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw + J.twist; if (!rider) { x += J.dx; z += J.dz; if (a.dead && !a.aloft && !battle.town) y += heightAt(x, z) - heightAt(x - J.dx, z - J.dz); } crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : J.roll, rider ? tilt.pitch : J.pitch); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch, hand.torch); if (hand.dropped && !skipping) fire.drop(a.x + Math.cos(a.yaw) * 0.4, a.y, a.z - Math.sin(a.yaw) * 0.4); };
     const C = bake.clips, STANCES = { guard: ['ready', 'crouch', 'ready', '', 'crouch'], stand: ['ready', '', '', ''] };
     // foot who see horse coming at them set their shields and get down behind them (only to look at: what it is worth is in rideDown)
     ridden.clear();
@@ -891,15 +902,15 @@ export async function createStage() {
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
       const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const film = C[params.get('clip')]; let row = clipRow(/^archer|^slinger/.test(type) ? C.b_stand : C.stand, 0.5);
-      for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * (film ? 1.5 : 0.62); if (film) row = clipRow(film, (film.duration * f) / (FACES - 1)); /* (clip=name: one motion, from its beginning to its end) */ if (params.has('lids')) crowd.lid = f / (FACES - 1); crowd.add(type, x, heightAt(x, +lz), +lz, film ? Math.PI / 2 : Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
+      for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * (film ? 1.5 : 0.62); if (film) row = clipRow(film, (film.duration * f) / (FACES - 1)); /* (clip=name: one motion, from its beginning to its end) */ if (params.has('lids')) crowd.lid = f / (FACES - 1); if (params.has('mouths')) crowd.mouth = f / (FACES - 1); crowd.add(type, x, heightAt(x, +lz), +lz, film ? Math.PI / 2 : Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
     }
     crowd.end(); { const U = figure.userData.mesh.material.userData.uniforms, u = U.pace, go = Math.min(1, Math.abs(p.speed) / 9); U.uSeat.value = p.mounted && !p.dead ? 1 : 0; u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
-    marks.send(performance.now() / 1000);
+    marks.send(performance.now() / 1000); shadeGround(battle.agents, [p.horse], camera, onGround);
     figure.userData.mesh.material.userData.uniforms.wear.value.set(marks.dirt[p.id], marks.bloodOn(p.id));
     drawFire(mode === 'play' ? Math.min(dt, 0.1) : 0);
     if (mode === 'play') bluster.tick(battle, noise);
     drawDust(mode === 'play' ? Math.min(dt, 0.1) : 0);
-    figure.userData.mesh.material.userData.uniforms.faceIndex.value = lidded(FACE_OF[myFace] ?? 3, lid(p));
+    figure.userData.mesh.material.userData.uniforms.faceIndex.value = lidded(FACE_OF[myFace] ?? 3, lid(p), mouth(p));
     if (AUTO && params.get('pose')) { const [n, t = 0] = params.get('pose').split(','); view.held = [n, +t]; } // test: pose=x_thrust,0.2
     view.talk = talk ? talk.t : null; view.glad = joyT[p.id] > battle.time;
     { const A = battle.archer; view.slope = A?.drawing && A.at ? loft(A.at.d, A.at.y - p.y - (p.mounted ? 2.3 : 1.5), A.v || 50, 9.8).slope : 0; }

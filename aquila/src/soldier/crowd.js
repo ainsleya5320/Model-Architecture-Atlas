@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { buildSoldierGeometry } from './types.js';
-import { makeSoldierMaterial, STOWED, LOOSE_CLOTH, lidded } from './material.js';
+import { makeSoldierMaterial, STOWED, LOOSE_CLOTH, JAW, lidded } from './material.js';
 import { BREEZE } from '../world/bounce.js';
 
 const LOD_RATIO = [0.6, 0.255, 0.12];
@@ -11,7 +11,7 @@ export const LOD_BUDGET = [26, 110]; // how many soldiers may use the best and t
 const PACE = 9; // metres a second at which cloth streams straight out
 export const LOD_DIST = [10, 30]; // metres: best detail inside the first, lowest beyond the second
 
-const SKIN_PARS = LOOSE_CLOTH + `
+const SKIN_PARS = LOOSE_CLOTH + JAW + `
   uniform vec3 uBreeze;
   uniform highp sampler2D animTex;
   attribute vec4 skinIndex; attribute vec4 skinWeight;
@@ -79,7 +79,7 @@ function patchSkinning(mat, uniforms, far, depth = false) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + (far ? '#define CROWD_FAR\n' : '') + (depth ? '#define CROWD_DEPTH\n' : '') + SKIN_PARS)
       .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat(); vec3 facing = vec3(0.0);\n' : '') + '#include <begin_vertex>\n{ ' + (depth ? 'faceAbout(transformed, facing);' : 'transformed = turned;') + ' float worn = ' + STOWED('floor(iAnim.w * 0.25)') + '; ' + (depth ? '' : 'wasAt = vec4(crowdWas(turned).xyz * worn, 1.0); ') + 'transformed = (crowdM * vec4(transformed, 1.0)).xyz * worn;\n' + ('float lw = looseOf(held); if (lw > 0.01) { vec3 blown = looseTo(lw, vec3(sin(iPosYaw.w), 0.0, cos(iPosYaw.w)), uBreeze, floor(iWear.x * 0.5) / 63.0, iPosYaw.x * 0.7 + iPosYaw.z * 0.9, capeOf(held)); transformed += blown; ' + (depth ? '' : 'wasAt.xyz += blown; ') + '} }'));
-    if (!depth) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 crowdM = crowdMat(); vec3 turned = position; faceAbout(turned, objectNormal);\nobjectNormal = normalize(mat3(crowdM) * objectNormal);');
+    if (!depth) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 crowdM = crowdMat(); vec3 turned = position; ' + (far ? '' : 'openMouth(turned, objectNormal, iTintSkin.w, tintMask.y); ') + 'faceAbout(turned, objectNormal);\nobjectNormal = normalize(mat3(crowdM) * objectNormal);');
   };
   const key = mat.customProgramCacheKey?.() ?? mat.type;
   mat.customProgramCacheKey = () => key + ':crowd' + (far ? 'F' : 'N');
@@ -111,7 +111,7 @@ export class Crowd {
     this.sets = {};
     this.camPos = new THREE.Vector3();
     this.queue = []; this.n = 0;
-    this.who = -1; this.turn = 0; this.past = new Float32Array(4096 * 7); this.seen = new Int32Array(4096).fill(-9); this.pace = new Float32Array(4096); this.look = 0; this.lid = 0; this.dt = 0; // place and pose of each man and horse a frame ago
+    this.who = -1; this.turn = 0; this.past = new Float32Array(4096 * 7); this.seen = new Int32Array(4096).fill(-9); this.pace = new Float32Array(4096); this.look = 0; this.lid = 0; this.mouth = 0; this.dt = 0; // place and pose of each man and horse a frame ago
     const depthNear = patchSkinning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.uniforms, false, true);
     const depthFar = patchSkinning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.uniforms, true, true);
     const matNear = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, false);
@@ -151,14 +151,14 @@ export class Crowd {
     this.n = 0; this.turn++; this.who = -1;
   }
 
-  /** Queues one soldier for this frame. Set `who` first to a number of his own (0 to 4095), by which he is known from one frame to the next. tint: { cloth, accent, skin } as [r,g,b] linear, and face: which of the faces (0 if left out). Set `look` first to turn his head, in radians to his left, and `lid` to close his eyes (0 to 1): they last for the one call. stow: what he has put away. */
+  /** Queues one soldier for this frame. Set `who` first to a number of his own (0 to 4095), by which he is known from one frame to the next. tint: { cloth, accent, skin } as [r,g,b] linear, and face: which of the faces (0 if left out). Set `look` first to turn his head, in radians to his left, `lid` to close his eyes (0 to 1) and `mouth` to open it: they last for the one call. stow: what he has put away. */
   add(type, x, y, z, yaw, rowA, rowB, blend, scale, tint, stow = 0, dirt = 0, blood = 0, roll = 0, pitch = 0) {
     const dx = x - this.camPos.x, dz = z - this.camPos.z, d2 = dx * dx + dz * dz;
     if (d2 < 0.8 && Math.abs(y + 1 - this.camPos.y) < 1.6 && scale > 0.6) return; // a man the camera is standing inside would only block the view
     const i = this.n++;
     if (i >= this.queue.length) this.queue.push({});
     const q = this.queue[i];
-    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who; q.look = this.look; q.lid = this.lid; this.look = this.lid = 0;
+    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who; q.look = this.look; q.lid = this.lid; q.mouth = this.mouth; this.look = this.lid = this.mouth = 0;
   }
 
   /** Sorts the queue by distance and hands out detail levels: a budget for each level as well as a range. */
@@ -188,7 +188,7 @@ export class Crowd {
       a.cloth.array[o] = t.cloth[0]; a.cloth.array[o + 1] = t.cloth[1]; a.cloth.array[o + 2] = t.cloth[2];
       a.accent.array[o] = t.accent[0]; a.accent.array[o + 1] = t.accent[1]; a.accent.array[o + 2] = t.accent[2];
       o = i * 4;
-      a.skin.array[o] = t.skin[0]; a.skin.array[o + 1] = t.skin[1]; a.skin.array[o + 2] = t.skin[2]; a.skin.array[o + 3] = li < 2 && q.lid > 0 ? lidded(t.face || 0, q.lid) : t.face || 0;
+      a.skin.array[o] = t.skin[0]; a.skin.array[o + 1] = t.skin[1]; a.skin.array[o + 2] = t.skin[2]; a.skin.array[o + 3] = li < 2 && (q.lid > 0 || q.mouth > 0) ? lidded(t.face || 0, q.lid, q.mouth) : t.face || 0;
       tris += set.tris[li];
     }
     for (const q of list) if (q.who >= 0) { const h = q.who * 7, P = this.past; P[h] = q.x; P[h + 1] = q.y; P[h + 2] = q.z; P[h + 3] = q.yaw; P[h + 4] = q.rowA; P[h + 5] = q.rowB; P[h + 6] = q.blend; this.seen[q.who] = this.turn; }

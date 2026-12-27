@@ -99,7 +99,7 @@ export function trousers(mb, { tint = TINT.cloth, tile = 'plaid', ease = 0.014 }
     const even = (t, th) => (leg(t - 0.04, th) + leg(t, th) + leg(t + 0.04, th)) / 3;
     loft(mb, {
       origin, axis: UP, ref: FRONT, t0: 0.9, t1: 0.14, rows: 18, segs: 18, tile, tint, uv: [2.4, 4.5], uvOffset: [s * 0.37, 0],
-      radius: (t, th) => even(t, th) + ease + 0.012 * Math.sin(clamp((t - 0.14) / 0.76, 0, 1) * Math.PI) + 0.004 * Math.sin(th * 4 + t * 34),
+      radius: (t, th) => lerp(even(t, th) + ease + 0.012 * Math.sin(clamp((t - 0.14) / 0.76, 0, 1) * Math.PI) + 0.004 * Math.sin(th * 4 + t * 34), even(t, th) - 0.02, smooth(t, 0.83, 0.91)), // (its top goes up inside the seat)
       weights: (p, t) => { const hip = 0.5 * smooth(t, 0.78, 0.9); if (!hip) return soft(p); return [...soft(p).slice(0, 3).map(([b, w]) => [b, w * (1 - hip)]), [B.pelvis, hip]]; },
     });
   }
@@ -288,11 +288,11 @@ export function cuirass(mb, gilt = null) {
 }
 
 /** Belt, optionally with the legionary's studded apron straps. */
-export function belt(mb, { y = 1.02, apron = false, width = 0.05, over = 0.043 } = {}) {
+export function belt(mb, { y = 1.02, apron = false, width = 0.05, over = 0.043, weights } = {}) {
   const { torso, hips } = ctx(mb);
   const B = mb.rig.boneIndex;
   const r = (t, th) => Math.max(torso(y, th), hips(y, th)) + over;
-  loft(mb, { origin: ZERO, axis: UP, ref: FRONT, t0: y + width / 2, t1: y - width / 2, rows: 1, segs: 28, tile: 'leather', uv: [3, 0.3], radius: r, weights: nearest(mb, torso) });
+  loft(mb, { origin: ZERO, axis: UP, ref: FRONT, t0: y + width / 2, t1: y - width / 2, rows: 1, segs: 28, tile: 'leather', uv: [3, 0.3], radius: r, weights: weights || nearest(mb, torso) });
   // buckle plate
   addProp(mb, new THREE.BoxGeometry(0.05, 0.042, 0.008), place([0, y, r(y, 0) + 0.003]), 'pelvis', 'bronze', { uvScale: [0.3, 0.3] });
   if (apron) {
@@ -440,9 +440,9 @@ export function helmet(mb, { style = 'imperial', tile = 'steel', crest = null, c
 
 /** Neck ring of twisted bronze with ball terminals at the throat. */
 export function torc(mb) {
-  const ring = new THREE.TorusGeometry(0.09, 0.011, 7, 24, TAU * 0.9).rotateZ(Math.PI / 2 + TAU * 0.05).rotateX(Math.PI / 2 + 0.3).scale(0.95, 1, 1.05);
-  addProp(mb, ring, place([0, 1.508, -0.022]), 'neck_01', 'bronze', { uvScale: [3, 0.3] });
-  for (const sx of [1, -1]) addProp(mb, new THREE.SphereGeometry(0.017, 8, 6), place([sx * 0.027, 1.48, 0.068]), 'neck_01', 'bronze', { uvScale: [0.2, 0.2] });
+  const ring = new THREE.TorusGeometry(0.09, 0.011, 7, 24, TAU * 0.9).rotateZ(Math.PI / 2 + TAU * 0.05).rotateX(Math.PI / 2 + 0.3).scale(0.98, 1, 0.98);
+  addProp(mb, ring, place([0, 1.512, 0.002]), 'neck_01', 'bronze', { uvScale: [3, 0.3] });
+  for (const sx of [1, -1]) addProp(mb, new THREE.SphereGeometry(0.017, 8, 6), place([sx * 0.027, 1.486, 0.086]), 'neck_01', 'bronze', { uvScale: [0.2, 0.2] });
 }
 
 /**

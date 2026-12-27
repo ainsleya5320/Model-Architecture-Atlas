@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { readHead, lineAt } from '../career/hair.js';
 import { headMetrics } from './kit.js';
+import { jawOf } from './parts.js';
 
 const TAU = Math.PI * 2, V3 = THREE.Vector3, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t, ease = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** A lock's number and the place across it share one coordinate, below nought, where no tile of the atlas lies: `v` runs from its root (0) to its tip (1). */
@@ -115,14 +116,15 @@ export function hair(mb, { cut = 'crop', color = [0.3, 0.2, 0.12], seed = 1, lon
 export function beard(mb, { color = [0.3, 0.2, 0.12], length = 0.02, seed = 3 } = {}) {
   const H = headOf(mb), E = H.eye[1], N = Math.round(120 + length * 1500); let r = seed * 6007 + 5; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, S = face(mb), p = new V3(), q = new V3(), o = new V3(), d = new V3();
   const span = (a) => [mix(E - 0.068, E - 0.0136, ease(0.3, 1.4, a)), mix(E - 0.121, E - 0.074, ease(0.35, 1.6, a))]; // how high and how low it grows, by bearing
-  { const base = mb.count, R = 6, G = 22; for (let k = 0; k <= R; k++) for (let i = 0; i <= G; i++) { const th = mix(-1.66, 1.66, i / G), [hi, lo] = span(Math.abs(th)), t = k / R, y = mix(hi + 0.007, lo, t), rim = k === 0 || i === 0 || i === G; S(th, y, rim ? 0.0004 : 0.0022 + length * 0.12 * Math.sin(t * 3), p); o.set(Math.sin(th), 0.2 - 0.5 * t, Math.cos(th)).normalize(); mb.vertex(p, o, lockUV(229, (i / G) * 24, rim ? 1 : k === 1 ? 0.45 : 0.3), hold(mb, y), undefined, color.map((c) => c * 0.86)); }
+  { const base = mb.count, R = 6, G = 22; for (let k = 0; k <= R; k++) for (let i = 0; i <= G; i++) { const th = mix(-1.66, 1.66, i / G), [hi, lo] = span(Math.abs(th)), t = k / R, y = mix(hi + 0.007, lo, t), rim = k === 0 || i === 0 || i === G; S(th, y, rim ? 0.0004 : 0.0022 + length * 0.12 * Math.sin(t * 3), p); mb.jaw = jawOf(p.x, p.y, p.z, 1); o.set(Math.sin(th), 0.2 - 0.5 * t, Math.cos(th)).normalize(); mb.vertex(p, o, lockUV(229, (i / G) * 24, rim ? 1 : k === 1 ? 0.45 : 0.3), hold(mb, y), undefined, color.map((c) => c * 0.86)); }
     for (let k = 0; k < R; k++) for (let i = 0; i < G; i++) { const a = base + k * (G + 1) + i; mb.quad(a, a + G + 1, a + G + 2, a + 1); } }
   for (let i = 0; i < N; i++) {
     const th = mix(-1.62, 1.62, (i * 0.754877666 + 0.3) % 1), a = Math.abs(th), [top, low] = span(a), y = mix(low, top, (i * 0.569840291 + 0.7) % 1);
     const L = (0.012 + length * mix(0.5, 1.25, ease(0.9, 0.1, a))) * mix(0.7, 1.3, rnd()), path = [], out = []; S(th, y, 0.0004, p); o.set(Math.sin(th), -0.15, Math.cos(th)).normalize(); d.set(Math.sin(th) * 0.35, -1, Math.cos(th) * 0.35).normalize();
     for (let k = 0; k <= 2; k++) { const t = k / 2; q.copy(p).addScaledVector(d, L * t).addScaledVector(o, (0.003 + length * 0.12) * Math.sin(t * 2.4)); q.x += (rnd() - 0.5) * 0.004 * t; path.push(q.clone()); out.push(o.clone()); }
-    const tone = mix(0.85, 1.12, rnd()); lay(mb, 230 + (i % 200), path, out, mix(0.006, 0.0095, rnd()), color.map((c) => c * tone), { flat: 0.3, from: 0.18, root: 0.3 });
+    const tone = mix(0.85, 1.12, rnd()); mb.jaw = jawOf(p.x, p.y, p.z, 1); /* (a lock goes with its root) */ lay(mb, 230 + (i % 200), path, out, mix(0.006, 0.0095, rnd()), color.map((c) => c * tone), { flat: 0.3, from: 0.18, root: 0.3 });
   }
+  mb.jaw = 0;
 }
 
 /** A moustache: locks from under the nose out along the lip and down past the corners of the mouth. */

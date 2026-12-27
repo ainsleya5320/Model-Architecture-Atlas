@@ -15,6 +15,7 @@ export class MeshBuilder {
     this.wash = null; // a colour laid over the metal of what is added next (gilding, silver)
     this.loose = 0; this.sway = []; // how freely what is added next swings: 0 for what is fast to him, 1 for the end of a flag (see LOOSE_CLOTH in material.js)
     this.hold = 0; // what the vertices added next belong to: see HELD
+    this.jaw = 0; // how far what is added next goes with his jaw: 0 for none of the way, 1 for his chin (see jawOf in parts.js)
   }
   get count() { return this.pos.length / 3; }
   /** bones: [[boneIndex, weight], ...] (max 4) */
@@ -26,7 +27,7 @@ export class MeshBuilder {
     let sum = 0;
     for (let k = 0; k < 4; k++) sum += bones[k]?.[1] ?? 0;
     for (let k = 0; k < 4; k++) { this.si.push(bones[k]?.[0] ?? 0); this.sw.push((bones[k]?.[1] ?? 0) / (sum || 1)); }
-    this.tint.push(tint[0], tint[1], tint[2]); this.held.push(this.hold); this.sway.push(this.loose);
+    this.tint.push(tint[0], this.jaw ? -this.jaw : tint[1], tint[2]); /* (nothing on the jaw takes the second colour, so its place is free) */ this.held.push(this.hold); this.sway.push(this.loose);
     this.col.push(color[0] ** 2.2, color[1] ** 2.2, color[2] ** 2.2); // given as sRGB, stored linear
     return i;
   }

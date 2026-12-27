@@ -116,10 +116,17 @@ float lids(inout vec3 col, float c) {
   float lash = (1.0 - smoothstep(0.6, 2.2, abs(y - rim))) * smoothstep(0.1, 0.5, c);
   col = mix(mix(col, skin, on), vec3(0.035, 0.02, 0.014), lash * 0.8); return on;
 }`;
-/** The number of a face with its lids so far down (0 to 1), as the shader wants it. */
 /** Between the camera (which every man knows) and `at`, whoever stands in the way is seen through. at.w: how far; tick: a number that changes with each frame, if frames are added up. */
 export const CLEAR = { at: { value: new THREE.Vector4(0, 0, 0, 0) }, tick: { value: 0 } };
-export const lidded = (face, lid) => face + 0.9 * Math.max(0, Math.min(1, lid));
+/** The number of a face with its lids so far down and its mouth so far open (each 0 to 1), as the shader wants it. */
+export const lidded = (face, lid, mouth = 0) => face + 0.9 * Math.max(0, Math.min(1, lid)) + 16 * Math.round(15 * Math.max(0, Math.min(1, mouth)));
+/** Drops his jaw. face: his face's number, as above; how far each point goes with the jaw is kept, below nought, where the second colour would be (see jawOf in parts.js). */
+export const JAW = `
+void openMouth(inout vec3 p, inout vec3 n, float face, float with1) {
+  if (with1 >= 0.0 || face < 16.0) return;
+  float a = floor(face / 16.0) / 15.0 * -0.34 * with1, c = cos(a), s = sin(a); vec2 q = p.yz - vec2(1.668, 0.018);
+  p.yz = vec2(c * q.x - s * q.y, c * q.y + s * q.x) + vec2(1.668, 0.018); n.yz = vec2(c * n.y - s * n.z, c * n.z + s * n.y); p.x *= 1.0 - 0.16 * a;
+}`;
 
 // Hair (see locks.js). A lock is parted into strands that end one by one, so that it has no edge of its own; a man's hair is his own shade of what his
 // kind has, some of it grey; and it is lit along its length: a pale gleam near the root and a broader one of its own colour farther down.
@@ -172,23 +179,23 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 tintMask;
-        ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held; uniform float pace, uSeat; uniform vec3 uBreeze;' + LOOSE_CLOTH}
+        ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held; uniform float pace, uSeat; uniform vec3 uBreeze;' + LOOSE_CLOTH + JAW}
         varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying float vOwn;
         uniform mat4 uNowVP, uWasVP; varying vec3 vNowAt, vWasAt; vec4 wasAt;${instanced ? ' uniform vec4 uClear; varying float vFade;' : ''}
         ${instanced ? '' : 'uniform highp sampler2D wasBones; mat4 wasBone(float i) { int w = textureSize(wasBones, 0).x, j = int(i) * 4, x = j % w, y = j / w; return mat4(texelFetch(wasBones, ivec2(x, y), 0), texelFetch(wasBones, ivec2(x + 1, y), 0), texelFetch(wasBones, ivec2(x + 2, y), 0), texelFetch(wasBones, ivec2(x + 3, y), 0)); }'}
         ${hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : ''}
         ${instanced ? '' : 'uniform vec2 wear;'}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, tintMask.y) * mix(vec3(1.0), ${instanced ? 'iTintSkin.rgb' : 'tintSkin'}, tintMask.z);
+        vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, max(0.0, tintMask.y)) * mix(vec3(1.0), ${instanced ? 'iTintSkin.rgb' : 'tintSkin'}, tintMask.z);
         ${hide ? 'vHide = tintMask.z; vMark = iTintSkin.w; vHideC = iTintSkin.rgb; vManeC = iTintAccent;' : ''}
         vOwn = ${instanced ? 'fract(dot(iTintCloth, vec3(91.7, 37.1, 53.3)) + dot(iTintSkin.rgb, vec3(17.3, 71.9, 29.7)) + floor(mod(iAnim.w, 4.0) * 400.0 + 0.5) * 0.618)' : '0.31'};
         ${instanced ? 'vFade = 0.0; if (uClear.w > 0.0) { vec3 line = uClear.xyz - cameraPosition, man = iPosYaw.xyz + vec3(0.0, 1.2, 0.0) - cameraPosition; float t = dot(man, line) / dot(line, line); vFade = uClear.w * (1.0 - smoothstep(0.5, 1.0, length(man - line * t))) * (1.0 - smoothstep(0.7, 0.9, t)) * step(-0.35, t); }' : ''}
         vRest = position; vWear = vec3(${instanced ? 'mod(iWear.xy, 2.0)' : 'wear'}, step(9.5, held));
-        float faceLid = ${instanced ? 'iTintSkin.w' : 'faceIndex'}, faceN = floor(faceLid + 0.001), faceRow = floor(faceN / 4.0 + 0.01);
+        float faceLid = mod(${instanced ? 'iTintSkin.w' : 'faceIndex'}, 16.0), faceN = floor(faceLid + 0.001), faceRow = floor(faceN / 4.0 + 0.01);
         vFace = uv.x > -0.5 && uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0 + max(0.0, faceLid - faceN) / 0.9) : vec3(0.5, 0.5, 0.0);
         vSkin = vec3(uv.x - 2.0, uv.y, 1.0); if (uv.x > 1.5) vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('skin', 0.5, 0.5).map((x) => x.toFixed(5))}); else vSkin = vec3(0.5, 0.5, 0.0); // the body has a picture of its own
         if (uv.x < -0.5) { float lock = floor(uv.x / 32.0); vSkin = vec3(uv.x - lock * 32.0 - 0.5, uv.y, lock); vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('hair', 0.5, 0.5).map((x) => x.toFixed(5))}); } // hair: across the lock, along it, and which lock it is (see locks.js)`);
-    if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `transformed *= ${STOWED('stow')}; if (held > 9.5 && uSeat > 0.0) { float lies = max(0.0, 1.05 - transformed.y) * uSeat; transformed.y += lies * 0.88 - max(0.0, abs(transformed.x) - 0.07) * 1.15 * smoothstep(0.0, 0.14, lies); transformed.z -= lies * 0.9; } // (in the saddle his cloak lies back over the horse)
+    if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 turned = vec3(0.0); openMouth(transformed, turned, faceIndex, tintMask.y); }').replace('#include <project_vertex>', `transformed *= ${STOWED('stow')}; if (held > 9.5 && uSeat > 0.0) { float lies = max(0.0, 1.05 - transformed.y) * uSeat; transformed.y += lies * 0.88 - max(0.0, abs(transformed.x) - 0.07) * 1.15 * smoothstep(0.0, 0.14, lies); transformed.z -= lies * 0.9; } // (in the saddle his cloak lies back over the horse)
       vec3 blown = looseTo(looseOf(held), vec3(0.0, 0.0, 1.0), vec3(0.0, -0.3, uBreeze.z), pace, 1.0, capeOf(held)); transformed += blown;
       #ifdef USE_SKINNING
       { vec4 at = bindMatrix * vec4(position, 1.0); wasAt = vec4((wasBone(skinIndex.x) * at * skinWeight.x + wasBone(skinIndex.y) * at * skinWeight.y + wasBone(skinIndex.z) * at * skinWeight.z + wasBone(skinIndex.w) * at * skinWeight.w).xyz + blown, 1.0); }
@@ -234,6 +241,15 @@ ${hide ? '' : LIVED_IN}
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), 0.7) * vec3(1.12, 1.0, 0.86) * (0.5 + 1.15 * ring + 1.5 * glint + 0.2 * row);
         } else if (steel) diffuseColor.rgb *= vec3(1.12, 1.0, 0.84);
       }`);
+    // bare skin rises over his muscles and sinks between them: his picture is darker in the hollows (see tools/build-skin.mjs), and serves for a map of heights too
+    if (!hide) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec2 sx = dFdx(vSkin.xy), sy = dFdy(vSkin.xy); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); float reach = max(length(sx), length(sy)) * 2048.0;
+        if (vSkin.z > 0.5 && reach < 40.0) {
+          float lod = max(3.7, log2(reach) + 0.5), e = exp2(lod) / 2048.0; const vec3 L = vec3(0.2, 0.6, 0.2);
+          vec2 g = vec2(dot(textureLod(skinMap, vSkin.xy + vec2(e, 0.0), lod).rgb - textureLod(skinMap, vSkin.xy - vec2(e, 0.0), lod).rgb, L), dot(textureLod(skinMap, vSkin.xy + vec2(0.0, e), lod).rgb - textureLod(skinMap, vSkin.xy - vec2(0.0, e), lod).rgb, L)) / (2.0 * e);
+          vec3 across = cross(dy, normal), down = cross(normal, dx); float det = dot(dx, across); vec2 slope = vec2(dot(g, sx), dot(g, sy)) * 0.1 * smoothstep(40.0, 12.0, reach);
+          normal = normalize(abs(det) * normal - sign(det) * (slope.x * across + slope.y * down));
+        } }`);
     // cloth hangs in folds: long ones where it falls, short ones where it is gathered at the belt. Worked out from the place on the man
     if (!hide) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec2 tile = floor(vMapUv * 4.0); float cloth = vSkin.z > 0.5 || vFace.z > 0.5 ? 0.0 : (tile.x > 2.5 && tile.y > 2.5) ? 1.0 : (tile.x == 1.0 && tile.y == 0.0) ? 0.9 : (tile.x == 1.0 && tile.y == 1.0) ? 0.8 : 0.0;
@@ -258,6 +274,7 @@ ${hide ? '' : LIVED_IN}
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       float up = normalize((vec4(normal, 0.0) * viewMatrix).xyz).y;
       outgoingLight += diffuseColor.rgb * (1.0 - metalnessFactor * 0.8) * mix(vec3(0.62, 0.58, 0.44), vec3(0.34, 0.4, 0.5), up * 0.5 + 0.5) * 0.85 * uBounce;
+      if (vFace.z > 0.5) { float in1 = 1.0 - smoothstep(0.17, 0.75, vColor.r); outgoingLight = mix(outgoingLight, outgoingLight.r * vec3(0.3, 0.09, 0.08), in1); } // the inside of his mouth: dark, red and dull
       #include <opaque_fragment>
       auxOut.xy = (vNowAt.xy / vNowAt.z - vWasAt.xy / vWasAt.z) * 0.5 * uMoving; auxOut.w = 1.0;`);
     mat.userData.shader = sh;

@@ -1,5 +1,6 @@
 // Where each page and scene is set: the place, its light, where the players stand, and where the camera is.
 import { CLIENTS } from './people.js';
+import { seatAt } from './seats.js';
 
 /** What each of them wears when nothing is said about it. */
 export const WEAR = {
@@ -46,7 +47,10 @@ export const BACK = {
   dining: { at: VILLA, light: 'night', hero: { at: [12.0, -17.2], turn: 1.0 }, who: { at: [13.2, -17.1], turn: -0.9 }, extra: [{ id: 'old1', dress: 'toga', at: [13.4, 0.16, -20.0], turn: 0, clip: 'Sitting_Talking_Loop' }, { id: 'woman1', dress: 'stola', at: [14.6, 0.16, -20.0], turn: -0.2, clip: 'Sitting_Idle_Loop' }], scene: { eye: [11.8, 1.7, -14.75], at: [13.2, 0.9, -18.6], fov: 50 }, page: { eye: [11.4, 1.7, -14.8], at: [13.4, 1.3, -18.6], fov: 52 } },
   baths: { at: VILLA, light: 'night', hero: { at: [11.6, -25.6], turn: 0.5, dress: 'robe' }, who: { at: [12.2, -24.2], turn: -2.4, dress: 'robe' }, scene: { eye: [11.2, 1.7, -22.4], at: [12.9, 0.95, -27], fov: 48 }, page: { eye: [11, 1.7, -22.3], at: [13, 1.3, -27], fov: 50 } },
   study: { at: VILLA, light: 'night', hero: { at: [0.3, 0.05, -9.62], turn: 0.1, clip: 'Sitting_Talking_Loop' }, who: { at: [-1.3, -8.5], turn: 1.8 }, scene: { eye: [1.3, 1.6, -5.9], at: [-0.3, 0.85, -9.3], fov: 42 }, page: { eye: [1.3, 1.6, -5.8], at: [-0.2, 1.2, -9.2], fov: 46 } },
+  desk: { at: VILLA, light: 'night', none: true, who: { at: [0.3, 0.05, -9.62], turn: 0.1, clip: 'Sitting_Talking_Loop' }, scene: { eye: [1.15, 1.6, -6.3], at: [0.2, 0.72, -9.4], fov: 38 }, page: { eye: [1.3, 1.6, -5.8], at: [-0.2, 1.2, -9.2], fov: 46 } },
   camp: { at: CAMP, light: 'night', hero: { at: [-0.75, -3.1], turn: 0.55 }, who: { at: [0.75, -3.2], turn: -0.5 }, scene: { eye: [1.1, 1.65, 1.5], at: [0, 0.95, -4], fov: 40 }, page: { eye: [0.9, 1.65, 2], at: [0, 1.4, -4], fov: 46 } },
+  campfire: { at: ['camp', { hearth: true }, 'camp fire'], light: 'night', hero: { ...seatAt(0), clip: 'Sitting_Idle_Loop' }, who: { ...seatAt(1), clip: 'Sitting_Talking_Loop' }, scene: { eye: [0.7, 1.75, 7.4], at: [0.1, 0.62, 2.4], fov: 40 }, page: { eye: [0.5, 1.7, 7.6], at: [0.1, 1.0, 2.2], fov: 40 } },
+  hearth: { at: VILLA, more: { hearth: true }, light: 'night', hero: { ...seatAt(0, true), clip: 'Sitting_Idle_Loop' }, who: { ...seatAt(1, true), clip: 'Sitting_Talking_Loop' }, scene: { eye: [0.15, 1.78, -12.5], at: [0, 0.5, -16.2], fov: 48 }, page: { eye: [0.1, 1.72, -12.6], at: [0, 0.85, -16.2], fov: 50 } },
   river: { at: ['river', {}, 'river'], light: 'dawn', hero: { at: [0.5, 0.14, 5], turn: 2.8 }, who: { at: [-0.9, 0.14, 5.6], turn: 1.9 }, scene: { eye: [2.8, 1.9, 9.6], at: [-0.4, 1.0, 2], fov: 44 }, page: { eye: [2.6, 1.9, 9.8], at: [-0.2, 1.4, 2], fov: 46 } },
   sea: { at: ['sea', {}, 'sea'], light: 'dusk', hero: { at: [0.3, 0.6], turn: 0.7, dress: 'toga' }, who: { at: [-0.9, 1.4], turn: 1.6 }, scene: { eye: [1.7, 1.9, 5.6], at: [-0.4, 0.95, -1], fov: 46 }, page: { eye: [1.6, 1.9, 5.8], at: [-0.2, 1.4, -1], fov: 48 } },
   arena: { at: ['arena', {}, 'arena'], light: 'noon', none: true, extra: [{ id: 'dagomar', dress: { armour: 'hoplite' }, at: [-0.4, -0.6], turn: 1.4, clip: 'Punch_Cross' }, { id: 'man1', dress: { armour: 'legionary' }, at: [0.9, -0.5], turn: -1.6, clip: 'Idle_Loop' }], scene: { eye: [4.6, 2.6, 6.8], at: [0, 0.8, -1.6], fov: 46 }, page: { eye: [4.6, 2.4, 6.8], at: [0, 1.5, -2], fov: 48 } },

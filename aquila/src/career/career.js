@@ -15,6 +15,8 @@ import { caseFor } from './courts.js';
 import { reigning } from './reign.js';
 import { nameThem } from './heir.js';
 import * as E from './enemy.js';
+import * as Fi from './fire.js';
+import * as Mg from './marriage.js';
 import { consuls } from './fasti.js';
 export const leanTo = I.leanTo;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -155,18 +157,24 @@ export function lead(state) {
     u = free[0]; if (!u) return null;
     u.gen = c.gen;
   } else c.gen = u.gen;
-  c.gen.cmd = Math.max(c.gen.cmd, stars(state));
+  c.gen.cmd = Math.max(c.gen.cmd, stars(state)); muster(state);
   return u;
+}
+/** What those about him are worth to the army he leads: nerve for the foot, and weight for the horse. */
+export function muster(state) {
+  const c = state.career, by = (id) => { const m = mate(c, id); return m && !m.leads && !m.hurt ? (m.sworn ? 2 : 1) : 0; }, staff = { foot: [0, 4, 7][by('ferox')], horse: [0, 0.15, 0.3][by('varenus')] };
+  if (c.gen) if (staff.foot || staff.horse) c.gen.staff = staff; else delete c.gen.staff;
+  return staff;
 }
 /** One of his friends takes a command, riding with a unit of the player's (unitId), or comes back to his side (unitId null). */
 export function sendMate(state, id, unitId) {
   const m = mate(state.career, id), C = COMPANIONS[id]; if (!m || !C.commands) return false;
   const units = R.unitsOfFaction(state, PLAYER), now = units.find((u) => u.gen?.mate === id);
   if (now) { m.gen = now.gen; delete now.gen; }
-  if (unitId === null) { m.leads = false; return true; }
+  if (unitId === null) { m.leads = false; muster(state); return true; }
   const u = units.find((x) => x.id === unitId); if (!u || u.gen) return false;
   u.gen = m.gen || { name: C.name, mate: id, cmd: C.commands, wins: 0, born: state.turn - 4 * 34, traits: [], rec: { won: 0, lost: 0, towns: 0 }, deeds: [], fought: state.turn };
-  m.leads = true; return true;
+  u.gen.cmd = Math.max(u.gen.cmd, C.commands + (m.sworn ? 1 : 0)); m.leads = true; muster(state); return true;
 }
 function newTask(state) {
   const c = state.career, p = c.post; if (!p || c.split) return;
@@ -223,7 +231,7 @@ export function endPost(state, quiet = false) {
 export const daysOf = (c) => 3 + (has(c, 'hermes') ? 1 : 0);
 const room = (c, k) => !!c.rooms[k];
 /** His eloquence as it tells on the day: a library helps. */
-export const tongue = (c) => c.voice + (room(c, 'library') ? 1 : 0);
+export const tongue = (c) => c.voice + (room(c, 'library') ? 1 : 0) + (mate(c, 'hermes')?.sworn ? 1 : 0);
 /** The great men who are alive and in play. */
 export const living = (c) => Object.keys(CAST).filter((id) => !c.people[id].dead);
 const asks = (c) => (c.held.includes('consul') ? 'consul' : 'legate');
@@ -264,11 +272,17 @@ export const ACTS = {
   seek: { name: 'Ask for a command', pic: 'senate', where: 'rome', text: 'Between offices, a man can still be useful on a frontier. A man who has been consul may ask for a great one.',
     no: (s) => { const c = s.career; return c.elect ? 'You have been elected. You cannot leave now.' : c.race ? 'Not while you are a candidate.' : c.post ? 'You are in office.' : c.suit ? 'Not with a trial over your head.' : c.phase !== 'rise' ? 'You need not ask anybody.' : !theatresFor(s, asks(c)).length ? 'Nothing is open.' : c.auct < (asks(c) === 'consul' ? 30 : 8) ? `You need ${asks(c) === 'consul' ? 30 : 8} auctoritas to be listened to.` : null; },
     run(s) { s.career.queue.push({ id: 'province', x: { kind: asks(s.career) } }); return 'The Senate finds, on reflection, that it can spare you.'; } },
+  evening: { name: 'An evening with your own people', pic: 'hearth', where: 'rome', text: 'A fire in the garden, and nobody there who wants a vote. They have things to say, some of them, if you were ever to sit down.',
+    no: (s) => noneBy(s), run(s) { s.career.queue.push({ id: 'hearth' }); return 'You have a fire lit in the garden.'; } },
+  fire: { name: 'Sit at the fire', pic: 'campfire', where: 'province', text: 'With your own people, after the last rounds. They have things to say, some of them, if you were ever to sit down.',
+    no: (s) => noneBy(s), run(s) { s.career.queue.push({ id: 'hearth' }); return 'You go and sit down.'; } },
   friend: { name: 'Find a good man', pic: 'street', where: 'rome', cost: () => 60, text: 'You need people about you who are yours, not merely Rome’s.',
     no: (s) => (s.career.retinue.length >= RETINUE_MOST ? 'You have as many as you can keep.' : !Object.keys(COMPANIONS).some((id) => !has(s.career, id) && !s.career.flags['gone_' + id]) ? 'There is no one left worth finding.' : null),
     run(s) { const c = s.career, open = Object.keys(COMPANIONS).filter((id) => !has(c, id) && !c.flags['gone_' + id] && (id !== 'labeo' || c.rank >= 2)); if (!open.length || rand(s) < 0.25) return 'You buy a great many drinks for a great many liars.'; const id = pick(s, open); c.queue.push({ id: 'join', x: { who: id } }); return `Someone gives you a name: ${COMPANIONS[id].name}.`; } },
   home: { name: 'Spend some days at home', pic: 'atrium', where: 'rome', text: 'There is a house attached to all this ambition, and people in it.',
-    run(s) { const c = s.career; if (c.wife) fx(s, { wife: 10, auct: room(c, 'garden') && rand(s) < 0.4 ? 1 : 0 }); if (c.wife && !c.flags.expecting && c.children.length < 3 && c.wife.love > 35 && rand(s) < 0.45) { c.flags.expecting = true; c.due.push({ id: 'birth', turn: s.turn + 3 }); return `${c.wife.name} has something to tell you. She has chosen a moment when you cannot leave for a meeting.`; } return c.wife ? 'You read, eat, and hear what your household actually thinks of you.' : 'You sit in your father’s chair. It is still too big, or it is the chair.'; } },
+    run(s) { const c = s.career; if (c.wife) fx(s, { wife: 10, auct: room(c, 'garden') && rand(s) < 0.4 ? 1 : 0 }); if (c.wife && !c.flags.expecting && c.children.filter((k) => !k.dead).length < 3 && c.wife.love > 35 && rand(s) < 0.45) { c.flags.expecting = true; c.due.push({ id: 'birth', turn: s.turn + 3 }); return `${c.wife.name} has something to tell you. She has chosen a moment when you cannot leave for a meeting.`; } return c.wife ? Mg.together(s) : 'You sit in your father’s chair. It is still too big, or it is the chair.'; } },
+  write: { name: 'Write home', pic: 'desk', where: 'province', text: 'To your wife, who hears about you from everybody else.', no: (s) => (!s.career.wife ? 'There is nobody there but your mother, and she does not approve of letters.' : s.career.last.write === s.turn ? 'The courier has only just gone.' : null),
+    run(s) { const c = s.career; c.last.write = s.turn; fx(s, { wife: c.wife.love < 25 ? 7 : 10 }); return Mg.writes(s); } },
   letters: { name: 'Write to Rome', pic: 'camp', where: 'province', ask: 'person', text: 'A man who is not talked about in Rome is not anywhere.',
     run(s, id) { fx(s, { rel: { [id]: 7 + Math.round(rand(s) * 5) } }); return `Six pages to ${CAST[id].call}, warm, frank and drafted twice.`; } },
   report: { name: 'Publish your dispatches', pic: 'camp', where: 'province', text: 'In the third person. It sounds more truthful, and one can say so much more about him.', no: (s) => (s.turn - (s.career.last.report ?? -9) < 3 ? 'The last ones are still being read.' : null),
@@ -280,6 +294,7 @@ export const ACTS = {
   fair: { name: 'Hear the provincials', pic: 'tribunal', where: 'province', text: 'Sit in judgment, and do it honestly. They will not know what to make of it.',
     run(s) { const c = s.career, matter = G.governing(c) ? G.nextMatter(s) : null; if (matter) { c.queue.push({ id: matter }); for (const i of R.townsOf(s, PLAYER)) s.towns[i].unrest = Math.max(-10, s.towns[i].unrest - 3); return pick(s, ['There are forty people waiting, and one of them has been pushed to the front.', 'You have a chair put out where everyone can see it. By the time that you sit down there is a queue.', 'Most of it is goats. One matter, however, is not.']); } for (const i of c.post?.towns || []) if (s.towns[i].owner === PLAYER) s.towns[i].unrest = Math.max(-10, s.towns[i].unrest - 8); const k = c.post?.where === 'sicily' ? 'sicily' : c.post?.where === 'macedonia' || c.post?.where === 'east' ? 'greeks' : null; fx(s, { auct: 1 }); if (k && rand(s) < 0.6 && addClient(c, k)) return `They look for the trick for three days, and cannot find one. ${CLIENTS.find((x) => x.kind === k).name} ask to be under your protection.`; return 'You find against a tax farmer. He is so surprised that he pays.'; } },
 };
+const noneBy = (s) => { const l = Fi.about(s.career); return !l.length ? (s.career.retinue.length ? 'They are all away, with commands of their own.' : 'You have no people of your own yet.') : l.every((m) => m.sat === s.turn) ? 'You have sat up with all of them this season.' : null; };
 export const GAMES = {
   small: { name: 'A day of beast fights', cost: 180, pop: 5, told: 'Bears, mostly, and one that had plainly been somebody’s pet. The crowd enjoys itself.' },
   fine: { name: 'Three days with gladiators', cost: 450, pop: 12, told: 'Sixty pairs in silvered armour. You give the last man his freedom with your own hand, and they shout your name until dark.' },
@@ -318,9 +333,10 @@ export function favour(state, n, yes) {
 /** What his house, his clients and his people bring in and cost him each season. */
 export function purseFlow(c) {
   const rows = [['Rents and farms', 45 + 15 * c.rank + (c.flags.rents || 0)]]; if (c.named?.gen === -1) rows.push(['Careful housekeeping', 25]);
+  const own = Mg.earns(c); if (own) rows.push([`${c.wife.name}, and the accounts`, own]);
   const cl = c.clients.reduce((s, x) => s + (x.bond > 30 ? clientOf(x).gives.purse || 0 : 0), 0); if (cl) rows.push(['Your clients', cl]);
   const w = c.retinue.reduce((s, m) => s + COMPANIONS[m.id].wage, 0); if (w) rows.push(['Your people', -w]);
-  rows.push(['The household', -(12 + 6 * Object.keys(c.rooms).length + 5 * c.children.length + 6 * c.rank)]);
+  rows.push(['The household', -(12 + 6 * Object.keys(c.rooms).length + 5 * c.children.filter((k) => !k.dead).length + 6 * c.rank)]);
   const i = Math.round(owes(c) * 0.03); if (i) rows.push(['Interest', -i]);
   return { rows, net: rows.reduce((s, r) => s + r[1], 0) };
 }
@@ -424,7 +440,9 @@ export function afterBattle(state, ctx, res, you) {
   if (you?.slain) { leanTo(state, { mercy: you.slain > 2 ? -2 : -1 }); fx(state, { auct: -1 - (you.slain > 2 ? 1 : 0), love: you.slain > 2 ? 1 : 0 }); if (you.slain > 2) record(state, `Kills ${you.slain} men at ${where} who had put down their swords.`, 'bad'); }
   if (you?.fell) c.hurt = state.turn;
   for (const m of c.retinue) if (COMPANIONS[m.id].fights && !m.leads && you) { m.battles++; const k = you.mates?.[m.id]; if (k) { m.kills += k.kills || 0; if (k.fell) { if (rand(state) < 0.3) (c.slain ??= []).push(m.id); else m.hurt = 2; } else m.loyal = clamp(m.loyal + 1, 0, 100); } }
-  bury(state);
+  // his surgeon goes over the field when it is quiet
+  const doctor = mate(c, 'philon'); if (doctor && !doctor.leads && lost > 4) { let back = Math.round(lost * (doctor.sworn ? 1 / 3 : 1 / 5)), n = 0; const live = new Set(R.unitsOfFaction(state, PLAYER)); for (const u of (attacking ? ctx.att : ctx.def).filter((x) => live.has(x) && !x.merc)) { const k = Math.min(back - n, Math.max(0, UNITS[u.kind].men - u.men)); u.men += k; n += k; if (n >= back) break; } if (n) chip('men back on their feet', n); }
+  bury(state); muster(state);
   return { chips: chips() };
 }
 export function trophy(state, kind, name, text, foe = -1) { state.career.trophies.push({ kind, name, text, foe, turn: state.turn }); if (state.career.trophies.length > 24) state.career.trophies.splice(state.career.trophies.findIndex((t) => t.kind !== 'triumph' && t.kind !== 'crown'), 1); }
@@ -442,7 +460,7 @@ export function cross(state) {
   R.declareWar(state, PLAYER, REPUBLIC, { chain: false });
   for (const u of R.unitsOfFaction(state, PLAYER)) if (!u.gen && !u.merc && rand(state) * 100 > 45 + c.love * 0.8) u.goes = true; else out.stayed++;
   for (const holder of [...state.towns.filter((t) => t.owner === PLAYER), ...state.armies.filter((a) => a.f === PLAYER)]) { const n = holder.units.length; holder.units = holder.units.filter((u) => !u.goes); out.left += n - holder.units.length; }
-  for (const m of c.retinue.slice()) if (m.loyal < 50 || (m.id === 'labeo' && m.loyal < 75)) { sendMate(state, m.id, null); c.retinue = c.retinue.filter((x) => x !== m); c.flags['gone_' + m.id] = true; out.went.push(m.id); }
+  for (const m of c.retinue.slice()) if (!m.sworn && (m.loyal < 50 || (m.id === 'labeo' && m.loyal < 75))) { sendMate(state, m.id, null); c.retinue = c.retinue.filter((x) => x !== m); c.flags['gone_' + m.id] = true; out.went.push(m.id); }
   // the towns of Italy and the provinces look to their own interest
   for (const i of R.townsOf(state, REPUBLIC)) if (i !== ROMA && !state.towns[i].siege && NEIGHBOURS[i].some((n) => state.towns[n.to].owner === PLAYER) && rand(state) * 100 < c.pop * 0.55 + (c.flags.italians ? 25 : 0) - 8) { R.handOver(state, REPUBLIC, PLAYER, [i], false); out.came.push(i); }
   const foe = c.people.felix.dead || c.people.felix.rel > 55 ? 'corvinus' : 'felix'; c.flags.foe = foe;
@@ -482,8 +500,8 @@ export function season(state, pickScene) {
   if (c.unhorsed) { c.unhorsed = false; if (c.phase !== 'over') c.queue.push({ id: 'escape' }); }
   bury(state);
   if (c.place === 'province') { lead(state); if (has(c, 'bostar')) for (const a of [...state.armies.filter((x) => x.f === PLAYER), ...state.towns.filter((t) => t.owner === PLAYER)]) if (a.units.some((u) => u.gen?.me)) for (const u of a.units) u.mp = Math.min(speedOf(u.kind) + 1, u.mp + 1); }
-  if (has(c, 'philon')) for (const u of R.unitsOfFaction(state, PLAYER)) if (!u.merc && u.men < UNITS[u.kind].men) u.men = Math.min(UNITS[u.kind].men, u.men + 2);
-  if (has(c, 'sabinus')) for (const t of state.towns) if (t.siege?.by === PLAYER && t.siege.work > 0) t.siege.work++;
+  if (has(c, 'sabinus')) state.towns.forEach((t, i) => { if (t.siege?.by === PLAYER && t.siege.turns > 0) for (let k = mate(c, 'sabinus').sworn ? 2 : 1; k > 0; k--) R.hurryWorks(state, i); });
+  Fi.enlist(state);
   // popularity fades faster than silver; auctoritas hardly at all
   if (c.pop > 30 && rand(state) < 0.5) c.pop--; if (s === 0 && c.rooms.garden) c.auct = clamp(c.auct + 1, 0, 100);
   checkTask(state); raid(state, record);
@@ -504,7 +522,7 @@ export function season(state, pickScene) {
   const w = warEnds(state); if (w === 'won') { submit(state); c.queue.push({ id: 'victory' }); } else if (w === 'lost') c.queue.push({ id: 'ruin' });
   else if (c.phase === 'war') { const long = state.turn - (c.warFrom ??= state.turn); if (long >= 20 && (long - 20) % 8 === 0) c.queue.push({ id: 'weary' }); }
   for (const d of c.due.filter((x) => x.turn <= state.turn)) c.queue.push({ id: d.id, x: d.x }); c.due = c.due.filter((x) => x.turn > state.turn);
-  G.reckon(state); M.turn(state); reigning(state); if (s === 0) consuls(state); I.turn(state); E.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
+  G.reckon(state); M.turn(state); reigning(state); if (s === 0) consuls(state); I.turn(state); E.turn(state); Fi.turn(state); Mg.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
   if (pickScene && c.queue.length < 2) { const id = pickScene(state); if (id) c.queue.push(id); }
 }
 const pickFavour = (state) => ({ ...pick(state, FAVOURS) });

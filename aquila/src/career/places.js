@@ -2,6 +2,7 @@
 // Each returns a Site with its lamps, water, trees, crowd and statues, and SHOTS says where a camera and the players may stand.
 import * as THREE from 'three';
 import { Site } from './site.js';
+import { HEARTH } from './seats.js';
 import { villa } from './villa.js';
 import { rng } from './paint.js';
 import { furnish } from './pieces.js';
@@ -89,12 +90,12 @@ function curia({ empty = false } = {}) {
   S.crowd = spots.length ? { kinds: SENATORS.map((k, i) => (i === 3 ? k : { ...k, clip: 'Sitting_Idle_Loop', close: 0 })), spots, tints: TOGAS } : null; return S;
 }
 /** A legion's camp after dark: his tent, the standards, fires going away down the lines. */
-function camp({ men = true } = {}) {
+function camp({ men = true, hearth = false } = {}) {
   const S = new Site(), r = rng(13); S.floor('turf:dirt:#b8a486', -70, -70, 70, 70);
   const tent = (x, z, w, d, h, ry = 0, tone = '#b59a6a', open = 0) => { const c = Math.cos(ry), s = Math.sin(ry), at = (a, y, b) => [x + a * c + b * s, y, z - a * s + b * c], m = 'cloth:' + tone, wall = h * 0.42; for (const e of [-1, 1]) { const P = [at(e * w / 2, wall, d / 2), at(e * w / 2, wall, -d / 2), at(0, h, -d / 2), at(0, h, d / 2)]; S.slope(m, ...(e > 0 ? P : [P[1], P[0], P[3], P[2]]), 0.03); const Q = [at(e * w / 2 * 1.04, 0, d / 2), at(e * w / 2 * 1.04, 0, -d / 2), at(e * w / 2, wall, -d / 2), at(e * w / 2, wall, d / 2)]; S.slope(m, ...(e > 0 ? Q : [Q[1], Q[0], Q[3], Q[2]]), 0.03); } const g = (b, k) => { const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); if (k) { sh.lineTo(-k, 0); sh.lineTo(-k * 0.35, h * 0.72); sh.lineTo(k * 0.35, h * 0.72); sh.lineTo(k, 0); } sh.lineTo(w / 2, 0); sh.lineTo(w / 2, wall); sh.lineTo(0, h); sh.lineTo(-w / 2, wall); const p = at(0, 0, b); S.put(m, new THREE.ShapeGeometry(sh), p[0], 0, p[2], ry); }; g(d / 2, open); g(-d / 2, 0); for (const b of [d / 2, -d / 2]) { const p = at(0, 0, b); S.put(WOOD, new THREE.CylinderGeometry(0.05, 0.05, h + 0.2, 8), p[0], h / 2, p[2]); } if (!ry) S.solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2); };
   // his own, open at the front, lit from within
   tent(0, -7, 7.4, 7, 4.2, 0, '#a78654', 1.7); S.slope('cloth:#7a1f1a', [3.74, 1.7, -3.46], [3.74, 1.7, -3.9], [0, 4.24, -3.9], [0, 4.24, -3.46], 0.03); S.slope('cloth:#7a1f1a', [-3.74, 1.7, -3.9], [-3.74, 1.7, -3.46], [0, 4.24, -3.46], [0, 4.24, -3.9], 0.03); S.floor('cloth:#5e2a22', -3.4, -10.3, 3.4, -3.6, 0.04); S.table(0.6, -7.6, { w: 1.7, d: 1.0, h: 0.78, round: false, top: WOOD, leg: WOOD }); S.box('flat:#cdb98f', 0.6, 0.79, -7.6, 1.2, 0.01, 0.75, 0.05); for (const [a, b] of [[0.2, -7.4], [0.9, -7.9], [1.0, -7.4]]) S.box('flat:#8a2f20', a, 0.8, b, 0.06, 0.05, 0.06); S.curule(0.6, -8.7, Math.PI / 2, 0, 0.5); S.chest(-2.6, -9.2, 0.1, 1.1); S.candelabrum(-1.5, -9.4, 0, 1.6, 7); S.candelabrum(2.7, -9.0, 0, 1.6, 6); S.box(WOOD, -2.7, 0.3, -6.6, 0.95, 0.1, 2.1); S.box('cloth:#6b5a3a', -2.7, 0.4, -6.6, 0.9, 0.14, 2.05);
-  S.solids = S.solids.filter((q) => !(q[0] === -3.7)); S.brazier(-3.1, -1.6, 0, 16); S.brazier(3.1, -1.6, 0, 16);
+  S.solids = S.solids.filter((q) => !(q[0] === -3.7)); if (hearth) S.hearth(HEARTH.at[0], HEARTH.at[1], { seats: HEARTH.seats }); S.brazier(-3.1, -1.6, 0, hearth ? 5 : 16); S.brazier(3.1, -1.6, 0, hearth ? 5 : 16);
   // the standards
   for (const [x, z, k] of [[-4.6, -2.6, 0], [-5.3, -2.8, 1], [4.6, -2.6, 2]]) { S.put(WOOD, new THREE.CylinderGeometry(0.022, 0.026, 3, 8), x, 1.5, z); const G = 'metal:#b98a34:0.3'; if (k === 0) { S.put(G, new THREE.SphereGeometry(0.09, 12, 10).scale(0.9, 1.5, 0.9), x, 3.2, z); for (const e of [-1, 1]) for (let i = 0; i < 6; i++) S.box(G, x + e * (0.12 + i * 0.045), 3.12 + i * 0.045, z, 0.05, 0.34 - i * 0.02, 0.02); S.box(G, x, 2.98, z, 0.3, 0.06, 0.1); } else if (k === 2) { S.box(WOOD, x, 2.8, z, 0.72, 0.04, 0.04); S.curtain('#7a1f1a', x - 0.32, z + 0.02, x + 0.32, z + 0.02, 2.79, 0.75, { full: 0.4 }); S.put(G, new THREE.ConeGeometry(0.05, 0.24, 8), x, 3.1, z); } else for (let i = 0; i < 4; i++) S.put(i & 1 ? G : 'metal:#a9a9a4:0.35', new THREE.CylinderGeometry(0.11, 0.11, 0.03, 20).rotateX(Math.PI / 2), x, 1.7 + i * 0.27, z); }
   // the lines

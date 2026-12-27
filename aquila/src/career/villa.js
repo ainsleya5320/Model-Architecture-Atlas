@@ -1,6 +1,7 @@
 // His house: a hall about a pool, a study, a garden court, and the rooms he adds as he can afford them. +z is the street.
 import * as THREE from 'three';
 import { Site } from './site.js';
+import { HEARTH } from './seats.js';
 
 const TAU = Math.PI * 2, GOLD = 'metal:#b98a34:0.3', BRONZE = 'metal:#7a5a2c', IRON = 'metal:#6d6c6a:0.45', WOOD = 'wood:#4a2f1c:0.5';
 /** Something he brought home. kinds as in career.js. */
@@ -21,7 +22,7 @@ export function trophy(S, kind, x, z, ry = 0, y = 0) {
 export const ANCESTORS = [[-5.62, 1.72, -0.9], [-5.62, 1.72, -0.3], [-5.62, 1.72, 0.3], [-5.62, 1.72, 0.9]];
 
 /** has: which of the rooms he has built; trophies: what he has won; statue: whether his own likeness stands in the garden. */
-export function villa({ has = {}, trophies = [], rich = 0 } = {}) {
+export function villa({ has = {}, trophies = [], rich = 0, hearth = false } = {}) {
   const S = new Site(), poor = !rich, F = (k) => (poor ? 'plaster:#cdbf9f:0.7' : 'fresco:' + k), H = 5.2, FL = poor ? 'mosaic:wave' : 'mosaic:plain', MAR = 'marble:#d8cfbb';
   // ---------- the hall ----------
   S.floor(FL, -6, -6, 6, 6);
@@ -47,6 +48,7 @@ export function villa({ has = {}, trophies = [], rich = 0 } = {}) {
   if (has.guard) { for (const z of [7.2, 9.4]) { S.box(WOOD, 5.3, 0.35, z, 1.7, 0.08, 0.8); S.box('cloth:#6b5a40', 5.3, 0.43, z, 1.65, 0.1, 0.76); for (const a of [-0.8, 0.8]) S.box(WOOD, 5.3 + a, 0, z, 0.08, 0.35, 0.7); S.solid(4.4, z - 0.45, 6.2, z + 0.45); } S.box(WOOD, 2.6, 1.5, 10.1, 1.8, 0.06, 0.12); for (let k = 0; k < 6; k++) S.put(k & 1 ? IRON : WOOD, new THREE.CylinderGeometry(0.02, 0.035, 0.95, 7), 1.9 + k * 0.28, 1.1, 10.12, 0, 1, 0.1); S.flame(3.8, 1.7, 6.3, 0.03, 4); S.table(3.3, 8.6, { w: 0.7, d: 0.7, round: false, h: 0.7, top: WOOD, leg: WOOD }); } else { S.amphora(5.6, 9.8); S.amphora(5.2, 9.9); S.amphora(5.7, 9.3); S.chest(2.2, 9.8, 0, 0.8); S.flame(3.8, 1.9, 6.3, 0.025, 2); }
   // ---------- the study, open to the hall and to the court ----------
   S.floor(poor ? 'mosaic:wave' : 'opus', -3.2, -11.2, 3.2, -6); S.wall(-3.2, -11.2, -3.2, -6.2, { h: 4.6, a: F('black'), b: F('ochre') }); S.wall(3.2, -11.2, 3.2, -6.2, { h: 4.6, a: F('ochre'), b: F('black') }); S.box('coffer', 0, 4.6, -8.6, 6.8, 0.12, 5.4); S.room(-3.2, -11.2, 3.2, -6, 0.2, 4.6, 1.0);
+  S.lathe(BRONZE, 0.66, 0.8, -8.82, [[0.05, 0], [0.045, 0.012], [0.014, 0.03], [0.014, 0.13], [0.05, 0.15], [0.062, 0.175], [0.03, 0.185], [0, 0.185]], 16); S.flame(0.66, 1.0, -8.82, 0.03, 3.2);
   S.table(0, -8.9, { w: 1.7, d: 0.8, h: 0.8, round: false, top: 'marble:#8f3f34:0.3', leg: BRONZE }); S.curule(0, -9.8, Math.PI / 2, 0, 0.5); for (const [a, b, r] of [[-0.5, -8.8, 0.4], [-0.36, -8.95, -0.2], [0.5, -9.0, 0.1]]) S.put('flat:#cdb98f', new THREE.CylinderGeometry(0.028, 0.028, 0.32, 8).rotateZ(Math.PI / 2), a, 0.83, b, r); S.box('flat:#3a2a1c', 0.1, 0.8, -8.85, 0.3, 0.02, 0.2, 0.2); S.lathe(BRONZE, 0.68, 0.8, -8.75, [[0.05, 0], [0.04, 0.02], [0.05, 0.07], [0.03, 0.08]], 12); S.candelabrum(-2.7, -10.6); S.candelabrum(2.7, -6.8, 0, 1.45, 2.4);
   for (const k of [-1, 1]) { S.curtain(poor ? '#6a5a3e' : '#6e1b1b', k * 2.25, -6.0, k * 1.5, -6.0, 4.1, 3.9, { full: 1.5 }); S.curtain(poor ? '#6a5a3e' : '#6e1b1b', k * 3.0, -11.2, k * 2.2, -11.2, 4.1, 3.9, { full: 1.5 }); }
   // the passage beside it
@@ -65,7 +67,7 @@ export function villa({ has = {}, trophies = [], rich = 0 } = {}) {
   for (const [a, b, c, d] of [[-cx, c0, cx, c0], [-cx, c1, cx, c1], [-cx, c0, -cx, c1], [cx, c0, cx, c1]]) S.beam(a, b, c, d, { y: C, h: 0.42, d: 0.42, surf: MAR, band: poor ? null : 'flat:#7a2a1c:0.7' });
   const e = 0.35, lo = C + 0.42, hi = W + 0.55; S.slope('tiles', [-cx + e, lo, c1 - e], [cx - e, lo, c1 - e], [gx, hi, z1 + 0.2], [-gx, hi, z1 + 0.2]); S.slope('tiles', [cx - e, lo, c0 + e], [-cx + e, lo, c0 + e], [-gx, hi, z0 - 0.2], [gx, hi, z0 - 0.2]); S.slope('tiles', [cx - e, lo, c1 - e], [cx - e, lo, c0 + e], [gx + 0.2, hi, z0 - 0.2], [gx + 0.2, hi, z1 + 0.2]); S.slope('tiles', [-cx + e, lo, c0 + e], [-cx + e, lo, c1 - e], [-gx - 0.2, hi, z1 + 0.2], [-gx - 0.2, hi, z0 - 0.2]);
   for (const [a, b, c, d] of [[-gx, z0, gx, c0], [-gx, c1, gx, z1], [-gx, c0, -cx, c1], [cx, c0, gx, c1]]) S.room(a, b, c, d, 0.5, C + 0.6, 0.9);
-  S.brazier(-8.6, -12.6); S.brazier(8.6, -29.4);
+  S.brazier(-8.6, -12.6); S.brazier(8.6, -29.4); if (hearth) S.hearth(HEARTH.home[0], HEARTH.home[1], { y: -0.06, seats: HEARTH.seats, bench: true });
   if (has.garden) {
     S.water.push({ x: 0, y: 0.18, z: -21, w: 3.2, d: 6.4 }); for (const [x, z, w, d] of [[0, -17.6, 3.9, 0.36], [0, -24.4, 3.9, 0.36], [-1.78, -21, 0.36, 6.5], [1.78, -21, 0.36, 6.5]]) S.box(MAR, x, -0.05, z, w, 0.36, d); S.solid(-1.95, -24.6, 1.95, -17.4); S.box('mosaic:fish', 0, -0.06, -21, 3.3, 0.04, 6.4);
     for (const k of [-1, 1]) { for (const [a, b] of [[-26.8, -22.2], [-19.8, -15.2]]) { S.hedge(k * 2.9, a, k * 2.9, b); S.hedge(k * 5.8, a, k * 5.8, b); S.hedge(k * 2.9, a, k * 5.8, a); S.hedge(k * 2.9, b, k * 5.8, b); for (let q = 0; q < 26; q++) { const x = k * (3.4 + ((q * 7.3) % 2)), z = a + 0.6 + ((q * 3.77) % (b - a - 1.2)); S.put(['flat:#b5483a', 'flat:#d9c8a8', 'flat:#8a4a7a'][q % 3], new THREE.IcosahedronGeometry(0.055, 0), x, 0.3 + (q % 4) * 0.05, z); S.put('hedge:#55713a', new THREE.IcosahedronGeometry(0.17, 1).scale(1, 0.8, 1), x, 0.13, z); } S.put('hedge', new THREE.IcosahedronGeometry(0.42, 3), k * 2.9, 0.86, a); S.put('hedge', new THREE.IcosahedronGeometry(0.42, 3), k * 2.9, 0.86, b); } }

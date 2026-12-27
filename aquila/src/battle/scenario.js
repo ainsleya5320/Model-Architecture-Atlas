@@ -29,7 +29,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     const group = (g) => side.units.filter((u) => (STATS[u.type].mounted ? 'horse' : STATS[u.type].bow ? 'bows' : 'foot') === g);
     const add = (u, n, cols, x, z, extra, wake) => {
       const unit = b.addUnit({ team, name: u.name, type: u.type, count: n, cols, x: x * right, z, facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
-      unit.wake = wake; unit.baseMorale += 3 * Math.min(2, u.honours || 0) + (u.nerve || 0);
+      unit.wake = wake; unit.baseMorale += 3 * Math.min(2, u.honours || 0) + (u.nerve || 0); if (u.dash) unit.dash = u.dash;
       if (u.leader && team === TEAM.GAUL) b.crown(u.leader, unit);
     };
     /** Draws a row of units up side by side, centred on x = 0. Returns its width. */

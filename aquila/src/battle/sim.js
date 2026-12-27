@@ -491,7 +491,7 @@ export class Battle {
     const p = this.player, R = this.rampart, home = R && this.home === TEAM.ROME, foot = !!R, kind = (m) => (foot ? { dagomar: 'noble', bostar: 'auxiliary', varenus: 'legionary' }[m.id] || 'centurion' : m.id === 'bostar' ? 'lighthorse' : 'cavalry');
     const x = home ? 4 : p.x, z = home ? this.town.front - (R.inside + 9) : p.z - 0.8, u = this.addUnit({ team: TEAM.ROME, name: 'Your companions', type: foot ? 'centurion' : 'cavalry', count: 0, cols: Math.max(2, Math.min(4, list.length)), x, z, facing: p.yaw, spacing: foot ? 1.4 : 2.4, rankSpacing: foot ? 1.5 : 3.4, order: home ? 'hold' : 'follow' });
     u.mates = true; u.group = 'mates'; u.start = u.alive = list.length; if (home) { u.garrison = true; u.auto = true; }
-    list.forEach((m, i) => { const a = this.spawn(kind(m), TEAM.ROME, 0, 0, p.yaw, 1 + 0.08 * (m.skill || 1)), s = this.slotPos(u, i); a.unit = u; a.slot = i; a.mate = m.id; a.name = m.name; a.jx = a.jz = 0; a.hp = a.maxHp = Math.round(a.maxHp * 1.6); a.x = s.x; a.z = s.z; u.agents.push(a); });
+    list.forEach((m, i) => { const a = this.spawn(kind(m), TEAM.ROME, 0, 0, p.yaw, 1 + 0.08 * (m.skill || 1)), s = this.slotPos(u, i); a.unit = u; a.slot = i; a.mate = m.id; a.name = m.name; a.sworn = !!m.guard; a.jx = a.jz = 0; a.hp = a.maxHp = Math.round(a.maxHp * 1.6); a.x = s.x; a.z = s.z; u.agents.push(a); });
     return u;
   }
   /** What the companions do from moment to moment: stay by him, and take on whatever threatens him. */
@@ -1741,6 +1741,7 @@ export class Battle {
     if (a.sword) dmg *= SPEAR.side; else if (a.st.spear && !a.bearer && a.kind !== 'bash') { if (b.mounted) dmg *= SPEAR.horse; else if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < SPEAR.close ** 2) dmg *= SPEAR.cramped; }
     if (b.routing) dmg *= 1.4;
     if (this.ground) dmg *= (1 + GROUND.blow * above) * (1 - GROUND.splash * this.ground.wet(a));
+    if (a.mounted && a.unit?.dash) dmg *= 1 + a.unit.dash; // (horse with somebody very good at the head of them)
     if (b.climb > 0 && !b.span && !b.isPlayer) dmg *= TUNE.ladderHurt; else if (a.climb > 0 && !a.span && !a.isPlayer) dmg *= TUNE.ladderBlow; // the man above has the best of it
     if (b.champion) dmg *= b.champion.hurt; else if (a.champion) dmg *= a.champion.deals;
     if (a.isPlayer) dmg *= 2.6 * (a.lance ? this.lance.prod(b) : a.worth.dmg); // the player's blows are worth two or three of anyone else's
@@ -1757,7 +1758,15 @@ export class Battle {
     }
   }
 
+  /** A sworn bodyguard close enough to do it takes the blow that would have finished the player: once in a battle, and never in a duel. */
+  spared(p, by) {
+    if (this.guarded || this.duel.on) return false; const g = this.agents.find((a) => a.sworn && !a.dead && !a.gone && a.state !== 'stagger' && (a.x - p.x) ** 2 + (a.z - p.z) ** 2 < 14 * 14); if (!g) return false;
+    this.guarded = true; p.hp = p.maxHp * 0.4; p.stamina = Math.max(p.stamina, 60); p.bumped = this.time; g.hp = Math.max(10, g.hp - g.maxHp * 0.45); g.lastHitBy = by;
+    this.near(p.x, p.z, 3.2, (b) => { if (b.team !== p.team && !b.dead && !b.mounted && !b.yielded) { b.state = 'stagger'; b.stateT = 0; this.setAnim(b, 'stagger', 0); } }); // (and for a breath there is nobody else on him)
+    this.events.push({ type: 'spared', a: g, b: p }); return true;
+  }
   kill(b, by, side, cause = by && by.mounted ? 'horseman' : 'blade') {
+    if (b.isPlayer && cause !== 'fall' && this.spared(b, by)) return;
     b.dead = true; b.state = 'dead'; b.stateT = 0; b.hp = 0; b.target = null;
     if (b.climb > 0) { b.drop = b.climb; b.climb = 0; b.ladder = null; b.span = false; } // he falls from the ladder
     else if (this.rampart && !b.mounted && !b.aloft && b.y - this.heightAt(b.x, b.z) > this.rampart.H * 0.8) { const d = this.depth(b.z); if (d < 1.1) b.tips = b.team !== this.home && d < 0.95 && !b.isPlayer ? -2.6 : 1.3; }
@@ -2210,7 +2219,7 @@ export class Battle {
       if (b.routing) brace = 1.4;
       const set = b.st.spear && !b.sword && !b.bearer && ub && !ub.routed && facing && !b.routing && brace <= 0.6; // points down, and the ranks behind them
       if (set) brace *= SPEAR.blunt;
-      const dmg = (20 + this.rand() * 16) * power * brace * (1 - b.st.armour * 0.5) * TUNE.impact;
+      const dmg = (20 + this.rand() * 16) * power * brace * (1 - b.st.armour * 0.5) * TUNE.impact * (1 + (a.unit?.dash || 0));
       a.speed *= set ? 0.15 : brace < 0.5 ? 0.3 : brace < 0.8 ? 0.5 : 0.68;
       if (ub) { const rear = Math.abs(wrap(Math.atan2(a.x - ub.cx, a.z - ub.cz) - ub.facing)) > 1.7; ub.shock += (0.4 + (rear ? 0.45 : 0)) * power * brace; }
       b.hp -= dmg; b.lastHitBy = a;

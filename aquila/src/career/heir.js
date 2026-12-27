@@ -72,7 +72,7 @@ export function succeed(state, k) {
   for (const x of c.clients) x.bond = clamp(x.bond - 15, 20, 100);
   // two or three of the old household stay, if they were ever really his
   const dead = new Set((old.dead || []).map((d) => Object.keys(COMPANIONS).find((id) => COMPANIONS[id].name === d.name))); for (const id of dead) if (id) c.flags['gone_' + id] = true;
-  for (const m of old.retinue.filter((x) => x.loyal >= 60).sort((a, b) => (b.id === 'hermes') - (a.id === 'hermes') || b.loyal - a.loyal).slice(0, how === 'ruined' ? 1 : 3)) { C.join(c, m.id); const x = C.mate(c, m.id); if (x) { x.loyal = clamp(m.loyal - 10, 45, 100); x.skill = m.skill; } }
+  for (const m of old.retinue.filter((x) => x.loyal >= 60).sort((a, b) => (b.id === 'hermes') - (a.id === 'hermes') || !!b.sworn - !!a.sworn || b.loyal - a.loyal).slice(0, how === 'ruined' ? 1 : 3)) { C.join(c, m.id); const x = C.mate(c, m.id); if (x) { x.loyal = clamp(m.loyal - 10, m.sworn ? 70 : 45, 100); x.skill = m.skill; for (const k of ['tale', 'close', 'asked', 'answer', 'sworn']) if (m[k] !== undefined) x[k] = m[k]; } }
   if (father.wife && BRIDES[father.wife]) c.flags.mum = father.wife;
   const gear = how === 'ruined' ? {} : state.hero.gear; state.hero = H.newHero(); for (const s of H.SLOTS) state.hero.gear[s] = Math.min(2, gear[s] || 0); // (his father’s arms, those that fit)
   if (taught === 'soldier') { state.hero.skills.sword = 1; state.hero.points = 1; }

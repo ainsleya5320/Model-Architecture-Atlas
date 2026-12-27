@@ -10,7 +10,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), roll = (s, p) => R.rand(
 export const PLOTS = {
   slander: { w: 4, when: () => true, whisper: 'songs about you, and paying to have them sung' },
   client: { w: 3, when: (s, c) => c.clients.length > 1, whisper: 'your clients to dinner, one at a time' },
-  friend: { w: 3, when: (s, c) => c.retinue.some((m) => m.id !== 'hermes' && m.id !== 'chelidon'), whisper: 'to one of your own people, and it is about money' },
+  friend: { w: 3, when: (s, c) => c.retinue.some((m) => m.id !== 'hermes' && m.id !== 'chelidon' && !m.sworn), whisper: 'to one of your own people, and it is about money' },
   papers: { w: 3, when: (s, c) => c.rank >= 2 && !c.suit, whisper: 'to your old clerks in the provinces' },
   debts: { w: 3, when: (s, c) => C.owes(c) > 500, whisper: 'up your debts, very quietly, at a good price' },
   knife: { w: 2, when: (s, c) => c.rank >= 3, whisper: 'men who are not from here, and who do not have a trade' },
@@ -23,13 +23,13 @@ export function plotting(state) {
     if (c.people[p.by].dead || c.people[p.by].rel > -5) { c.scheme = null; return; }
     if (p.known) return;
     if (state.turn >= p.due) { c.queue.push({ id: 'plot_' + p.kind, x: { by: p.by, ...p.x } }); c.scheme = null; c.lastScheme = state.turn; return; }
-    if (roll(state, 0.22 + (C.has(c, 'hermes') ? 0.12 : 0) + (C.has(c, 'chelidon') ? 0.4 : 0) + (c.people.claudia.rel > 30 ? 0.12 : 0))) { p.known = true; c.queue.push({ id: 'warned', x: { by: p.by, kind: p.kind } }); }
+    if (roll(state, 0.22 + (C.has(c, 'hermes') ? 0.12 : 0) + (C.has(c, 'chelidon') ? (C.mate(c, 'chelidon').sworn ? 1 : 0.4) : 0) + (c.people.claudia.rel > 30 ? 0.12 : 0))) { p.known = true; c.queue.push({ id: 'warned', x: { by: p.by, kind: p.kind } }); }
     return;
   }
   if (state.turn - (c.lastScheme ?? -9) < 4 || c.queue.length > 1) return;
   const them = foes(c).filter((id) => !c.secrets?.[id] || roll(state, 0.3)); if (!them.length || !roll(state, 0.2 + 0.08 * them.length)) return;
   const by = c.enemy && them.includes(c.enemy.id) && roll(state, 0.5) ? c.enemy.id : R.pick(state, them), open = Object.entries(PLOTS).filter(([, P]) => P.when(state, c)); let n = R.rand(state) * open.reduce((a, [, P]) => a + P.w, 0), kind = open[0][0]; for (const [k, P] of open) if ((n -= P.w) <= 0) { kind = k; break; }
-  const x = kind === 'client' ? { kind: R.pick(state, c.clients).kind } : kind === 'friend' ? { who: R.pick(state, c.retinue.filter((m) => m.id !== 'hermes' && m.id !== 'chelidon')).id } : {};
+  const x = kind === 'client' ? { kind: R.pick(state, c.clients).kind } : kind === 'friend' ? { who: R.pick(state, c.retinue.filter((m) => m.id !== 'hermes' && m.id !== 'chelidon' && !m.sworn)).id } : {};
   c.scheme = { by, kind, x, due: state.turn + 2 + (roll(state, 0.5) ? 1 : 0), known: false };
 }
 /** His own turn at it. Returns what is said of it. */
@@ -42,13 +42,14 @@ export function against(state, id) {
 }
 
 // ---------- what he wants: c.aim = { id, from, by, base } ----------
+const kids = (c) => c.children.filter((k) => !k.dead).length;
 export const AIMS = {
   rich: { name: 'Money, and none of it owed', text: 'Have 3,000 silver in your own purse, and no debts', now: (s, c) => (C.owes(c) > 0 ? `You still owe ${Math.round(C.owes(c))}` : `${Math.floor(c.purse)} of 3,000`), met: (s, c) => c.purse >= 3000 && C.owes(c) < 1, years: 7, gives: { auct: 5, rel: { crassipes: 15 } }, won: 'Crassipes comes to dinner and prices the silver. When he gets to the end he looks, for the first time since you have known him, thoughtful.' },
   loved: { name: 'To be known by name in every street', text: 'Reach 70 popularity', now: (s, c) => `${Math.round(c.pop)} of 70`, met: (s, c) => c.pop >= 70, open: (s, c) => c.pop < 60, years: 6, gives: { auct: 4, rel: { naso: 12 } }, won: 'A child you have never seen before says your name to another child, and points. You had wanted this for so long that you had not thought about what one does next.' },
   sword: { name: 'To be the best soldier of your age', text: 'Win five more battles', now: (s, c) => `${Math.max(0, c.rec.won - c.aim.base)} of 5`, base: (c) => c.rec.won, met: (s, c) => c.rec.won - c.aim.base >= 5, years: 9, gives: { love: 15, auct: 6, xp: 200 }, won: 'The men have a way of saying your name now that has nothing to do with you. It is a word for what happens when you arrive.' },
   spoils: { name: 'To kill a general with your own hand', text: 'Kill an enemy commander in single combat', now: (s, c) => ((c.rec.duels || 0) > c.aim.base ? 'Done' : 'Not yet'), base: (c) => c.rec.duels || 0, met: (s, c) => (c.rec.duels || 0) > c.aim.base, years: 10, gives: { auct: 10, pop: 8, love: 8 }, won: 'Three men have done it since the city was founded, and one of those was Romulus. You hang the armour up yourself, and it is heavier than you remember.' },
   stone: { name: 'A house that will outlast you', text: 'Finish five rooms of your house', now: (s, c) => `${Object.keys(c.rooms).length} of 5`, met: (s, c) => Object.keys(c.rooms).length >= 5, open: (s, c) => Object.keys(c.rooms).length < 4 && Object.keys(ROOMS).length >= 5, years: 8, gives: { auct: 6, wife: 15 }, won: 'The last of the workmen goes. You walk through it in the evening, with nobody there. In one of the doorways someone, a long time ago, marked off how tall you were.' },
-  line: { name: 'A name that goes on', text: 'Have two children, and a wife who is fond of you', now: (s, c) => `${c.children.length} of 2 children${c.wife ? `, ${c.wife.name}’s affection ${Math.round(c.wife.love)} of 60` : ', and no wife'}`, met: (s, c) => c.children.length >= 2 && c.wife && c.wife.love >= 60, open: (s, c) => c.children.length < 2, years: 9, gives: { auct: 4, wife: 10 }, won: 'There is a row going on in the garden about a wooden horse. You stand and listen to it for some time before you go out to be consul, or whatever it is today.' },
+  line: { name: 'A name that goes on', text: 'Have two children, and a wife who is fond of you', now: (s, c) => `${kids(c)} of 2 children${c.wife ? `, ${c.wife.name}’s affection ${Math.round(c.wife.love)} of 60` : ', and no wife'}`, met: (s, c) => kids(c) >= 2 && c.wife && c.wife.love >= 60, open: (s, c) => kids(c) < 2, years: 9, gives: { auct: 4, wife: 10 }, won: 'There is a row going on in the garden about a wooden horse. You stand and listen to it for some time before you go out to be consul, or whatever it is today.' },
   judge: { name: 'To hear Corvinus say something kind', text: 'Bring Corvinus’s opinion of you to 35', now: (s, c) => `It stands at ${String(Math.round(c.people.corvinus.rel)).replace('-', '−')}`, met: (s, c) => !c.people.corvinus.dead && c.people.corvinus.rel >= 35, open: (s, c) => !c.people.corvinus.dead && c.people.corvinus.rel < 20, years: 8, gives: { auct: 9 }, won: 'He stops in front of you on the Sacred Way. “You are,” he says, and looks for the word, and is seen by several people not to find a worse one, “adequate.” You are unable to speak.' },
   law: { name: 'To rule the Senate with your voice', text: 'Carry the Senate three more times', now: (s, c) => `${(c.floor?.won || 0) - c.aim.base} of 3`, base: (c) => c.floor?.won || 0, met: (s, c) => (c.floor?.won || 0) - c.aim.base >= 3, open: (s, c) => c.rank >= 2, years: 9, gives: { auct: 9, rel: { facundus: 12 } }, won: 'You get up to speak, and three hundred men stop talking. Facundus, who knows precisely what that is worth, lays down his pen.' },
 };

@@ -17,8 +17,11 @@ import * as T from '../src/career/courts.js';
 import * as D from '../src/career/reign.js';
 import * as Dn from '../src/career/dinner.js';
 import * as En from '../src/career/enemy.js';
+import * as Fi from '../src/career/fire.js';
+import * as Mg from '../src/career/marriage.js';
 import { consuls, inYear } from '../src/career/fasti.js';
 import { heirs, succeed } from '../src/career/heir.js';
+import { TALKS } from '../src/career/fireside.js';
 import { OFFICES, CAST, COMPANIONS, ROOMS } from '../src/career/people.js';
 
 const N = +(process.argv[2] || 6), LONG = +(process.argv[3] || 120), way = process.argv[4] || 'any', seed0 = +(process.argv[5] || 1);
@@ -75,7 +78,17 @@ const supper = (s, q, log) => {
   while (D.course < Dn.COURSES) { const m = Dn.now(D); say(m.look); const best = m.asks.findIndex((a) => a[1] === 2), r = Dn.take(s, D, rnd() < 0.5 ? best : Math.floor(rnd() * 3)); say(r.text); if (r.slip) { say(r.slip); tables.slips++; } for (const g of D.guests) if (!(D.mood[g] >= -4 && D.mood[g] <= 6)) { bad++; console.log(`  !! mood ${D.mood[g]}`); } }
   const l = Dn.mayAsk(s, D); l.forEach((a) => { say(a.name); say(a.hint); }); const a = l.sort((x, y) => (y.odds || 0) - (x.odds || 0))[rnd() < 0.7 ? 0 : Math.floor(rnd() * l.length)], r = Dn.ask(s, D, a.k, a.id); say(r.text); tables.asked[a.k] = (tables.asked[a.k] || 0) + 1; if (r.yes) tables.got[a.k] = (tables.got[a.k] || 0) + 1; say(Dn.close(s, D).text); tables.gain += c.people[id].rel - was; C.chips(); log.push(`      · Dinner for ${id}${more.length ? ' with ' + more.join(', ') : ''}: ${a.k}, ${r.yes ? 'yes' : 'no'}`);
 };
+const fires = { evenings: 0, tales: 0, quiet: 0, wanted: {}, sworn: {}, refused: {}, rows: 0, saw: 0 };
+/** An evening by the fire, with a man who sometimes says the right thing. */
+const hearth = (s, log) => {
+  const c = s.career, say = (t, at) => { if (!t || /undefined|NaN|\[object|null/.test(t)) { bad++; console.log(`  !! fire ${at}: ${t}`); } }, open = Fi.about(c).filter((m) => Fi.free(s, m)); Fi.about(c).forEach((m) => { say(Fi.standing(s, m), 'standing'); say(Fi.worthNow(m), 'worth'); Fi.known(m).forEach((t) => say(t, 'known')); }); if (Fi.overheard(s)) fires.saw++; if (!open.length) return;
+  const m = open.sort((a, b) => (b.tale || 0) - (a.tale || 0))[rnd() < 0.7 ? 0 : Math.floor(rnd() * open.length)], E = Fi.evening(s, m.id); fires.evenings++; C.chips();
+  if (E.quiet) { say(E.quiet, m.id); Fi.answer(s, m.id); fires.quiet++; } else { say(E.say, m.id); if (E.asks.length !== 3 || new Set(E.asks.map((a) => a[1])).size !== 3) { bad++; console.log('  !! asks'); } E.asks.forEach(([t]) => say(t, m.id)); const r = Fi.answer(s, m.id, rnd() < 0.5 ? [0, 1, 2].find((i) => TALKS[m.id].talks[(m.tale || 0)].asks[i][1] === 2) : Math.floor(rnd() * 3)); say(r.text, m.id); fires.tales++; } C.chips(); log.push(`      · An evening with ${COMPANIONS[m.id].name}`);
+};
+const wed = { chapters: {}, letters: {}, ours: {}, cold: {}, keys: 0, care: {}, lost: 0 };
 const show = (s, q, log) => {
+  const W = s.career.wife, wk = W && /^(her|lt)_/.test(q.id) ? q.id : null, was = W?.tale || 0, dead = s.career.children.filter((k) => k.dead).length;
+  if (q.id === 'hearth') return hearth(s, log); if (q.id === 'row') fires.rows++; const wants = q.id.startsWith('want_') ? q.id.slice(5) : null; if (wants) fires.wanted[wants] = (fires.wanted[wants] || 0) + 1;
   if (q.id === 'table') return supper(s, q, log); if (q.id === 'foe_first') quarrels.begun++; if (q.id.startsWith('foe_')) quarrels.told++;
   if (q.id === 'men_vote') for (const v of q.x.came) if (v.won) men.won[v.office] = (men.won[v.office] || 0) + 1; else men.lost++; if (q.id === 'men_turn') men.turned++; if (q.id === 'gov_end') wells.push(q.x.well);
   if (q.id === 'trial') return trial(s, q, log);
@@ -93,6 +106,8 @@ const show = (s, q, log) => {
   if (r.battle) { const b = r.battle; r = S.fought(s, b, { won: rnd() < 0.7, kills: 6, fell: rnd() < 0.2, mates: {} }); }
   if (!r.text || /undefined|NaN|\[object/.test(r.text)) { bad++; console.log(`  !! ${q.id} option ${k}: ${r.text}`); }
   log.push(`      · ${set.title}: ${set.options[k].label}`);
+  if (wk) { const w = s.career.wife, at = wk.startsWith('lt_') ? wed.letters : wed.chapters; at[wk] = (at[wk] || 0) + 1; if (wk === 'her_keys' && !w.care) { bad++; console.log('  !! no care'); } if (/_(cornelia|vibia|aelia)[123]$/.test(wk) && (w.tale || 0) !== was + 1) { bad++; console.log('  !! chapter does not count', wk); } if (/3$/.test(wk)) wed[w.bond === 'ours' ? 'ours' : 'cold'][w.id] = (wed[w.bond === 'ours' ? 'ours' : 'cold'][w.id] || 0) + 1; for (const t of [...Mg.knownOf(w), Mg.standingOf(w), ...Object.keys(Mg.CARES).map((k) => Mg.careText(w, k))]) if (!t || /undefined|null|NaN/.test(t)) { bad++; console.log('  !! wife text', t); } if (s.career.children.filter((k) => k.dead).length > dead) wed.lost++; }
+  if (wants) { const m = C.mate(s.career, wants), to = m?.sworn ? fires.sworn : fires.refused; to[wants] = (to[wants] || 0) + 1; if (m && !m.answer) { bad++; console.log(`  !! ${q.id} option ${k} settles nothing`); } }
 };
 for (let g = 0; g < N; g++) {
   const s = C.newCareer({ seed: (seed0 + g) * 7919, stock: ['old', 'knight', 'soldier'][g % 3] }), log = []; let c = s.career, life = 0;
@@ -125,7 +140,7 @@ for (let g = 0; g < N; g++) {
       if (c.race && c.purse < 300) C.borrow(s, 600);
       for (let k = 0; k < 12 && c.days > 0; k++) { const key = one(c.race ? ['canvass', 'canvass', 'bribe', 'games', 'speak'] : Object.keys(C.ACTS)), A = C.ACTS[key]; const arg = A.ask === 'person' || A.ask === 'rival' ? one(C.living(c)) : A.ask === 'bloc' ? one(['fathers', 'knights', 'city', 'country', 'soldiers']) : A.ask === 'size' ? one(['small', 'fine', 'great']) : undefined; const r = C.act(s, key, arg); if (r && (!r.text || /undefined|NaN/.test(r.text))) { bad++; console.log(`  !! ${key} ${arg}: ${r.text}`); } }
     } else {
-      if (rnd() < 0.5) C.act(s, one(['letters', 'report', 'gift', 'fair', 'skim']), one(C.living(c)));
+      if (rnd() < 0.5) C.act(s, one(['letters', 'report', 'gift', 'fair', 'skim', 'fire', 'fire', 'write']), one(C.living(c)));
       const free = R.unitsOfFaction(s, PLAYER).find((u) => !u.gen), m = c.retinue.find((x) => COMPANIONS[x.id].commands && !x.leads); if (free && m && rnd() < 0.3) C.sendMate(s, m.id, free.id);
       const t = c.post?.task, base = c.post?.base, goal = c.split ? 0 : t?.kind === 'take' ? t.town : null;
       if (goal !== null) {
@@ -161,5 +176,5 @@ console.log('trials', Object.entries(trials).map(([k, J]) => `${k} ${J.won}/${J.
 console.log('commands:\n  ' + posts.join('\n  '));
 console.log('his men', JSON.stringify(men), '\nprovinces left at', wells.sort((a, b) => a - b).join(' '));
 console.log(`raiders: ${bands} seasons of them, ${fights} fights, ${broken} bands broken`);
-for (const p of allPast) quarrels.ends[p.end] = (quarrels.ends[p.end] || 0) + 1; console.log('dinners', JSON.stringify(tables)); console.log('enemies', JSON.stringify(quarrels));
+for (const p of allPast) quarrels.ends[p.end] = (quarrels.ends[p.end] || 0) + 1; console.log('dinners', JSON.stringify(tables)); console.log('enemies', JSON.stringify(quarrels)); console.log('fires', JSON.stringify(fires)); console.log('marriage', JSON.stringify(wed));
 console.log(bad ? `${bad} problems` : 'no problems'); process.exit(bad ? 1 : 0);

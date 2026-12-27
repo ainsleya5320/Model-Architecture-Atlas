@@ -209,6 +209,14 @@ function generalsYear(state, f) {
 // ---------- strength ----------
 export const unitStrength = (u) => u.men * UNITS[u.kind].power * (1 + 0.12 * u.xp) * (1 + (QUIRKS[u.quirk]?.nerve || 0) / 120);
 export const stackStrength = (units) => units.reduce((s, u) => s + unitStrength(u), 0);
+/**
+ * What the people about a general are worth to an army with him in it: gen.staff = { foot: nerve for the foot, horse: how much harder the
+ * horse hit, as a share }. Only a career's hero has them (see career/career.js, muster). Returns what it multiplies the army's strength by.
+ */
+export function staffed(units) {
+  const st = generalIn(units)?.gen.staff, all = st ? stackStrength(units) : 0; if (!all) return 1;
+  return units.reduce((s, u) => s + unitStrength(u) * (UNITS[u.kind].role === 'horse' ? 1 + (st.horse || 0) * 0.6 : 1 + (st.foot || 0) / 120), 0) / all;
+}
 export const factionStrength = (state, f) => stackStrength(unitsOfFaction(state, f));
 export const wallBonus = (walls) => 1.12 + 0.22 * walls;
 
@@ -686,7 +694,7 @@ const stackOf = (state, src) => (src.town !== undefined ? state.towns[src.town] 
  * Units of one kind that could be merged: at least two under strength. Returns how many units a merger would disband.
  * (-1 = nothing to merge.)
  */
-const sortOf = (u) => u.kind + ':' + (u.merc || ''); // (hired companies do not share their ranks with other men)
+const sortOf = (u) => u.kind + ':' + (u.merc || u.called || ''); // (hired companies do not share their ranks with other men)
 export function mergeGain(state, src) {
   const host = stackOf(state, src);
   if (!host) return -1;
@@ -938,6 +946,12 @@ function workSeason(siege, walls) {
   if (siege.next === k) siege.next = null;
   return k;
 }
+/** Another season's work on the player's siege of a town, for a clever engineer. Returns what it finished, or null. */
+export function hurryWorks(state, i) {
+  const t = state.towns[i]; if (t.siege?.by !== PLAYER || !t.b.walls) return null; worksOf(t.siege, t.b.walls); const built = workSeason(t.siege, t.b.walls);
+  if (built) note(state, { ram: `Sabinus has a ram ready before ${TOWNS[i].name}, a season before anybody expected it.`, tower: `Sabinus has a siege tower standing before ${TOWNS[i].name}, a season early.`, mine: `Sabinus has brought down a length of the wall of ${TOWNS[i].name}, a season early.` }[built], 'good', i);
+  return built;
+}
 /** What has been built: { ram, tower, mine }. A siege saved before there was a choice has what its seasons would have built. */
 export function worksOf(siege, walls) {
   if (siege.works) return siege.works;
@@ -1077,7 +1091,7 @@ export const CAMP_BONUS = 1.15;
 /** How much the defenders' position is worth: walls for a town, less whatever the besiegers have breached; a ditch for siege lines; nothing in the open. */
 export const wallFactor = (ctx) => (inCamp(ctx) ? CAMP_BONUS : ctx.kind === 'field' ? 1 : 1 + (wallBonus(ctx.walls) - 1) * (1 - (ctx.breach || 0)));
 export function odds(ctx) {
-  const sa = stackStrength(ctx.att) * (ctx.sea ? 0.88 : 1) * (1 + 0.06 * starsIn(generalIn(ctx.att)?.gen, ctx.kind, true)), sd = stackStrength(ctx.def) * wallFactor(ctx) * (1 + 0.06 * starsIn(generalIn(ctx.def)?.gen, ctx.kind, false));
+  const sa = stackStrength(ctx.att) * staffed(ctx.att) * (ctx.sea ? 0.88 : 1) * (1 + 0.06 * starsIn(generalIn(ctx.att)?.gen, ctx.kind, true)), sd = stackStrength(ctx.def) * staffed(ctx.def) * wallFactor(ctx) * (1 + 0.06 * starsIn(generalIn(ctx.def)?.gen, ctx.kind, false));
   return { sa, sd, ratio: sa / (sa + sd || 1) };
 }
 /**
@@ -1086,7 +1100,8 @@ export function odds(ctx) {
  */
 export function afterFight(state, ctx, you) {
   const h = state.hero, attacking = ctx.attacker === PLAYER, o = odds(ctx), mine = attacking ? o.sa : o.sd, theirs = attacking ? o.sd : o.sa;
-  const { lines, total } = H.lessonsOf({ ...you, edge: theirs / (mine || 1) });
+  const L = H.lessonsOf({ ...you, edge: theirs / (mine || 1) }), { lines } = L; let { total } = L;
+  if (state.career?.rooms.library && total > 0) { const more = Math.round(total / 3); lines.push(['The library: you know what to look for', more]); total += more; }
   h.battles++; h.kills += you.kills;
   const up = H.earn(h, total), slot = you.won && you.chiefFell && !you.fell ? H.spoil(h, rand(state)) : null;
   if (up) note(state, `You are the better for it: level ${h.level}, ${H.standing(h).toLowerCase()}.`, 'good');

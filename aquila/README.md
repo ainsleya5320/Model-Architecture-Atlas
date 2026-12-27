@@ -32,6 +32,12 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose one of e
   legions. Each favour uses up some of what he owes you, and the rest wears off by itself, at a speed that depends on what sort of man he is, which you find out by
   having him to dinner. One who has finished paying may go over to a rival; one who has done too much for you may be prosecuted for it. They bring
   votes and senators with them, and take sides at the river.
+- **Evenings by the fire.** In the province, or by the hearth at home, an evening can be spent with one of the companions. Each of the nine tells a story over several nights; what he makes of
+  the answers decides whether he goes on with it. At the end he wants something, usually at a cost. A man who gets it is sworn: he will not leave, he passes to an heir, and what he is good for improves.
+  Ferox steadies the foot and Varenus the horse in any battle the player leads, Sabinus hurries siege works, and Dagomar, once a battle, takes the blow that would have finished the player (not in a duel, and not a fall).
+  Companions who dislike each other quarrel, and somebody has to settle it.
+- **The marriage.** A wife looks after one thing of her own: the house, the accounts, the great houses or the streets, and is better at some than others. She writes to the province with matters that
+  cannot wait, he can write back, and each of the three brides has a story in three chapters, which ends with the marriage a real one or an arrangement.
 - **Dinners.** A dinner is played at the table. Up to three guests are seated, and how each pair of them gets on is worth seeing before the lamps are lit; the wine is chosen (strong wine loosens tongues, the host's too); then three courses, each
   something a guest says or something that happens, with the clue in how he looks. Over the last cup one thing may be asked of one of them: votes, money, peace, a good word for a protégé, or news. A guest may let slip what he would rather nobody knew,
   and that can be used on him, once. "Leave it all to the steward" settles an ordinary dinner in one step.
@@ -72,7 +78,7 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose one of e
   or over (he is grown by the time he takes over), with the house, the debts, some of the household and the name. If his father was murdered, the men who did it are still about.
 - Scenes with choices come up as you go, and six moments are played as cut scenes.
 
-The rules are in `src/career/career.js`, the debates in `floor.js`, trials in `courts.js`, the dictatorship in `reign.js`, succession in `heir.js`, plots, ambitions and names in `intrigue.js`, protégés in `men.js`, the province in `govern.js` (the scenes for both in `following.js`), dinners in `dinner.js`, the enemy in `enemy.js`, the consuls in `fasti.js`, the scenes in
+The rules are in `src/career/career.js`, the debates in `floor.js`, trials in `courts.js`, the dictatorship in `reign.js`, succession in `heir.js`, plots, ambitions and names in `intrigue.js`, protégés in `men.js`, the companions' evenings in `fire.js` (their words in `fireside.js`), the marriage in `marriage.js`, the province in `govern.js` (the scenes for both in `following.js`), dinners in `dinner.js`, the enemy in `enemy.js`, the consuls in `fasti.js`, the scenes in
 `scenes.js`, `more.js` and `later.js`, the cast in `people.js`; none of
 them touch the screen. `ui.js` draws the pages, `theatre.js`, `places.js`, `villa.js` and `cast.js`
 build and light the rooms and people behind them, and `walk.js` is the walk through the house.
@@ -296,6 +302,7 @@ Then open the printed address. Other commands:
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run realm` | Checks the running of the realm headless: the builders' list, companies for hire, leaking hoards, winter, and old saves |
+| `npm run company` | Checks those about the player headless: what Ferox and Varenus are worth to the men, the blow Dagomar takes, the wife's affairs and her story, and old saves |
 | `npm run generals` | Checks the commanders headless: what each trait is worth, how they are earned, service records, and old saves |
 | `npm run bow` | Checks the player's bow headless: how often it hits at what distance, on foot and mounted, against shields, men on a wall, gates and engines; every branch of the tree; and that a bow left on his back changes nothing |
 | `npm run march` | Weighs every march the player could order over ten seasons, and plays out sieges that two powers share |
@@ -509,7 +516,7 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 - **Armoured horse** are slower than other horse and very hard to kill.
 - **Veterans** (legionaries with two or more marks of experience) wear plumes, so you can find them in a crowd.
 - **Your companions** (in a career) keep either side of you, take on whoever threatens you, and need no orders.
-  Their faces are under the small map. In a storm they are on foot: behind you if you attack, behind the gate if you defend.
+  Their faces are under the small map. Dagomar, once he has sworn, will take one blow a battle that would have finished you. In a storm they are on foot: behind you if you attack, behind the gate if you defend.
 
 ## How it is put together
 
@@ -729,7 +736,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   passer-by. Everybody else goes grey and lined with the years, in
   four steps (`src/career/ages.js`), but soldiers on the battlefield do not. The boy and the girl have no photographed
   face, as everybody else has, and look plainer for it.
-- The scenes written since the voices were recorded (protégés, governing, dinners, the enemy) are text only.
+- The scenes written since the voices were recorded (protégés, governing, dinners, the enemy, the fire, the marriage) are text only.
 - In a battle the player wears whichever of the soldiers' faces is nearest to the one he chose in his career, not that face itself, and
   his lips do not move when he speaks to his men. In the campaign of 280 BC he has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
   change, and the finer swords differ mostly at the hilt.

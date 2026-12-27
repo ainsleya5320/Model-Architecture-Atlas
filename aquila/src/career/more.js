@@ -91,7 +91,7 @@ export const MORE = {
   // ---------- his people ----------
   s_ferox: { pic: 'street', who: 'ferox', title: 'Ferox has bought a farm', text: () => '“It’s got nine olive trees,” says Ferox, as if he were reporting a casualty. He has been standing outside your door for some time. “Umbria. My sister found it. I thought I should say.”\n\nHe does not say that he is going. He looks at your door-frame as though it had been badly built.',
     options: (s) => [
-      { label: '“Go. You have earned it.”', hint: 'He will not forget it. Nor will the men', go: (t) => { I.leanTo(t, { mercy: 1, gen: 1 }); if (roll(t, 0.6)) { fx(t, { loyal: { ferox: 40 }, love: 8 }); return 'He is back in nineteen days. “Olives,” he says, “just stand there.” He has brought you a jar of them. They are terrible. He watches until you have eaten one.'; } gone(t.career, 'ferox'); fx(t, { love: 12, auct: 1 }); record(t, 'Titus Ferox goes home to his olive trees.', 'good'); return 'He salutes, which he has not done for years. Every spring after that a jar of oil comes from Umbria, with no letter, and with the seal put on the wrong way up.'; } },
+      { label: '“Go. You have earned it.”', hint: 'He will not forget it. Nor will the men', go: (t) => { I.leanTo(t, { mercy: 1, gen: 1 }); if (mate(t.career, 'ferox')?.sworn || roll(t, 0.6)) { fx(t, { loyal: { ferox: 40 }, love: 8 }); return 'He is back in nineteen days. “Olives,” he says, “just stand there.” He has brought you a jar of them. They are terrible. He watches until you have eaten one.'; } gone(t.career, 'ferox'); fx(t, { love: 12, auct: 1 }); record(t, 'Titus Ferox goes home to his olive trees.', 'good'); return 'He salutes, which he has not done for years. Every spring after that a jar of oil comes from Umbria, with no letter, and with the seal put on the wrong way up.'; } },
       { label: '“I need you here.”', hint: 'It is true', go: (t) => { fx(t, { loyal: { ferox: -12 }, love: 2 }); return '“Right,” says Ferox. He is relieved. He is also not quite relieved, and it is a long time before you work out which was the larger part of it.'; } }] },
   s_hermes: { pic: 'study', who: 'hermes', title: 'What Hermes has been writing', text: () => 'You find it by accident, looking for a pen. It is in his own small hand, and there are eleven rolls of it. It is your life. Everything you ever said is there, or something rather better.\n\nHe has come in behind you. He does not apologise. “Somebody was going to,” he says.',
     options: () => [
@@ -133,8 +133,8 @@ export const MORE = {
 };
 const whom = (s, kind) => { const c = s.career; if (kind === 'client') return c.clients.length ? { kind: R.pick(s, c.clients).kind } : {}; if (kind === 'friend') { const l = c.retinue.filter((m) => m.id !== 'hermes' && m.id !== 'chelidon'); return l.length ? { who: R.pick(s, l).id } : {}; } return {}; };
 
-const own = (id, w, place = 'rome') => ({ id: 's_' + id, w, when: (s, c) => c.place === place && has(c, id) && !c.split && s.turn > 7 });
-const child = (test) => (s) => s.career.children.find((k) => test(k, age(s, k)));
+const own = (id, w, place = 'rome') => ({ id: 's_' + id, w, when: (s, c) => c.place === place && has(c, id) && !c.split && s.turn > 7 && !(id === 'varenus' && mate(c, id).sworn) });
+const child = (test) => (s) => s.career.children.find((k) => !k.dead && test(k, age(s, k)));
 export const TUTORED = child((k, a) => a >= 7 && a < 15 && !k.taught), GROWN = child((k, a) => k.boy && a >= 16 && !k.man);
 export const MORE_POOL = [
   { id: 'wifeword', w: 5, every: 24, when: (s, c) => c.place === 'rome' && c.wife && s.turn - c.wife.since > 2 && c.wife.love >= 25 },

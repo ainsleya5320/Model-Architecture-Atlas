@@ -67,8 +67,8 @@ function wallWords({ attacking, wall, kit, guards }) {
 async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
   const side = (units, f) => {
-    const seen = {};
-    return { name: f === REBELS && ctx.band ? ctx.band : FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], by = u.merc || u.kind, n = (seen[by] = (seen[by] || 0) + 1); return { ref: u, leader: u === R.generalIn(units) ? u.gen.name : null, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, nerve: QUIRKS[u.quirk]?.nerve || 0, name: u.merc ? `${u.merc}${n > 1 ? ' ' + (NUMERAL[n - 1] || n) : ''}` : `${k.short} ${NUMERAL[n - 1] || n}`, look: u.merc || f === REBELS ? hiredLook(u.kind, f) : LOOKS[f], fury: !!k.fury }; }) };
+    const seen = {}, staff = R.generalIn(units)?.gen.staff; // (what those about the general are worth: see career.js, muster)
+    return { name: f === REBELS && ctx.band ? ctx.band : FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], by = u.merc || u.kind, n = (seen[by] = (seen[by] || 0) + 1); return { ref: u, leader: u === R.generalIn(units) ? u.gen.name : null, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, nerve: (QUIRKS[u.quirk]?.nerve || 0) + (k.role === 'horse' ? 0 : staff?.foot || 0), dash: k.role === 'horse' ? staff?.horse || 0 : 0, name: u.called || (u.merc ? `${u.merc}${n > 1 ? ' ' + (NUMERAL[n - 1] || n) : ''}` : `${k.short} ${NUMERAL[n - 1] || n}`), look: u.merc || f === REBELS ? hiredLook(u.kind, f) : LOOKS[f], fury: !!k.fury }; }) };
   };
   const mine = side(attacking ? ctx.att : ctx.def, PLAYER), theirs = side(attacking ? ctx.def : ctx.att, attacking ? ctx.defender : ctx.attacker);
   // what each side's position and commander are worth to its men's nerve
@@ -134,15 +134,15 @@ const life = createCareerUI({ root: $('career'), save: store.save, onMenu: (over
 /** A fight that is part of a scene. Resolves to { won, kills, fell, mates }. */
 async function skirmish(b) {
   try {
-    const s = await getStage(), { battleFromArmies, battleOutcome } = await import('./battle/scenario.js'), c = campaign.state.career;
-    const side = (list, name, colour, look) => ({ name, colour, units: list.map((u) => ({ type: u.type, men: u.men, xp: u.xp || 0, name: u.name, fury: !!u.fury, look: u.look || LOOKS[look], leader: u.leader || null })) });
+    const s = await getStage(), { battleFromArmies, battleOutcome } = await import('./battle/scenario.js'), { STATS } = await import('./battle/sim.js'), c = campaign.state.career, staff = c ? C.muster(campaign.state) : { foot: 0, horse: 0 };
+    const side = (list, name, colour, look) => ({ name, colour, units: list.map((u) => ({ type: u.type, men: u.men, xp: u.xp || 0, name: u.name, fury: !!u.fury, look: u.look || LOOKS[look], leader: u.leader || null, nerve: !look && !STATS[u.type].mounted ? staff.foot : 0, dash: !look && STATS[u.type].mounted ? staff.horse : 0 })) });
     const mine = side(b.mine, 'Your men', FACTIONS[PLAYER].colour, PLAYER), foes = b.theirs.map((u, i) => ({ ...u, leader: i ? null : b.foe.chief || null })), theirs = side(foes, b.foe.name, b.foe.colour || '#7d6a4c', b.foe.look ?? 1);
     const battle = await s.run({ hero: campaign.state.hero, face: c?.me.face, mates: withYou(c), build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !!b.defend }), field: { terrain: b.terrain || 'meadow', snow: 0, weather: b.weather || 'fair', seed: campaign.state.turn + 7, defender: b.defend ? -1 : 1 }, intro: { sub: b.title, fine: b.fine || '' }, exit: 'Go on', withdraw: b.defend ? 'Get away' : 'Call it off' });
     const out = battleOutcome(battle); return { won: out.won, kills: out.kills, fell: out.playerFell, mates: out.mates || {} };
   } catch (err) { console.error(err); $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true; return { won: Math.random() < 0.6, kills: 0, fell: false, mates: {} }; }
 }
 /** The companions who take the field beside him. */
-function withYou(c) { return c ? c.retinue.filter((m) => COMPANIONS[m.id].fights && !m.leads && !m.hurt).map((m) => ({ id: m.id, name: COMPANIONS[m.id].name, skill: m.skill })) : []; }
+function withYou(c) { return c ? c.retinue.filter((m) => COMPANIONS[m.id].fights && !m.leads && !m.hurt).map((m) => ({ id: m.id, name: COMPANIONS[m.id].name, skill: m.skill + (m.sworn ? 1 : 0), guard: m.sworn && m.id === 'dagomar' })) : []; }
 
 // what is playing follows what is on screen: the menu, the house and the pages of a life, its darker rooms, the map, the field
 const DARK = /^(rubicon|ruin|escape|pirates|fire|mutiny|ultimatum|warn|revolt|hunger|suit|blood|plot|oldenemy|wildson|gang)/, GRIEF = /^(ides|disaster|sisterdies|crassipesdies|pyre|nasopyre|fallen|emptyhouse|coldhouse|thewill|evening|pardoned|friend_)/, GRAND = /^(triumph|victory|crown|procession)$/, FIRST = /^(oath|prologue|statesman|laid)$/;

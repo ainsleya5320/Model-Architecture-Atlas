@@ -549,6 +549,7 @@ export async function createStage() {
         case 'harry': if (!harrySaid && e.team === TEAM.GAUL) { harrySaid = true; hud.say(e.unit.agents[0].st.shoots ? 'Horse archers! They mean to ride round us and shoot. Shields up.' : 'Their light horse are riding round us to throw. Shields up.', 'bad'); } break;
         case 'spent': hud.say(`${e.unit.name} ${e.unit.agents[0].st.shoots ? 'have shot the last of their arrows' : 'have thrown the last of their javelins'}.`); break;
         case 'mate': hud.say(`${e.a.name} is down!`, 'bad'); break;
+        case 'spared': linger(1.3, 0.3); hud.say(`${e.a.name} takes the blow that was meant for you!`, 'good'); break;
         case 'duel': duelling(e); break;
         case 'chief': if (e.by === p) linger(1.5, 0.24); if (battle.duel.phase || battle.duel.outcome === 'won') break; gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${theirs(e.unit)} ${does(e.unit, 'has lost its', 'have lost their')} standard!` : `${e.unit.name} ${does(e.unit, 'has lost its', 'have lost their')} standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;

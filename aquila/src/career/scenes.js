@@ -13,6 +13,8 @@ import { REIGN_POOL } from './later.js';
 import { FOLLOWING, FOLLOWING_POOL, FOLLOWING_REIGN } from './following.js';
 import * as Men from './men.js';
 import { ENEMY } from './enemy.js';
+import { WANTS, WANTS_POOL } from './fire.js';
+import { MARRIAGE } from './marriage.js';
 import { hate, safe as survives } from './reign.js';
 import { telling } from './intrigue.js';
 
@@ -230,7 +232,7 @@ export const SCENES = {
     options: () => [
       { label: 'Decorate them both', hint: '', go: (s) => { fx(s, { love: 8 }); return 'The army likes this so much that you have to do it twice. They still hate each other. They share a tent now, so as to do it properly.'; } },
       { label: 'Flog them both for leaving the line', hint: '', go: (s) => { fx(s, { love: -3, auct: 2, xp: 20 }); return 'They take it standing side by side. Halfway through, Pupius is heard to say that his is hurting less.'; } }] },
-  home: { pic: 'night', title: 'A letter from the Palatine', text: (s) => { const c = s.career, k = c.children[0]; return `${c.wife ? c.wife.name : 'Your mother'} writes every ten days. Most of it is about the roof.\n\n${k ? `“${k.name} has learned to say your name. ${k.boy ? 'He' : 'She'} says it to the statue.”` : c.wife ? `“They read your dispatches aloud at the baker’s. I am told I must be very proud. I said yes, and that you snore.”` : '“You do not say whether you are eating.”'}`; },
+  home: { pic: 'night', title: 'A letter from the Palatine', text: (s) => { const c = s.career, k = c.children.find((q) => !q.dead); return `${c.wife ? c.wife.name : 'Your mother'} writes every ten days. Most of it is about the roof.\n\n${k ? `“${k.name} has learned to say your name. ${k.boy ? 'He' : 'She'} says it to the statue.”` : c.wife ? `“They read your dispatches aloud at the baker’s. I am told I must be very proud. I said yes, and that you snore.”` : '“You do not say whether you are eating.”'}`; },
     options: () => [
       { label: 'Answer it tonight', hint: '', go: (s) => { fx(s, { wife: 14 }); return 'You write until the lamp goes. You tear up the part about the battle, and send the part about the dog.'; } },
       { label: 'Answer it when there is time', hint: '', go: (s) => { fx(s, { wife: -8, xp: 20 }); return 'There is not time. There are eleven more letters in the box by spring.'; } }] },
@@ -357,7 +359,7 @@ const POOL = [
   { id: 'spear', w: 3, when: (s, c) => c.place === 'province' && c.rec.won >= 2 },
   { id: 'home', w: 3, every: 12, when: (s, c) => c.place === 'province' && s.turn > 3 },
 ];
-POOL.push(...MORE_POOL, ...FOLLOWING_POOL); Object.assign(MORE, FOLLOWING, ENEMY); REIGN_POOL.push(...FOLLOWING_REIGN);
+POOL.push(...MORE_POOL, ...FOLLOWING_POOL, ...WANTS_POOL); Object.assign(MORE, FOLLOWING, ENEMY, WANTS, MARRIAGE); REIGN_POOL.push(...FOLLOWING_REIGN);
 const inOfficeHigh = (c) => ['praetor', 'consul'].includes(C.inOffice(c));
 /** Something for this season, or nothing: { id, x }. */
 export function pickScene(s) {
@@ -376,7 +378,7 @@ const say = (v, s, x) => (typeof v === 'function' ? v(s, x) : v);
 export function stage(s, { id, x = {} }) {
   const S = SCENES[id] || MORE[id]; if (!S) return null;
   s.career.seen[id] = s.turn;
-  return { id, x, cut: S.cut, pic: S.pic, who: say(S.who, s, x), title: say(S.title, s, x), text: say(S.text, s, x), options: S.options(s, x).map((o) => ({ label: o.label, hint: o.hint, no: o.no || null, grave: !!o.grave, face: o.face, go: o.go })) };
+  return { id, x, cut: S.cut, letter: !!S.letter, pic: say(S.pic, s, x), who: say(S.who, s, x), title: say(S.title, s, x), text: say(S.text, s, x), options: S.options(s, x).map((o) => ({ label: o.label, hint: o.hint, no: o.no || null, grave: !!o.grave, face: o.face, go: o.go })) };
 }
 /** Takes option k of a scene set by stage(). Returns { text, chips, battle }. */
 export function choose(s, set, k) { C.chips(); telling(s, set.options[k].label); const r = set.options[k].go(s, set.x); return { text: typeof r === 'string' ? r : r.text, battle: r.battle || null, chips: C.chips() }; }

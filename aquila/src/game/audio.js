@@ -228,6 +228,7 @@ export class BattleAudio {
         if (e.arrow) { this.play('block', e.b.x, e.b.z, mine(e.b) ? 0.9 : 0.5, { rate: e.lead ? 1.75 : 1.35, gapMs: 40, must: mine(e.b) }); break; } // an arrow in a shield: a short knock
         this.play('block', e.b.x, e.b.z, mine(e.b) || mine(e.a) ? 1.1 : 0.8, { must: mine(e.b) || mine(e.a) }); if (Math.random() < 0.4) this.play('clash', e.b.x, e.b.z, 0.6, { delay: 0.02 }); break;
       case 'parry': this.play('clash', e.b.x, e.b.z, 1.1, { must: mine(e.b) }); break;
+      case 'spared': this.play('block', e.b.x, e.b.z, 1.3, { rate: 0.66 }); this.play('clash', e.b.x, e.b.z, 1); break;
       case 'guardbreak': this.play('block', e.b.x, e.b.z, 1.1, { rate: 0.72 }); this.play('clash', e.b.x, e.b.z, 0.7); break;
       case 'wound': {
         const close = mine(e.a) || mine(e.b);

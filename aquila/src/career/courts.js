@@ -258,7 +258,7 @@ export function tally(T) { const by = {}; let mine = 0; for (const p in PANELS) 
 function stunts(state, T) {
   const c = state.career, out = []; if (T.role !== 'self') return out;
   if (c.rec.won >= 3) out.push(['scars', 'Open your tunic, and show them the scars', 'All of them are in front', `You undo the brooch. There is a gasp from the gallery. You tell them where you got each one, and what the man on your left was called. There are ${Math.min(9, 2 + Math.floor(c.rec.won / 2))}, and none of them are in the back.`, 17]);
-  if (c.children.length) out.push(['family', `Send for ${c.children[0].name}`, 'In mourning, with uncombed hair. It is an old trick', `${c.children[0].name} comes in, in black, holding ${c.wife ? c.wife.name : 'your mother'}’s hand, and does not cry, and says in a clear voice, “Are these the men?” You had not rehearsed that. Nobody could have.`, 15]);
+  const young = c.children.find((k) => !k.dead); if (young) out.push(['family', `Send for ${young.name}`, 'In mourning, with uncombed hair. It is an old trick', `${young.name} comes in, in black, holding ${c.wife ? c.wife.name : 'your mother'}’s hand, and does not cry, and says in a clear voice, “Are these the men?” You had not rehearsed that. Nobody could have.`, 15]);
   return out;
 }
 /** What there is to be decided now: { kind, name, face, look, options: [{ label, hint }] }. */

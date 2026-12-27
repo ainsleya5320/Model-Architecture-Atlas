@@ -2,7 +2,8 @@
 <script type="module">
 // Takes the likenesses of the cast, and pictures of the places, for tools/build-portraits.mjs.
 import { createTheatre } from '../src/career/theatre.js';
-import { WEAR, BACK, settingOf } from '../src/career/backdrops.js';
+import { WEAR, IN_TOWN, BACK, settingOf } from '../src/career/backdrops.js';
+import { seatAt } from '../src/career/seats.js';
 const t = await createTheatre(document.getElementById('c')), shot = async (n = 6) => { for (let i = 0; i < n; i++) t.tick(0.03); return t.renderer.domElement.toDataURL('image/png'); };
 const WARM = { power: 3.4, sun: [-0.5, 0.55, 0.8], sky: 0.42 };
 window.portrait = async (id, dress, mood, years = 0) => {
@@ -10,7 +11,7 @@ window.portrait = async (id, dress, mood, years = 0) => {
   return shot();
 };
 window.view = async (pic, o = {}) => { document.body.className = 'wide'; const b = BACK[pic], [place, opts, key] = b.at.map((v) => (typeof v === 'function' ? v(null) : v)), full = { has: { garden: 1, dining: 1, gallery: 1, library: 1, guard: 1, shrine: 1, baths: 1 }, rich: 2, trophies: ['arms', 'torc', 'statue', 'shield', 'eagle', 'wolf', 'triumph', 'arms', 'prow'].map((kind) => ({ kind })), statue: 'hero2' };
-  await t.set(place, place === 'villa' ? full : opts, place === 'villa' ? 'villa full' : key); t.setLight(o.light || b.light, b.over); t.clearPeople(); const cast = []; if (!b.none && !o.empty) cast.push({ id: 'hero2', dress: b.hero.dress || (place === 'camp' || place === 'river' ? { armour: 'centurion', bareheaded: true } : 'toga'), ...b.hero }); if (b.extra && !o.empty) cast.push(...b.extra); if (o.who) cast.push({ id: o.who, dress: WEAR[o.who] || { base: 'robe', tunic: ['#7f5b3c'] }, ...b.who }); if (cast.length) await t.cast(cast);
+  await t.set(place, place === 'villa' ? { ...full, ...b.more } : opts, place === 'villa' ? 'villa full' + (b.more ? pic : '') : key); t.setLight(o.light || b.light, b.over); t.clearPeople(); const cast = []; if (!b.none && !o.empty) cast.push({ id: 'hero2', dress: b.hero.dress || (place === 'camp' || place === 'river' ? { armour: 'centurion', bareheaded: true } : 'toga'), ...b.hero }); if (b.extra && !o.empty) cast.push(...b.extra); (o.round || []).forEach((id, i) => cast.push({ id, dress: (place === 'villa' && IN_TOWN[id]) || WEAR[id], ...seatAt(i + 1, place === 'villa'), clip: i % 2 ? 'Sitting_Idle_Loop' : 'Sitting_Talking_Loop', look: i ? null : 'hero2' })); if (o.who) cast.push({ id: o.who, dress: WEAR[o.who] || { base: 'robe', tunic: ['#7f5b3c'] }, ...b.who }); if (cast.length) await t.cast(cast);
   const c = o.cam || b.scene; t.frame({ ...c, at: o.cam ? c.at : [c.at[0], c.at[1] + 0.45, c.at[2]], shake: 0 }); return shot(7); };
 window.ready = true;
 </script>

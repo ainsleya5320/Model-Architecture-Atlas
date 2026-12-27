@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS } from '../assets.js';
 import { loadTownTextures, makeTown } from './town.js';
 import { makeRampart } from '../battle/rampart.js';
-import { F, TERRAINS, TOWN, fromStream, groundShape, layGround, rawHeight, sstep, vnoise, waterOver } from './shape.js';
+import { F, TERRAINS, TOWN, fromStream, groundShape, layGround, rawHeight, sstep, vnoise, waterOver, DITCH_ROWS } from './shape.js';
 import { makeWater } from './water.js';
 
 export { TERRAINS };
@@ -36,11 +36,22 @@ export const MARKS = (() => {
 const SEG = 220, HALF = SIZE / 2, WARP = 1.7;
 const warp = (a) => Math.sign(a) * (Math.abs(a) / HALF) ** WARP * HALF, unwarp = (a) => Math.sign(a) * (Math.abs(a) / HALF) ** (1 / WARP) * HALF;
 const LINE = Float64Array.from({ length: SEG + 1 }, (_, i) => warp((i / SEG - 0.5) * SIZE)), GROUND = new Float32Array((SEG + 1) ** 2);
+// Across the field the rows can be drawn together where something narrow has to be shown: the ditch of a camp.
+const ROWS = LINE.slice();
+function setRows(at) { // at: the z of each row that must be there, in order, or null
+  ROWS.set(LINE); if (!at) return;
+  const mid = (at[0] + at[at.length - 1]) / 2; let c = 0; while (LINE[c + 1] < mid) c++;
+  const n = at.length, a = c - (n >> 1), lo = a - 12, hi = a + n + 11;
+  at.forEach((z, i) => { ROWS[a + i] = z; });
+  for (let j = lo + 1; j < a; j++) ROWS[j] = LINE[lo] + (at[0] - LINE[lo]) * (j - lo) / (a - lo);
+  for (let j = a + n; j < hi; j++) ROWS[j] = at[n - 1] + (LINE[hi] - at[n - 1]) * (j - a - n + 1) / (hi - a - n + 1);
+}
+function rowAt(z) { let j = Math.max(0, Math.min(SEG - 1, Math.floor((unwarp(z) / SIZE + 0.5) * SEG))); while (j > 0 && ROWS[j] > z) j--; while (j < SEG - 1 && ROWS[j + 1] <= z) j++; return j; }
 /** Height of the ground as drawn, in metres. */
 export function heightAt(x, z) {
   if (!(Math.abs(x) < HALF - 1 && Math.abs(z) < HALF - 1)) return groundShape(x, z);
-  const i = Math.min(SEG - 1, Math.floor((unwarp(x) / SIZE + 0.5) * SEG)), j = Math.min(SEG - 1, Math.floor((unwarp(z) / SIZE + 0.5) * SEG));
-  const u = (x - LINE[i]) / (LINE[i + 1] - LINE[i]), v = (z - LINE[j]) / (LINE[j + 1] - LINE[j]), o = j * (SEG + 1) + i;
+  const i = Math.min(SEG - 1, Math.floor((unwarp(x) / SIZE + 0.5) * SEG)), j = rowAt(z);
+  const u = (x - LINE[i]) / (LINE[i + 1] - LINE[i]), v = (z - ROWS[j]) / (ROWS[j + 1] - ROWS[j]), o = j * (SEG + 1) + i;
   const a = GROUND[o], d = GROUND[o + 1], b = GROUND[o + SEG + 1], c = GROUND[o + SEG + 2];
   return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
 }
@@ -72,7 +83,8 @@ export function coverAt(x, z) {
   if (F.town) {
     // trodden earth inside the town and on the road out of its gate
     const t = F.town, d = (z - t.front) * t.side;
-    const inside = sstep(-6, 2, d) * (1 - sstep(t.depth, t.depth + 25, d)) * (1 - sstep(t.half, t.half + 14, Math.abs(x)));
+    let inside = sstep(-6, 2, d) * (1 - sstep(t.depth, t.depth + 25, d)) * (1 - sstep(t.half, t.half + 14, Math.abs(x)));
+    if (t.ditch && d > -5.5 && d < 4 && Math.abs(x) < t.half) inside = 1.6;
     const road = (1 - sstep(1.4, 3.4, Math.abs(x + (n1 - 0.5) * 9))) * sstep(-78, -50, d) * (d < 4 ? 1 : 0);
     dirt = Math.max(dirt, Math.min(1, Math.max(inside, road) * (0.5 + n2 * 0.75)));
   }
@@ -110,11 +122,11 @@ function makeTerrain(tex) {
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true; NOISE.value = noise;
   const mat = new THREE.MeshStandardMaterial({ map: tex.terrain_grass_col, normalMap: tex.terrain_grass_nor, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
   mat.normalScale.set(0.9, 0.9);
-  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tRough: { value: tex.terrain_rough }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uStream: { value: new THREE.Vector4() }, uBends: { value: new THREE.Vector4() }, uPhase: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() } };
+  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tRough: { value: tex.terrain_rough }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uStream: { value: new THREE.Vector4() }, uBends: { value: new THREE.Vector4() }, uPhase: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() }, uDitch: { value: 0 } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms); sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET; sh.uniforms.uWind = WIND;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform float uDitch; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT)
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
@@ -124,6 +136,7 @@ function makeTerrain(tex) {
           vec2 wp = tuv * ${TILE.toFixed(1)};
           float td = (wp.y - uTown.x) * uTown.y;
           float tIn = smoothstep(-6.0, 2.0, td) * (1.0 - smoothstep(uTown.w, uTown.w + 25.0, td)) * (1.0 - smoothstep(uTown.z, uTown.z + 14.0, abs(wp.x)));
+          if (uDitch > 0.0) tIn = max(tIn, smoothstep(-5.9 - n2, -4.9, td) * (1.0 - step(4.0, td)) * (1.0 - smoothstep(uTown.z, uTown.z + 1.5, abs(wp.x))) * 1.6);
           float road = (1.0 - smoothstep(1.4, 3.4, abs(wp.x + (n1 - 0.5) * 9.0))) * smoothstep(-78.0, -50.0, td) * step(td, 4.0);
           wDirt = max(wDirt, min(1.0, max(tIn, road) * (0.5 + n2 * 0.75)));
         }
@@ -174,11 +187,11 @@ function makeTerrain(tex) {
   mesh.receiveShadow = true;
   /** Re-shapes the ground for the field in use. */
   mesh.rebuild = () => {
-    for (let i = 0; i < P.count; i++) P.setY(i, GROUND[i] = groundShape(P.getX(i), P.getZ(i)));
-    P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+    for (let i = 0; i < P.count; i++) { const z = ROWS[Math.floor(i / (SEG + 1))]; P.setZ(i, z); U.setY(i, z / TILE); P.setY(i, GROUND[i] = groundShape(P.getX(i), z)); }
+    P.needsUpdate = U.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
     uniforms.uBias.value.set(F.dry, F.dirt); uniforms.uTint.value.fromArray(F.tint);
     const S = F.stream; if (S) { uniforms.uStream.value.set(S.z, S.half, S.level, 1); uniforms.uBends.value.set(S.bends[0][0], S.bends[0][1], S.bends[1][0], S.bends[1][1]); uniforms.uPhase.value.set(S.bends[0][2], S.bends[1][2]); } else uniforms.uStream.value.set(0, 0, 0, 0);
-    const t = F.town; if (t) uniforms.uTown.value.set(t.front, t.side, t.half, t.depth); else uniforms.uTown.value.set(0, 0, 0, 0);
+    const t = F.town; if (t) { uniforms.uTown.value.set(t.front, t.side, t.half, t.depth); uniforms.uDitch.value = t.ditch ? 1 : 0; } else uniforms.uTown.value.set(0, 0, 0, 0);
   };
   return mesh;
 }
@@ -373,19 +386,20 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     if (settlement) {
       // (a town being stormed stands close: the fight is at its wall, not in front of it)
       const assault = storm && settlement.walls > 0, front = assault ? (defender > 0 ? 60 : -30) : defender > 0 ? 96 : -68;
-      rampart = assault ? makeRampart({ walls: settlement.walls, gate: TOWN.gate, half: TOWN.half, breach: storm.breach || 0, works: storm.works || null, defences: storm.defences || null, seed: seed || 1 }) : null;
+      rampart = assault ? makeRampart({ walls: settlement.walls, gate: TOWN.gate, half: TOWN.half, breach: storm.breach || 0, works: storm.works || null, defences: storm.defences || null, seed: seed || 1, camp: !!settlement.camp }) : null;
       let level = 0; for (let i = -4; i <= 4; i++) level += rawHeight(i * 20, front) / 9;
-      F.town = { ...TOWN, side: defender, front, level, walled: settlement.walls > 0 };
+      F.town = { ...TOWN, side: defender, front, level, walled: settlement.walls > 0, ditch: rampart?.ditch ? { short: rampart.gaps[1].x } : null };
     }
+    setRows(F.town?.ditch ? DITCH_ROWS.map((d) => F.town.front + F.town.side * d).sort((a, b) => a - b) : null);
     SNOW.value = WEATHER[weather]?.snow ? Math.max(0.6, snow) : snow; F.snow = SNOW.value;
     setWeather(weather);
     terrain.rebuild(); water.rebuild(); grassMesh.rebuild(); trees.rebuild();
     if (town) { scene.remove(town); town.dispose(); town = null; }
-    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, seed, heightAt, rampart }); scene.add(town);
+    if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, camp: settlement.camp, seed, heightAt, rampart }); scene.add(town);
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
       town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; weathered(m); } });
     }
-    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses };
+    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses, fires: town.fires };
   }
   const sunDir = sunDirection(hdr);
   if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows a readable length

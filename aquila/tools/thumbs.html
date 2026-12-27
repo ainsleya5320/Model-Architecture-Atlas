@@ -66,6 +66,11 @@ const SHOTS = {
   unit({ kind, f }) {
     const u = UNITS[kind], pool = kind === 'veterans' ? ['veteran', 'veteran_b'] : modelsFor(u.type, f), horseman = u.role === 'horse', bow = u.role === 'bows';
     if (horseman) {
+      if (u.type === 'horsearcher') { // drawing to his left, across the picture
+        man({ type: pool[0], f, i: 0, x: 0, z: 0, yaw: -0.62, ride: 'hIdle', pose: 'shootL', t: 1.12, coat: f + 3 });
+        man({ type: pool[1], f, i: 1, x: 1.7, z: -2.3, yaw: -0.62, ride: 'hIdle', ht: 1.1, pose: 'b_stand', coat: f + 5 });
+        return { cam: [-0.05, 1.8, 5.9], look: [0, 1.5, 0], fov: 25 };
+      }
       man({ type: pool[0], f, i: 0, x: 0, z: 0, yaw: -0.62, ride: 'hIdle', pose: 'ready', coat: f + 1 });
       man({ type: pool[1 % pool.length], f, i: 1, x: 1.7, z: -2.3, yaw: -0.62, ride: 'hIdle', ht: 1.1, pose: 'stand', coat: f + 4 });
       return { cam: [-0.05, 1.8, 5.9], look: [-0.16, 1.5, 0], fov: 25 };

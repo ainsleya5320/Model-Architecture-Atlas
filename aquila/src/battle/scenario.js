@@ -13,7 +13,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
   b.setTown(town);
   const R = b.rampart, home = b.home;
   // Nobody rides at a wall: in a storm the horse of both sides fight on foot.
-  const afoot = (u) => { const g = u.look?.bearer; return u.type === 'cataphract' ? 'heavy' : g === 'standard_gaul' ? (u.type === 'cavalry' ? 'noble' : 'tribesman') : g === 'standard_civ' ? (u.type === 'cavalry' ? 'heavy' : 'levy') : 'auxiliary'; };
+  const afoot = (u) => { const g = u.look?.bearer; return u.type === 'horsearcher' ? 'archer' : u.type === 'cataphract' ? 'heavy' : g === 'standard_gaul' ? (u.type === 'cavalry' ? 'noble' : 'tribesman') : g === 'standard_civ' ? (u.type === 'cavalry' ? 'heavy' : 'levy') : 'auxiliary'; };
   if (R) for (const side of [mine, theirs]) side.units = side.units.map((u) => (STATS[u.type].mounted ? { ...u, type: afoot(u), ref: u.ref ?? u } : u));
   const total = [...mine.units, ...theirs.units].reduce((n, u) => n + u.men, 0);
   const scale = Math.max(1, total / MAX_SOLDIERS);

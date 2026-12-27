@@ -1,6 +1,8 @@
 // The lie of the land a battle is fought over: how high the ground is at any point, and where there is water on it. Nothing
 // here draws anything, so that the rules can be tried without a picture (see tools/ground-test.mjs).
 
+import { ditchAt, DITCH } from '../battle/rampart.js';
+
 function hash2(ix, iz, seed) { let h = (ix * 374761393 + iz * 668265263 + seed * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 export function vnoise(x, z, seed, period = 0) {
   const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
@@ -29,6 +31,8 @@ export const TERRAINS = {
 };
 // The field in use. `town` (when a battle is fought before one) = { side, front, half, depth, level, rise, walled, gate }.
 export const F = { ...TERRAINS.meadow, kind: 'meadow', ox: 0, oz: 0, uphill: 1, town: null, crest: 0, water: null, stream: null };
+/** Where the ground needs a row of its own to show a camp's ditch: its lips and the edges of its floor. */
+export const DITCH_ROWS = [DITCH.a - 0.5, DITCH.a, DITCH.a + 0.37 * (DITCH.b - DITCH.a), DITCH.a + 0.63 * (DITCH.b - DITCH.a), DITCH.b, DITCH.b + 0.5];
 export const TOWN = { half: 108, depth: 74, rise: 0.075, gate: 3.6 };
 
 /** Chooses the field: a kind of ground, a seed for its hills, and which side (+1 far, -1 near) is to be attacked there. */
@@ -74,6 +78,7 @@ export function groundShape(x, z) {
     if (d < S.half + 2.2) { const f = fordAt(x), k = 1 - sstep(S.half * 0.35, S.half + 2.2, d); h -= (0.55 + S.deep * (1 - 0.66 * f)) * k; }
   }
   if (F.town) { const w = townWeight(x, z); if (w > 0) h += (F.town.level + F.town.rise * Math.max(0, (z - F.town.front) * F.town.side) - h) * w; }
+  if (F.town?.ditch) h -= ditchAt(x, (z - F.town.front) * F.town.side, F.town.gate, F.town.half, F.town.ditch.short);
   return h;
 }
 /** How deep the water is at a point where the ground is `h` high, in metres. */

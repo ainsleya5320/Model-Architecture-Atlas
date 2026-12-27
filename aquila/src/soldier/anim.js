@@ -48,7 +48,7 @@ export const ACTIONS = {
 export const BOWMAN = { stand: 'b_stand', ready: 'b_stand', guard: 'b_stand', walk: 'b_walk', jog: 'b_jog', sprint: 'b_sprint' };
 
 // Actions a rider can perform from the saddle: the same clips above the hips, a fixed seat below.
-export const MOUNTED = ['stand', 'ready', 'guard', 'thrust', 'slash', 'overhead', 'backhand', 'block', 'hit', 'hitHead', 'stagger', 'throw', 'cheer', 'j_stand', 'drawR', 'drawL'];
+export const MOUNTED = ['stand', 'ready', 'guard', 'thrust', 'slash', 'overhead', 'backhand', 'block', 'hit', 'hitHead', 'stagger', 'throw', 'cheer', 'b_cheer', 'j_stand', 'b_stand', 'drawR', 'drawL'];
 export const RIDE_LEAN = 0.3; // how far a rider leans forward at the gallop (radians)
 const SEAT_BONES = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
 
@@ -142,21 +142,53 @@ export function buildActionClips(rig) {
     clip.userData = { ...base.userData, name: 'm_' + name };
     out['m_' + name] = clip;
   }
+  // turned in the saddle to throw or shoot to his left, and over the horse's tail
+  for (const [name, from, by, ramp, seated, bend] of [['m_throwL', 'throw', 0.95, 0.22, 'm_ready', 0.45], ['m_shootL', 'shoot', Math.PI / 2, 0.5, 'm_b_stand', 1], ['m_shootF', 'shoot', 0.2, 0.5, 'm_b_stand', 1], ['m_shootB', 'shoot', 2.75, 0.5, 'm_b_stand', 1]]) out[name] = turnedInSaddle(rig, name, out[from], by, ramp, seat, parentQ, out[seated], bend);
   // leaning into a gallop: the ready seat with the back pitched forward from the hips and the head kept up
   {
     const X = new THREE.Vector3(1, 0, 0), q = new THREE.Quaternion();
     const about = (frame, angle) => frame.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(X, angle)).multiply(frame);
     const hips = parentQ.clone().multiply(new THREE.Quaternion().fromArray(seat.pelvis));
     const shoulders = new THREE.Quaternion().setFromAxisAngle(X, RIDE_LEAN).multiply(rig.bones[rig.boneIndex.neck_01].parent.getWorldQuaternion(new THREE.Quaternion()));
-    const tracks = out.m_ready.tracks.map((t) => t.clone());
-    for (const [bone, turn] of [['spine_01', about(hips, RIDE_LEAN)], ['neck_01', about(shoulders, -RIDE_LEAN * 0.65)]]) {
-      const t = tracks.find((x) => x.name === bone + '.quaternion');
-      if (t) for (let i = 0; i < t.values.length; i += 4) q.fromArray(t.values, i).premultiply(turn).toArray(t.values, i);
+    for (const [name, from] of [['m_ride', 'm_ready'], ['m_b_ride', 'm_b_stand']]) {
+      const tracks = out[from].tracks.map((t) => t.clone());
+      for (const [bone, turn] of [['spine_01', about(hips, RIDE_LEAN)], ['neck_01', about(shoulders, -RIDE_LEAN * 0.65)]]) {
+        const t = tracks.find((x) => x.name === bone + '.quaternion');
+        if (t) for (let i = 0; i < t.values.length; i += 4) q.fromArray(t.values, i).premultiply(turn).toArray(t.values, i);
+      }
+      out[name] = new THREE.AnimationClip(name, out[from].duration, tracks); out[name].userData = { ...out[from].userData, name };
     }
-    out.m_ride = new THREE.AnimationClip('m_ride', out.m_ready.duration, tracks);
-    out.m_ride.userData = { ...out.m_ready.userData, name: 'm_ride' };
   }
   return out;
+}
+
+/**
+ * A rider's throw or shot, made from the footman's `base`: the seat stays put, and everything above the hips is turned `by` radians to his
+ * left, the turn shared out between the joints of his back. bend: how much of the footman's stoop he keeps.
+ */
+function turnedInSaddle(rig, name, base, by, ramp, seat, parentQ, rest, bend) {
+  const BACK = ['spine_01', 'spine_02', 'spine_03'], Y = new THREE.Vector3(0, 1, 0), T = base.duration, smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const read = (n) => { const t = base.tracks.find((x) => x.name === n + '.quaternion'), i = t && t.createInterpolant(new Float32Array(4)); return (at) => (i ? new THREE.Quaternion().fromArray(i.evaluate(at)) : rig.bones[rig.boneIndex[n]].quaternion.clone()); };
+  const hips = read('pelvis'), backs = BACK.map(read), sat = parentQ.clone().multiply(new THREE.Quaternion().fromArray(seat.pelvis));
+  const still = Object.fromEntries(BACK.map((n) => { const t = rest.tracks.find((x) => x.name === n + '.quaternion'); return [n, new THREE.Quaternion().fromArray(t.values, 0)]; }));
+  const times = [], vals = BACK.map(() => []);
+  for (let at = 0; at <= T + 1e-6; at += 1 / 30) {
+    const t = Math.min(at, T - 1e-4), on = Math.min(smooth(t / ramp), smooth((T - t) / ramp));
+    // where each joint of his back would stand if he were on foot and turned bodily round
+    let w = parentQ.clone().multiply(hips(t)); const yaw = new THREE.Euler().setFromQuaternion(w.clone().multiply(parentQ.clone().multiply(new THREE.Quaternion().fromArray(hips(0).toArray())).invert()), 'YXZ').y;
+    let up = sat.clone(), upStill = sat.clone(); const all = by + yaw; times.push(at);
+    BACK.forEach((n, i) => {
+      w = w.multiply(backs[i](t)); const share = [0.45, 0.8, 1][i];
+      const want = new THREE.Quaternion().setFromAxisAngle(Y, by - all * (1 - share)).multiply(w); if (bend < 1) want.slerp(new THREE.Quaternion().setFromAxisAngle(Y, by * share).multiply(upStill.clone().multiply(still[n])), 1 - bend); // (all the turn but what the joints above have still to give)
+      const at0 = upStill.clone().multiply(still[n]); upStill = at0; const q = at0.clone().slerp(want, on);
+      vals[i].push(...up.clone().invert().multiply(q).toArray()); up = q;
+    });
+  }
+  const tracks = base.tracks.filter((t) => { const n = t.name.split('.')[0]; return !LOWER.test(n) && !BACK.includes(n); }).map((t) => t.clone());
+  for (const b of SEAT_BONES) tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', [0], seat[b]));
+  tracks.push(rest.tracks.find((t) => t.name === 'pelvis.position').clone());
+  BACK.forEach((n, i) => tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', times, vals[i])));
+  const clip = new THREE.AnimationClip(name, T, tracks); clip.userData = { ...base.userData, name }; return clip;
 }
 
 /** Joins clips end to end (tracks matched by name). */

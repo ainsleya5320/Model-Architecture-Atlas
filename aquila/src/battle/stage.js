@@ -193,6 +193,7 @@ export async function createStage() {
     if (battle.rampart && dt > 0) {
       for (const m of battle.missiles) if (m.fire) for (let k = fire.count('m', 45, dt) || (Math.random() < 0.5 ? 1 : 0); k > 0; k--) fire.trail(m);
       const t = battle.town;
+      if (t.fires?.length) fire.hearths(t.fires, dt);
       battle.rampart.engines.forEach((E, i) => { const z = t.front + t.side * E.d; fire.engine(E, i, E.x, heightAt(E.x, z), z, E.kind === 'ram' ? 2.8 : battle.rampart.H + 1.2, dt); });
     }
     fire.tick(dt, camera, renderer.domElement.height);
@@ -232,7 +233,7 @@ export async function createStage() {
   const command = new Command({ camera, scene: world.scene, input, hud, heightAt });
   command.onChip = (chip) => { const o = ORDERS.find((k) => hud.orders[k] === chip); if (o) command.order(o); else if (chip === hud.rally) battle.input.rally = true; else if (chip === hud.groupEl) nextGroup(); };
   function nextGroup() { if (groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); } if (command.on) command.pick(group); }
-  let lullSaid = false, lullAt = -99, ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, wallHint = 0;
+  let lullSaid = false, lullAt = -99, ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, harrySaid = false, wallHint = 0;
   let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, spitSaid = -99, shiverSaid = -99, horseWarned = false, camLift = 0, camLance = 0, fovNow = 58, leans = new Float32Array(0), looks = new Float32Array(0), joy = new Float32Array(0), joyT = new Float32Array(0), sets = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
@@ -423,7 +424,8 @@ export async function createStage() {
         case 'mount': if (e.reining) hud.say('You rein in to get down.'); else if (e.refused === 'far') hud.say('Your horse is too far off. Q to call it.'); break;
         case 'call': hud.say(e.refused ? 'Your horse is dead.' : 'You whistle for your horse.'); break;
         case 'lance': lanceSaid(e); break;
-        case 'spent': hud.say(`${e.unit.name} have thrown the last of their javelins.`); break;
+        case 'harry': if (!harrySaid && e.team === TEAM.GAUL) { harrySaid = true; hud.say(e.unit.agents[0].st.shoots ? 'Horse archers! They mean to ride round us and shoot. Shields up.' : 'Their light horse are riding round us to throw. Shields up.', 'bad'); } break;
+        case 'spent': hud.say(`${e.unit.name} ${e.unit.agents[0].st.shoots ? 'have shot the last of their arrows' : 'have thrown the last of their javelins'}.`); break;
         case 'mate': hud.say(`${e.a.name} is down!`, 'bad'); break;
         case 'duel': duelling(e); break;
         case 'chief': if (battle.duel.phase || battle.duel.outcome === 'won') break; gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
@@ -457,8 +459,8 @@ export async function createStage() {
         case 'parry': if (e.b === p) hud.say('Turned aside — strike now.', 'good'); break;
         case 'guardbreak': if (e.b === p) hud.say('Your guard is beaten down.', 'bad'); break;
         case 'death': if (!skipping) dust.thud(e.b.x, e.b.y, e.b.z, e.b.mounted ? 2 : 1); if (e.b === p) hud.say('You have fallen. The line fights on without you.', 'bad'); break;
-        case 'ladder': if (!ladderSaid) { ladderSaid = true; hud.say(e.team === TEAM.ROME ? 'The ladders are going up.' : 'They have ladders against the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
-        case 'overwall': hud.say(e.team === TEAM.GAUL ? 'Our men are on the wall!' : 'The enemy is over the wall!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
+        case 'ladder': if (!ladderSaid) { ladderSaid = true; hud.say(e.team === TEAM.ROME ? 'The ladders are going up.' : battle.rampart?.camp ? 'They have ladders against the palisade!' : 'They have ladders against the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
+        case 'overwall': hud.say(battle.rampart?.camp ? (e.team === TEAM.GAUL ? 'Our men are into the camp!' : 'The enemy is into the camp!') : e.team === TEAM.GAUL ? 'Our men are on the wall!' : 'The enemy is over the wall!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'engine': if (!engineSaid) { engineSaid = true; hud.say(e.team === TEAM.ROME ? 'The engines are moving up.' : battle.rampart.engines.length > 1 ? 'Their engines are coming on.' : 'They are bringing up a ram.', e.team === TEAM.ROME ? '' : 'bad'); } break;
         case 'pot': fire.burst(e.x, e.y, e.z); break;
         case 'stone': {
@@ -561,7 +563,7 @@ export async function createStage() {
           hud.fireT = 0;
           if (n >= 0) hud.say(!n ? 'Nobody there has anything left to throw.' : on ? 'Hold! Keep your shafts for the word.' : 'Loose when you have a mark.');
         }
-        if (code === 'KeyG' && !command.deploying && !p.dead && !battle.duel.call()) hud.say(battle.duel.done ? 'That has been settled for today.' : battle.melee ? 'It is too late for that. The lines have met.' : battle.rampart ? 'Nobody comes out from behind a wall for that.' : !battle.chief || battle.chief.dead ? 'There is nobody over there to call out.' : 'The lines are too close for that now.');
+        if (code === 'KeyG' && !command.deploying && !p.dead && !battle.duel.call()) hud.say(battle.duel.done ? 'That has been settled for today.' : battle.melee ? 'It is too late for that. The lines have met.' : battle.rampart ? battle.rampart.camp ? 'Nobody leaves his camp for that.' : 'Nobody comes out from behind a wall for that.' : !battle.chief || battle.chief.dead ? 'There is nobody over there to call out.' : 'The lines are too close for that now.');
         if (battle.pursuit.on && !battle.pursuit.over && (code === 'Enter' || code === 'NumpadEnter')) { battle.pursuit.end(battle.pursuit.lost); resultTimer = 0.05; }
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
@@ -686,18 +688,19 @@ export async function createStage() {
         const coat = coats[a.id], k = HORSE_SCALE * coat.size, row = clipRow(C[a.hAnim], a.hT);
         crowd.who = 2048 + a.id; crowd.add('horse', a.x, a.y, a.z, a.yaw, row, a.hBlend > 0 ? clipRow(C[a.hPrev], a.hPrevT) : row, a.hBlend, k, coat, LOOSE, marks.dirt[a.id] * 0.9, marks.bloodOn(a.id) * 0.5, tilt.roll, tilt.pitch);
         saddle(a, a.yaw, k, a.scale); sway(a.yaw);
-        was = C['m_' + a.prevAnim] || C.m_ready;
+        const shoots = a.st.shoots && !hand.knife, inSaddle = (n) => (n === 'throw' && a.turned > 0.45 ? C.m_throwL : n === 'shoot' ? (Math.abs(a.turned) > 2.1 ? C.m_shootB : a.turned > 0.85 ? C.m_shootL : C.m_shootF) : shoots && BOWMAN[n] ? C.m_b_stand : C['m_' + n]);
+        was = inSaddle(a.prevAnim) || (shoots ? C.m_b_stand : C.m_ready);
         if (a.dead) {
           const f = Math.min(1, a.stateT / 0.55), out = f * (2 - f) * 1.25 * coat.side;
           x += Math.cos(a.yaw) * out; z -= Math.sin(a.yaw) * out; y = heightAt(x, z) + (a.y - heightAt(a.x, a.z)) + seat0 * k * (1 - f * f);
         } else {
-          x += seat.x; y += seat.y; z += seat.z; now = C['m_' + a.anim];
+          x += seat.x; y += seat.y; z += seat.z; now = inSaddle(a.anim);
           if (hand.lance) { const e = hand.low * hand.low * (3 - 2 * hand.low); show(a, x, y, z, clipRow(C.x_couch, a.animT), clipRow(C.x_carry, a.animT), 1 - e, hand.stow); continue; }
           // riding with nothing else to do, he leans into the gallop
           const easy = !now || a.anim === 'ready' || a.anim === 'stand', lean = leans[a.id] += ((easy && a.speed > 5 ? 1 : 0) - leans[a.id]) * Math.min(1, (dt || 0.016) * 4);
-          now ||= C.m_ready;
+          now ||= shoots ? C.m_b_stand : C.m_ready;
           if (lean > 0.02 && a.blend <= 0 && easy && !hand.carry && hand.draw < 0) {
-            show(a, x, y, z, clipRow(C.m_ride, a.animT), clipRow(now, a.animT), 1 - lean, 0);
+            show(a, x, y, z, clipRow(shoots ? C.m_b_ride : C.m_ride, a.animT), clipRow(now, a.animT), 1 - lean, hand.stow);
             continue;
           }
         }
@@ -726,7 +729,7 @@ export async function createStage() {
       const glad = a.state === 'idle' && joyT[a.id] > battle.time && Math.abs(a.speed) < 0.8 && !a.carry && !a.crew && !(a.climb > 0) && !a.aloft && a.blend <= 0;
       if (joy[a.id] > 0 || glad) joy[a.id] = Math.max(0, Math.min(1, joy[a.id] + (glad ? 3 : -5) * (dt || 0.016)));
       if (joy[a.id] > 0.01 && a.blend <= 0) {
-        const c = a.mounted ? C.m_cheer : a.st.bow ? C.b_cheer : C.cheer;
+        const c = a.mounted ? (a.st.shoots ? C.m_b_cheer : C.m_cheer) : a.st.bow ? C.b_cheer : C.cheer;
         show(a, x, y, z, clipRow(c, battle.time * (0.85 + 0.3 * own(a.id, 5)) + own(a.id, 6) * 3), clipRow(now, a.animT), 1 - joy[a.id], stow); continue;
       }
       if (hand.draw >= 0 && a.blend <= 0) { // eased in from whatever he was doing, and out again
@@ -796,7 +799,7 @@ export async function createStage() {
   function run(options) {
     opts = options;
     const field = { seed, ...options.field };
-    if (AUTO && params.get('town')) { const [culture, walls, side] = params.get('town').split(','); field.town = { culture, walls: +walls }; field.defender = +side || 1; } // test: put a town on the field
+    if (AUTO && params.get('town')) { const [culture, walls, side, camp] = params.get('town').split(','); field.town = { culture, walls: +walls, camp: camp === 'camp' }; field.defender = +side || 1; } // test: put a town on the field
     const town = world.setField(field);
     battle = options.build({ seed: seed++, heightAt, timing, town });
     battle.setTown(town); battle.setGround(world.waterHere()); battle.setWeather(WEATHER[world.field.weather], world.field.snow);
@@ -835,7 +838,7 @@ export async function createStage() {
     hud.reset(battle); tips.reset(); command.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
     watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; talk = null; caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = false; fire.clear(); rubble.length = 0; pins.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance);
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; talk = null; caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = harrySaid = false; fire.clear(); rubble.length = 0; pins.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge

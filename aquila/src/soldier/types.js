@@ -36,6 +36,8 @@ export const TYPES = {
   horseman: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, shield: 'oval', sword: 'long', lance: {} },
   horseman_b: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, shield: 'oval', sword: 'long', lance: { wood: [0.78, 0.66, 0.5] } },
   rider: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, shield: 'round', sword: 'gladius', plain: true },
+  rider_bow: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BLACK, bow: true, sword: 'knife' },
+  rider_bow_b: { faction: 'gaul', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.02 }, bow: true, sword: 'knife' },
   // archers
   archer: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, bow: true, sword: 'knife', plain: true },
   archer_gaul: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, bow: true, sword: 'knife' },
@@ -59,7 +61,7 @@ export const TYPES = {
 };
 
 /** The models that stand in the ranks for each troop type (picked per man), and who carries each culture's standard. */
-export const MODELS = { cavalry: ['eques'], lighthorse: ['rider'], archer: ['archer'], legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'], skirmisher: ['skirmisher', 'skirmisher', 'skirmisher_b'], falxman: ['falxman', 'falxman', 'falxman_b'], cataphract: ['cataphract'] };
+export const MODELS = { cavalry: ['eques'], lighthorse: ['rider'], horsearcher: ['rider_bow', 'rider_bow_b'], archer: ['archer'], legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'], skirmisher: ['skirmisher', 'skirmisher', 'skirmisher_b'], falxman: ['falxman', 'falxman', 'falxman_b'], cataphract: ['cataphract'] };
 export const BEARERS = { roman: 'aquilifer', barbarian: 'standard_gaul', civilised: 'standard_civ' };
 
 /** Where a type's shield is with the man at rest (its face looks along the matrix's +z). */

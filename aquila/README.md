@@ -435,7 +435,7 @@ stays on the saddle. `src/battle/lance.js` holds the rules.
 **So have they.** Troopers of the line, ours and theirs, and armoured horse carry spears too: upright on the way in, down for the last
 twenty paces, and changed for the sword once they are stopped. Against men on foot this is only what a charge looks like, and is worth
 what it was before. Horse against horse, a spear now finds the other rider as they meet (`tilt` in `lance.js`). If one is coming for you,
-face him with your shield up: it costs you wind and nothing else. Light horse have javelins instead. Men on foot who are standing when
+face him with your shield up: it costs you wind and nothing else. Light horse have javelins instead (see below). Men on foot who are standing when
 horse come at them, yours or theirs, get down behind their shields (only to look at: what it is worth is in `rideDown`).
 
 ### Hired men and old soldiers
@@ -613,6 +613,17 @@ Settings → Films turns them off; a browser that cannot play them goes on witho
 The furniture, statues, fountain and trophies of the house and the Senate are models (`src/assets/pieces`, 24 of them, 3.5 MB). A place notes what it
 wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools/place.html` shows a place from anywhere, for checking.
 
+### Horse that will not stand, and camps
+
+- **Light horse and horse archers** (`src/battle/harry.js`) ride a ring in front of the enemy, loose as they pass, and give ground when he
+  comes on. Horse archers shoot over the horse's tail at whoever chases them. Javelin horse ride down bowmen who are caught alone. When their
+  missiles are gone yours go out of reach and wait for orders. Heavier horse, bowmen and raised shields are the answers to them. Horse archers can be
+  hired in Dacia, on the Black Sea and at Ancyra.
+- **Camps.** Besiegers who are attacked in their lines, and an army in the field that has stood a whole season in one place, fight from a marching
+  camp: a ditch that slows whoever goes through it, a bank with a palisade, tents, and a gate without doors. One stretch was never finished. The
+  attackers go for those two gaps or raise ladders. It counts for as much as the old siege lines did when officers settle the battle (`CAMP_BONUS`).
+  To see one: `?auto=1&storm=1,0,defend&camp=roman` (or `attack`, or `camp=barbarian`). `tools/harry-test.mjs` and `tools/camp-test.mjs` check the rules.
+
 ## Known limits
 
 - Your spear passes through whoever is not the one man it hits, and through the horse's mane when you aim to the left. A trooper's spear is gone when he draws his sword, and is back in his hand a few
@@ -635,20 +646,20 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   riderless.
 - The trot is made out of the walk and the canter out of the gallop (`regait` in `horse.js`); a horse backs up by playing the walk in
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
-  off beside his horse. The whistle is synthesised. No horse
-  archers, slingers or elephants.
+  off beside his horse. The whistle is synthesised. No
+  slingers or elephants.
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee.
 - Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
-  no ambushes, forts or bridges. Roads take the easiest ground and are not the
+  no ambushes or bridges. A camp shows only when it is attacked, not on the map, and is always the same size. Roads take the easiest ground and are not the
   real Roman ones. A long march cannot pass a town that is not
   yours, so it only reaches as far as your own territory and its edges. A power has one army in a
   place at most, of eight units.
 - On a wall: the climbing and work poses are made in code (the animation library has none). The crew of a
   bolt-thrower climb the back of their tower, but the player does not: he goes behind it and is on top. Only the two gate towers can
   be manned. Fire takes only on engines, never on the gate or a palisade. Only walled towns are
-  stormed this way; an open town, an assault without a siege, a sally and a relief are still fought
-  in front of the town. A siege by sea is treated like one by land.
+  stormed this way; an open town, and an assault without a siege are still fought
+  in front of the town, and a sally or a relief at the besiegers' camp, with the town out of sight. A siege by sea is treated like one by land.
 - Allies lean towards fighting where a friend is fighting,
   but do not share armies or time their marches to the season. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.

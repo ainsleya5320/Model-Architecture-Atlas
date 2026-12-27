@@ -54,7 +54,7 @@ export class Hands {
     const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0; o.knife = false; o.gait = ''; o.lance = false;
     if (a.bearer) return o;
     if (this.lan[i] === 1) return this.spear(a, i, dt, o);
-    if (a.st.bow) { // the bow, until somebody is close enough to be past arguing with: then it goes over his shoulder and out comes the knife
+    if (a.st.bow || a.st.shoots) { // the bow, until somebody is close enough to be past arguing with: then it goes over his shoulder and out comes the knife
       if (a.dead) { o.stow = this.jav[i] ? 2 : 1; return o; }
       const near = !a.routing && a.kind !== 'shoot' && a.target && (a.target.x - a.x) ** 2 + (a.target.z - a.z) ** 2 < 14, blow = a.state === 'attack' && a.kind !== 'shoot';
       this.calm[i] = near || blow ? 0 : this.calm[i] + dt;

@@ -13,7 +13,7 @@ const BANDS = {
   hispania: { name: 'Lusitanian raiders', kinds: ['javelins', 'swords', 'warband', 'javelins', 'riders', 'swords'] },
   macedonia: { name: 'Thracian raiders', kinds: ['falxmen', 'javelins', 'warband', 'falxmen', 'riders', 'javelins'] },
   gaul: { name: 'German raiders', kinds: ['swords', 'warband', 'warband', 'riders', 'swords', 'hunters', 'warband'] },
-  east: { name: 'Pontic raiders', kinds: ['heavy', 'bowmen', 'lancers', 'levy', 'armoured', 'heavy', 'levy'] },
+  east: { name: 'Pontic raiders', kinds: ['heavy', 'bowmen', 'horsebows', 'levy', 'armoured', 'heavy', 'lancers'] },
   danube: { name: 'Dacian raiders', kinds: ['falxmen', 'warband', 'hunters', 'falxmen', 'riders', 'armoured', 'warband'] },
 };
 const SHARE = { tribune: 0.38, quaestor: 0.5, legate: 0.58, praetor: 0.62, consul: 0.62 }; // of the strongest force he has in one place

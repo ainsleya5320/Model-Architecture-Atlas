@@ -60,7 +60,7 @@ export class Hud {
   /** At a wall: what has become of each engine, of the gate and of the ladders, so that nobody has to guess it from the smoke. */
   siege(battle, dt) {
     const R = battle.rampart, el = this.siegeEl ??= this.el.appendChild(Object.assign(document.createElement('div'), { id: 'siege' }));
-    if (!R) { el.hidden = true; return; }
+    if (!R || (R.camp && !R.lanes.some((l) => l.placed))) { el.hidden = true; return; }
     if ((this.siegeT = (this.siegeT || 0) - dt) > 0) return;
     this.siegeT = 0.25; el.hidden = false;
     const mine = battle.home !== TEAM.ROME, gate = R.gaps[0], full = R.stone ? 130 : 80, bar = (k, c) => `<span class="${c}"><i style="width:${Math.round(100 * Math.max(0, Math.min(1, k)))}%"></i></span>`;

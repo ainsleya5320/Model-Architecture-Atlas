@@ -17,6 +17,21 @@ const START = -46; // where the engines stand when the storm begins
 const SPAN = 1.6; // the level part of a tower's way in: its upper floor and the bridge
 
 /**
+ * The ditch before a marching camp: an evening's digging, from depth a to depth b, cut away where the road goes in at the gate.
+ * Men go down into it and up again at `slow` of their pace.
+ */
+export const DITCH = { a: -4.7, b: -1.25, deep: 1.2, gate: 1.2, slow: 0.55 };
+/** Where along the front of a camp, from the gate, they had not finished when they were called to arms. */
+export const CAMP_SHORT = 36;
+/** How far below the ground around it the bottom of the ditch is at (x, d); `short`: where it has not been dug yet. */
+export function ditchAt(x, d, gate, half, short = 1e9) {
+  if (d <= DITCH.a || d >= DITCH.b) return 0;
+  const e = (d - DITCH.a) / (DITCH.b - DITCH.a), ends = Math.min(clamp((Math.abs(x - short) - 5) / 2.5, 0, 1), clamp((Math.abs(x) - gate - DITCH.gate) / 1.2, 0, 1), clamp((half - Math.abs(x)) / 1.5, 0, 1));
+  return DITCH.deep * Math.min(1, Math.min(e, 1 - e) * 2.7) * ends;
+}
+
+/**
+ * camp: the wall is that of a marching camp, thrown up in an evening: a palisade behind a ditch, and for a gate a gap that is kept by whoever stands in it.
  * walls: 1 = palisade with a fighting step, 2 = stone curtain backed by an earth bank.
  * works = { ram, tower, mine }: what the besiegers have built. A ram has still to break the gate and a tower to reach
  * the wall; a mine has already brought a length of the wall down. (breach, 0 to 0.6, is an older way of saying how far
@@ -24,11 +39,12 @@ const SPAN = 1.6; // the level part of a tower's way in: its upper floor and the
  * defences = { pitch, scorpion }: what the garrison has made ready: fire pots to throw at the engines, and bolt-throwers
  * on the two towers of the gate.
  */
-export function makeRampart({ walls, gate, half, breach = 0, works = null, defences = null, seed = 1 }) {
+export function makeRampart({ walls, gate, half, breach = 0, works = null, defences = null, seed = 1, camp = false }) {
   const stone = walls >= 2;
   const R = stone
     ? { stone, H: 5.6, d0: -1.1, d1: 2.7, B: 8, run: 2.0, Rx: 5.6, pace: 0.43, cap: 3, guard: 0.25, few: 8 }
     : { stone, H: 2.4, d0: 0.25, d1: 2.85, B: 4, run: 1.0, Rx: 3.5, pace: 0.5, cap: 2, guard: 1.7, few: 5 } // (few: how many of the garrison press in on one man at a time; guard: how well a man coming over can cover himself, against the usual for a ladder);
+  R.camp = camp; if (camp) R.ditch = DITCH;
   R.walls = walls; R.half = half; R.gate = gate; R.breach = breach;
   // ladders either side of the gate, where the best of the garrison stands: a palisade is low enough to be rushed in more places
   R.slope = Math.hypot(R.run, R.H) / R.H; // metres of ladder for each metre of height
@@ -40,8 +56,8 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, defen
   // openings at ground level: the gateway (shut unless the siege has broken it) and any breach
   const sign = seed % 2 ? 1 : -1;
   const mined = works ? works.mine > 0 : breach >= 0.59;
-  R.gaps = [{ x: 0, half: gate, open: !works && breach >= 0.39, broken: !works && breach >= 0.39, gate: true, hp: stone ? 130 : 80 , full: stone ? 130 : 80 }];
-  if (mined) R.gaps.push({ x: sign * (stone ? 50 : 38), half: 3.4, open: true, gate: false });
+  R.gaps = [{ x: 0, half: gate, open: camp || (!works && breach >= 0.39), broken: camp || (!works && breach >= 0.39), gate: true, hp: stone ? 130 : 80, full: stone ? 130 : 80 }];
+  if (mined || camp) R.gaps.push({ x: sign * (stone ? 50 : camp ? CAMP_SHORT : 38), half: camp ? 4.5 : 3.4, open: true, gate: false }); // (in a camp: a length of it that is not finished)
   // towers a man on the wall has to go round the back of
   R.blocks = stone ? [gate + 2.7, -gate - 2.7, half * 0.33, -half * 0.33, half * 0.66, -half * 0.66].map((x, i) => ({ x, hw: i < 2 ? 3.1 : 2.9, d: i < 2 ? 1.5 : 3.1 })) : [];
   // stretches of walkway a unit can man: the two beside the gate, then the two beyond

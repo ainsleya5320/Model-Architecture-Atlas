@@ -47,6 +47,9 @@ const onRiver = (n) => { const { x, y } = nodeXY(n); for (const [, line] of RIVE
 /** What a commander would be told about the ground, if there is anything to tell. */
 const LIE = { stream: ['A stream lies between you, waist deep but for the fords, where the water is white.', 'There is a stream in front of your men. Catch them while they are wading.'], ridge: ['They are along the top of a low ridge: it comes down to nothing at either end.', 'Your men have the top of a low ridge.'], hillside: ['You will be fighting uphill.', 'You have the slope of them.'] };
 
+/** What is said to whoever must break into a camp, and to whoever must hold one. */
+const CAMP_OUT = 'The stakes went up in an evening: there are no doors to the gate, and one stretch of the ditch was never finished. Go for the openings, or put ladders to the rest.', CAMP_IN = 'Your men are along the palisade. The gate has no doors and one stretch was never finished, so that is where they will come. Hold (1) keeps the men on the bank.';
+
 /** Fight a campaign battle on the field. Returns the outcome in campaign terms, or null if the field cannot be shown. */
 async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
@@ -56,8 +59,8 @@ async function fight(ctx) {
   };
   const mine = side(attacking ? ctx.att : ctx.def, PLAYER), theirs = side(attacking ? ctx.def : ctx.att, attacking ? ctx.defender : ctx.attacker);
   // what each side's position and commander are worth to its men's nerve
-  const camp = ctx.kind === 'sally' || ctx.kind === 'relief', open = ctx.kind === 'field';
-  const ground = open ? 0 : camp ? 3 : (3 + 5 * ctx.walls) * (1 - (ctx.breach || 0)), tired = ctx.sea ? -4 : 0;
+  const camp = R.inCamp(ctx), open = ctx.kind === 'field';
+  const ground = open || camp ? 0 : (3 + 5 * ctx.walls) * (1 - (ctx.breach || 0)), tired = ctx.sea ? -4 : 0;
   const general = R.generalIn(attacking ? ctx.att : ctx.def)?.gen, theirGeneral = R.generalIn(attacking ? ctx.def : ctx.att)?.gen;
   const nerve = [(attacking ? tired : ground) + 1.5 * starsIn(general, ctx.kind, attacking), (attacking ? ground : tired) + 1.5 * starsIn(theirGeneral, ctx.kind, !attacking)];
   campaign.show(false);
@@ -68,12 +71,14 @@ async function fight(ctx) {
     // a fight on the road has no town in sight, and is fought over the country of the nearest one
     const here = isTown(ctx.to), near = nearestTown(ctx.to), town = TOWNS[near], held = campaign.state.towns[near], name = here ? town.name : nodeName(ctx.to), hilly = terrainOf(town), storming = ctx.kind === 'storm';
     // by a river it is fought across the river; and in broken country, as often as not, for a ridge
-    const terrain = storming ? hilly : onRiver(ctx.to) ? 'stream' : !here && /hillside|downs|heath/.test(hilly) && chance(ctx.to * 13 + 5) < 0.5 ? 'ridge' : hilly;
+    const terrain = storming || camp ? hilly : onRiver(ctx.to) ? 'stream' : !here && /hillside|downs|heath/.test(hilly) && chance(ctx.to * 13 + 5) < 0.5 ? 'ridge' : hilly;
     const turn = campaign.state.turn, season = turn % 4, lying = params.has('snow') ? +params.get('snow') : snowAt(season, 58 - town.y / 30, hilly === 'hillside', chance(turn * 7 + near));
     const built = here ? held.b.walls : 0, wall = built ? BUILDINGS.walls.levels[built - 1].toLowerCase() : '';
     // the town stands behind whoever holds it: the defenders of an assault or a storm, the attackers in a sally or a relief;
     // in a fight before a town, behind the side it belongs to, and if it belongs to neither it is not on the field
     const mineBehind = open ? (held.owner === PLAYER ? true : held.owner === (attacking ? ctx.defender : ctx.attacker) ? false : null) : attacking === camp;
+    // men attacked in their camp fight at its ditch, with nothing of the town in sight
+    const lines = camp ? { culture: FACTIONS[ctx.defender].culture, walls: 1, camp: true } : null;
     const where = here ? `before ${name}` : `on ${name}`;
     // a storm of a walled town is fought at the wall itself: ladders, and whatever the siege has opened
     const walled = ctx.kind === 'storm' && built > 0, breach = ctx.breach || 0;
@@ -87,15 +92,15 @@ async function fight(ctx) {
     const intro = {
       assault: attacking ? [`The assault on ${name}`, `The enemy ${wall ? `has come out from the ${wall} to meet you` : 'is drawn up before the town'}, and will hold that ground until you close.`] : [`The defence of ${name}`, `${foe} ${ctx.sea ? 'came ashore this morning' : 'came up the road this morning'}. Your men are drawn up before the town.`],
       storm: walled ? onWall : attacking ? [`The storming of ${name}`, `Your rams have opened the ${wall || 'defences'} in places. The garrison has formed up before the breach, and will hold that ground until you close.`] : [`The storming of ${name}`, `The besiegers have opened the ${wall || 'defences'} in places and are coming for the breach. Your garrison is drawn up before it.`],
-      sally: attacking ? [`The sally from ${name}`, 'The gates are open behind you. The besiegers stand to arms along their ditch, and will hold it until you close.'] : [`The siege lines before ${name}`, `The gates of ${name} have opened and the garrison is coming out. Your men stand to arms along their ditch.`],
-      relief: attacking ? [`The relief of ${name}`, 'Your army has joined the garrison before the town. The besiegers stand to arms along their ditch, and will hold it until you close.'] : [`The siege lines before ${name}`, 'A relieving army has joined the garrison and is coming on. Your men stand to arms along their ditch.'],
-      field: attacking ? [`The battle ${where}`, `${foe} ${here ? 'is drawn up in the open' : 'bars the road'}, and will hold that ground until you close.`] : [`The battle ${where}`, `${foe} ${here ? 'has come up' : 'came up the road this morning'}, and is coming on. Your men are drawn up to receive them.`],
+      sally: attacking ? [`The sally from ${name}`, `The gates are open behind you, and the besiegers have stood to arms in their camp. ${CAMP_OUT}`] : [`The siege lines before ${name}`, `The gates of ${name} have opened and the garrison is coming for your camp. ${CAMP_IN}`],
+      relief: attacking ? [`The relief of ${name}`, `Your army has joined the garrison before the town, and the besiegers have stood to arms in their camp. ${CAMP_OUT}`] : [`The siege lines before ${name}`, `A relieving army has joined the garrison and is coming for your camp. ${CAMP_IN}`],
+      field: camp ? (attacking ? [`The camp ${where}`, `${foe} will not come out. ${CAMP_OUT}`] : [`The camp ${where}`, `${foe} came up the road this morning, and is coming for your camp. ${CAMP_IN}`]) : attacking ? [`The battle ${where}`, `${foe} ${here ? 'is drawn up in the open' : 'bars the road'}, and will hold that ground until you close.`] : [`The battle ${where}`, `${foe} ${here ? 'has come up' : 'came up the road this morning'}, and is coming on. Your men are drawn up to receive them.`],
     }[ctx.kind || 'assault'];
     battle = await s.run({
-      field: { terrain, snow: lying, weather: params.get('weather') || winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), seed: ctx.to + 1, defender: (mineBehind ?? !attacking) ? -1 : 1, town: here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null, storm: walled ? { breach, works: kit, defences: ctx.guards || null } : null },
+      field: { terrain, snow: lying, weather: params.get('weather') || winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), seed: ctx.to + 1, defender: (camp ? !attacking : mineBehind ?? !attacking) ? -1 : 1, town: lines || (here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null), storm: walled ? { breach, works: kit, defences: ctx.guards || null } : camp ? { breach: 0 } : null },
       hero: campaign.state.hero, face: campaign.state.career?.me.face, mates: general?.me ? withYou(campaign.state.career) : [],
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
-      intro: { sub: intro[0], fine: `${intro[1]} ${storming || !LIE[terrain] ? '' : LIE[terrain][(mineBehind ?? !attacking) ? 1 : 0] + ' '}${general ? `You ${walled && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${walled && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
+      intro: { sub: intro[0], fine: `${intro[1]} ${storming || !LIE[terrain] ? '' : LIE[terrain][(mineBehind ?? !attacking) ? 1 : 0] + ' '}${general ? `You ${(walled || camp) && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${(walled || camp) && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);
@@ -180,18 +185,18 @@ async function quickBattle() {
     const season = Math.floor(Math.random() * 4), lying = params.has('snow') ? +params.get('snow') : params.has('auto') ? 0 : snowAt(season, 48, terrain === 'hillside', Math.random());
     const weather = params.get('weather') || (params.has('auto') ? 'fair' : winterDay(weatherFor(season, Math.random()), lying, Math.random()));
     if (params.get('storm')) {
-      // test: storm=walls,breach,attack|defend[,cohorts,warbands] puts a walled town on the field and storms it
+      // test: storm=walls,breach,attack|defend[,cohorts,warbands] puts a walled town on the field and storms it (camp=roman|barbarian: a marching camp)
       const [walls, breach, who, nr = 3, ng = 4] = params.get('storm').split(','), attack = who !== 'defend';
       const { battleFromArmies } = await import('./battle/scenario.js');
       const army = (f, list) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: list.map(([type, men, fury], i) => ({ type, men, xp: 0, name: `${type[0].toUpperCase()}${type.slice(1)} ${NUMERAL[i] || i + 1}`, fury: !!fury, look: LOOKS[f] })) });
       const rome = army(0, [...Array(+nr).fill(['legionary', 40]), ['archer', 24], ['cavalry', 16]]), gaul = army(1, [...Array(+ng).fill(['tribesman', 42, true]), ['archer', 24], ['cavalry', 16]]);
-      await s.run({ build: (o) => battleFromArmies({ ...o, mine: rome, theirs: gaul, enemyAttacks: !attack, moraleBonus: attack ? [0, 8] : [8, 0] }), field: { terrain, snow: lying, weather, defender: attack ? 1 : -1, town: { culture: attack ? 'barbarian' : 'roman', walls: +walls }, storm: { breach: +breach, defences: { pitch: +(params.get('ready') || '').includes('pitch'), scorpion: +(params.get('ready') || '').includes('scorpion') }, works: params.has('works') ? worksFrom(params.get('works')) : null } }, intro: { sub: 'A storm', fine: 'Test.' }, exit: 'Back to the menu', withdraw: 'Quit the field' });
+      await s.run({ build: (o) => battleFromArmies({ ...o, mine: rome, theirs: gaul, enemyAttacks: !attack, moraleBonus: attack ? [0, 8] : [8, 0] }), field: { terrain, snow: lying, weather, defender: attack ? 1 : -1, town: { culture: params.get('camp') || (attack ? 'barbarian' : 'roman'), walls: +walls, camp: params.has('camp') }, storm: { breach: +breach, defences: { pitch: +(params.get('ready') || '').includes('pitch'), scorpion: +(params.get('ready') || '').includes('scorpion') }, works: params.has('works') ? worksFrom(params.get('works')) : null } }, intro: { sub: 'A storm', fine: 'Test.' }, exit: 'Back to the menu', withdraw: 'Quit the field' });
       return showMenu();
     }
     if (params.get('field')) {
       // test: field=heavy,levy|cavalry,tribesman puts any troops on the field, ours | theirs (side=defend: they come to us; look=2|1: whose colours each wears)
       const { battleFromArmies } = await import('./battle/scenario.js'), [a, b] = params.get('field').split('|'), [la, lb] = (params.get('look') || '0|1').split('|');
-      const army = (l, f) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: l.split(',').map((type, i) => ({ type, men: { cavalry: 16, lighthorse: 16, cataphract: 14, archer: 24, skirmisher: 30, falxman: 32, noble: 36, tribesman: 46 }[type] || 40, xp: +(params.get('xp') || 0), name: `${type[0].toUpperCase()}${type.slice(1)} ${i + 1}`, fury: type === 'tribesman' || type === 'noble', look: LOOKS[f], leader: f !== +la && !i ? params.get('chief') : null })) });
+      const army = (l, f) => ({ name: FACTIONS[f].name, colour: FACTIONS[f].colour, units: l.split(',').map((type, i) => ({ type, men: { cavalry: 16, lighthorse: 16, horsearcher: 16, cataphract: 14, archer: 24, skirmisher: 30, falxman: 32, noble: 36, tribesman: 46 }[type] || 40, xp: +(params.get('xp') || 0), name: `${type[0].toUpperCase()}${type.slice(1)} ${i + 1}`, fury: type === 'tribesman' || type === 'noble', look: LOOKS[f], leader: f !== +la && !i ? params.get('chief') : null })) });
       await s.run({ build: (o) => battleFromArmies({ ...o, mine: army(a, +la), theirs: army(b, +lb), enemyAttacks: params.get('side') === 'defend' }), field: { terrain, snow: lying, weather }, intro: { sub: 'A trial of arms', fine: '' } });
       return showMenu();
     }

@@ -424,6 +424,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       <p class="blurb">${lines ? `In siege lines before ${TOWNS[a.at].name}` : town ? `Camped outside the walls of ${TOWNS[a.at].name}` : `On ${nodeName(a.at)}`}.</p>
       <p>${chip(a.f)}${mine ? '' : ` <span class="rel ${state.rel[PLAYER][a.f]}">${REL[state.rel[PLAYER][a.f]]}</span>`}</p>${lead ? `<div class="leader">${face(lead.gen, a.f, 'mid')}<p>${stars(lead.gen)} ${lead.gen.name}<br>${traits(lead.gen)}</p></div>` : ''}`;
     if (a.band && state.towns[a.band.town].owner === PLAYER) { const left = a.band.until - state.turn; h += `<p class="hint">They are living off the farms of ${TOWNS[a.band.town].name}, and helping themselves to your war chest. ${left > 1 ? `They will go home with it in ${plural(left, 'season')} unless you stop them.` : 'Next season they go home with it, unless you stop them.'}</p>`; }
+    if (!mine && a.dug && !lines) h += '<p class="hint">They have stood here a season and are dug in: attack them, and you must break into their camp.</p>';
     if (!mine) h += marchIn(a.at);
     if (lines) h += siegeBox(a.at, false);
     if (mine && a.goal !== undefined) {
@@ -437,6 +438,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
         const home = R.supplyTown(state, a);
         h += `<p class="hint">${home >= 0 ? `${TOWNS[home].name} sends up to ${R.fieldDraft(state, home)} men a season to each understrength unit while the army stays within a march of it.` : 'No town of yours is within a march, so no replacements reach this army.'}</p>`;
       }
+      if (a.dug && !(isTown(a.at) && state.towns[a.at].siege)) h += '<p class="hint">Dug in: they have stood here a season, and whoever attacks them must break into their camp.</p>';
       if (state.turn % 4 >= 2 && R.winterless(state, a)) h += `<p class="hint coldhint">${R.isWinter(state) ? 'It is winter' : 'Winter is coming'}, and no town of yours is near enough to feed these men. If they are still in the open when spring comes, about one in eight will not be.</p>`;
       const foe = R.hostileAt(state, PLAYER, a.at), going = movers().length;
       if (foe) h += `<button class="big attack" data-act="attackHere">Attack the army of ${the(foe.f)} standing here</button>`;
@@ -472,7 +474,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       h += `<button data-act="recruit" data-k="${kind}" ${why ? `disabled title="${why}"` : ''}>${troopPic(kind, PLAYER)}<b>${k.name}</b><span>${k.cost} · ${plural(k.turns, 'season')}</span><small>${why && t.b.barracks < k.barracks ? why : `${k.men} men · upkeep ${k.upkeep} a season`}</small></button>`;
     }
     h += '</div><h3>For hire</h3>';
-    h += market.length ? `<div class="muster">${market.map((c) => { const k = UNITS[c.kind], why = R.canHire(state, i, c); return `<button data-act="hire" data-i="${c.id}" ${why ? `disabled title="${why}"` : ''}>${troopPic(c.kind, PLAYER)}<b>${c.name}</b><span>${R.hireCost(c)} · at once</span><small>${k.men} ${k.name.toLowerCase()}, seasoned · upkeep ${Math.ceil(k.upkeep * R.HIRE.upkeep)} a season${k.says ? `<br>They ${k.says.startsWith('throw') ? k.says : `have ${k.says.startsWith('slower') ? 'horses ' : ''}${k.says}`}.` : ''}${c.quirk ? `<br><i>${c.captain}, ${QUIRKS[c.quirk].name.toLowerCase()}. ${QUIRKS[c.quirk].text}</i>` : ''}</small></button>`; }).join('')}</div><p class="hint">They take the field next season. They cost more to keep than your own men, their losses are not made good, and they are the first to leave if they are not paid.</p>` : '<p class="hint">No company is looking for work here this season.</p>';
+    h += market.length ? `<div class="muster">${market.map((c) => { const k = UNITS[c.kind], why = R.canHire(state, i, c); return `<button data-act="hire" data-i="${c.id}" ${why ? `disabled title="${why}"` : ''}>${troopPic(c.kind, PLAYER)}<b>${c.name}</b><span>${R.hireCost(c)} · at once</span><small>${k.men} ${k.name.toLowerCase()}, seasoned · upkeep ${Math.ceil(k.upkeep * R.HIRE.upkeep)} a season${k.says ? `<br>They ${/^(throw|ride|shoot)/.test(k.says) ? k.says : `have ${k.says.startsWith('slower') ? 'horses ' : ''}${k.says}`}.` : ''}${c.quirk ? `<br><i>${c.captain}, ${QUIRKS[c.quirk].name.toLowerCase()}. ${QUIRKS[c.quirk].text}</i>` : ''}</small></button>`; }).join('')}</div><p class="hint">They take the field next season. They cost more to keep than your own men, their losses are not made good, and they are the first to leave if they are not paid.</p>` : '<p class="hint">No company is looking for work here this season.</p>';
     const other = (state.companies || []).filter((c) => c.at !== i && state.towns[c.at].owner === PLAYER);
     return h + other.map((c) => `<button class="row" data-act="goto" data-i="${c.at}"><span>${c.name} <small>at ${TOWNS[c.at].name}</small></span><span>${R.hireCost(c)}</span></button>`).join('');
   }
@@ -643,14 +645,14 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       const kit = ctx.works ? [ctx.works.ram && 'a ram', ctx.works.tower && (ctx.works.tower > 1 ? 'two siege towers' : 'a siege tower'), ctx.works.mine && 'a breach already made'].filter(Boolean) : [];
       const worn = kit.length ? ` ${attacking ? 'You have' : 'They have'} ladders${kit.length > 1 ? ', ' + kit.slice(0, -1).join(', ') : ''} and ${kit[kit.length - 1]}.` : '', pots = ctx.guards?.pitch && (ctx.works?.ram || ctx.works?.tower), bolts = ctx.guards?.scorpion;
       const met = pots || bolts ? ` ${attacking ? 'The garrison has' : 'Your garrison has'} ${[pots && 'fire pots', bolts && 'bolt-throwers'].filter(Boolean).join(' and ')} ready.` : '';
+      const camp = R.inCamp(ctx);
       const text = {
         assault: attacking ? [`Assault on ${name}`, `Your men stand before ${name}${walls}.`] : [`${name} is attacked`, `${R.sideName(ctx, foe, true)} ${verb(foe, ctx.sea ? 'land' : 'march')} against ${name}.`],
         storm: attacking ? [`The storming of ${name}`, ctx.walls ? `Ladders up. Your men go at ${name}${walls}.${worn}${met}` : `Your men leave their camp and go at ${name}.`] : [`${name} is stormed`, `${R.sideName(ctx, foe, true)} ${verb(foe, 'come')} out of ${FACTIONS[foe].plural ? 'their' : 'its'} lines and at the walls.${worn}${met}`],
         sally: attacking ? [`Sally from ${name}`, `The gates open and your garrison goes out against the siege lines of ${R.sideName(ctx, foe)}.`] : [`A sally from ${name}`, `The gates open and the garrison comes out against your siege lines.`],
         relief: attacking ? [`The relief of ${name}`, `Your army and the garrison of ${name} fall on the besiegers together.`] : [`A relieving army before ${name}`, `${R.sideName(ctx, foe, true)} ${verb(foe, 'march')} to break your siege, and the garrison comes out to join them.`],
-        field: attacking ? [`Battle ${where}`, `Your army comes up with ${R.sideName(ctx, foe)} ${where}. There are no walls here: it is one line against another.`] : [`Battle ${where}`, `${R.sideName(ctx, foe, true)} ${verb(foe, 'fall')} on your army ${where}.`],
+        field: attacking ? [`Battle ${where}`, `Your army comes up with ${R.sideName(ctx, foe)} ${where}. ${camp ? 'They have been here a season, and have a ditch and a palisade round them.' : 'There are no walls here: it is one line against another.'}`] : [`Battle ${where}`, `${R.sideName(ctx, foe, true)} ${verb(foe, 'fall')} on your army ${where}.${camp ? ' Your men have been here a season, and have a ditch and a palisade to stand behind.' : ''}`],
       }[ctx.kind || 'assault'];
-      const camp = ctx.kind === 'sally' || ctx.kind === 'relief';
       const mine = attacking ? o.sa : o.sd, word = mine / (o.sa + o.sd) > 0.62 ? 'The odds favour you.' : mine / (o.sa + o.sd) > 0.45 ? 'It will be close.' : 'The odds are against you.';
       const r = await ask(`<h2>${text[0]}</h2>
         <p class="sub">${text[1]}${ctx.sea ? ' The attackers come off ships, tired and disordered.' : ''}</p>

@@ -7,6 +7,7 @@
 // pulls out and comes again.
 
 import { Lance, LANCE, TILT, tilt } from './lance.js';
+import { harry, place } from './harry.js';
 import { Ground, GROUND } from './ground.js';
 import { Challenge } from './challenge.js';
 import { Breather } from './breather.js';
@@ -15,7 +16,7 @@ import { Speech } from './speech.js';
 import { WEATHER } from '../world/weather.js';
 import { General } from './general.js';
 import { PLAIN } from '../campaign/hero.js';
-import { rampartHeight, gapAt, ladderHeight, climbTime, wallTop, engineAt, RAM_BEAT } from './rampart.js';
+import { rampartHeight, gapAt, ladderHeight, climbTime, wallTop, engineAt, RAM_BEAT, ditchAt, DITCH } from './rampart.js';
 import { houseMap, outOf } from './houses.js';
 
 export const TEAM = { ROME: 0, GAUL: 1 };
@@ -51,7 +52,9 @@ export const STATS = {
   falxman: { hp: 100, armour: 0.14, guard: 0.34, damage: 41, reach: 1.8, morale: 74, speed: 4.5, mix: [0, 0.45, 0.55], cleave: true },
   // horse and rider are one target; speed is the gallop
   cavalry: { hp: 150, armour: 0.35, guard: 0.5, damage: 40, reach: 1.95, morale: 76, speed: 9.4, mix: [0.15, 0.6, 0.25], mounted: true, lancer: true },
-  lighthorse: { hp: 125, armour: 0.1, guard: 0.42, damage: 35, reach: 1.95, morale: 64, speed: 10.2, mix: [0.2, 0.6, 0.2], mounted: true },
+  lighthorse: { hp: 125, armour: 0.1, guard: 0.42, damage: 35, reach: 1.95, morale: 64, speed: 10.2, mix: [0.2, 0.6, 0.2], mounted: true, harry: true },
+  // rides round and shoots (see harry.js); no shield, and a knife when it comes to it
+  horsearcher: { hp: 112, armour: 0.06, guard: 0.2, damage: 24, reach: 1.7, morale: 62, speed: 10.4, mix: [0.3, 0.5, 0.2], mounted: true, harry: true, shoots: true },
   cataphract: { hp: 188, armour: 0.55, guard: 0.54, damage: 43, reach: 1.95, morale: 84, speed: 8.3, mix: [0.15, 0.55, 0.3], mounted: true, lancer: true },
   archer: { hp: 70, armour: 0.05, guard: 0.2, damage: 20, reach: 1.35, morale: 52, speed: 4.6, mix: [1, 0, 0], bow: true },
 };
@@ -70,7 +73,7 @@ const fromHorse = (h, x, z, out) => { const s = Math.sin(h.yaw), c = Math.cos(h.
 const _h = { d: 0, x: 0, z: 0 }, BACK = [STEED.nose, 0.05, STEED.tail];
 export const GROUPS = ['all', 'foot', 'bows', 'horse'];
 /** How each arm is drawn up: files across, and room per man (or horse). */
-export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 }, cataphract: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, skirmisher: { cols: 14, spacing: 1.7, rankSpacing: 2 } };
+export const ARRAY = { archer: { cols: 12, spacing: 1.3, rankSpacing: 1.5 }, cavalry: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, lighthorse: { cols: 7, spacing: 2.3, rankSpacing: 3.6 }, horsearcher: { cols: 7, spacing: 2.3, rankSpacing: 3.6 }, cataphract: { cols: 7, spacing: 2.0, rankSpacing: 3.4 }, skirmisher: { cols: 14, spacing: 1.7, rankSpacing: 2 } };
 /** Skirmishers: how near they like to be to throw, how near is too near, how far they fall back at a time; what a falx leaves of a man's guard, and of his armour. */
 export const LOOSE = { stand: 23, near: 15.5, back: 13, wait: 3.4, arm: 1.6 }, CLEAVE = { guard: 0.72, armour: 0.45 };
 const MOUNT_REACH = 3;
@@ -79,7 +82,7 @@ const HORSE = { hp: 130, walk: 2.2, canter: 6.2, gallop: 9.4, reach: 0.5, share:
 const CONTACT = new Set(['wound', 'death', 'block', 'parry', 'impact']);
 const groupOf = (type) => (STATS[type].mounted ? 'horse' : STATS[type].bow ? 'bows' : 'foot');
 // javelins each man carries (the legionary's are the heavy pilum; spearmen have none)
-const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 0, tribesman: 1, levy: 0, heavy: 0, noble: 0, cavalry: 0, lighthorse: 3, archer: 0, skirmisher: 7, falxman: 0, cataphract: 0 };
+const JAVELINS = { legionary: 2, centurion: 2, auxiliary: 0, tribesman: 1, levy: 0, heavy: 0, noble: 0, cavalry: 0, lighthorse: 5, horsearcher: 0, archer: 0, skirmisher: 7, falxman: 0, cataphract: 0 };
 /** The enemy's commander: how much tougher than his men, how far they see him, what seeing him is worth, and what losing him costs. */
 const CHIEF = { hp: 1.8, near: 24, heart: 2, loss: 9 };
 /** Fire on an engine: what an arrow and a pot add to it (1 and it is lost), how fast it dies down by itself and for each man at hand to beat it out, and the seconds between pots. */
@@ -169,7 +172,7 @@ export class Battle {
 
   // ---------- setup ----------
   addUnit({ team, name, type, count, cols, x, z, facing, spacing = 0.95, rankSpacing = 1.1, order = 'hold', mix = null, loose = 0, quality = 1, fury = false, look = null, ref = null }) {
-    const unit = { id: this.units.length, team, name, type, cols, spacing, rankSpacing, loose, order, anchor: { x, z }, facing, agents: [], start: count, baseMorale: STATS[type].morale * (0.9 + 0.1 * quality) + (quality - 1) * 30, fury, look, ref, quality, morale: STATS[type].morale, shock: 0, rally: 0, routed: false, wavering: false, engaged: false, speed: 1.5, cx: x, cz: z, alive: count, awake: team === TEAM.ROME, mounted: !!STATS[type].mounted, bow: !!STATS[type].bow, spears: !!STATS[type].spear, skirmish: !!STATS[type].skirmish, group: groupOf(type) };
+    const unit = { id: this.units.length, team, name, type, cols, spacing, rankSpacing, loose, order, anchor: { x, z }, facing, agents: [], start: count, baseMorale: STATS[type].morale * (0.9 + 0.1 * quality) + (quality - 1) * 30, fury, look, ref, quality, morale: STATS[type].morale, shock: 0, rally: 0, routed: false, wavering: false, engaged: false, speed: 1.5, cx: x, cz: z, alive: count, awake: team === TEAM.ROME, mounted: !!STATS[type].mounted, bow: !!STATS[type].bow, spears: !!STATS[type].spear, skirmish: !!STATS[type].skirmish, harry: !!STATS[type].harry, group: groupOf(type) };
     if (unit.mounted) this.hasMounted = true;
     this.units.push(unit);
     for (let i = 0; i < count; i++) {
@@ -196,7 +199,7 @@ export class Battle {
       anim: 'stand', animT: this.rand() * 3, prevAnim: 'stand', prevT: 0, blend: 0,
       dead: false, gone: false, routing: false, isPlayer: false, lastHitBy: null, flanked: 0,
       scale: 0.94 + this.rand() * 0.12, seed: this.rand(), blockDir: 'down', blockT: 0, held: false, kills: 0, harried: 0, ammo: JAVELINS[type] ?? 0,
-      mounted: !!st.mounted, r: st.mounted ? 0.8 : 0.36, arrows: st.bow ? BOW.arrows : 0, hAnim: 'hIdle', hT: this.rand() * 3, hPrev: 'hIdle', hPrevT: 0, hBlend: 0, bumped: -9,
+      mounted: !!st.mounted, r: st.mounted ? 0.8 : 0.36, arrows: st.bow || st.shoots ? BOW.arrows : 0, hAnim: 'hIdle', hT: this.rand() * 3, hPrev: 'hIdle', hPrevT: 0, hBlend: 0, bumped: -9,
     };
     this.agents.push(a);
     return a;
@@ -446,6 +449,7 @@ export class Battle {
   setWeather(w, lying = 0) { // (and wet ground or snow, which is heavy going: worst for horses and for a man running)
     this.weather = w; this.bowRange = BOW.range * w.range; const deep = Math.max(w.rain ? 0.55 : 0, Math.min(1, lying)); this.heavy = { foot: 1 - 0.20 * deep, horse: 1 - 0.28 * deep, deep }; }
   /** The pace a man or a horse can keep up on ground like this: nothing is lost at a walk. */
+  inDitch(x, z) { return ditchAt(x, this.depth(z), this.town.gate, this.rampart.half, this.rampart.gaps[1].x) > 0.25; }
   going(v, horse) { const walk = horse ? 2.5 : 1.8; return v <= walk ? v : walk + (v - walk) * (horse ? this.heavy.horse : this.heavy.foot); }
   /**
    * Put the enemy's commander on the field, in the rear rank of this unit (or of the best they have). He is harder to
@@ -555,6 +559,7 @@ export class Battle {
     const dist = enemy ? Math.hypot(enemy.cx - u.cx, enemy.cz - u.cz) : 1e9;
     u.enemyDist = dist;
     this.volley(u, enemy, dist, dt);
+    if (u.ring) u.ring.on = false;
     if (u.lull) return; // (standing off to get their breath: see breather.js)
     if (u.bow) this.pickMark(u, dt);
 
@@ -569,12 +574,13 @@ export class Battle {
       else if (!u.awake) { if (this.time > wake) { u.awake = true; u.order = 'advance'; u.wokeAt = this.time; } }
       else if (u.mounted) {
         // horsemen hang back until the foot are nearly at grips, then go for a flank
-        if (u.order === 'advance' && (this.melee || this.time > u.wokeAt + 28 || !this.footStillFar(u.team, 34))) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u, mounted: true }); }
+        if (u.order === 'advance' && !(u.harry && !u.dry) && (this.melee || this.time > u.wokeAt + 28 || !this.footStillFar(u.team, 34))) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u, mounted: true }); }
       } else if (u.bow) { /* archers come within bowshot and stay there */ }
       else if (u.order === 'advance' && dist < 38 && !(u.skirmish && !u.caught)) { u.order = 'charge'; this.events.push({ type: 'charge', team: u.team, unit: u }); }
-    } else if (u.escort && u.order === 'advance' && (this.melee || !this.footStillFar(u.team, 34))) { u.escort = false; u.order = 'charge'; }
+    } else if (u.escort && u.order === 'advance' && !(u.harry && !u.dry) && (this.melee || !this.footStillFar(u.team, 34))) { u.escort = false; u.order = 'charge'; }
     else if (u.prey && !u.bow && !u.mounted && !u.skirmish && u.order === 'advance' && dist < 38) u.order = 'charge';
     if (u.mounted && !u.led && !u.garrison && (u.guard || u.order === 'hold')) this.guardFlank(u);
+    if (u.harry && !u.garrison && u.awake && (u.order === 'advance' || (u.order === 'charge' && u.led)) && harry(this, u, dt)) return;
     if (u.mounted && u.order === 'charge') return this.updateCavalry(u, dt);
     const p = this.player;
     if (u.order === 'follow' && p && !p.dead) {
@@ -1435,6 +1441,7 @@ export class Battle {
 
   move(a, gx, gz, maxSpeed, face, dt, arrive) {
     if (this.heavy.deep && !a.in) maxSpeed = this.going(maxSpeed, false);
+    if (this.rampart?.ditch && !a.in && !(a.climb > 0) && this.inDitch(a.x, a.z)) maxSpeed *= DITCH.slow;
     let dx = gx - a.x, dz = gz - a.z;
     const d = Math.hypot(dx, dz);
     let wantX = 0, wantZ = 0;
@@ -1730,7 +1737,7 @@ export class Battle {
   /** A unit that comes within a cast of the enemy lets fly together, front to back over a second or so. */
   volley(u, enemy, dist, dt) {
     u.volleyWait = (u.volleyWait ?? 1 + this.rand() * 2) - dt;
-    if (u.kept || u.away || u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || (u.order === 'go' && u.dest.run)) return;
+    if (u.kept || u.away || u.ring?.on || u.volleyWait > 0 || !enemy || enemy.routed || u.engaged || !u.awake || u.order === 'follow' || (u.order === 'go' && u.dest.run)) return;
     // men standing to receive a charge hold their throw until it can hardly miss
     const rush = (u.order === 'hold' || u.order === 'wall') && enemy.order === 'charge';
     if (dist > (rush ? STAND.volley : MISSILE.range + 4 + (this.ground?.reach({ x: u.cx, z: u.cz }, enemy.cx, enemy.cz) || 0)) || dist < MISSILE.min + (rush ? 0 : 3)) return;
@@ -1745,7 +1752,7 @@ export class Battle {
     let aim = null, bd = 1e9;
     for (let i = 0; i < 4; i++) { const b = foe.agents[Math.floor(this.rand() * foe.agents.length)]; if (b.dead || b.gone) continue; const d = (b.x - a.x) ** 2 + (b.z - a.z) ** 2; if (d < bd) { bd = d; aim = b; } }
     if (!aim || bd > (MISSILE.range + 2 + (this.ground?.reach(a, aim.x, aim.z) || 0)) ** 2 || bd < MISSILE.min ** 2) return;
-    a.aim = aim; a.ammo--;
+    a.aim = aim; a.ammo--; a.turned = a.mounted ? wrap(Math.atan2(aim.x - a.x, aim.z - a.z) - a.yaw) : 0;
     a.state = 'attack'; a.kind = 'throw'; a.stateT = 0; a.struck = a.stopped = false; a.rate = 0.95 + this.rand() * 0.15; a.victim = null;
     this.setAnim(a, 'throw', 0);
     this.events.push({ type: 'throw', a });
@@ -1801,6 +1808,8 @@ export class Battle {
     if (!aim) { a.cooldown = 0.5; return; }
     const d2 = (aim.x - a.x) ** 2 + (aim.z - a.z) ** 2;
     if (d2 > (this.bowRange + 6 + (this.ground?.reach(a, aim.x, aim.z, true) || 0)) ** 2 || d2 < BOW.min ** 2) { a.cooldown = 0.5; return; }
+    a.turned = a.mounted ? wrap(Math.atan2(aim.x - a.x, aim.z - a.z) - a.yaw) : 0;
+    if (a.turned < -0.6 && a.turned > -2.5) { a.cooldown = 0.3; return; } // (a bow is no use to a rider on his right hand)
     a.aim = aim; a.arrows--;
     a.state = 'attack'; a.kind = 'shoot'; a.stateT = 0; a.struck = a.stopped = false; a.rate = 0.9 + this.rand() * 0.25; a.victim = null;
     this.setAnim(a, 'shoot', 0);
@@ -1891,7 +1900,7 @@ export class Battle {
     else if (b.roof && b.state === 'idle') blocked = this.rand() < ROOF.stops; // (from whatever side it comes)
     else {
       let chance = front && !b.routing ? 0.5 + (b.st.guard - 0.5) * 0.5 + (b.unit && b.unit.order === 'wall' ? 0.36 : 0) : 0.04;
-      if (b.st.bow) chance = 0; // no shield
+      if (b.st.bow || b.st.shoots) chance = 0; // no shield
       if (b.state === 'attack') chance *= 0.5; else if (b.speed > 3.5 && !b.mounted) chance *= 0.65; // at a run the shield is anywhere
       blocked = this.rand() < chance;
     }
@@ -1903,7 +1912,7 @@ export class Battle {
       return;
     }
     let dmg = m.arrow ? (27 + this.rand() * 14) * (1 - b.st.armour * 0.9) * TUNE.arrow : (26 + this.rand() * 14) * (m.heavy ? 1.25 : 1) * (1 - b.st.armour * 0.75) * TUNE.missile;
-    if (by.isPlayer) dmg *= 2.4 * by.worth.cast; else if (by.st.skirmish) dmg *= LOOSE.arm; // (they do nothing else all day)
+    if (by.isPlayer) dmg *= 2.4 * by.worth.cast; else if (by.st.skirmish || (by.st.harry && !m.arrow)) dmg *= LOOSE.arm; // (they do nothing else all day)
     if (b.isPlayer && b.mounted && this.rand() < HORSE.share) return this.hurtHorse(b, dmg, by);
     b.hp -= dmg; b.lastHitBy = by;
     if (b.unit) b.unit.shock += m.arrow ? 0.22 : 0.3;
@@ -1978,9 +1987,10 @@ export class Battle {
     if (a.state === 'idle') a.stamina = Math.min(100, a.stamina + 7 * dt);
     if (a.routing) return this.flee(a, dt);
 
+    const ring = u.ring?.on ? place(a, u, this._ring || (this._ring = {})) : null;
     if (a.think <= 0) {
       a.think = 0.25 + this.rand() * 0.15;
-      const range = phase === 'flank' || phase === 'withdraw' ? 0 : phase === 'charge' ? 3.2 : phase === 'melee' ? 9 : u.mates ? 10 : u.order === 'advance' ? 9 : 5;
+      const range = ring ? 2.6 : phase === 'flank' || phase === 'withdraw' ? 0 : phase === 'charge' ? 3.2 : phase === 'melee' ? 9 : u.mates ? 10 : u.order === 'advance' ? 9 : 5;
       let best = null, bd = Infinity;
       if (range) this.near(a.x, a.z, range, (b, d2) => { if (b.team === a.team || b.yielded) return; const sc = d2 + (b === a.target ? -2 : 0); if (sc < bd) { bd = sc; best = b; } });
       a.target = u.hunting ? this.pursuit.quarry(a) : best;
@@ -1995,6 +2005,7 @@ export class Battle {
     if (u.hunting && t) { // straight at him, and through him if he will not stop
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3;
       gx = t.x + (dx / d) * 2; gz = t.z + (dz / d) * 2; max = d > 8 ? st.speed : Math.min(st.speed, 7); arrive = 0.5; face = Math.atan2(dx, dz);
+    } else if (ring) { gx = ring.x; gz = ring.z; max = ring.pace; arrive = 0.2;
     } else if (phase === 'charge') {
       // every rider holds his place in the line and rides for a point beyond the enemy
       gx = c.gx + (slot.x - u.anchor.x); gz = c.gz + (slot.z - u.anchor.z); max = st.speed; arrive = 2;
@@ -2017,7 +2028,9 @@ export class Battle {
     if (a.dead) return;
     if (a.state === 'hit' || a.state === 'stagger') max *= 0.5;
 
-    if (!busy && a.throwAt !== undefined && this.time >= a.throwAt) {
+    if (!busy && ring?.loose && a.cooldown <= 0 && (a.ammo > 0 || a.arrows > 0) && u.ring.tg.alive > 0) {
+      if (a.st.shoots) this.startShot(a, u.ring.tg); else this.startThrow(a, u.ring.tg);
+    } else if (!busy && a.throwAt !== undefined && this.time >= a.throwAt) {
       const foe = a.throwFoe; a.throwAt = undefined;
       if (a.ammo > 0 && foe && foe.alive > 0) this.startThrow(a, foe);
     } else if (!busy && t && a.cooldown <= 0) {
@@ -2232,6 +2245,7 @@ export class Battle {
 
     const moving = Math.hypot(I.mx, I.mz) > 0.05;
     let max = I.sprint && p.stamina > 5 && p.state === 'idle' ? 5.0 : 3.1; if (this.heavy.deep && !p.in) max = this.going(max, false);
+    if (this.rampart?.ditch && !p.in && !(p.climb > 0) && this.inDitch(p.x, p.z)) max *= DITCH.slow;
     if (p.state === 'guard' || p.state === 'chamber') max = 1.8; else if (p.state === 'attack') max = p.kind === 'bash' && !p.struck ? 4.2 : 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5;
     const gx = p.x + I.mx * 4, gz = p.z + I.mz * 4;
     const fighting = p.state !== 'idle';
@@ -2389,7 +2403,7 @@ export class Battle {
       p.rein = 0;
       if (Math.abs(p.speed) < 1.5 && (p.state === 'idle' || p.state === 'guard')) return this.unhorse(p, 'down');
     }
-    let to = p.rein > 0 ? this.going(p.rein, true) : p.rein; if (this.ground && to > 0) to = this.ground.pace(p.x, p.z, Math.sin(p.yaw), Math.cos(p.yaw), to, true);
+    let to = p.rein > 0 ? this.going(p.rein, true) : p.rein; if (this.rampart?.ditch && to > 0 && this.inDitch(p.x, p.z)) to = Math.min(to * DITCH.slow, 3.4); if (this.ground && to > 0) to = this.ground.pace(p.x, p.z, Math.sin(p.yaw), Math.cos(p.yaw), to, true);
     const want = stunned ? Math.min(p.rein, 3) : to, hard = I.fwd < 0 || p.getDown;
     const turn = (Math.abs(p.speed) > 7 ? 1.35 : Math.abs(p.speed) > 3 ? 2.1 : 2.8) * p.worth.turn * dt;
     p.yaw = wrap(p.yaw - I.turn * turn * (p.speed < -0.1 ? -1 : 1));

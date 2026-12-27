@@ -88,6 +88,13 @@ export class Fire {
     for (let i = 0; i < 26; i++) this.flame.add(x + R(0.5), y + Math.random() * 0.4, z + R(0.5), R(1.6), 1 + Math.random() * 2.4, R(1.6), 0.4 + Math.random() * 0.6, 1.3, 0.5, 0.85);
     for (let i = 0; i < 7; i++) this.smoke.add(x + R(0.6), y + 0.5, z + R(0.6), R(0.5), 1.3 + Math.random(), R(0.5), 2 + Math.random() * 1.6, 0.7, 2.8, 0.35);
   }
+  /** The men's cooking fires in a camp: a small flame each, and smoke that shows where the camp is from across the field. */
+  hearths(list, dt) {
+    list.forEach((f, i) => {
+      for (let n = this.count('c' + i, 13, dt); n > 0; n--) this.flame.add(f.x + R(0.2), f.y + 0.1, f.z + R(0.2), R(0.08), 0.5 + Math.random() * 0.6, R(0.08), 0.3 + Math.random() * 0.3, 0.42, 0.12, 0.7);
+      for (let n = this.count('d' + i, 1.5, dt); n > 0; n--) this.smoke.add(f.x + R(0.2), f.y + 0.9, f.z + R(0.2), R(0.15), 1.1 + Math.random() * 0.5, R(0.15), 5 + Math.random() * 3, 0.35, 2.6, 0.17);
+    });
+  }
   /** An engine: licked by flames as its heat rises, then well alight, then a smouldering heap. (x, y, z) is the middle of its base. */
   engine(E, i, x, y, z, height, dt) {
     let k = E.burnt ? Math.max(0.12, 0.9 - (E.burn - 14) * 0.05) : E.burning ? 0.35 + 0.65 * Math.min(1, E.burn / 3) : 0;

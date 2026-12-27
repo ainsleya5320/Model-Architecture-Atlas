@@ -167,6 +167,7 @@ export class General {
   horsemen(foes, S) {
     const b = this.b, bows = this.of('bows');
     for (const u of this.of('horse')) {
+      if (u.harry && !u.dry && !b.rampart) { if (this.phase === 'on' || this.plan === 'stand' ? u.order === 'hold' || u.order === 'charge' : false) { u.prey = null; this.tell(u, 'advance'); } if (this.phase === 'on' || this.plan === 'stand') continue; } // (light horse do as they always do: see harry.js)
       if (u.prey && live(u.prey)) continue;
       const near = this.nearest(u, foes); if (!near) continue;
       // once the lines have met, horsemen are only worth stopping close by: the backs of the enemy's foot are worth more

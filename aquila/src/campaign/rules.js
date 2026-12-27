@@ -395,6 +395,7 @@ export function beginTurn(state, f) {
   // armies in the field are rested; a season in siege lines costs a few men to cold, fever and the garrison's arrows
   // ...and a winter in the open, away from any town that would feed them, costs a good many more
   for (const a of state.armies) {
+    if (!a.band) { a.dug = a.sat === a.at; a.sat = a.at; } // (a whole season in one place, and there is a camp round them)
     if (a.f !== f) continue;
     const lines = isTown(a.at) && state.towns[a.at].siege && state.towns[a.at].siege.by === f, cold = state.turn > 0 && state.turn % 4 === 0 && winterless(state, a);
     let lost = 0; const mild = has(generalIn(a.units)?.gen, 'hardy') ? 0.5 : 1;
@@ -749,6 +750,7 @@ export function putBack(state, army) { const a = setDown(state, army, army.at); 
  * Returns the army it now is, or null if it went inside.
  */
 function setDown(state, army, n) {
+  if (army.at !== n) { army.dug = false; army.sat = -1; }
   army.at = n;
   const t = isTown(n) ? state.towns[n] : null;
   // (an army passing through on a longer march camps outside the walls, or it would be taken into the garrison)
@@ -788,7 +790,7 @@ export function moveArmy(state, army, to, settle = true) {
   army.from = army.at;
   if (l.sea) crossing(state, army);
   // an army only passing through does not settle: it neither enters a town on its way nor joins the men standing there
-  if (!settle) { army.at = to; return army; }
+  if (!settle) { army.at = to; army.dug = false; army.sat = -1; return army; }
   const now = setDown(state, army, to);
   tidy(state);
   return now;
@@ -1005,7 +1007,7 @@ const seaBetween = (a, b) => a !== b && !!linkBetween(a, b)?.sea;
 /** What a side in a battle is called: raiders go by their own name. */
 export const sideName = (ctx, f, start = false) => (f === REBELS && ctx.band ? (start ? 'The ' : 'the ') + ctx.band : the(f, start));
 export function prepareField(state, army, foe) {
-  return { kind: 'field', band: army.band?.name || foe.band?.name, attacker: army.f, defender: foe.f, from: army.at, to: foe.at, att: army.units.slice(), def: foe.units.slice(), attArmy: army.id, defArmy: foe.id, walls: 0, breach: 0, sea: seaBetween(army.at, foe.at) };
+  return { kind: 'field', band: army.band?.name || foe.band?.name, attacker: army.f, defender: foe.f, from: army.at, to: foe.at, att: army.units.slice(), def: foe.units.slice(), attArmy: army.id, defArmy: foe.id, walls: 0, breach: 0, dug: !!foe.dug, sea: seaBetween(army.at, foe.at) };
 }
 export function prepareRelief(state, army, i) {
   const foe = besiegers(state, i) || hostileAt(state, army.f, i);
@@ -1023,10 +1025,12 @@ export function prepareSally(state, i) {
   const t = state.towns[i], army = besiegers(state, i);
   return { kind: 'sally', attacker: t.owner, defender: army.f, from: i, to: i, att: t.units.slice(), def: army.units.slice(), defArmy: army.id, walls: 0, breach: 0, sea: false };
 }
-/** What the besiegers' own ditch and stakes are worth to them when they are attacked in their lines. */
+/** Whether the defenders have a camp about them: besiegers in their lines, or an army that has stood a whole season where it is. */
+export const inCamp = (ctx) => ctx.kind === 'sally' || ctx.kind === 'relief' || (ctx.kind === 'field' && !!ctx.dug);
+/** What their own ditch and stakes are worth to men who are attacked in their camp. */
 export const CAMP_BONUS = 1.15;
 /** How much the defenders' position is worth: walls for a town, less whatever the besiegers have breached; a ditch for siege lines; nothing in the open. */
-export const wallFactor = (ctx) => (ctx.kind === 'field' ? 1 : ctx.kind === 'sally' || ctx.kind === 'relief' ? CAMP_BONUS : 1 + (wallBonus(ctx.walls) - 1) * (1 - (ctx.breach || 0)));
+export const wallFactor = (ctx) => (inCamp(ctx) ? CAMP_BONUS : ctx.kind === 'field' ? 1 : 1 + (wallBonus(ctx.walls) - 1) * (1 - (ctx.breach || 0)));
 export function odds(ctx) {
   const sa = stackStrength(ctx.att) * (ctx.sea ? 0.88 : 1) * (1 + 0.06 * starsIn(generalIn(ctx.att)?.gen, ctx.kind, true)), sd = stackStrength(ctx.def) * wallFactor(ctx) * (1 + 0.06 * starsIn(generalIn(ctx.def)?.gen, ctx.kind, false));
   return { sa, sd, ratio: sa / (sa + sd || 1) };

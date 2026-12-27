@@ -1898,7 +1898,7 @@ export class Battle {
           m.struck.push(b);
           const dmg = (62 + this.rand() * 60) * (1 - b.st.armour * 0.3) * (b.isPlayer ? 0.5 : 1) * (1 - 0.2 * (m.struck.length - 1));
           b.hp -= dmg; if (b.unit) b.unit.shock += 0.5;
-          b.lastHitBy = m.by; this.events.push({ type: 'wound', a: m.by, b, dmg, side: 'front', kind: 'throw', missile: true });
+          b.lastHitBy = m.by; this.events.push({ type: 'wound', a: m.by, b, dmg, side: 'front', kind: 'throw', missile: true, dx: m.vx, dz: m.vz });
           if (b.hp <= 0) this.kill(b, m.by, 'front', 'bolt');
           else if (b.state !== 'attack' || b.isPlayer) { b.state = 'hit'; b.stateT = 0; this.setAnim(b, 'hit', 0); }
         });

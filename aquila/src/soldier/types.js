@@ -127,7 +127,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     mb.hold = HELD.shield; bow(mb);
     mb.hold = HELD.slung; slungBow(mb);
   } else if (def.sling) { bag(mb); mb.hold = HELD.shield; sling(mb); }
-  else if (def.standard) kit.standard(mb, sm, 'hand_l', def.standard);
+  else if (def.standard) { mb.hold = HELD.staff; kit.standard(mb, sm, 'hand_l', def.standard); mb.hold = 0; }
   else {
     // the shield twice over: on the arm, and slung across the back for when he needs both hands
     const shield = (m, bone) => { if (def.shield === 'scutum') kit.scutum(mb, m, bone); else kit.ovalShield(mb, m, bone, def.shield === 'round' ? { h: 0.9, w: 0.9 } : def.shield === 'small' ? { h: 0.62, w: 0.62 } : { style: def.shieldStyle }); };

@@ -475,11 +475,11 @@ export function standard(mb, matrix, bone, kind = 'eagle') {
   if (kind === 'eagle') {
     flag(top - 0.42, 0.34, 0.36, TINT.cloth);
     addProp(mb, new THREE.BoxGeometry(0.11, 0.035, 0.07), M([0, top - 0.02, z]), bone, 'bronze', { uvScale: [0.2, 0.1] });
-    // wings raised, as they carried it: a body cast in one piece, and pinions laid in two rows
+    // wings raised, as they carried it, and swept back, so that from the side they are still wings: a body cast in one piece, and pinions laid in two rows
     cast([[-0.075, -0.09, 0.012, 0.004], [-0.05, -0.05, 0.03, 0.01], [-0.01, -0.02, 0.036, 0.026], [0.05, 0, 0.044, 0.04], [0.1, 0.008, 0.04, 0.038], [0.135, 0.014, 0.024, 0.025], [0.155, 0.024, 0.024, 0.027], [0.175, 0.03, 0.02, 0.024], [0.188, 0.03, 0.004, 0.004]], (a, b, rx, rz, th, out) => out.set(Math.cos(th) * rx, top + 0.045 + a, z + b + Math.sin(th) * rz));
     addProp(mb, new THREE.ConeGeometry(0.011, 0.05, 5).rotateX(Math.PI / 2 + 0.75), M([0, top + 0.205, z + 0.068]), bone, 'bronze', { uvScale: [0.1, 0.1] });
     for (const sx of [1, -1]) for (const row of [0, 1]) surface(mb, { rows: 3, segs: 14, weights: bone, tile: 'bronze', uv: [0.6, 0.4], flip: sx < 0, color: row ? [1.1, 1.1, 1.05] : [0.92, 0.9, 0.86],
-      point: (u, v, out) => { const feather = 0.8 + 0.2 * Math.abs(Math.sin(u * Math.PI * 5)), chord = (row ? 0.075 : 0.15) * (1 - 0.35 * u) * mix1(1, feather, v), lead = top + 0.12 + 0.17 * u ** 0.8 + 0.02 * Math.sin(u * 3); return out.set(sx * (0.03 + u * 0.21 + v * 0.02 * u), lead - v * chord, z + 0.01 + row * 0.008 - 0.045 * u + 0.012 * Math.sin(v * 3)).applyMatrix4(matrix); } });
+      point: (u, v, out) => { const feather = 0.8 + 0.2 * Math.abs(Math.sin(u * Math.PI * 5)), chord = (row ? 0.075 : 0.15) * (1 - 0.35 * u) * mix1(1, feather, v), lead = top + 0.12 + 0.17 * u ** 0.8 + 0.02 * Math.sin(u * 3); return out.set(sx * (0.03 + u * 0.2 + v * 0.02 * u), lead - v * chord, z + 0.01 + row * 0.008 - 0.1 * u - v * chord * 0.55 + 0.012 * Math.sin(v * 3)).applyMatrix4(matrix); } });
   } else if (kind === 'boar') {
     for (let i = 0; i < 3; i++) surface(mb, { rows: 4, segs: 2, weights: bone, tile: 'cloth', ...(i === 1 ? { tint: TINT.accent, color: [1.9, 1.8, 1.65] } : { color: [1.35, 0.98, 0.42] }), uv: [0.3, 1.2], loose: (u, v) => 0.95 * v ** 1.3, point: (u, v, out) => out.set((i - 1) * 0.085 + (u - 0.5) * 0.08 * (1 - 0.35 * v), top - 0.1 - v * (0.42 + i * 0.07), z + 0.03 + 0.03 * Math.sin(v * 3 + i)).applyMatrix4(matrix) });
     addProp(mb, new THREE.BoxGeometry(0.27, 0.02, 0.05), M([0, top - 0.09, z]), bone, 'bronze', { uvScale: [0.3, 0.05] });

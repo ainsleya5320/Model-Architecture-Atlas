@@ -6,6 +6,7 @@ import { settings, onSettings, openSettings } from '../settings.js';
 import * as THREE from 'three';
 import { Fire } from '../world/fire.js';
 import { Dust } from '../world/dust.js';
+import { Crows } from '../world/crows.js';
 import { WEATHER } from '../world/weather.js';
 import { Pins, poised } from './pins.js';
 import { Lamps } from '../world/lamps.js';
@@ -174,11 +175,11 @@ export async function createStage() {
     world.scene.add(mesh);
     return tracked(mesh);
   })();
-  const fire = new Fire(), lamps = new Lamps(), dust = new Dust(), pins = new Pins(rig, bake), marks = new Marks(), hands = new Hands();
+  const fire = new Fire(), lamps = new Lamps(), dust = new Dust(), crows = new Crows(), pins = new Pins(rig, bake), marks = new Marks(), hands = new Hands();
   const onGround = (a) => a.y < heightAt(a.x, a.z) + 0.6; // and not up on a wall
   /** A number between 0 and 1 that belongs to this man, for telling him from his neighbour. */
   const own = (id, k) => { const v = Math.sin(id * 91.7 + k * 47.3) * 9341.7; return v - Math.floor(v); };
-  world.scene.add(fire.group, dust.group);
+  world.scene.add(fire.group, dust.group, crows.mesh);
   const jm = new THREE.Matrix4(), jq = new THREE.Quaternion(), je = new THREE.Euler(0, 0, 0, 'YXZ'), jp = new THREE.Vector3(), js = new THREE.Vector3(1, 1, 1);
   const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1), heavy = new THREE.Vector3(2.6, 2.6, 1.7), shot = new THREE.Vector3(0.34, 0.34, 0.34); // (a sling's shot is drawn several times its size, or nobody would know what had hit him)
   const rubble = []; // stones lying where they fell
@@ -218,7 +219,7 @@ export async function createStage() {
   /** By night: torches on poles along the wall, and by the lines of two armies that have found each other in the dark. */
   let watch_ = []; const gaze = new THREE.Vector3();
   function lightUp() {
-    watch_ = []; const W = battle.weather; fire.smoke.mat.uniforms.lit.value = W.night ? 0.13 : Math.min(1, 0.55 + 0.1 * W.sun); dust.shade(W.night ? 0.16 : 1); post?.dark(W.night ? 1 : 0); if (!W.night) return;
+    watch_ = []; const W = battle.weather; fire.smoke.mat.uniforms.lit.value = W.night ? 0.13 : Math.min(1, 0.55 + 0.1 * W.sun); dust.shade(W.night ? 0.16 : 1); crows.begin(W); fallen.t = fallen.dead = 0; post?.dark(W.night ? 1 : 0); if (!W.night) return;
     const put = (x, z, up, long) => { const y = battle.surface(x, z) + up; watch_.push({ x, y, z, yaw: own(x * 3.1, 2) * 6.28, long }); };
     const t = battle.town, R = battle.rampart;
     if (R) for (let x = -R.half + 5; x < R.half; x += 11.5) { if (Math.abs(x) < R.gate + 5 || R.gaps.some((g) => Math.abs(x - g.x) < g.half + 2) || R.blocks.some((b) => Math.abs(x - b.x) < b.hw + 1)) continue; put(x, t.front + t.side * (R.d1 - 0.2), 2.15, 3.2); }
@@ -252,6 +253,12 @@ export async function createStage() {
   function burnt(E, y, z, h) {
     const k = E.burnt ? 2.4 : E.burning ? 3 + 5 * Math.min(1, E.burn / 4) : E.heat > 0.05 ? 1.8 * E.heat : 0; if (k) lamps.at(E.x, y + h * 0.75, z, k, 12 + 2.6 * k, E.x);
   }
+  /** The birds, which look to where the dead lie thickest. */
+  function drawCrows(dt) {
+    if (dt > 0 && (fallen.t -= dt) < 0) { fallen.t = 1; let n = 0, x = 0, z = 0; for (const a of battle.agents) if (a.dead) { n++; x += a.x; z += a.z; } fallen.dead = n; if (n) { fallen.mx = x / n; fallen.mz = z / n; } if (n > 2 || chargeAnnounced) crows.rise(world.copses?.() || []); }
+    fallen.over = !!battle.result; crows.tick(dt * calm, fallen);
+  }
+  const fallen = { t: 0, dead: 0, mx: 0, mz: 0, over: false };
   /** Dust behind whoever is running or riding near enough to see, thicker where the ground is bare. */
   function drawDust(dt) {
     if (dt > 0) {
@@ -291,7 +298,8 @@ export async function createStage() {
     const b = e.b, near = !skipping && (b.x - camera.position.x) ** 2 + (b.z - camera.position.z) ** 2 < 900;
     if (e.missile && !e.lead && e.kind !== 'overhead' && !(e.type === 'wound' && !e.arrow && b.hp > 0)) pins.add(b.id, b === battle.player ? 'centurion' : models[b.id], e.arrow ? 'arrow' : 'javelin', e.type === 'block' ? 'shield' : e.side === 'front' ? 'front' : 'rear'); // (a javelin that does not kill is pulled out)
     if (near) jolt(e);
-    if (e.type === 'wound' && near) { const dx = b.x - e.a.x, dz = b.z - e.a.z, d = Math.hypot(dx, dz) || 1; dust.wound(b.x - dx / d * 0.15, b.y + (b.mounted ? 1.9 : 1.2), b.z - dz / d * 0.15, dx / d, dz / d, Math.min(1, e.dmg / 50)); }
+    if (e.type === 'wound' && near) { const dx = e.a ? b.x - e.a.x : e.dx || 0, dz = e.a ? b.z - e.a.z : e.dz || 0, // (a bolt-thrower that nobody we know is working has no man behind it: the bolt says which way it flew)
+       d = Math.hypot(dx, dz) || 1; dust.wound(b.x - dx / d * 0.15, b.y + (b.mounted ? 1.9 : 1.2), b.z - dz / d * 0.15, dx / d, dz / d, Math.min(1, e.dmg / 50)); }
   }
   const timing = Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { duration: c.duration, ...(c.userData.hit ? { hit: c.userData.hit, chamber: c.userData.chamber } : {}), ...(c.userData.speed ? { speed: c.userData.speed } : {}) }]));
   status('', 1);
@@ -459,7 +467,7 @@ export async function createStage() {
     }
   }
   /** Reddens the edge of the view on the side the player has been hit from. */
-  function hurtFrom(e) { if (!skipping) hud.hurt(Math.atan2(e.a.x - e.b.x, e.a.z - e.b.z) * -1 + input.yaw, e.dmg / 60); }
+  function hurtFrom(e) { if (!skipping) hud.hurt((e.a ? Math.atan2(e.a.x - e.b.x, e.a.z - e.b.z) : Math.atan2(-(e.dx || 0), -(e.dz || 0))) * -1 + input.yaw, e.dmg / 60); }
 
   // Once the player is down: the unit whose fight he watches, and whether the battle is being hurried on.
   let watch = null, hurry = false, downT = 0;
@@ -505,7 +513,7 @@ export async function createStage() {
 
   function handleEvents() {
     const p = battle.player;
-    for (const e of battle.events) {
+    for (const e of battle.events.splice(0)) { // (taken off the list first: one that went wrong would else come round again with every picture, and the battle would stand still for good)
       if (!skipping) audio.event(e, battle);
       mine(e); marks.event(e, onGround);
       switch (e.type) {
@@ -564,7 +572,7 @@ export async function createStage() {
         case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
         case 'charge': if (!chargeAnnounced) { chargeAnnounced = true; hud.say('The enemy breaks into a charge.'); } break;
         case 'rally': hud.say('The men take heart at your call.', 'good'); break;
-        case 'wound': if (battle.duel.on) for (const a of battle.agents) if (a.team === e.a.team && !a.dead && own(a.id + Math.floor(battle.time) * 3.1, 12) < 0.4) joyT[a.id] = Math.max(joyT[a.id], battle.time + 0.7 + own(a.id, 13)); mark(e); if (e.b === p) { shake = Math.min(1, shake + 0.25 + e.dmg / 60); hurtFrom(e); } break;
+        case 'wound': if (battle.duel.on) for (const a of battle.agents) if (e.a && a.team === e.a.team && !a.dead && own(a.id + Math.floor(battle.time) * 3.1, 12) < 0.4) joyT[a.id] = Math.max(joyT[a.id], battle.time + 0.7 + own(a.id, 13)); mark(e); if (e.b === p) { shake = Math.min(1, shake + 0.25 + e.dmg / 60); hurtFrom(e); } break;
         case 'bash': mark(e); if (e.b === p) { shake = 1; hud.say('He has barged you off your guard. Keep moving, or strike first.', 'bad'); } break;
         case 'block': mark(e); if (e.b === p) shake = Math.min(1, shake + 0.08); break;
         case 'parry': mark(e); if (e.b === p) hud.say('Turned aside — strike now.', 'good'); break;
@@ -595,7 +603,6 @@ export async function createStage() {
         case 'result': resultTimer = 6; if (!battle.withdrawn) gladden(e.result === 'victory' ? TEAM.ROME : TEAM.GAUL, 0, 0, 1e9, 60); break;
       }
     }
-    battle.events.length = 0;
     if (battle.rampart && !p.dead && p.team === battle.home) {
       // and, holding a wall, the first time there is a ladder to heave away or an engine to burn
       if (!(wallHint & 8) && battle.ladderBy(p)) { wallHint |= 8; hud.say('E puts your shoulder to the ladder and heaves it off the wall.'); }
@@ -909,7 +916,7 @@ export async function createStage() {
     figure.userData.mesh.material.userData.uniforms.wear.value.set(marks.dirt[p.id], marks.bloodOn(p.id));
     drawFire(mode === 'play' ? Math.min(dt, 0.1) : 0);
     if (mode === 'play') bluster.tick(battle, noise);
-    drawDust(mode === 'play' ? Math.min(dt, 0.1) : 0);
+    drawDust(mode === 'play' ? Math.min(dt, 0.1) : 0); drawCrows(mode === 'play' ? Math.min(dt, 0.1) : 0);
     figure.userData.mesh.material.userData.uniforms.faceIndex.value = lidded(FACE_OF[myFace] ?? 3, lid(p), mouth(p));
     if (AUTO && params.get('pose')) { const [n, t = 0] = params.get('pose').split(','); view.held = [n, +t]; } // test: pose=x_thrust,0.2
     view.talk = talk ? talk.t : null; view.glad = joyT[p.id] > battle.time;
@@ -999,12 +1006,12 @@ export async function createStage() {
     const skip = +(params.get('skip') || 0);
     skipping = true;
     let [until, more] = (params.get('until') || '').split(','); // test: until=alight,6 skips to six seconds after the first such event
-    for (let t = 0; until ? t < 240 && (until !== '-' || (more -= STEP) > 0) : t < skip; t += STEP) { if (params.has('bot')) bot(); battle.step(STEP); marks.update(battle, STEP, onGround); if (until ? until === '-' && more < 4 : t > skip - 4) { camera.position.set(battle.player.x + 6, battle.player.y + 2, battle.player.z); drawDust(STEP); } if (until && battle.events.some((e) => e.type === until || (e.type === 'lance' && e.what === until))) until = '-'; if (params.has('chase') && battle.events.some((e) => e.type === 'pursuit')) battle.order('charge'); /* test: chase=1 sends everybody after them */ handleEvents(); }
+    for (let t = 0; until ? t < 240 && (until !== '-' || (more -= STEP) > 0) : t < skip; t += STEP) { if (params.has('bot')) bot(); battle.step(STEP); marks.update(battle, STEP, onGround); if (until ? until === '-' && more < 4 : t > skip - 4) { camera.position.set(battle.player.x + 6, battle.player.y + 2, battle.player.z); drawDust(STEP); } if (t % 0.1 < STEP) drawCrows(0.1); if (until && battle.events.some((e) => e.type === until || (e.type === 'lance' && e.what === until))) until = '-'; if (params.has('chase') && battle.events.some((e) => e.type === 'pursuit')) battle.order('charge'); /* test: chase=1 sends everybody after them */ handleEvents(); }
     if (params.has('gun') && battle.rampart?.scorpions[+params.get('gun')]) { battle.step(STEP); battle.takeGun(battle.player, battle.rampart.scorpions[+params.get('gun')]); for (let t = 0; t < 2; t += STEP) battle.step(STEP); } // test: put the player at a bolt-thrower
     if (skip || until) for (let k = 0; k < 30; k++) for (const a of battle.agents) if (!a.gone) hands.step(a, 1 / 30); // (their hands as they would be by now)
     skipping = false;
     canvas.hidden = false; resize();
-    window.__game = { noise, air(t) { for (; t > 0; t -= 0.1) { drawFire(0.1); drawDust(0.1); } }, stage(kind, t = 0) { opening = ending = null; if (kind === 'opening') { open(() => {}); for (; t > 0; t -= 0.1) { opening?.step(0.1, false); breathe(0.1); } } else { battle.result = kind; battle.endedAt ??= battle.time; close(); ending.t = t; } }, redraw: (cam, settle = 5) => { window.__cam = cam; frames = Math.max(0, FREEZE - 1); last = performance.now(); acc = 0; params.set('settle', settle); frame(); }, post, pad, command, hud, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
+    window.__game = { noise, crows, air(t) { for (; t > 0; t -= 0.1) { drawFire(0.1); drawDust(0.1); drawCrows(0.1); } }, stage(kind, t = 0) { opening = ending = null; if (kind === 'opening') { open(() => {}); for (; t > 0; t -= 0.1) { opening?.step(0.1, false); breathe(0.1); } } else { battle.result = kind; battle.endedAt ??= battle.time; close(); ending.t = t; } }, redraw: (cam, settle = 5) => { window.__cam = cam; frames = Math.max(0, FREEZE - 1); last = performance.now(); acc = 0; params.set('settle', settle); frame(); }, post, pad, command, hud, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
     if (AUTO && params.get('say')) { const [id, t = 0] = params.get('say').split(','); speak(id); talk.t = +t; } // test: say=front,3 has him three seconds into it
     if (AUTO) { mode = 'play'; overlay.hidden = true; hud.show(!params.has('nohud')); if (params.has('sound')) audio.unlock().then(() => audio.begin(battle)); }
     else { mode = 'ready'; showOverlay('start'); }

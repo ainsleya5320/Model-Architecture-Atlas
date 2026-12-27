@@ -555,5 +555,5 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   setField();
   /** The water on the field, as the rules want to know it. */
   const waterHere = () => (F.stream ? { depth: (x, z) => waterOver(x, z, heightAt(x, z)), level: F.stream.level, at: F.stream } : null);
-  return { scene, dressing, front, calm, ease, waterHere, sun, sunDir, terrain, sky, grass: grassMesh, blades, update, heightAt, coverAt, haze: HAZE, setField, field: F };
+  return { scene, dressing, copses: () => (trees.copses || []).filter(([x, z]) => Math.hypot(x, z) < 190), front, calm, ease, waterHere, sun, sunDir, terrain, sky, grass: grassMesh, blades, update, heightAt, coverAt, haze: HAZE, setField, field: F };
 }

@@ -21,7 +21,7 @@ export async function loadSoldierMaps(urls = ASSETS) {
  */
 export const LOOSE_CLOTH = `
   float looseOf(float h) { return max(0.0, fract(h + 0.02) - 0.02) / 0.45; }
-  float capeOf(float h) { return step(9.5, h); }
+  float capeOf(float h) { return step(9.5, h) * step(h, 10.9); }
   vec3 looseTo(float w, vec3 fwd, vec3 wind, float pace, float own, float cape) {
     float T = wind.z, side = sin(T * 5.2 + own - w * 5.0) + 0.45 * sin(T * 7.3 + own * 2.7 - w * 9.0), beat = sin(T * 10.4 - w * 5.0 + own * 1.7);
     float gust = 0.55 + 0.45 * sin(T * 0.83 + own * 0.35);
@@ -190,7 +190,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
         ${hide ? 'vHide = tintMask.z; vMark = iTintSkin.w; vHideC = iTintSkin.rgb; vManeC = iTintAccent;' : ''}
         vOwn = ${instanced ? 'fract(dot(iTintCloth, vec3(91.7, 37.1, 53.3)) + dot(iTintSkin.rgb, vec3(17.3, 71.9, 29.7)) + floor(mod(iAnim.w, 4.0) * 400.0 + 0.5) * 0.618)' : '0.31'};
         ${instanced ? 'vFade = 0.0; if (uClear.w > 0.0) { vec3 line = uClear.xyz - cameraPosition, man = iPosYaw.xyz + vec3(0.0, 1.2, 0.0) - cameraPosition; float t = dot(man, line) / dot(line, line); vFade = uClear.w * (1.0 - smoothstep(0.5, 1.0, length(man - line * t))) * (1.0 - smoothstep(0.7, 0.9, t)) * step(-0.35, t); }' : ''}
-        vRest = position; vWear = vec3(${instanced ? 'mod(iWear.xy, 2.0)' : 'wear'}, step(9.5, held));
+        vRest = position; vWear = vec3(${instanced ? 'mod(iWear.xy, 2.0)' : 'wear'}, step(9.5, held) * step(held, 10.9));
         float faceLid = mod(${instanced ? 'iTintSkin.w' : 'faceIndex'}, 16.0), faceN = floor(faceLid + 0.001), faceRow = floor(faceN / 4.0 + 0.01);
         vFace = uv.x > -0.5 && uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0 + max(0.0, faceLid - faceN) / 0.9) : vec3(0.5, 0.5, 0.0);
         vSkin = vec3(uv.x - 2.0, uv.y, 1.0); if (uv.x > 1.5) vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('skin', 0.5, 0.5).map((x) => x.toFixed(5))}); else vSkin = vec3(0.5, 0.5, 0.0); // the body has a picture of its own

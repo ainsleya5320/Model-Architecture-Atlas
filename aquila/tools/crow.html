@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Crows, close to</title><style>body{margin:0}</style>
+<script type="module">
+// A look at the birds of src/world/crows.js from near by: six moments of the stroke, seen from the side, from below and from ahead.
+import * as THREE from 'three'; import { Crows } from '/src/world/crows.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), W = 1200, H = 720; r.setSize(W, H); document.body.append(r.domElement); r.autoClear = false; r.setClearColor(0x9fb6d0); r.clear();
+const S = new THREE.Scene(), c = new Crows(), sun = new THREE.DirectionalLight(0xffeedd, 3); sun.position.set(2, 5, 3); S.add(sun, new THREE.HemisphereLight(0xcfe0ff, 0x6a7040, 1.6), c.mesh);
+c.begin({}); c.birds.length = 1; Object.assign(c.birds[0], { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, bank: 0, size: 1, flap: 1 });
+const C = new THREE.PerspectiveCamera(30, 1, 0.1, 50), from = [[2.2, 0.5, 0.6], [0.7, -2.3, 0.5], [0.4, 0.7, 2.2]];
+from.forEach((p, row) => { for (let k = 0; k < 6; k++) { c.birds[0].stroke = (k / 6) * Math.PI * 2; c.birds[0].flap = k === 5 ? 0.06 : 1; c.tick(0); C.position.set(...p); C.lookAt(0, 0, 0); r.setViewport(k * 200, H - (row + 1) * 240, 200, 240); r.render(S, C); } });
+window.DONE = true;
+</script>

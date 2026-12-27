@@ -2,7 +2,7 @@
 // the baked animation texture, so a few hundred soldiers cost a handful of draw calls.
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { buildSoldierGeometry } from './types.js';
+import { buildSoldierGeometry, shieldMatrix } from './types.js';
 import { makeSoldierMaterial, STOWED, LOOSE_CLOTH, JAW, lidded } from './material.js';
 import { BREEZE } from '../world/bounce.js';
 
@@ -51,11 +51,25 @@ const SKIN_PARS = LOOSE_CLOTH + JAW + `
     vec4 h = vec4(equal(skinIndex, vec4(uHead.x))) + 0.5 * vec4(equal(skinIndex, vec4(uHead.y))); a *= dot(h, skinWeight); if (a == 0.0) return;
     float c = cos(a), s = sin(a), z = p.z - uHead.w; p.xz = vec2(c * p.x + s * z, c * z - s * p.x + uHead.w); n.xz = vec2(c * n.x + s * n.z, c * n.z - s * n.x);
   }
+  uniform mat4 uStaff, uStaffInv; // where a standard's staff is with the man at rest, and the way back
+  /** A standard does not go about with the arm that holds it: whatever that does, its staff stands up from his fist and faces the way he goes, till he falls. */
+  mat4 upheld(mat4 m, float rowA, float rowB, float part) {
+    if (held < 10.5) return m;
+    vec3 lean = mat3(m) * uStaff[1].xyz; float tall = boneMat(uHead.y, rowA)[1].y; if (part > 0.003) tall = mix(tall, boneMat(uHead.y, rowB)[1].y, part);
+    float w = smoothstep(0.35, 0.8, tall); vec3 y = normalize(mix(lean, vec3(lean.x * 0.13, 1.0, lean.z * 0.13 + 0.03), w)), x = normalize(cross(y, mix(mat3(m) * uStaff[2].xyz, vec3(0.0, 0.0, 1.0), w)));
+    vec4 fist = m * vec4(uStaff[3].xyz, 1.0); fist.y = mix(fist.y, 1.12, 0.7 * w); fist.xz = mix(fist.xz, vec2(0.3, 0.2), 0.35 * w); // (nor does it bob about with every parry)
+    return mat4(vec4(x, 0.0), vec4(y, 0.0), vec4(cross(x, y), 0.0), fist) * uStaffInv;
+  }
   mat4 crowdPose;
   mat4 crowdMat() {
     mat4 m = poseMat(iAnim.x);
     #ifndef CROWD_FAR
       if (iAnim.z > 0.003) { mat4 n = poseMat(iAnim.y); m = m * (1.0 - iAnim.z) + n * iAnim.z; }
+    #endif
+    #ifdef CROWD_FAR
+      m = upheld(m, iAnim.x, iAnim.x, 0.0);
+    #else
+      m = upheld(m, iAnim.x, iAnim.y, iAnim.z);
     #endif
     crowdPose = m; return standing(iPosYaw, mod(iAnim.w, 4.0)) * m;
   }
@@ -64,7 +78,7 @@ const SKIN_PARS = LOOSE_CLOTH + JAW + `
   vec4 crowdWas(vec3 p) {
     mat4 m = crowdPose;
     #ifndef CROWD_FAR
-      if (iWasAnim.w > 0.5) { m = poseMat(iWasAnim.x); if (iWasAnim.z > 0.003) m = m * (1.0 - iWasAnim.z) + poseMat(iWasAnim.y) * iWasAnim.z; }
+      if (iWasAnim.w > 0.5) { m = poseMat(iWasAnim.x); if (iWasAnim.z > 0.003) m = m * (1.0 - iWasAnim.z) + poseMat(iWasAnim.y) * iWasAnim.z; m = upheld(m, iWasAnim.x, iWasAnim.y, iWasAnim.z); }
     #endif
     return standing(iWas, mod(iAnim.w, 4.0)) * m * vec4(p, 1.0);
   }
@@ -75,7 +89,7 @@ function patchSkinning(mat, uniforms, far, depth = false) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, renderer) => {
     prev?.(sh, renderer);
-    sh.uniforms.animTex = uniforms.animTex; sh.uniforms.uBreeze = BREEZE; sh.uniforms.uHead = uniforms.uHead;
+    sh.uniforms.animTex = uniforms.animTex; sh.uniforms.uBreeze = BREEZE; sh.uniforms.uHead = uniforms.uHead; sh.uniforms.uStaff = uniforms.uStaff; sh.uniforms.uStaffInv = uniforms.uStaffInv;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + (far ? '#define CROWD_FAR\n' : '') + (depth ? '#define CROWD_DEPTH\n' : '') + SKIN_PARS)
       .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat(); vec3 facing = vec3(0.0);\n' : '') + '#include <begin_vertex>\n{ ' + (depth ? 'faceAbout(transformed, facing);' : 'transformed = turned;') + ' float worn = ' + STOWED('floor(iAnim.w * 0.25)') + '; ' + (depth ? '' : 'wasAt = vec4(crowdWas(turned).xyz * worn, 1.0); ') + 'transformed = (crowdM * vec4(transformed, 1.0)).xyz * worn;\n' + ('float lw = looseOf(held); if (lw > 0.01) { vec3 blown = looseTo(lw, vec3(sin(iPosYaw.w), 0.0, cos(iPosYaw.w)), uBreeze, floor(iWear.x * 0.5) / 63.0, iPosYaw.x * 0.7 + iPosYaw.z * 0.9, capeOf(held)); transformed += blown; ' + (depth ? '' : 'wasAt.xyz += blown; ') + '} }'));
@@ -107,7 +121,8 @@ export class Crowd {
     this.group = new THREE.Group();
     this.bake = bake;
     const neck = new THREE.Vector3().setFromMatrixPosition(rig.boneMat.neck_01);
-    this.uniforms = { animTex: { value: bake.texture }, uHead: { value: new THREE.Vector4(rig.boneIndex.Head, rig.boneIndex.neck_01, neck.y, neck.z) } };
+    const staff = shieldMatrix(rig);
+    this.uniforms = { uStaff: { value: staff }, uStaffInv: { value: staff.clone().invert() }, animTex: { value: bake.texture }, uHead: { value: new THREE.Vector4(rig.boneIndex.Head, rig.boneIndex.neck_01, neck.y, neck.z) } };
     this.sets = {};
     this.camPos = new THREE.Vector3();
     this.queue = []; this.n = 0;

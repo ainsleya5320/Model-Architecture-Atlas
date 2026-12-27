@@ -304,6 +304,7 @@ Then open the printed address. Other commands:
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run provinces` | Gives every town its land again (`src/assets/provinces.png`, `src/campaign/borders.js`) and checks them and the miniatures. Needed if the land or the list of towns changes |
 | `npm run land` | Makes the land of the campaign map again out of real geography, then the roads and provinces on it. `tools/build-land.py` says what to download first. Needs Python with numpy, scipy and Pillow |
+| `node tools/soak.cjs 240 "seed=4" "muster=kind:hold,foes:260,men:120,works:ladders,walls:2"` | Plays whole battles through the screen code (`stage.js`) without drawing them and prints whatever goes wrong; the tests only play the rules. Needs `npm run dev` running, and Playwright |
 | `npm run thumbs` | Photographs the unit cards, portraits, towns, buildings and the player's gear again from the game's own models. Needs `npm run dev` running; pass its address if it is not port 5173 |
 | `npm run roads` | Lays every road and sea lane again, over the easiest ground, into `src/campaign/roads.js` (only needed if the land or the route list changes) |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
@@ -371,7 +372,7 @@ throw until it is close.
 help where it is attacked; a shield wall stops more and tires less, but only thrusts and does not follow. In even test battles
 on Normal with the player standing idle, holding wins about seven times in ten and a plain charge at a waiting enemy about one in three.
  Every unit of a dozen men or more carries a standard; losing its bearer
-shakes the unit.
+shakes the unit. The staff stays upright in his fist whatever his arm is doing, and goes down when he does (`upheld` in `src/soldier/crowd.js`).
 
 **A battle to order**: Quick battle on the menu opens a page (`src/quick.js`) where you choose to hold a town, storm one or meet in the open; who the enemy
 is; how many of them and how many of you, ten at a time; the wall; what the besiegers bring and what the garrison has ready; the country, the weather and the
@@ -532,6 +533,7 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/world/dressing.js` | Outcrops, loose stones, dead wood, reeds, ferns, broom, thorn and tussocks, each country with its own share. For looks only: the rules know nothing of them, so big pieces stand clear of the fighting. |
 | `src/world/fire.js` | Flames on engines, braziers and burning roofs: a pool of soft puffs. Their smoke is in `dust.js`, with the dust that hangs over a melee. |
 | `src/world/dust.js` | What hooves and feet throw up: a jet and clods at each footfall, and dust that hangs, spreads, drifts and catches the sun. How much depends on the ground under it; rain lays it, water splashes, and snow flies white. Also splinters and blood. |
+| `src/world/crows.js` | Crows: a few wheel over the field before the fighting, more go up out of the trees when the lines meet, and they come lower as the dead pile up. None at night or in rain. For looks only. `tools/crow.html` shows one close to. |
 | `src/battle/lance.js`, `src/soldier/lancework.js` | The cavalry spear: its rules, and its poses made in code. |
 | `src/campaign/affairs.js` | The affairs of state: when they come up, their options, and what each does. |
 | `src/battle/general.js` | The enemy's general: choosing a plan and seeing it through. |

@@ -5,7 +5,7 @@ const WHITE = [1, 1, 1];
 export const TINT = { none: [0, 0, 0], cloth: [1, 0, 0], accent: [0, 1, 0], skin: [0, 0, 1] };
 
 /** Gear that comes and goes: a man with his hands full has the sword in its scabbard and the shield on his back. */
-export const HELD = { sword: 1, shield: 2, hilt: 3, slung: 4, second: 5, kept: 6, lance: 7, bow: 8, back: 9, cloak: 10 }; // (bow, back: the player's own, in his hand or slung behind him; cloak: always worn, but it swings more freely than the rest)
+export const HELD = { sword: 1, shield: 2, hilt: 3, slung: 4, second: 5, kept: 6, lance: 7, bow: 8, back: 9, cloak: 10, staff: 11 }; // (bow, back: the player's own, in his hand or slung behind him; staff: a standard, which its bearer keeps upright, see crowd.js; cloak: always worn, but it swings more freely than the rest)
 
 /** Accumulates skinned geometry for one soldier type (everything in bind/T-pose space). */
 export class MeshBuilder {

@@ -161,7 +161,7 @@ export async function createStage() {
   const own = (id, k) => { const v = Math.sin(id * 91.7 + k * 47.3) * 9341.7; return v - Math.floor(v); };
   world.scene.add(fire.group, dust.group);
   const jm = new THREE.Matrix4(), jq = new THREE.Quaternion(), je = new THREE.Euler(0, 0, 0, 'YXZ'), jp = new THREE.Vector3(), js = new THREE.Vector3(1, 1, 1);
-  const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1), heavy = new THREE.Vector3(2.6, 2.6, 1.7);
+  const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1), heavy = new THREE.Vector3(2.6, 2.6, 1.7), shot = new THREE.Vector3(0.34, 0.34, 0.34); // (a sling's shot is drawn several times its size, or nobody would know what had hit him)
   const rubble = []; // stones lying where they fell
   function drawJavelins() {
     let n = 0, k = 0;
@@ -173,6 +173,7 @@ export async function createStage() {
     for (const m of battle.missiles) {
       if (m.stone || m.pot) { if (r < STONES) { je.set(m.t * 5 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r, jm); flown(stones, r++, m); } continue; }
       const yaw = Math.atan2(m.vx, m.vz), pitch = Math.atan2(-m.vy, Math.hypot(m.vx, m.vz));
+      if (m.lead) { if (r < STONES) { jq.identity(); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, shot); stones.setMatrixAt(r, jm); flown(stones, r++, m); } continue; }
       if (m.arrow || m.bolt) { arrow(m.x, m.y, m.z, yaw, pitch, m.bolt ? heavy : flying); flown(arrows, k - 1, m); } else { put(m.x, m.y, m.z, yaw, pitch); flown(javelins, n - 1, m); }
     }
     for (let i = 0; i < rubble.length && r < STONES; i++) { const m = rubble[i]; je.set(m.a, m.b, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r, jm); stones.moved(r++); }
@@ -221,7 +222,7 @@ export async function createStage() {
   /** What a blow or a missile leaves behind it. */
   function mark(e) {
     const b = e.b, near = !skipping && (b.x - camera.position.x) ** 2 + (b.z - camera.position.z) ** 2 < 900;
-    if (e.missile && e.kind !== 'overhead' && !(e.type === 'wound' && !e.arrow && b.hp > 0)) pins.add(b.id, b === battle.player ? 'centurion' : models[b.id], e.arrow ? 'arrow' : 'javelin', e.type === 'block' ? 'shield' : e.side === 'front' ? 'front' : 'rear'); // (a javelin that does not kill is pulled out)
+    if (e.missile && !e.lead && e.kind !== 'overhead' && !(e.type === 'wound' && !e.arrow && b.hp > 0)) pins.add(b.id, b === battle.player ? 'centurion' : models[b.id], e.arrow ? 'arrow' : 'javelin', e.type === 'block' ? 'shield' : e.side === 'front' ? 'front' : 'rear'); // (a javelin that does not kill is pulled out)
     if (e.type === 'wound' && near) { const dx = b.x - e.a.x, dz = b.z - e.a.z, d = Math.hypot(dx, dz) || 1; dust.wound(b.x - dx / d * 0.15, b.y + (b.mounted ? 1.9 : 1.2), b.z - dz / d * 0.15, dx / d, dz / d, Math.min(1, e.dmg / 50)); }
   }
   const timing = Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { duration: c.duration, ...(c.userData.hit ? { hit: c.userData.hit, chamber: c.userData.chamber } : {}), ...(c.userData.speed ? { speed: c.userData.speed } : {}) }]));
@@ -231,7 +232,13 @@ export async function createStage() {
   const audio = new BattleAudio(), tips = new Tips();
   const input = new Input(canvas);
   const command = new Command({ camera, scene: world.scene, input, hud, heightAt });
-  command.onChip = (chip) => { const o = ORDERS.find((k) => hud.orders[k] === chip); if (o) command.order(o); else if (chip === hud.rally) battle.input.rally = true; else if (chip === hud.groupEl) nextGroup(); };
+  /** Opens the ranks of whoever is listening, or closes them. */
+  function openOrder() {
+    const up = command.on && command.picked(), { n, on, near } = battle.openRanks(up && up.length ? up : null, command.on ? 'all' : group);
+    hud.fireT = 0;
+    if (n >= 0) hud.say(near && !n ? 'Not with the enemy so close!' : !n ? 'Only foot in the line can open their ranks.' : on ? 'Open order! Let it fall between you.' : 'Close up! Shoulder to shoulder.');
+  }
+  command.onChip = (chip) => { const o = ORDERS.find((k) => hud.orders[k] === chip); if (o) command.order(o); else if (chip === hud.ranks) openOrder(); else if (chip === hud.rally) battle.input.rally = true; else if (chip === hud.groupEl) nextGroup(); };
   function nextGroup() { if (groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); } if (command.on) command.pick(group); }
   let lullSaid = false, lullAt = -99, ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, harrySaid = false, wallHint = 0;
   let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, spitSaid = -99, shiverSaid = -99, horseWarned = false, camLift = 0, camLance = 0, fovNow = 58, leans = new Float32Array(0), looks = new Float32Array(0), joy = new Float32Array(0), joyT = new Float32Array(0), sets = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
@@ -401,7 +408,7 @@ export async function createStage() {
       switch (e.type) {
         case 'volley':
           if (e.team !== TEAM.GAUL) break;
-          if (e.arrows) { if (!arrowsAnnounced) { arrowsAnnounced = true; hud.say('Their archers are loosing. Shields up.', 'bad'); } }
+          if (e.arrows) { if (!arrowsAnnounced) { arrowsAnnounced = true; hud.say(e.unit.agents[0].st.sling ? 'Slingers! Mail will not stop lead. Shields up.' : 'Their archers are loosing. Shields up.', 'bad'); } }
           else if (!volleyAnnounced) { volleyAnnounced = true; hud.say('Javelins! Shields up.', 'bad'); }
           break;
         case 'shiver': if (battle.time - shiverSaid < 60 || !e.a.unit || e.a.unit.agents.filter((m) => m.sword && !m.dead).length < e.a.unit.alive * 0.3) break; shiverSaid = battle.time; hud.say(`${e.a.team === TEAM.ROME ? e.a.unit.name + '’s' : 'Their'} spears are breaking. They draw swords.`); break;
@@ -463,6 +470,7 @@ export async function createStage() {
         case 'overwall': hud.say(battle.rampart?.camp ? (e.team === TEAM.GAUL ? 'Our men are into the camp!' : 'The enemy is into the camp!') : e.team === TEAM.GAUL ? 'Our men are on the wall!' : 'The enemy is over the wall!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'engine': if (!engineSaid) { engineSaid = true; hud.say(e.team === TEAM.ROME ? 'The engines are moving up.' : battle.rampart.engines.length > 1 ? 'Their engines are coming on.' : 'They are bringing up a ram.', e.team === TEAM.ROME ? '' : 'bad'); } break;
         case 'pot': fire.burst(e.x, e.y, e.z); break;
+        case 'lead': if (!skipping && (e.x - camera.position.x) ** 2 + (e.z - camera.position.z) ** 2 < 1600) dust.thud(e.x, heightAt(e.x, e.z), e.z, 0.16); break;
         case 'stone': {
           for (const E of battle.rampart?.engines || []) { // (off the roof of the ram they roll to one side or the other)
             const d = battle.town.side * (e.z - battle.town.front); if (Math.abs(e.x - E.x) < E.hw + 0.2 && Math.abs(d - E.d) < E.hl + 0.2) e.x = E.x + (e.x < E.x ? -1 : 1) * (E.hw + 0.3 + 0.9 * Math.abs(Math.sin(e.z * 91)));
@@ -558,6 +566,7 @@ export async function createStage() {
         if (command.on && ['Space', 'KeyF', 'KeyE', 'KeyQ'].includes(code)) { if (code === 'Space' && !command.deploying) command.paused = !command.paused; continue; } // (E and Q turn the view up there)
         if (n >= 0) { if (command.on) command.order(ORDERS[n]); else battle.order(ORDERS[n], null, group); }
         if (code === 'Tab') nextGroup();
+        if (code === 'Digit6') openOrder();
         if (code === 'KeyT') {
           const up = command.on && command.picked(), { n, on } = battle.keepFire(up && up.length ? up : null, command.on ? 'all' : group);
           hud.fireT = 0;
@@ -711,7 +720,7 @@ export async function createStage() {
         else show(a, x, y, z, clipRow(C.yieldLow, a.animT), clipRow(C.yield, a.animT), 1 - ease(low), 10);
         crowd.who = -1; const row = clipRow(d, d.duration * Math.min(1, 0.45 + t)), gx = x + Math.sin(a.yaw) * 0.7, gz = z + Math.cos(a.yaw) * 0.7;
         crowd.add(models[a.id], gx, heightAt(gx, gz) + 0.06, gz, a.yaw + (own(a.id, 7) - 0.5) * 1.6 + 2.6, row, row, 0, a.scale, tints[a.id], 20, marks.dirt[a.id], marks.bloodOn(a.id)); continue;
-      } else if (a.st.bow) { const free = (n) => C[(hand.knife && (n === 'ready' || n === 'guard') ? '' : BOWMAN[n]) || n]; now = free(a.anim); was = free(a.prevAnim); } // (on his guard with a knife, he stands like anybody else)
+      } else if (a.st.bow) { const free = (n) => C[n === 'shoot' && a.st.sling ? 'sling' : (hand.knife && (n === 'ready' || n === 'guard') ? '' : BOWMAN[n]) || n]; now = free(a.anim); was = free(a.prevAnim); } // (on his guard with a knife, he stands like anybody else)
       let stow = a.dead ? hand.stow : STOW[a.anim] || hand.stow;
       if (a.st.spear && !a.bearer && !a.sword) {
         const up = C[UPRIGHT[a.anim]], lev = C[LEVEL[a.anim]] || C['l_' + a.anim];
@@ -751,7 +760,7 @@ export async function createStage() {
       saddle(ph, ph.yaw, k, 1); sway(ph.yaw); perch.x = ph.x + seat.x; perch.y = (ph.y ?? heightAt(ph.x, ph.z)) + seat.y; perch.z = ph.z + seat.z; perch.yaw = ph.yaw;
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
-      const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const row = clipRow(type.startsWith('archer') ? C.b_stand : C.stand, 0.5);
+      const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const row = clipRow(/^archer|^slinger/.test(type) ? C.b_stand : C.stand, 0.5);
       for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * 0.62; if (params.has('lids')) crowd.lid = f / (FACES - 1); crowd.add(type, x, heightAt(x, +lz), +lz, Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
     }
     crowd.end(); { const u = figure.userData.mesh.material.userData.uniforms.pace, go = Math.min(1, Math.abs(p.speed) / 9); u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
@@ -841,7 +850,7 @@ export async function createStage() {
     resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; talk = null; caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = harrySaid = false; fire.clear(); rubble.length = 0; pins.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
-    if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge
+    if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); if (o === 'open') battle.openRanks(null, g || 'all'); else battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge
     const skip = +(params.get('skip') || 0);
     skipping = true;
     let [until, more] = (params.get('until') || '').split(','); // test: until=alight,6 skips to six seconds after the first such event

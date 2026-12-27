@@ -313,6 +313,7 @@ Add `?q=low` to the address on a weak GPU, or choose Lighter under Settings (few
 | 1 – 5 | Orders: hold, follow me, advance, charge, shield wall |
 | Tab | Chooses who the orders go to: all troops, infantry, archers or cavalry |
 | V | The commander's view: the field from above with time slowed (see below), and back |
+| 6 | Open the ranks of the foot, or close them again. About a third fewer arrows and stones find a man in open order. They close up by themselves when the enemy comes near, or for a charge or a shield wall |
 | T | Hold fire, or loose again: archers keep their arrows and foot their javelins. It goes to whoever Tab has chosen, or to the units picked out in the commander's view |
 | G | Call the enemy's commander out to fight you between the lines, answer him when he calls you, or break it off |
 | R | Rally nearby men (30 s cooldown) |
@@ -624,6 +625,10 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   camp: a ditch that slows whoever goes through it, a bank with a palisade, tents, and a gate without doors. One stretch was never finished. The
   attackers go for those two gaps or raise ladders. It counts for as much as the old siege lines did when officers settle the battle (`CAMP_BONUS`).
   To see one: `?auto=1&storm=1,0,defend&camp=roman` (or `attack`, or `camp=barbarian`). `tools/harry-test.mjs` and `tools/camp-test.mjs` check the rules.
+- **Slingers** (`src/soldier/sling.js`, `SLING` in `src/battle/sim.js`) outrange bowmen, do not mind the rain, and hurt a man through his mail; shields
+  stop them and horse rides them down. They are hired at Palma, Rhodus and Carthago. `tools/sling-test.mjs` checks them.
+- **Open order** (`openRanks` in `src/battle/sim.js`) spreads foot out under missiles. Enemy commanders use it too, and one who is losing many men to
+  arrows while he waits will attack sooner than he used to. `tools/open-test.mjs` checks it.
 
 ## Known limits
 
@@ -648,7 +653,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 - The trot is made out of the walk and the canter out of the gallop (`regait` in `horse.js`); a horse backs up by playing the walk in
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
   off beside his horse. The whistle is synthesised. No
-  slingers or elephants.
+  elephants.
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee.
 - Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are

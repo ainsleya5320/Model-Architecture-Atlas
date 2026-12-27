@@ -4,13 +4,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { load } from '../bytes.js';
 import { ASSETS } from '../assets.js';
 import { prepareArchery } from './archery.js';
+import { prepareSling } from './sling.js';
 
 export async function loadRig(url = ASSETS.soldier, headUrl = ASSETS.head, bodyUrl = ASSETS.body) {
   const loader = new GLTFLoader();
   const [gltf, headGltf, bodyGltf] = await Promise.all([load(loader, url), headUrl ? load(loader, headUrl) : null, bodyUrl ? load(loader, bodyUrl) : null]);
   const rig = prepareRig(gltf);
   if (bodyGltf) wearBody(rig, bodyGltf);
-  prepareArchery(rig);
+  prepareArchery(rig); prepareSling(rig);
   if (headGltf) headGltf.scene.traverse((o) => { if (o.isMesh) rig.head = o.geometry; });
   return rig;
 }

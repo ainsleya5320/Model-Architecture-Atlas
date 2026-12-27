@@ -2,6 +2,7 @@
 // into one float texture of bone matrices for the instanced crowd.
 import * as THREE from 'three';
 import { shootClip } from './archery.js';
+import { slingClip } from './sling.js';
 import { mirrored } from './mirror.js';
 import { climbClip } from './climb.js';
 import { labourClips } from './labour.js';
@@ -127,6 +128,7 @@ export function buildActionClips(rig) {
     out[name] = clip;
   }
   out.shoot = shootClip(rig, out.b_stand);
+  out.sling = slingClip(rig, out.b_stand);
   out.climb = climbClip(rig, out.stand);
   Object.assign(out, labourClips(rig, out));
   out.deathL = mirrored(rig, out.death, 'deathL'); out.deathBackL = mirrored(rig, out.deathBack, 'deathBackL');

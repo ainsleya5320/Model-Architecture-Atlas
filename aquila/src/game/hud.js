@@ -30,6 +30,7 @@ export class Hud {
     this.fire = document.createElement('div');
     this.fire.className = 'order'; this.fire.innerHTML = '<kbd>T</kbd>Hold fire';
     $('orders').appendChild(this.fire);
+    this.ranks = document.createElement('div'); this.ranks.className = 'order'; this.ranks.innerHTML = '<kbd>6</kbd>Open order'; $('orders').insertBefore(this.ranks, this.fire);
     this.pila = document.createElement('div');
     this.pila.className = 'order own'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
     $('orders').appendChild(this.pila);
@@ -184,6 +185,10 @@ export class Hud {
       const kept = armed.length > 0 && armed.every((u) => u.kept), text = kept ? 'Loose' : 'Hold fire';
       this.fire.style.display = armed.length && !D.on ? '' : 'none'; this.fire.classList.toggle('on', kept);
       if (this.fire.lastChild.textContent !== text) this.fire.lastChild.textContent = text;
+    }
+    if (this.fireT === 0.25) {
+      const foot = battle.units.filter((u) => u.team === TEAM.ROME && !u.mates && (this.group === 'all' || u.group === this.group) && battle.canOpen(u)), open = foot.length > 0 && foot.every((u) => u.open), text = open ? 'Close up' : 'Open order';
+      this.ranks.style.display = foot.length && !D.on ? '' : 'none'; this.ranks.classList.toggle('on', open); if (this.ranks.lastChild.textContent !== text) this.ranks.lastChild.textContent = text;
     }
     $('hp').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
     $('stamina').style.width = Math.max(0, p.stamina) + '%';

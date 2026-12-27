@@ -1105,7 +1105,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     else if (act === 'tab') { tab = k; render(); side.scrollTop = 0; }
     else if (act === 'step') stepTown(i);
     else if (act === 'nextWork') { tab = 'works'; stepTown(1, R.idleTowns(state, PLAYER)); }
-    else if (act === 'hire') { const u = R.hire(state, sel, i); if (u) { toast(`${u.merc} ${/s$/.test(u.merc) || /foot|horse|bowmen|hire|Gaesatae/i.test(u.merc) ? 'take' : 'takes'} your silver.`); save(state); render(); } }
+    else if (act === 'hire') { const u = R.hire(state, sel, i); if (u) { toast(`${u.merc} ${/s$/.test(u.merc) || /foot|horse|bowmen|slingers|hire|Gaesatae/i.test(u.merc) ? 'take' : 'takes'} your silver.`); save(state); render(); } }
     else if (act === 'mode') setMode(k);
     else if (act === 'fold') { folded = !folded; renderLog(); }
     else if (act === 'realm') realm();

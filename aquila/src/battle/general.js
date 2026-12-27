@@ -74,10 +74,11 @@ export class General {
     const S = this.survey(), special = new Set([...this.wings.map((w) => w.u), ...this.kept]), line = this.of('foot').filter((u) => !special.has(u)), gap = Math.min(...line.map((u) => dist(u, this.nearest(u, foes))), 999);
 
     if (this.phase === 'wait') {
-      // the player sees them dressing their ranks; an army holding its ground waits to be come at, though not under arrows for ever
+      // the player sees them dressing their ranks; an army holding its ground waits to be come at, though not under arrows for ever, and not for long if they are killing it
       const shotAt = this.own.some((u) => u.alive < u.start * 0.93), near = Math.min(...this.own.map((u) => dist(u, this.nearest(u, foes))));
-      if (this.plan === 'stand') { this.shot = (this.shot || 0) + (shotAt && !b.melee ? 1 : 0); if (near < 46 || b.melee || b.time > 90 || this.shot > 22) this.begin(); else this.face(); }
+      if (this.plan === 'stand') { const worst = Math.min(...this.own.map((u) => u.alive / u.start)); this.shot = (this.shot || 0) + (shotAt && !b.melee ? (worst < 0.9 ? 12 : 1) : 0); if (near < 46 || b.melee || b.time > 90 || this.shot > 22) this.begin(); else this.face(); }
       else if (b.time > 7) this.begin();
+      this.spread();
     }
     // bowmen and no one else: it is over, and they know it
     if (b.melee && this.own.every((u) => u.bow)) { for (const u of this.own) u.shock += 14; }
@@ -108,13 +109,15 @@ export class General {
       for (const u of line) if (u.order === 'hold' && b.melee && !u.engaged && (this.plan !== 'stand' || dist(u, this.nearest(u, foes)) > 32) && (!this.perch || b.time - b.meleeStart > 12)) this.tell(u, 'advance');
       this.goRound(S); this.useReserve(S, line);
     }
-    this.loose(foes); this.bowmen(foes, S); this.horsemen(foes, S);
+    this.loose(foes); this.bowmen(foes, S); this.horsemen(foes, S); this.spread();
   }
+  /** Foot who are being shot at, with nobody near enough to take advantage, open their ranks. (They close them by themselves: see openRanks.) */
+  spread() { for (const u of this.of('foot')) if (!u.open && u.pelt > 3.5 && u.order !== 'charge' && u.order !== 'wall' && this.b.canOpen(u) && !this.b.pressed(u, 44)) this.b.setOpen(u, true); }
   begin() {
     this.phase = 'on'; this.t0 = this.b.time;
     const kept = new Set([...this.kept, ...this.wings.map((w) => w.u)]);
     const rushed = this.plan === 'stand' && this.foes.some((e) => e.group === 'foot' && (e.order === 'charge' || (e.order === 'go' && e.dest.run)));
-    for (const u of this.of('foot')) if (!kept.has(u)) { if (rushed || this.perch) u.awake = true; else this.tell(u, 'advance'); }
+    for (const u of this.of('foot')) if (!kept.has(u)) { if (rushed || this.perch) u.awake = true; else { const e = this.nearest(u); this.tell(u, u.pelt > 2 && e.bow && !e.garrison && dist(u, e) < 75 ? 'charge' : 'advance'); } } // (a walk into bowshot, at bowmen with nobody in front of them, is the slowest way to die)
     for (const u of this.of('bows')) this.tell(u, 'advance');
   }
   /** Standing to arms, they turn to meet whoever is coming. */

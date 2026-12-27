@@ -4,6 +4,7 @@ import { MeshBuilder, TINT, HELD } from './meshbuilder.js';
 import { addBody, addHead, onBoneBasis } from './parts.js';
 import * as kit from './kit.js';
 import { bow, quiver, slungBow } from './archery.js';
+import { sling, bag } from './sling.js';
 
 // Where things sit in the hands (bone-local frames; see tools/inspect-body.mjs for the axes).
 const GRIP_R = { pos: [-0.03, 0.085, 0.0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] }; // blade along the hand's local +Z (thumb side)
@@ -42,6 +43,9 @@ export const TYPES = {
   archer: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, bow: true, sword: 'knife', plain: true },
   archer_gaul: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, bow: true, sword: 'knife' },
   archer_gaul_b: { faction: 'gaul', armour: 'tunic', hair: { color: RED }, beard: { color: RED, length: 0.02 }, bow: true, sword: 'knife' },
+  // slingers, out of the islands: a bag of shot, a knife, and nothing else to carry
+  slinger: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.01 }, sling: true, sword: 'knife', plain: true },
+  slinger_b: { faction: 'rome', armour: 'tunic', hair: { color: BROWN }, sling: true, sword: 'knife', plain: true },
   archer_civ: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.014 }, bow: true, sword: 'knife', plain: true },
   // standard bearers: one to a unit
   // legionaries who have been through it all before
@@ -61,7 +65,7 @@ export const TYPES = {
 };
 
 /** The models that stand in the ranks for each troop type (picked per man), and who carries each culture's standard. */
-export const MODELS = { cavalry: ['eques'], lighthorse: ['rider'], horsearcher: ['rider_bow', 'rider_bow_b'], archer: ['archer'], legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'], skirmisher: ['skirmisher', 'skirmisher', 'skirmisher_b'], falxman: ['falxman', 'falxman', 'falxman_b'], cataphract: ['cataphract'] };
+export const MODELS = { cavalry: ['eques'], lighthorse: ['rider'], horsearcher: ['rider_bow', 'rider_bow_b'], archer: ['archer'], slinger: ['slinger', 'slinger_b'], legionary: ['legionary', 'legionary', 'legionary_b'], tribesman: ['tribesman', 'tribesman_b', 'tribesman_c', 'tribesman'], heavy: ['heavy', 'heavy_b'], levy: ['levy'], skirmisher: ['skirmisher', 'skirmisher', 'skirmisher_b'], falxman: ['falxman', 'falxman', 'falxman_b'], cataphract: ['cataphract'] };
 export const BEARERS = { roman: 'aquilifer', barbarian: 'standard_gaul', civilised: 'standard_civ' };
 
 /** Where a type's shield is with the man at rest (its face looks along the matrix's +z). */
@@ -118,7 +122,8 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     quiver(mb);
     mb.hold = HELD.shield; bow(mb);
     mb.hold = HELD.slung; slungBow(mb);
-  } else if (def.standard) kit.standard(mb, sm, 'hand_l', def.standard);
+  } else if (def.sling) { bag(mb); mb.hold = HELD.shield; sling(mb); }
+  else if (def.standard) kit.standard(mb, sm, 'hand_l', def.standard);
   else {
     // the shield twice over: on the arm, and slung across the back for when he needs both hands
     const shield = (m, bone) => { if (def.shield === 'scutum') kit.scutum(mb, m, bone); else kit.ovalShield(mb, m, bone, def.shield === 'round' ? { h: 0.9, w: 0.9 } : def.shield === 'small' ? { h: 0.62, w: 0.62 } : { style: def.shieldStyle }); };

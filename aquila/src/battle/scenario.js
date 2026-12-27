@@ -48,7 +48,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     // light javelinmen out in front, where they can throw and be gone
     row(light, z0 + fwd * 9, (u) => { const A = ARRAY.skirmisher, n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(A.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 0.5 } }; }, (i) => 6 + i);
     // bowmen behind the foot, where they can shoot over it
-    row(group('bows'), z0 - fwd * (lines.length * 9 + 3), (u) => { const n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(ARRAY.archer.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * ARRAY.archer.spacing, extra: { spacing: ARRAY.archer.spacing, rankSpacing: ARRAY.archer.rankSpacing, loose: 0.6 } }; }, () => 8);
+    row(group('bows'), z0 - fwd * (lines.length * 9 + 3), (u) => { const A = ARRAY[u.type], n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(A.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 0.6 } }; }, () => 8);
     // horse on the wings, right first, a little behind the line
     const edge = [front / 2 + 7, front / 2 + 7];
     group('horse').forEach((u, i) => {

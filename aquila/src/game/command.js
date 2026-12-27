@@ -1,5 +1,6 @@
 // The commander's view: the field from above, with time slowed, where units are picked out one by one and sent about.
 // The mouse stays locked to the game, so the pointer here is our own.
+import { theirs } from '../battle/names.js';
 import * as THREE from 'three';
 import { HDR } from '../render/chunks.js';
 import { PHONE, say } from '../phone.js';
@@ -129,7 +130,7 @@ export class Command {
     } else if (button === 2 && this.selected.size) {
       const units = this.picked(), foe = !P.drag && !P.map && this.unitAt(P.x, P.y), quick = performance.now() / 1000 - this.clicked.t < 0.4 && Math.hypot(this.clicked.x - P.x, this.clicked.y - P.y) < 12;
       this.clicked = { t: performance.now() / 1000, x: P.x, y: P.y };
-      if (foe && foe.team !== TEAM.ROME && !foe.routed) { if (this.battle.setOn(units, foe)) this.hud.say(`${this.calls(units)} at the enemy ${foe.name.toLowerCase()}.`); }
+      if (foe && foe.team !== TEAM.ROME && !foe.routed) { if (this.battle.setOn(units, foe)) this.hud.say(`${this.calls(units)} at the enemy ${theirs(foe)}.`); }
       else if (P.g) {
         const plan = this.plan || gather(units, P.g.x, P.g.z, this.foes());
         if (this.deploying) this.battle.place(plan);
@@ -249,5 +250,5 @@ export class Command {
     let y = 0, n = 0; for (const u of sel) { y += G.height(u.cx, u.cz); n++; } const d = G.height(g.x, g.z) - y / n;
     return Math.abs(d) < 1 ? '' : `${Math.abs(d).toFixed(0)} m ${d > 0 ? 'higher' : 'lower'} than ${n > 1 ? 'they are' : 'they stand'}`;
   }
-  doing(u) { return u.team !== TEAM.ROME ? 'enemy' : this.deploying && !u.prey && u.order === 'hold' ? 'will hold' : u.prey ? `at the ${u.prey.name.toLowerCase()}` : { go: 'on the march', hold: 'holding', wall: 'shields locked', follow: 'following you', advance: 'advancing', charge: 'charging' }[u.order]; }
+  doing(u) { return u.team !== TEAM.ROME ? 'enemy' : this.deploying && !u.prey && u.order === 'hold' ? 'will hold' : u.prey ? `at the ${theirs(u.prey)}` : { go: 'on the march', hold: 'holding', wall: 'shields locked', follow: 'following you', advance: 'advancing', charge: 'charging' }[u.order]; }
 }

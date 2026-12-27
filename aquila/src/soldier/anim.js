@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { shootClip } from './archery.js';
 import { slingClip } from './sling.js';
+import { waitClips } from './waiting.js';
 import { mirrored } from './mirror.js';
 import { climbClip } from './climb.js';
 import { labourClips } from './labour.js';
@@ -152,6 +153,7 @@ export function buildActionClips(rig) {
   for (const name of WATCHFUL) if (out[name]) out[name] = eyesUp(rig, out[name]);
   out.shoot = shootClip(rig, out.b_stand);
   out.sling = slingClip(rig, out.b_stand);
+  Object.assign(out, waitClips(rig, out));
   out.climb = climbClip(rig, out.stand);
   Object.assign(out, labourClips(rig, out));
   { const more = fallClips(rig, out); Object.assign(out, more); for (const n in more) if (!n.startsWith('l_')) out[n + 'L'] = mirrored(rig, more[n], n + 'L'); }
@@ -301,7 +303,7 @@ function bakeRig(rig, clips) {
   let rows = 0;
   const table = {};
   for (const [name, clip] of Object.entries(clips)) {
-    const frames = Math.max(2, Math.round(clip.duration * BAKE_FPS) + 1);
+    const frames = Math.max(2, Math.round(clip.duration * (clip.userData.fps || BAKE_FPS)) + 1);
     table[name] = { ...clip.userData, row: rows, frames, duration: clip.duration };
     if (clip.userData.follow) table[name].track = new Float32Array(frames * 3); // where the named bone is in each frame
     rows += frames;

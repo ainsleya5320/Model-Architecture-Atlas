@@ -24,7 +24,7 @@ function clump(blades, rows, spread, seed) {
 export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, tile }) {
   const map = new THREE.DataTexture(new Float32Array(N * N * 4), N, N, THREE.RGBAFormat, THREE.FloatType), tint = { value: new THREE.Vector3(1, 1, 1) };
   map.minFilter = map.magFilter = THREE.NearestFilter;
-  const layer = ({ span, perMetre, blades, rows, spread, thick, tall, seed, lead }) => {
+  const layer = ({ span, perMetre, blades, rows, spread, thick, tall, seed, lead, above = false }) => {
     const mid = { value: new THREE.Vector2() };
     const g = clump(blades, rows, spread, seed), side = Math.round(Math.sqrt(perMetre) * span), n = side * side, at = new Float32Array(n * 3);
     let s = seed; const rnd = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
@@ -53,6 +53,7 @@ export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, ti
           // it leans its own way, and all of it with the gusts that run over the field
           float dir = aRoot.z + spin, gust = uWind * 1.9 - at.x * 0.35 - at.y * 0.26, sway = (sin(gust) + 0.5 * sin(gust * 2.3 + at.x * 1.7) + 0.6) * 0.16 + sin(uWind * 5.1 + aRoot.z * 9.0 + at.x) * 0.035;
           vec2 own = vec2(cos(dir), sin(dir)), bend = own * aRoot.w * (0.55 + 1.3 * trod) + vec2(0.8, 0.6) * sway;
+          ${above ? 'float up = cameraPosition.y - here.x; bend = own * (0.7 + 0.9 * aRoot.w) + vec2(0.8, 0.6) * (0.35 + sway); H *= smoothstep(9.0, 15.0, up) * (1.0 - smoothstep(38.0, 62.0, up));' : ''}
           vec2 eye = normalize(cameraPosition.xz - at + 1e-4), across = normalize(mix(vec2(-own.y, own.x), vec2(-eye.y, eye.x) * (dot(vec2(-own.y, own.x), vec2(-eye.y, eye.x)) < 0.0 ? -1.0 : 1.0), 0.6));
           // a stalk here and there carries a flower or a head of seed
           float kind = fract(iAt.z * 31.7 + aRoot.x * 5.0), head = step(0.965, kind) * step(0.5, big) * step(uSnow, 0.01) * (1.0 - trod);
@@ -75,7 +76,9 @@ export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, ti
     const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.userData = { mid: mid.value, lead }; return mesh;
   };
   const group = new THREE.Group(), near = layer({ span: 20, perMetre: 10, blades: 9, rows: 3, spread: 0.2, thick: 0.0036, tall: 0.34, seed: 1234, lead: 6.5 }), wide = layer({ span: 58, perMetre: 4.2, blades: 7, rows: 2, spread: 0.3, thick: 0.0048, tall: 0.36, seed: 777, lead: 19 });
-  group.add(near, wide); const ahead = new THREE.Vector3();
+  // and for the commander's view a third, broad and thin: blades laid over every way, as one sees them from above
+  const high = layer({ span: 150, perMetre: 1.15, blades: 9, rows: 2, spread: 0.62, thick: 0.009, tall: 0.62, seed: 4242, lead: 30, above: true });
+  group.add(near, wide, high); const ahead = new THREE.Vector3();
   group.rebuild = () => {
     const d = map.image.data; tint.value.fromArray(F.tint);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -87,7 +90,7 @@ export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, ti
   /** Moves the patch to where it is wanted: about the camera, and more before it than behind. */
   group.follow = (camera) => {
     camera.getWorldDirection(ahead); const k = Math.hypot(ahead.x, ahead.z) || 1, up = camera.position.y - heightAt(camera.position.x, camera.position.z);
-    group.visible = up < 16; near.visible = up < 5;
+    near.visible = up < 5; wide.visible = up < 16; high.visible = up > 9 && up < 62;
     for (const { userData: u } of group.children) u.mid.set(camera.position.x + ahead.x / k * u.lead, camera.position.z + ahead.z / k * u.lead);
   };
   return group;

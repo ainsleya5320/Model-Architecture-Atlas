@@ -19,46 +19,48 @@ export async function loadTreeMaps() {
 }
 
 /** shadow: for the picture the sun takes of them, in which each card faces the sun. sheet, cell: which sheet of pictures, and how many pixels across each is. */
-export function cardMaterial(maps, wind, { shadow = false, sheet = SHEET, cell = 384 } = {}) {
+export function cardMaterial(maps, wind, { shadow = false, sheet = SHEET, cell = 384, low = false } = {}) {
   const V = sheet.views, ROWS = sheet.trees.length;
   const mat = shadow ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: maps.col, alphaTest: 0.42, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: maps.col, normalMap: maps.nor, roughness: 0.9, metalness: 0, envMapIntensity: 0.75, alphaTest: 0.42, side: THREE.DoubleSide });
-  mat.customProgramCacheKey = () => `card ${shadow} ${V} ${ROWS} ${cell}`; // (or one sheet would be cut up by the other's pattern)
+  mat.customProgramCacheKey = () => `card ${shadow} ${V} ${ROWS} ${cell} ${low}`; // (or one sheet would be cut up by the other's pattern)
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = wind; sh.uniforms.uBounce = BOUNCE; sh.uniforms.uSnow = SNOW;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 iTree; attribute float iKind; varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind;`)
+        attribute vec4 iTree; attribute float iKind; varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; varying float vFrom; uniform float uWind;`)
       .replace('#include <project_vertex>', `
         // iTree: where its foot is, and which way it faces; the instance's scale is the size of its card
         vec3 to = cameraPosition - iTree.xyz; to.y = 0.0; to = normalize(to + vec3(1e-4, 0.0, 0.0));
         vec3 rt = vec3(to.z, 0.0, -to.x);
         float size = instanceMatrix[0][0];
-        vec3 wpos = iTree.xyz + rt * position.x * size + vec3(0.0, position.y * size, 0.0)${shadow ? ' - to * size * 0.12' : ''};
+        // looked down upon, a picture taken from the side would be squashed flat: so it leans back from the eye, a low plant further than a tree
+        vec3 down = normalize(cameraPosition - iTree.xyz); float steep = smoothstep(0.25, 0.8, down.y) * ${low ? '0.9' : '0.45'}; vec3 stem = normalize(mix(vec3(0.0, 1.0, 0.0), cross(down, rt), steep));
+        vec3 wpos = iTree.xyz + rt * position.x * size + ${shadow ? 'vec3(0.0, position.y * size, 0.0)' : 'stem * position.y * size'}${shadow ? ' - to * size * 0.12' : ''};
         // the crown leans and comes back in the wind, each tree in its own time, the foot staying put
         float gust = uWind * 1.15 + iTree.x * 0.11 + iTree.z * 0.07;
         wpos.xz += vec2(0.8, 0.6) * (sin(gust) + 0.4 * sin(gust * 2.7 + 1.3) + 0.5) * 0.011 * size * position.y * position.y;
         float turn = fract((atan(to.x, to.z) - iTree.w) / 6.2831853 + 2.0) * ${V}.0;
         float a = floor(turn), k = smoothstep(0.4, 0.6, turn - a);
-        vPick = vec4(a, mod(a + 1.0, ${V}.0), k, iKind); vCard = vec2(position.x + 0.5, position.y); vRight = rt; vToCam = to;
+        vPick = vec4(a, mod(a + 1.0, ${V}.0), k, iKind); vCard = vec2(position.x + 0.5, position.y); vRight = rt; vToCam = to; vFrom = steep;
         vec4 mvPosition = viewMatrix * vec4(wpos, 1.0);
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(wpos, 1.0);');
     if (shadow) sh.vertexShader = sh.vertexShader.replace('#include <worldpos_vertex>', ''); // (its position is all that is wanted)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind, uBounce, uSnow;
+        varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; varying float vFrom; uniform float uWind, uBounce, uSnow;
         vec2 cell(float v) { return vec2((v + clamp(vCard.x + sin(uWind * 2.3 + vCard.y * 21.0 + vCard.x * 9.0) * 0.0022 * vCard.y, 0.004, 0.996)) / ${V}.0, (${ROWS - 1}.0 - floor(vPick.w + 0.5) + clamp(vCard.y, 0.004, 0.996)) / ${ROWS}.0); }`)
       .replace('#include <map_fragment>', `
         vec2 px = vCard * ${cell}.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
         lod = clamp(lod - 0.9, 0.0, 5.0);
         vec4 leaf = mix(textureLod(map, cell(vPick.x), lod), textureLod(map, cell(vPick.y), lod), vPick.z);
         leaf.a *= 1.0 + lod * 0.22; // shrinking the picture thins the leaves; this keeps far crowns full
-        diffuseColor *= leaf;`)
+        diffuseColor *= leaf; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (1.0 + 1.5 * (1.0 - smoothstep(0.03, 0.2, dot(diffuseColor.rgb, vec3(0.33))))) * vec3(0.98, 1.0, 0.86), vFrom${low ? '' : ' * 0.6'}); // (from above one sees the upper side of its leaves, not the shade between them)`)
       .replace('#include <normal_fragment_maps>', `
         vec3 tn = mix(textureLod(normalMap, cell(vPick.x), max(0.0, lod - 1.0)).xyz, textureLod(normalMap, cell(vPick.y), max(0.0, lod - 1.0)).xyz, vPick.z) * 2.0 - 1.0;
         diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) * vec3(1.06, 0.92, 0.72), uSnow * 0.7); // (winter has had the green out of it)
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.54, 0.6), uSnow * (0.1 + 0.75 * smoothstep(-0.05, 0.6, tn.y)));
-        normal = normalize((viewMatrix * vec4(vRight * tn.x + vec3(0.0, tn.y, 0.0) + vToCam * tn.z + vec3(0.0, 0.55, 0.0), 0.0)).xyz);`)
+        normal = normalize((viewMatrix * vec4(vRight * tn.x + vec3(0.0, tn.y, 0.0) + vToCam * tn.z + vec3(0.0, 0.55 + vFrom, 0.0), 0.0)).xyz);`)
       // sunlight comes through leaves, so the shaded side of a crown is never black
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.5, 0.52, 0.34) * 0.75 * uBounce;\n#include <opaque_fragment>');
   };

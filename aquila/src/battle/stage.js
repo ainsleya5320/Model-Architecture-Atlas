@@ -31,6 +31,8 @@ import { Opening, Staging, closing, clearest } from '../game/opening.js';
 import { Hands, UPRIGHT } from './hands.js';
 import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN } from '../soldier/anim.js';
 import { CARRY, STOW, LEVEL } from '../soldier/labour.js';
+import { waits } from '../soldier/waiting.js';
+import { does, theirs } from './names.js';
 import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '../soldier/horse.js';
 import { arrowParts } from '../soldier/archery.js';
 import { Crowd } from '../soldier/crowd.js';
@@ -523,18 +525,18 @@ export async function createStage() {
           else if (!volleyAnnounced) { volleyAnnounced = true; hud.say('Javelins! Shields up.', 'bad'); }
           break;
         case 'shiver': if (battle.time - shiverSaid < 60 || !e.a.unit || e.a.unit.agents.filter((m) => m.sword && !m.dead).length < e.a.unit.alive * 0.3) break; shiverSaid = battle.time; hud.say(`${e.a.team === TEAM.ROME ? e.a.unit.name + '’s' : 'Their'} spears are breaking. They draw swords.`); break;
-        case 'counter': horseSaid = battle.time; hud.say(`${e.unit.name} rides out to meet their horse.`); break;
+        case 'counter': horseSaid = battle.time; hud.say(`${e.unit.name} ${does(e.unit, 'rides', 'ride')} out to meet their horse.`); break;
         case 'spitted':
           if (e.a.team === e.b.team || battle.time - spitSaid < 25) break;
           spitSaid = battle.time;
           if (e.a.isPlayer) hud.say('They have their spears set. Go round and take them in the side.', 'bad');
-          else if (e.a.unit) hud.say(e.a.team === TEAM.ROME ? `${e.a.unit.name} has ridden on to their spears!` : `Their horse breaks on the spears of ${e.b.unit.name}.`, e.a.team === TEAM.ROME ? 'bad' : 'good');
+          else if (e.a.unit) hud.say(e.a.team === TEAM.ROME ? `${e.a.unit.name} ${does(e.a.unit, 'has', 'have')} ridden on to their spears!` : `Their horse breaks on the spears of ${e.b.unit.name}.`, e.a.team === TEAM.ROME ? 'bad' : 'good');
           break;
         case 'cavcharge':
           if (battle.time - horseSaid < 9) break;
           horseSaid = battle.time;
           if (e.team === TEAM.GAUL) hud.say(e.target.mounted ? 'Their horse rides at ours.' : `Enemy horse is riding down on ${e.target.name}!`, 'bad');
-          else hud.say(`${e.unit.name} goes in at the gallop.`, 'good');
+          else hud.say(`${e.unit.name} ${does(e.unit, 'goes', 'go')} in at the gallop.`, 'good');
           break;
         case 'impact': mark(e); if (e.b === p) shake = Math.min(1, shake + 0.6); else if (e.a === p) shake = Math.min(1, shake + 0.2); break;
         case 'horsehit': shake = Math.min(1, shake + 0.2); if (p.horse.hp > 0 && p.horse.hp < p.horse.maxHp * 0.35 && !horseWarned) { horseWarned = true; hud.say('Your horse is badly hurt.', 'bad'); } break;
@@ -548,7 +550,7 @@ export async function createStage() {
         case 'mate': hud.say(`${e.a.name} is down!`, 'bad'); break;
         case 'duel': duelling(e); break;
         case 'chief': if (e.by === p) linger(1.5, 0.24); if (battle.duel.phase || battle.duel.outcome === 'won') break; gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
-        case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
+        case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${theirs(e.unit)} ${does(e.unit, 'has lost its', 'have lost their')} standard!` : `${e.unit.name} ${does(e.unit, 'has lost its', 'have lost their')} standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'speech': {
           gladden(TEAM.ROME, 0, 0, 1e9, e.mean > 4 ? 4 : e.mean > 1.5 ? 2.6 : 1.2);
           const u = e.worst?.[0] < 0 ? e.worst[1] : null;
@@ -568,8 +570,8 @@ export async function createStage() {
         case 'butchered': hud.say(e.n === 1 ? 'He had put down his sword. The others have seen it, and will be slower to kneel.' : e.n === 3 ? 'Your own men have stopped looking at you.' : 'He was on his knees.', 'bad'); break;
         case 'pursuit': resultTimer = 60; if (e.lost) { hud.say(e.horse ? 'Your line has gone, and their horse are riding your men down. Stand in their road and more will get away. ' + say('Enter to save yourself.', 'Or save yourself.') : 'Your line has gone, and they are after your men. Stand in their road and more will get away. ' + say('Enter to save yourself.', 'Or save yourself.'), 'bad'); break; } hud.say(`${e.horse ? 'Your horse are after them. ' : ''}${say('4 sends the rest: whoever is caught is a prisoner. Enter to call it a day.', 'Order a charge to send the rest: whoever is caught is a prisoner.')}`, 'good'); break;
         case 'pursued': resultTimer = Math.min(resultTimer, 3.5); if (e.lost) { hud.say(battle.player.dead ? 'You are down, and there is nobody left to stand.' : e.stopped ? `The rest are clear. You stopped ${e.stopped} of them on the road.` : 'It is over. Those who could run have run.', e.stopped && !battle.player.dead ? 'good' : ''); break; } hud.say(e.n ? `The chase is over. ${Math.round(e.n * (battle.scale || 1))} of them are on their knees.` : 'The chase is over. They have got clean away.', e.n ? 'good' : ''); break;
-        case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} breaks and runs.` : `${e.unit.name} is routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
-        case 'rallied': hud.say(`${e.unit.name} rallies.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
+        case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${theirs(e.unit)} ${does(e.unit, 'breaks and runs', 'break and run')}.` : `${e.unit.name} ${does(e.unit, 'is', 'are')} routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
+        case 'rallied': hud.say(`${e.unit.name} ${does(e.unit, 'rallies', 'rally')}.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
         case 'charge': if (!chargeAnnounced) { chargeAnnounced = true; hud.say('The enemy breaks into a charge.'); } break;
         case 'rally': hud.say('The men take heart at your call.', 'good'); break;
         case 'wound': if (battle.duel.on) for (const a of battle.agents) if (e.a && a.team === e.a.team && !a.dead && own(a.id + Math.floor(battle.time) * 3.1, 12) < 0.4) joyT[a.id] = Math.max(joyT[a.id], battle.time + 0.7 + own(a.id, 13)); mark(e); if (e.b === p) { shake = Math.min(1, shake + 0.25 + e.dmg / 60); hurtFrom(e); } break;
@@ -788,7 +790,7 @@ export async function createStage() {
     if (mode === 'play') { if (pad) { pad.hurry = hurry; pad.update(battle, dt, !!(talk || opening || ending)); } command.update(dt || 0.016); }
 
     let enemyNear = false, hand = null, rider = false; tremble = 0;
-    crowd.begin(camera, battle.time + still); pins.begin(); jolts.step(mode === 'play' ? dt * calm : 0);
+    crowd.begin(camera, battle.time + still); pins.begin(camera.position, CLEAR.at.value); jolts.step(mode === 'play' ? dt * calm : 0);
     /** Which way his eyes are: on the man he is fighting, or about him while he waits. The dead lie with their heads as they fell. */
     const glance = (a) => {
       let to = 0, quick = 3;
@@ -892,6 +894,10 @@ export async function createStage() {
       if (sets[a.id] > 0.01 && a.blend <= 0 && a.anim !== 'crouch') { const k = sets[a.id]; show(a, x, y, z, clipRow(C.crouch, a.animT), clipRow(now, a.animT), 1 - k * k * (3 - 2 * k), stow); continue; }
       // on his guard, or waiting in the ranks, each has a stance of his own, and shifts in and out of it in his own time
       const rowA = clipRow(now, a.animT), stance = !a.mounted && !a.carry && !a.crew && !a.aloft && !a.work && !(a.climb > 0) ? STANCES[a.anim] || (a.blend > 0 && STANCES[a.prevAnim]) : null;
+      if (stance && a.st.bow && !a.st.sling && !a.bearer && !hand.knife && !a.isPlayer) { // a bowman stands as he likes to, and goes back to it after every shot
+        const mine = C[waits(own(a.id, 31), a.arrows > 0)], row = clipRow(mine, battle.time * (0.85 + 0.3 * own(a.id, 5)) + own(a.id, 6) * 9), into = STANCES[a.anim];
+        show(a, x, y, z, into ? row : rowA, a.blend > 0 ? (STANCES[a.prevAnim] ? row : clipRow(was, a.prevT)) : into ? row : rowA, a.blend, stow); continue;
+      }
       if (stance && (!a.st.bow || hand.knife)) {
         const o = own(a.id, 31), name = stance[Math.floor(o * stance.length)], alt = name && C[(now === C[a.anim] ? '' : 'l_') + name], s = Math.sin(battle.time * (0.3 + 0.35 * own(a.id, 32)) + o * 40), w = alt ? Math.max(0, Math.min(1, (s + 0.35) * 1.6)) * (name === 'crouch' ? 0.5 : 0.92) : 0;
         if (w > 0.02 && a.blend <= 0) { show(a, x, y, z, clipRow(alt, a.animT), rowA, 1 - w * w * (3 - 2 * w), stow); continue; }

@@ -5,6 +5,7 @@ import { WEATHER } from './weather.js';
 import { BOUNCE, SNOW, WET } from './bounce.js';
 import { ATMO, AUX, CLOUDS, HDR, SUNGLOW, unfilmic } from '../render/chunks.js';
 import { makeBlades } from './blades.js';
+import { SWARD, TURF } from './sward.js';
 import { COUNTRY, MOUNTAINS, lie, worked } from './country.js';
 import { makeRain, makeSnow } from './rain.js';
 import { loadTreeMaps, makeTrees, plantTrees } from './trees.js';
@@ -131,7 +132,7 @@ function makeTerrain(tex) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, SHADE); sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET; sh.uniforms.uWind = WIND;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform float uDitch; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT + PRINTS + SHADED + COUNTRY)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform float uDitch; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT + PRINTS + SHADED + COUNTRY + SWARD)
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
@@ -167,6 +168,7 @@ function makeTerrain(tex) {
         ground *= mix(vec3(0.66, 0.82, 0.62), vec3(1.34, 1.16, 0.92), smoothstep(0.3, 0.7, rank * 0.55 + broad * 0.45)) * (1.0 - wDirt * 0.25);
         ground *= mix(vec3(1.0), vec3(1.42, 1.5, 1.2), smoothstep(14.0, 46.0, length(vViewPosition)) * (1.0 - wDirt)); ground *= mix(vec3(1.0), mix(vec3(1.35, 1.32, 1.26), vec3(1.85, 1.8, 1.68), smoothstep(10.0, 46.0, length(vViewPosition))), wDirt * (1.0 - bank)); // (from afar one sees the tips of the grass, not the earth between)
         ground *= mix(0.36, 0.52, broad) * uTint; ground *= 1.0 + 0.25 * bank - 0.72 * damp;
+        { vec2 at = tuv * ${TILE.toFixed(1)}; ${TURF} }
         // past the battlefield the land is worked, and there are woods on the hills (see country.js)
         vec2 afar = tuv * ${TILE.toFixed(1)}; float ro = length(afar), wild = 0.0, crop = 0.0;
         if (ro > 130.0) {

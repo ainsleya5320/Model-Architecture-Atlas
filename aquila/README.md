@@ -304,7 +304,7 @@ Then open the printed address. Other commands:
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
 | `npm run provinces` | Gives every town its land again (`src/assets/provinces.png`, `src/campaign/borders.js`) and checks them and the miniatures. Needed if the land or the list of towns changes |
 | `npm run land` | Makes the land of the campaign map again out of real geography, then the roads and provinces on it. `tools/build-land.py` says what to download first. Needs Python with numpy, scipy and Pillow |
-| `node tools/soak.cjs 240 "seed=4" "muster=kind:hold,foes:260,men:120,works:ladders,walls:2"` | Plays whole battles through the screen code (`stage.js`) without drawing them and prints whatever goes wrong; the tests only play the rules. Needs `npm run dev` running, and Playwright |
+| `node tools/soak.cjs 240 "seed=4" "muster=kind:hold,foes:260,men:120,works:ladders,walls:2"` | Plays whole battles through the screen code (`stage.js`) without drawing them and prints whatever goes wrong; the tests only play the rules. `MONKEY=7` in front of it also sits a monkey at the keys and the mouse, at random but the same each time for the same number. Needs `npm run dev` running, and Playwright |
 | `npm run thumbs` | Photographs the unit cards, portraits, towns, buildings and the player's gear again from the game's own models. Needs `npm run dev` running; pass its address if it is not port 5173 |
 | `npm run roads` | Lays every road and sea lane again, over the easiest ground, into `src/campaign/roads.js` (only needed if the land or the route list changes) |
 | `npm run assets` | Rebuilds the models and textures in `src/assets/` from the downloaded sources (see below) |
@@ -621,7 +621,7 @@ a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or th
   coarse one out to 128 m. Clouds drift over and darken the ground under them. The sun's own disc is taken out of the sky picture before that is used as light from all round,
   or everything would be lit twice, the second time with no shadow.
 - **What men keep the light off** (`src/world/shade.js`): the ground and the grass are darker about the feet of each man and horse near the camera, whatever the weather, so nobody seems to hover under a grey sky or by night.
-- **Grass** (`src/world/blades.js`) is made of blades near the camera, in two rings that travel with it, trodden down where men have been; farther off it goes over to painted tufts.
+- **Grass** (`src/world/blades.js`) is made of blades near the camera, in two rings that travel with it, trodden down where men have been; farther off it goes over to painted tufts. From the commander's view a third layer, broad and thin, lies the way one sees grass from above, and the ground draws its own tussocks between (`src/world/sward.js`).
 - **The country** (`src/world/country.js`) round the field is worked land with hedges and plots, wooded hills, and mountains painted into the sky.
 - **The men** each carry marks of their own, worked out in `material.js` from one number per man: faded or checked cloth, chipped shields, tarnished helmets, chest hair, war paint.
   Cloaks (`kit.cloak`) hang from the shoulders of leaders, horsemen and some warriors, and stream behind them. On his guard each man moves between two stances in his own time.

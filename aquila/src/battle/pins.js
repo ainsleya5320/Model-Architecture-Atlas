@@ -16,11 +16,11 @@ export class Pins {
     this.shields = {};
     this.bone = Object.fromEntries(rig.skeleton.bones.map((b, i) => [b.name, i]));
     this.out = { arrow: [], javelin: [], torch: [] }; this.used = { arrow: 0, javelin: 0, torch: 0 }; this.heads = []; // (heads: where the torches burn, as x, y, z, whose)
-    this.e = new THREE.Euler(); this.inst = new THREE.Matrix4(); this.pose = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = V().set(0, 1, 0); this.p = V(); this.s = V();
+    this.e = new THREE.Euler(); this.inst = new THREE.Matrix4(); this.pose = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = V().set(0, 1, 0); this.p = V(); this.s = V(); this.l = V(); this.o = V();
     this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.fist = V().setFromMatrixPosition(gripMatrix(rig));
   }
   clear() { this.by.clear(); }
-  begin() { this.used.arrow = this.used.javelin = this.used.torch = this.heads.length = 0; }
+  begin(eye = null, at = null) { this.eye = eye; this.subject = at && at.w > 0 ? at : null; this.used.arrow = this.used.javelin = this.used.torch = this.heads.length = 0; }
 
   /** Something has struck a man. where: 'shield', 'front' or 'rear'. */
   add(id, type, kind, where) {
@@ -45,10 +45,15 @@ export class Pins {
     list.push({ kind, bone: i, local, shield: where === 'shield' });
     if (list.length > MOST) list.shift();
   }
+  /** Whether something held here would stand between the eye and the player: the man himself is faded out there (see material.js), and what he holds is left out. */
+  inTheWay(p) {
+    if (!this.subject) return false; const L = this.l.copy(this.subject).sub(this.eye), M = this.o.copy(p).sub(this.eye), t = M.dot(L) / L.lengthSq(); if (t < -0.35 || t > 0.8) return false;
+    const near = Math.max(0, Math.min(1, (0.4 - t) / 0.3)); return M.addScaledVector(L, -t).setY(0).length() < 0.75 + 0.7 * near;
+  }
   /** The javelin in the fist of a man about to throw: held at its balance, point towards the enemy. m: his hand, bind to world. */
   hold(m, yaw, pitch, floor = -1e9) {
     const list = this.out.javelin, o = list[this.used.javelin] ||= new THREE.Matrix4();
-    this.p.copy(this.fist).applyMatrix4(m); this.p.y = Math.max(this.p.y, floor + 0.03);
+    this.p.copy(this.fist).applyMatrix4(m); this.p.y = Math.max(this.p.y, floor + 0.03); if (this.inTheWay(this.p)) return;
     this.q.setFromEuler(this.e.set(pitch, yaw, 0));
     // carried upright it is held well down the shaft, so that the points stand clear of the helmets
     const slide = 0.34 * Math.max(0, Math.min(1, (-pitch - 0.5) * 2)); if (slide) this.p.add(this.s.set(0, 0, slide).applyQuaternion(this.q));

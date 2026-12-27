@@ -77,6 +77,7 @@ export function succeed(state, k) {
   const gear = how === 'ruined' ? {} : state.hero.gear; state.hero = H.newHero(); for (const s of H.SLOTS) state.hero.gear[s] = Math.min(2, gear[s] || 0); // (his father’s arms, those that fit)
   if (taught === 'soldier') { state.hero.skills.sword = 1; state.hero.points = 1; }
   if (how === 'murdered') { c.flags.killers = 3; }
+  c.fasti = old.fasti; c.secrets = old.secrets; c.enemyPast = old.enemyPast; if (old.enemy && !people[old.enemy.id].dead) { c.enemy = { ...old.enemy, heat: Math.round(old.enemy.heat * 0.6), last: state.turn, inherited: true }; } // (one inherits those too)
   C.record(state, `${C.fullName(c)}, ${k.adopted ? 'adopted son' : 'son'} of ${father.name}, takes up his father’s name at ${C.ageOf(state)}.`);
   c.queue = [{ id: how === 'murdered' ? 'thewill' : how === 'ruined' ? 'emptyhouse' : 'procession' }, { id: 'north' }]; nameThem(c); return state;
 }

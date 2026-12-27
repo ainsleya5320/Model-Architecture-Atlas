@@ -14,6 +14,8 @@ import { nextLaw } from './floor.js';
 import { caseFor } from './courts.js';
 import { reigning } from './reign.js';
 import { nameThem } from './heir.js';
+import * as E from './enemy.js';
+import { consuls } from './fasti.js';
 export const leanTo = I.leanTo;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = R.rand, pick = R.pick;
@@ -242,8 +244,7 @@ export const ACTS = {
       if (k) { addClient(c, k.kind); return `Acquitted. ${k.name} kisses your hand on the steps, in front of everyone, which is the point. He is your client now, and so are his cousins.`; }
       return 'Acquitted. The jury was out for as long as it takes to eat an apple.'; } },
   dinner: { name: 'Give a dinner', pic: 'dining', where: 'rome', ask: 'person', cost: (s) => (room(s.career, 'dining') ? 90 : 140), text: 'Oysters, flute girls, and one conversation that matters.',
-    run(s, id) { const c = s.career, n = room(c, 'dining') ? 15 : 10, odd = id === 'corvinus'; fx(s, { rel: { [id]: Math.round(n * (odd ? 0.6 : 1) * (0.7 + rand(s) * 0.6)) }, auct: rand(s) < 0.3 ? 1 : 0 });
-      return { corvinus: 'Corvinus eats four olives, drinks water, and talks about his great-grandfather. He stays until the end, however.', crassipes: 'Crassipes prices the silver while he admires it. He leaves in a good humour, which means he has thought of something.', felix: 'Felix tells the one about the river. It is a good story. It was a good story last time.', naso: 'Naso arrives with nine friends you did not invite, and goes away owing you a table.', facundus: 'Facundus is magnificent until midnight, and still going after it.', rufinus: 'Rufinus says almost nothing. As he leaves he puts a hand on your shoulder, like a man choosing a horse.', claudia: 'Claudia listens to everyone, and then tells you what they meant.', drusus: 'Drusus asks whether a good man can serve a bad cause. You tell him to eat something.' }[id] || 'It goes well.'; } },
+    run(s, id) { s.career.queue.unshift({ id: 'table', x: { guest: id } }); return `The couches are made up. ${CAST[id].call} has sent back to say yes.`; } },
   games: { name: 'Give games', pic: 'arena', where: 'rome', ask: 'size', text: 'The people have long memories for lions and short ones for everything else.',
     run(s, size) { const G = GAMES[size]; fx(s, { purse: -G.cost, pop: G.pop, auct: size === 'great' ? 3 : 0, rel: size === 'great' ? { corvinus: -5 } : {} }); return G.told; } },
   accuse: { name: 'Prosecute someone', pic: 'court', where: 'rome', ask: 'rival', text: 'The quick way to be noticed. It is also how one acquires enemies, and in Rome they keep.',
@@ -274,7 +275,7 @@ export const ACTS = {
     run(s) { const n = Math.round(s.treasury[PLAYER] * 0.35 / 10) * 10; fx(s, { chest: -n, purse: n, crime: ['Extortion in the province', n > 300 ? 3 : 2] }); return 'The quartermaster writes “sundries”. He has beautiful handwriting, and will remember this.'; } },
   gift: { name: 'Pay the men a bounty', pic: 'camp', where: 'province', cost: (s) => 40 + 12 * R.unitsOfFaction(s, PLAYER).length, text: 'From your own purse, by your own hand, so that they know whose hand it was.',
     run(s) { fx(s, { love: 9 }); return 'You count it out yourself, by torchlight, a man at a time. You use their names. It takes all night, and it is the best money you have ever spent.'; } },
-  fair: { name: 'Hear the provincials', pic: 'court', where: 'province', text: 'Sit in judgment, and do it honestly. They will not know what to make of it.',
+  fair: { name: 'Hear the provincials', pic: 'tribunal', where: 'province', text: 'Sit in judgment, and do it honestly. They will not know what to make of it.',
     run(s) { const c = s.career, matter = G.governing(c) ? G.nextMatter(s) : null; if (matter) { c.queue.push({ id: matter }); for (const i of R.townsOf(s, PLAYER)) s.towns[i].unrest = Math.max(-10, s.towns[i].unrest - 3); return pick(s, ['There are forty people waiting, and one of them has been pushed to the front.', 'You have a chair put out where everyone can see it. By the time that you sit down there is a queue.', 'Most of it is goats. One matter, however, is not.']); } for (const i of c.post?.towns || []) if (s.towns[i].owner === PLAYER) s.towns[i].unrest = Math.max(-10, s.towns[i].unrest - 8); const k = c.post?.where === 'sicily' ? 'sicily' : c.post?.where === 'macedonia' || c.post?.where === 'east' ? 'greeks' : null; fx(s, { auct: 1 }); if (k && rand(s) < 0.6 && addClient(c, k)) return `They look for the trick for three days, and cannot find one. ${CLIENTS.find((x) => x.kind === k).name} ask to be under your protection.`; return 'You find against a tax farmer. He is so surprised that he pays.'; } },
 };
 export const GAMES = {
@@ -366,7 +367,7 @@ export function favourOf(state, b, race = state.career.race) {
     country: name('mercy', 1, 3) + (c.flags.allies === 1 ? 8 : c.flags.allies === -1 ? -4 : 0) + 10 + c.pop * 0.25 + c.auct * 0.3 + (c.me.stock === 'soldier' ? 10 : 0),
     soldiers: name('mercy', -1, 4) + 8 + Math.min(40, c.rec.won * 4 + c.rec.killed / 90) + 14 * c.rec.triumphs + friends(['felix']) * 0.06,
   }[b];
-  return Math.max(3, base + cl + work + M.votes(c, b));
+  return Math.max(3, base + cl + work + M.votes(c, b) + E.votes(c, b));
 }
 const foeFavour = (p, b) => ({ fathers: p.auct * 0.95, knights: 10 + p.auct * 0.3 + (p.money || 20) * 0.4, city: p.pop * 0.95, country: 8 + p.auct * 0.3 + p.pop * 0.25, soldiers: 6 + (p.war || 0) + p.auct * 0.25 }[b]);
 /** The field as it stands: every candidate, his share of each bloc and of the whole. luck > 0 shakes it, as the day itself will. */
@@ -501,14 +502,14 @@ export function season(state, pickScene) {
   const w = warEnds(state); if (w === 'won') { submit(state); c.queue.push({ id: 'victory' }); } else if (w === 'lost') c.queue.push({ id: 'ruin' });
   else if (c.phase === 'war') { const long = state.turn - (c.warFrom ??= state.turn); if (long >= 20 && (long - 20) % 8 === 0) c.queue.push({ id: 'weary' }); }
   for (const d of c.due.filter((x) => x.turn <= state.turn)) c.queue.push({ id: d.id, x: d.x }); c.due = c.due.filter((x) => x.turn > state.turn);
-  G.reckon(state); M.turn(state); reigning(state); I.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
+  G.reckon(state); M.turn(state); reigning(state); if (s === 0) consuls(state); I.turn(state); E.turn(state); if (c.queue.length < 2) { const law = nextLaw(state); if (law) c.queue.push({ id: 'debate', x: { law } }); }
   if (pickScene && c.queue.length < 2) { const id = pickScene(state); if (id) c.queue.push(id); }
 }
 const pickFavour = (state) => ({ ...pick(state, FAVOURS) });
 /** Once a year: the great men go about their own careers. */
 function year(state) {
   const c = state.career, news = []; if (c.flags.gazette) c.pop = clamp(c.pop + 2, 0, 100);
-  for (const id of RUNNERS) { const p = c.people[id]; if (p.dead || p.rank >= 5 || rand(state) > 0.24) continue; const seat = p.rank + 1; if (seat <= 5) { p.rank = seat; p.auct = clamp(p.auct + 5, 0, 95); news.push(`${CAST[id].name} is ${OFFICES[seat].name.toLowerCase()} this year.`); } }
+  for (const id of RUNNERS) { const p = c.people[id]; if (p.dead || p.rank >= 5 || rand(state) > 0.24) continue; const seat = p.rank + 1; if (seat <= 5) { p.rank = seat; if (seat === 5) (c.newConsuls ??= []).push(id); p.auct = clamp(p.auct + 5, 0, 95); news.push(`${CAST[id].name} is ${OFFICES[seat].name.toLowerCase()} this year.`); } }
   const f = c.people.felix; if (!f.dead) { f.pop = clamp(f.pop + (rand(state) < 0.5 ? 2 : 0), 0, 90); f.auct = clamp(f.auct + 2, 0, 90); }
   for (const n of news) R.note(state, n, '');
   // nobody campaigns for ever

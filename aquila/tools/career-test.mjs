@@ -15,6 +15,9 @@ import * as F from '../src/career/floor.js';
 import { AIMS, namesOf } from '../src/career/intrigue.js';
 import * as T from '../src/career/courts.js';
 import * as D from '../src/career/reign.js';
+import * as Dn from '../src/career/dinner.js';
+import * as En from '../src/career/enemy.js';
+import { consuls, inYear } from '../src/career/fasti.js';
 import { heirs, succeed } from '../src/career/heir.js';
 import { OFFICES, CAST, COMPANIONS, ROOMS } from '../src/career/people.js';
 
@@ -31,6 +34,8 @@ const check = (s, at) => {
   for (const m of c.retinue) if (!COMPANIONS[m.id] || !(m.loyal >= 0 && m.loyal <= 100)) fail(`companion ${JSON.stringify(m)}`);
   if (new Set(c.retinue.map((m) => m.id)).size < c.retinue.length) fail('the same companion twice');
   for (const m of M.men(c)) if (!(m.thanks >= 0 && m.thanks <= 100) || !(m.step >= 0 && m.step <= 4) || (m.office && s.turn > m.until + 1)) fail(`his man ${JSON.stringify(m)}`); for (const id of ['hero' + c.me.face, 'mother', ...Object.keys(c.people), ...(c.wife ? [c.wife.id] : []), ...M.men(c).map(M.faceOf)]) { const o = oldOf(s, id); if (!Number.isInteger(o) || o < 0 || o > STEPS_OLD) fail(`${id} is ${o} steps old`); } if (M.men(c).length > M.MOST || new Set(M.men(c).map((m) => m.id)).size < M.men(c).length) fail('his men'); if (new Set([c.me.face, ...M.men(c).map((m) => m.face)]).size <= M.men(c).length) fail('two of them have one face'); if (c.gov && !(c.gov.well >= 0 && c.gov.well <= 100)) fail(`province at ${c.gov.well}`);
+  if (c.enemy && (!CAST[c.enemy.id] || !(c.enemy.heat >= 0 && c.enemy.heat <= 100) || new Set(c.enemy.told).size < c.enemy.told.length)) fail(`enemy ${JSON.stringify(c.enemy)}`); for (const id in c.secrets || {}) if (!Dn.SECRETS[id]) fail(`a secret of ${id}`);
+  { const f = consuls(s); if (!f.a || !f.b || f.a === f.b || /undefined/.test(inYear(f))) fail(`consuls ${JSON.stringify(f)}`); if (c.post?.rome && c.post.kind === 'consul' && !c.split && !f.a.includes(c.me.last)) fail(`he is consul, and the year is called ${inYear(f)}`); }
   const mine = R.unitsOfFaction(s, PLAYER), me = mine.filter((u) => u.gen?.me);
   if (me.length > 1) fail('he leads two units');
   if (c.place === 'province' && c.phase === 'rise' && mine.some((u) => !u.gen) && !me.length) fail('an army of his without him');
@@ -61,7 +66,17 @@ const trial = (s, q, log) => {
   const v = T.verdict(s, X); say(v.text); if (v.won) J.won++; C.chips(); log.push(`      · The trial of ${K.name}: ${v.mine} to ${v.theirs}`);
 };
 const FACES = new Set(JSON.parse(/const F = (\[[^\]]*\])/.exec((await import('fs')).readFileSync(new URL('../src/career/pictures.js', import.meta.url), 'utf8'))[1])); // whoever has had a portrait taken
+const tables = { n: 0, plain: 0, guests: 0, asked: {}, got: {}, slips: 0, gain: 0 }, quarrels = { begun: 0, ends: {}, told: 0 }, allPast = [];
+/** A dinner, given by a man who sometimes looks at his guests. */
+const supper = (s, q, log) => {
+  const c = s.career, id = q.x.guest, say = (t) => { if (!t || /undefined|NaN|\[object|null/.test(t)) { bad++; console.log(`  !! dinner ${id}: ${t}`); } }; if (c.people[id].dead) return; const was = c.people[id].rel; tables.n++; C.chips();
+  if (rnd() < 0.2) { tables.plain++; say(Dn.plainly(s, id).text); return; }
+  const more = Dn.others(s, id).sort(() => rnd() - 0.5).slice(0, Math.min(Math.floor(rnd() * 3), Math.floor(c.purse / 60))), D = Dn.lay(s, id, more, c.purse > 120 ? Math.floor(rnd() * 3) : 1); tables.guests += D.guests.length; D.said.forEach((x) => say(x.text));
+  while (D.course < Dn.COURSES) { const m = Dn.now(D); say(m.look); const best = m.asks.findIndex((a) => a[1] === 2), r = Dn.take(s, D, rnd() < 0.5 ? best : Math.floor(rnd() * 3)); say(r.text); if (r.slip) { say(r.slip); tables.slips++; } for (const g of D.guests) if (!(D.mood[g] >= -4 && D.mood[g] <= 6)) { bad++; console.log(`  !! mood ${D.mood[g]}`); } }
+  const l = Dn.mayAsk(s, D); l.forEach((a) => { say(a.name); say(a.hint); }); const a = l.sort((x, y) => (y.odds || 0) - (x.odds || 0))[rnd() < 0.7 ? 0 : Math.floor(rnd() * l.length)], r = Dn.ask(s, D, a.k, a.id); say(r.text); tables.asked[a.k] = (tables.asked[a.k] || 0) + 1; if (r.yes) tables.got[a.k] = (tables.got[a.k] || 0) + 1; say(Dn.close(s, D).text); tables.gain += c.people[id].rel - was; C.chips(); log.push(`      · Dinner for ${id}${more.length ? ' with ' + more.join(', ') : ''}: ${a.k}, ${r.yes ? 'yes' : 'no'}`);
+};
 const show = (s, q, log) => {
+  if (q.id === 'table') return supper(s, q, log); if (q.id === 'foe_first') quarrels.begun++; if (q.id.startsWith('foe_')) quarrels.told++;
   if (q.id === 'men_vote') for (const v of q.x.came) if (v.won) men.won[v.office] = (men.won[v.office] || 0) + 1; else men.lost++; if (q.id === 'men_turn') men.turned++; if (q.id === 'gov_end') wells.push(q.x.well);
   if (q.id === 'trial') return trial(s, q, log);
   if (q.id === 'debate') return debate(s, q, log); if (q.id.startsWith('plot_')) plots[q.id.slice(5)] = (plots[q.id.slice(5)] || 0) + 1; if (q.id === 'aimed') aims.won++; if (q.id === 'aimlost') aims.lost++;
@@ -99,6 +114,7 @@ for (let g = 0; g < N; g++) {
         if (M.STEPS[m.step + 1] && rnd() < 0.7) for (const k of ['name', 'men', 'money']) if (rnd() < 0.5) told(M.back(s, m.id, k), k);
         if (m.thanks < 45 && g % 2) for (const k of Object.keys(M.TEND)) if (rnd() < 0.4) told(M.tend(s, m.id, k), k);
       }
+      for (const id in c.secrets || {}) if (rnd() < 0.12) { const r = told(Dn.press(s, id), 'pressed'); if (r) tables.pressed = (tables.pressed || 0) + 1; }
       if (G.governing(c)) G.setHand(s, way === 'bold' ? 2 : way === 'meek' ? 0 : Math.floor(rnd() * 3));
     }
     if (c.place === 'rome') {
@@ -134,6 +150,7 @@ for (let g = 0; g < N; g++) {
     if (c.phase === 'war' || s.turn % 20 === 0) log.push(`   ${R.dateOf(s.turn)}, aged ${C.ageOf(s)}: ${OFFICES[c.rank].name}, ${c.place}${c.post ? '/' + (c.post.where || c.post.kind) : ''}; auct ${c.auct | 0} pop ${c.pop | 0} love ${c.love | 0} purse ${c.purse | 0} owes ${C.owes(c)}; ${c.clients.length} clients, ${c.retinue.length} friends; towns: him ${R.townsOf(s, 0).length}, Rome ${R.townsOf(s, 2).length}, ${[1, 3, 4].map((f) => R.townsOf(s, f).length)}${c.phase === 'war' ? `; strength ${R.factionStrength(s, 0) | 0} to ${R.factionStrength(s, 2) | 0}, Rome held by ${s.towns[0].units.length}${s.towns[0].siege ? ' (besieged)' : ''}, his armies ${s.armies.filter((a) => a.f === 0).map((a) => a.units.length + '@' + a.at)}, chest ${s.treasury[0] | 0} to ${s.treasury[2] | 0}` : ''}`);
   }
   const end = c.end || c.phase; ends[end] = (ends[end] || 0) + 1; tops[OFFICES[c.rank].name] = (tops[OFFICES[c.rank].name] || 0) + 1;
+  allPast.push(...(c.enemyPast || []));
   for (const n of namesOf(c)) names[n.name] = (names[n.name] || 0) + 1;
   console.log(`career ${g + 1} (${c.me.stock}): ${end} at ${C.ageOf(s)}, ${OFFICES[c.rank].name}; ${c.rec.won} won, ${c.rec.lost} lost, ${c.rec.triumphs} triumphs, ${c.rec.elections} elections won, ${c.rec.defeats} lost, held ${c.held}`);
   if (g < 1) console.log(log.join('\n'));
@@ -144,4 +161,5 @@ console.log('trials', Object.entries(trials).map(([k, J]) => `${k} ${J.won}/${J.
 console.log('commands:\n  ' + posts.join('\n  '));
 console.log('his men', JSON.stringify(men), '\nprovinces left at', wells.sort((a, b) => a - b).join(' '));
 console.log(`raiders: ${bands} seasons of them, ${fights} fights, ${broken} bands broken`);
+for (const p of allPast) quarrels.ends[p.end] = (quarrels.ends[p.end] || 0) + 1; console.log('dinners', JSON.stringify(tables)); console.log('enemies', JSON.stringify(quarrels));
 console.log(bad ? `${bad} problems` : 'no problems'); process.exit(bad ? 1 : 0);

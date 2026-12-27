@@ -27,8 +27,8 @@ export function plotting(state) {
     return;
   }
   if (state.turn - (c.lastScheme ?? -9) < 4 || c.queue.length > 1) return;
-  const them = foes(c); if (!them.length || !roll(state, 0.2 + 0.08 * them.length)) return;
-  const by = R.pick(state, them), open = Object.entries(PLOTS).filter(([, P]) => P.when(state, c)); let n = R.rand(state) * open.reduce((a, [, P]) => a + P.w, 0), kind = open[0][0]; for (const [k, P] of open) if ((n -= P.w) <= 0) { kind = k; break; }
+  const them = foes(c).filter((id) => !c.secrets?.[id] || roll(state, 0.3)); if (!them.length || !roll(state, 0.2 + 0.08 * them.length)) return;
+  const by = c.enemy && them.includes(c.enemy.id) && roll(state, 0.5) ? c.enemy.id : R.pick(state, them), open = Object.entries(PLOTS).filter(([, P]) => P.when(state, c)); let n = R.rand(state) * open.reduce((a, [, P]) => a + P.w, 0), kind = open[0][0]; for (const [k, P] of open) if ((n -= P.w) <= 0) { kind = k; break; }
   const x = kind === 'client' ? { kind: R.pick(state, c.clients).kind } : kind === 'friend' ? { who: R.pick(state, c.retinue.filter((m) => m.id !== 'hermes' && m.id !== 'chelidon')).id } : {};
   c.scheme = { by, kind, x, due: state.turn + 2 + (roll(state, 0.5) ? 1 : 0), known: false };
 }

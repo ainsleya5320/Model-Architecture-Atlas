@@ -13,6 +13,11 @@ export const WEAR = {
 };
 /** What the soldiers wear inside the city, where nobody goes about in armour. */
 export const IN_TOWN = { felix: 'toga', ferox: { base: 'tunic', tunic: ['#7d2018'] }, labeo: { base: 'tunic', tunic: ['#6f6448'] } };
+/** What they put on to dine: nobody wears a white toga near a sauce. */
+export const AT_TABLE = {
+  corvinus: { base: 'toga', wrap: ['#8a8474'] }, crassipes: { base: 'toga', tunic: ['#5a1f2e'], wrap: ['#7c3a2a', { color: '#c39a4a', from: 6, to: 16 }] }, felix: { base: 'toga', tunic: ['#d8cbb0'], wrap: ['#23344a', { color: '#c39a4a', from: 7, to: 15 }] }, naso: { base: 'toga', tunic: ['#8f4a34'], wrap: ['#a3773a'] },
+  facundus: { base: 'toga', tunic: ['#c9bda0'], wrap: ['#4f6358', { color: '#b9ad8c', from: 5, to: 12 }] }, rufinus: { base: 'toga', tunic: ['#3a2030'], wrap: ['#4a2440'] }, drusus: { base: 'toga', tunic: ['#c9c2ae'], wrap: ['#5a6f80'] },
+};
 /** The faces of clients: people not otherwise in the story. */
 export function clientFace(kind) {
   const T = (a, more = {}) => ({ base: 'tunic', tunic: [a], ...more });
@@ -35,6 +40,9 @@ export const BACK = {
   senate: { at: CURIA, light: 'grey', hero: { at: [-0.8, -3.0], turn: 0.75, clip: 'Idle_Talking_Loop' }, who: { at: [1.0, -3.3], turn: -0.75 }, extra: [{ id: 'old1', dress: 'praetexta', at: [-0.75, 0.62, -9.22], turn: 0, clip: 'Sitting_Idle_Loop' }], scene: { eye: [0.9, 1.75, 1.2], at: [0, 0.95, -4], fov: 42 }, page: { eye: [0.6, 1.8, 1.6], at: [0.2, 1.6, -4], fov: 46 } },
   atrium: { at: VILLA, light: 'day', hero: { at: [-0.75, -2.9], turn: 0.55 }, who: { at: [0.75, -3.0], turn: -0.5 }, scene: { eye: [0.7, 1.7, 1.9], at: [0, 0.95, -3.4], fov: 38 }, page: { eye: [0.6, 1.7, 2.2], at: [0, 1.4, -3.4], fov: 42 } },
   garden: { at: VILLA, light: 'dusk', hero: { at: [-0.8, -15.7], turn: 0.7 }, who: { at: [0.7, -15.8], turn: -0.3 }, scene: { eye: [1.2, 1.7, -11.8], at: [-0.1, 0.95, -16.4], fov: 42 }, page: { eye: [0.7, 1.7, -13.0], at: [-0.1, 1.3, -17.4], fov: 54 } },
+  road: { at: ['road', { men: true }, 'road men'], light: 'day', hero: { at: [-0.75, 1.2], turn: 2.45, dress: 'officer' }, who: { at: [1.05, -0.5], turn: -0.75 }, scene: { eye: [-7.0, 2.0, 0.7], at: [0.8, 1.0, -0.6], fov: 40 }, page: { eye: [-5, 2, 5], at: [0.4, 1.5, -1], fov: 46 } },
+  leaving: { at: ['road', { carts: true }, 'road carts'], light: 'dusk', hero: { at: [-1.5, 1.2], turn: 2.3 }, who: { at: [0.35, -0.4], turn: -0.8 }, scene: { eye: [-7.0, 2.0, 0.7], at: [0.8, 1.0, -0.9], fov: 40 }, page: { eye: [-5, 2, 5], at: [0.4, 1.5, -1], fov: 46 } },
+  tribunal: { at: ['tribunal', (c) => ({ style: styleOf(c) }), (c) => 'tribunal ' + styleOf(c)], light: 'day', hero: { at: [0, 1.07, -3.62], turn: 0.35, clip: 'Sitting_Idle_Loop', dress: 'praetexta' }, who: { at: [1.75, 0.02, -0.95], turn: -2.55, clip: 'Idle_Talking_Loop' }, extra: [{ id: 'man5', dress: { base: 'robe', tunic: ['#8f8768'] }, at: [-1.6, 1.07, -5.25], turn: 0.5 }], scene: { eye: [6.3, 2.0, 1.2], at: [0.9, 1.0, -2.6], fov: 42 }, page: { eye: [6.0, 2.0, -0.6], at: [0.5, 1.6, -2.9], fov: 44 } },
   dining: { at: VILLA, light: 'night', hero: { at: [12.0, -17.2], turn: 1.0 }, who: { at: [13.2, -17.1], turn: -0.9 }, extra: [{ id: 'old1', dress: 'toga', at: [13.4, 0.16, -20.0], turn: 0, clip: 'Sitting_Talking_Loop' }, { id: 'woman1', dress: 'stola', at: [14.6, 0.16, -20.0], turn: -0.2, clip: 'Sitting_Idle_Loop' }], scene: { eye: [11.8, 1.7, -14.75], at: [13.2, 0.9, -18.6], fov: 50 }, page: { eye: [11.4, 1.7, -14.8], at: [13.4, 1.3, -18.6], fov: 52 } },
   baths: { at: VILLA, light: 'night', hero: { at: [11.6, -25.6], turn: 0.5, dress: 'robe' }, who: { at: [12.2, -24.2], turn: -2.4, dress: 'robe' }, scene: { eye: [11.2, 1.7, -22.4], at: [12.9, 0.95, -27], fov: 48 }, page: { eye: [11, 1.7, -22.3], at: [13, 1.3, -27], fov: 50 } },
   study: { at: VILLA, light: 'night', hero: { at: [0.3, 0.05, -9.62], turn: 0.1, clip: 'Sitting_Talking_Loop' }, who: { at: [-1.3, -8.5], turn: 1.8 }, scene: { eye: [1.3, 1.6, -5.9], at: [-0.3, 0.85, -9.3], fov: 42 }, page: { eye: [1.3, 1.6, -5.8], at: [-0.2, 1.2, -9.2], fov: 46 } },
@@ -45,7 +53,9 @@ export const BACK = {
   triumph: { at: ['forum', { triumph: true }, 'forum triumph'], light: 'noon', hero: { at: [0, 14], turn: 0, dress: 'picta', clip: 'Walk_Formal_Loop' }, who: { at: [1.5, 12.6], turn: 0, clip: 'Walk_Loop' }, march: true, scene: { eye: [1.7, 1.5, 20], at: [-0.2, 1.5, 12], fov: 44 }, page: { eye: [1.8, 1.6, 20], at: [0, 2.2, 12], fov: 46 } },
 };
 /** Which setting a scene's or a deed's picture means, for a man where he is. */
-export const settingOf = (pic, inRome) => (pic === 'night' ? (inRome ? 'study' : 'camp') : BACK[pic] ? pic : inRome ? 'atrium' : 'camp');
+/** What sort of town he sits in judgment in. */
+export const styleOf = (c) => ({ sicily: 'greek', macedonia: 'greek', east: 'greek', africa: 'south', spain: 'south', hispania: 'south' }[c?.post?.where] || (c?.post?.where ? 'west' : 'greek'));
+export const settingOf = (pic, inRome) => (pic === 'court' && !inRome ? 'tribunal' : pic === 'night' ? (inRome ? 'study' : 'camp') : BACK[pic] ? pic : inRome ? 'atrium' : 'camp');
 
 const X = (x, y, z) => [x, y, z];
 /**

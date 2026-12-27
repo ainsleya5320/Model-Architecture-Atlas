@@ -220,6 +220,11 @@ const BLOWS = {
     ['Clap when he has finished', 2, 'You applaud him, warmly, like a man at the theatre. After a moment so does the jury. And it occurs to them all, at the same time, that they have been at the theatre.'], ['Answer him point by point', -1, 'He had no points. You spend an hour looking for them, and he watches you do it with great sympathy.'], ['“I noticed the owl. I did not notice the evidence.”', 1, 'Facundus bows. He wishes he had said it, and later he will have.']],
   ['Facundus stops in the middle of a sentence, overcome. He turns away. He presses a corner of his toga to his eyes. There is not a sound in the court.',
     ['Offer him a handkerchief', 2, 'You cross the whole floor to do it. It has, as it happens, a little onion on it already, and you hold that up, regretfully, for the jury to smell.'], ['Tell him to pull himself together', -1, 'There are cries of “Shame!” One of them is from your own side.'], ['Wait it out', 1, 'You wait. It is hard to weep for as long as that. After a while he has to peep.']]],
+  // his own enemy, come to do it himself
+  enemy: [['He has not hired anybody. He has come himself. He stands very close, and speaks only to you, as if there were nobody else in the court. He has been getting this speech ready for years, and he knows all of it by heart.',
+    ['Speak only to the jury', 2, 'You turn your back on him, politely, and tell the front bench about the harvest that year. It leaves him talking to a toga. He gets louder. It does not help him.'], ['Answer him in the same way', -1, 'For half an hour the two of you might be alone in a room. When you look round, the jury is watching you both with the same expression. It is not a good one.'], ['“You have missed out the part about your wall.”', 1, 'Everybody in Rome has heard about it. He loses his place. It takes him some time to find it, and the clock goes on running.']],
+  ['He asks for only one thing. He asks the jury to look at the two of you, side by side, and to say which of you Rome could better do without.',
+    ['Go and stand next to him, so that they can see', 2, 'You do it at once, and straighten your toga, and wait. Somebody laughs. He is, you now find, rather the shorter. After that it is quite impossible to be solemn about it.'], ['“Neither.”', 1, 'It is a surprising answer. He looks at you quickly, sideways. Several of the jury write it down.'], ['Tell them everything that you have done for Rome', -1, 'It takes a good while. He counts it off on his fingers, for the jury to see, and yawns when he gets to the second hand.']]],
   other: [['The advocate on the other side is young, and has a rich father, and has been told to speak up. He calls you “this so-called orator”, and waits to see what you will do about it.',
     ['Correct his grammar', 1, 'It was the subjunctive. He goes on using it wrong for the rest of the afternoon, helplessly, and the jury has begun to look forward to each one.'], ['Call him something worse', -1, 'You do, and it is very good, and an old man on the front bench shakes his head at you, because the boy is someone’s son.'], ['Thank him, and go on', 2, 'You thank him. You go on. He stays standing up a little too long, and there is nowhere for him to put his hands.']],
   ['They bring in eleven character witnesses, one after another, each of them distinguished. They all say the same thing in the same words.',
@@ -227,7 +232,7 @@ const BLOWS = {
 };
 const CLOSINGS = { law: ['The law', 'Senators above all, and the knights'], tears: ['Pity', 'The plain men, and some of the knights'], anger: ['Anger', 'The plain men. The senators dislike noise'] };
 
-const advocateFor = (c, role, id) => (role === 'self' ? (up(c, 'corvinus') ? 'corvinus' : 'other') : role === 'defend' ? (up(c, 'corvinus') && c.people.corvinus.rel < 25 ? 'corvinus' : 'other') : id !== 'facundus' && up(c, 'facundus') && c.people.facundus.rel < 40 ? 'facundus' : 'other');
+const advocateFor = (c, role, id) => (role === 'self' ? (c.enemy && c.enemy.heat >= 45 && up(c, c.enemy.id) ? c.enemy.id : up(c, 'corvinus') ? 'corvinus' : 'other') : role === 'defend' ? (up(c, 'corvinus') && c.people.corvinus.rel < 25 ? 'corvinus' : 'other') : id !== 'facundus' && up(c, 'facundus') && c.people.facundus.rel < 40 ? 'facundus' : 'other');
 /** A man who could use him, or a great man he could bring down, and whom he has not yet: the case's id, or null if there is nothing worth the day. */
 export function caseFor(state, role, id) {
   const c = state.career, done = c.trials?.done || {}; if (c.trials?.last === state.turn) return null; // (one great trial in a season is enough for anybody)
@@ -260,7 +265,7 @@ function stunts(state, T) {
 export function now(state, T) {
   const K = CASES[T.id], c = state.career; if (T.step === 0) return { kind: 'open', title: 'You speak first', face: null, look: '', options: OPENINGS[T.role].map(([, label, hint]) => ({ label, hint })) };
   if (T.step === 1 || T.step === 2) { const w = T.who[T.step - 1]; return { kind: 'witness', title: w.name, face: w.face, look: w.look, options: [...w.asks.keys()].map((i) => ({ label: w.asks[order(T, i)][0], hint: '' })) }; }
-  if (T.step === 3) { const b = BLOWS[T.foe][T.blow]; return { kind: 'blow', title: T.foe === 'other' ? 'The other side' : CAST[T.foe].call, face: T.foe === 'other' ? 'man1' : T.foe, look: b[0], options: [0, 1, 2].map((i) => ({ label: b[1 + order(T, i)][0], hint: '' })) }; }
+  if (T.step === 3) { const b = (BLOWS[T.foe] || BLOWS.enemy)[T.blow]; return { kind: 'blow', title: T.foe === 'other' ? 'The other side' : CAST[T.foe].call, face: T.foe === 'other' ? 'man1' : T.foe, look: b[0], options: [0, 1, 2].map((i) => ({ label: b[1 + order(T, i)][0], hint: '' })) }; }
   return { kind: 'close', title: 'You get up again', face: null, look: 'The water clock is refilled. After this they vote.', options: [...Object.entries(CLOSINGS).map(([k, [label, hint]]) => ({ label, hint: K.apt === k ? 'This case was made for it' : hint, apt: K.apt === k })), ...stunts(state, T).map(([, label, hint]) => ({ label, hint, apt: true }))] };
 }
 /** The answers are not always in the same order, or one would learn which to press. */
@@ -271,7 +276,7 @@ export function take(state, T, i) {
   const c = state.career, K = CASES[T.id], good = 0.76 + 0.055 * C.tongue(c), luck = 0.85 + R.rand(state) * 0.3; let text, moved, well = 0;
   const style = (k, n) => move(T, Object.fromEntries(Object.keys(PANELS).map((p) => [p, PANELS[p].likes[k] * n * good * luck])));
   if (T.step === 0) { const [k, , , said] = OPENINGS[T.role][i]; moved = style(k, 9); text = said; well = 1; }
-  else if (T.step < 4) { const list = T.step === 3 ? BLOWS[T.foe][T.blow].slice(1) : T.who[T.step - 1].asks, [, n, said] = list[order(T, i)]; if (T.step === 3) move(T, T.foe === 'other' ? -5 : -8); moved = move(T, n > 0 ? n * 8.5 * good * luck : n * 8.5); text = said; well = n; }
+  else if (T.step < 4) { const list = T.step === 3 ? (BLOWS[T.foe] || BLOWS.enemy)[T.blow].slice(1) : T.who[T.step - 1].asks, [, n, said] = list[order(T, i)]; if (T.step === 3) move(T, T.foe === 'other' ? -5 : -8); moved = move(T, n > 0 ? n * 8.5 * good * luck : n * 8.5); text = said; well = n; }
   else {
     const three = Object.keys(CLOSINGS), extra = stunts(state, T);
     if (i < three.length) { const k = three[i], apt = K.apt === k; moved = style(k, apt ? 23 : 12); text = K.lines[k]; well = apt ? 2 : 1; }

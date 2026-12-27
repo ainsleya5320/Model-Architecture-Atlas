@@ -32,6 +32,12 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose one of e
   legions. Each favour uses up some of what he owes you, and the rest wears off by itself, at a speed that depends on what sort of man he is, which you find out by
   having him to dinner. One who has finished paying may go over to a rival; one who has done too much for you may be prosecuted for it. They bring
   votes and senators with them, and take sides at the river.
+- **Dinners.** A dinner is played at the table. Up to three guests are seated, and how each pair of them gets on is worth seeing before the lamps are lit; the wine is chosen (strong wine loosens tongues, the host's too); then three courses, each
+  something a guest says or something that happens, with the clue in how he looks. Over the last cup one thing may be asked of one of them: votes, money, peace, a good word for a protégé, or news. A guest may let slip what he would rather nobody knew,
+  and that can be used on him, once. "Leave it all to the steward" settles an ordinary dinner in one step.
+- **The enemy.** Once he holds office, one of the great who dislikes him may declare himself his enemy, in due form. The quarrel has a heat, and runs in chapters over years (a wall, a note in the Senate, a street too narrow for both, a book, an illness, a
+  nephew in the camp, a year as consuls together) to one of five endings. He prosecutes in person if there is a trial, costs votes among his own sort, plots more, and is inherited by an heir.
+- **The years** are named by their consuls: the player, his protégés, the great when they reach it, and otherwise two men nobody remembers.
 - **Governing.** A quaestor, praetor or consul in a province chooses how hard to take from it, and hears what is brought before him: twelve cases,
   one at a time, each with a price. Goodwill keeps the towns quiet and sends you recruits, or does the opposite, and is settled on the day
   you leave.
@@ -66,7 +72,7 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose one of e
   or over (he is grown by the time he takes over), with the house, the debts, some of the household and the name. If his father was murdered, the men who did it are still about.
 - Scenes with choices come up as you go, and six moments are played as cut scenes.
 
-The rules are in `src/career/career.js`, the debates in `floor.js`, trials in `courts.js`, the dictatorship in `reign.js`, succession in `heir.js`, plots, ambitions and names in `intrigue.js`, protégés in `men.js`, the province in `govern.js` (the scenes for both in `following.js`), the scenes in
+The rules are in `src/career/career.js`, the debates in `floor.js`, trials in `courts.js`, the dictatorship in `reign.js`, succession in `heir.js`, plots, ambitions and names in `intrigue.js`, protégés in `men.js`, the province in `govern.js` (the scenes for both in `following.js`), dinners in `dinner.js`, the enemy in `enemy.js`, the consuls in `fasti.js`, the scenes in
 `scenes.js`, `more.js` and `later.js`, the cast in `people.js`; none of
 them touch the screen. `ui.js` draws the pages, `theatre.js`, `places.js`, `villa.js` and `cast.js`
 build and light the rooms and people behind them, and `walk.js` is the walk through the house.
@@ -619,6 +625,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   passer-by. Everybody else goes grey and lined with the years, in
   four steps (`src/career/ages.js`), but soldiers on the battlefield do not. The boy and the girl have no photographed
   face, as everybody else has, and look plainer for it.
+- The scenes written since the voices were recorded (protégés, governing, dinners, the enemy) are text only.
 - In a battle the player wears whichever of the soldiers' faces is nearest to the one he chose in his career, not that face itself, and
   his lips do not move when he speaks to his men. In the campaign of 280 BC he has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
   change, and the finer swords differ mostly at the hilt.

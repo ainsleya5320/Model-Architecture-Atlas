@@ -134,7 +134,7 @@ export async function createTheatre(canvas) {
   }
   /** Moves what is looked at off to one side of the picture, clear of a panel. */
   function shift(s) { const d = B.clone().sub(A), r = V(-d.z, 0, d.x).normalize().multiplyScalar(d.length() * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * s); B.sub(r); }
-  const FILL = { villa: 2.6, curia: 2.6, camp: 2.2, river: 2.4, sea: 1.6, studio: 0, forum: 1.1, arena: 0.8 };
+  const FILL = { villa: 2.6, curia: 2.6, camp: 2.2, river: 2.4, sea: 1.6, studio: 0, forum: 1.1, tribunal: 1.3, road: 1.3, arena: 0.8 };
   function fillIn() { const d = V(B.x - camera.position.x, 0, B.z - camera.position.z).normalize(); fill.position.copy(camera.position).addScaledVector(V(-d.z, 0, d.x), look === 'night' ? -0.9 : 0.7); fill.position.y += 0.35; const far = Math.min(6, camera.position.distanceTo(walk ? walk.at : B)); fill.intensity = (shot?.fill ?? FILL[place?.name] ?? 1) * (look === 'night' ? 0.42 : look === 'dusk' ? 0.8 : 1) * (0.35 + far * 0.42) * (walk ? 0.55 : 1); fill.color.set(look === 'night' ? 0xffc890 : 0xffecd8); }
   const H1 = V(0, 0, 0), H2 = V(0, 0, 0);
   function portrait() {

@@ -12,6 +12,7 @@ import { LAWS, OWN } from './floor.js';
 import { REIGN_POOL } from './later.js';
 import { FOLLOWING, FOLLOWING_POOL, FOLLOWING_REIGN } from './following.js';
 import * as Men from './men.js';
+import { ENEMY } from './enemy.js';
 import { hate, safe as survives } from './reign.js';
 import { telling } from './intrigue.js';
 
@@ -221,7 +222,7 @@ export const SCENES = {
     options: (s) => [
       { label: 'Build a bridge', hint: 'And walk across', go: (t) => { const q = has(t.career, 'sabinus'); if (q || roll(t, 0.65)) { fx(t, { pop: 8, auct: 4, love: 5, xp: 25 }); record(t, 'Bridges the river in ten days, crosses it, and takes the bridge down again.', 'good'); return `Ten days${q ? '. Sabinus does not sleep for any of them' : ''}. You march over, burn some barns, and stay for eighteen days. Then you march back, and take the bridge down behind you. Nobody on either bank says anything at all.`; } fx(t, { love: -3, chest: -100 }); return 'It stands for most of an afternoon. The river takes it down to the sea, a pile at a time, with the enemy cheering each one.'; } },
       { label: 'Let them shout', hint: '', go: (t) => { fx(t, { love: -1, xp: 10 }); return 'They shout. After a while it gets cold, and they stop.'; } }] },
-  taxman: { pic: 'court', title: 'The tax farmer', text: () => 'He paid Rome for the right to collect the taxes here, and has been collecting them three times over. He has brought you a third of the difference, in a nice box.',
+  taxman: { pic: 'tribunal', title: 'The tax farmer', text: () => 'He paid Rome for the right to collect the taxes here, and has been collecting them three times over. He has brought you a third of the difference, in a nice box.',
     options: () => [
       { label: 'Take the box', hint: '+320 silver', go: (s) => { fx(s, { purse: 320, crime: ['Bribes in the province', 2] }); for (const t of s.towns) if (t.owner === PLAYER) t.unrest += 8; return 'It really is a nice box. That month a village hangs its own headman, because he is the only official it can reach.'; } },
       { label: 'Put him on trial', hint: 'The knights will not like it', go: (s) => { fx(s, { auct: 5, pop: 2, rel: { crassipes: -12, corvinus: 8 } }); for (const t of s.towns) if (t.owner === PLAYER) t.unrest = Math.max(-10, t.unrest - 12); return 'Corvinus writes to you, in his own hand, to approve. You keep the letter. There will not be another.'; } }] },
@@ -356,7 +357,7 @@ const POOL = [
   { id: 'spear', w: 3, when: (s, c) => c.place === 'province' && c.rec.won >= 2 },
   { id: 'home', w: 3, every: 12, when: (s, c) => c.place === 'province' && s.turn > 3 },
 ];
-POOL.push(...MORE_POOL, ...FOLLOWING_POOL); Object.assign(MORE, FOLLOWING); REIGN_POOL.push(...FOLLOWING_REIGN);
+POOL.push(...MORE_POOL, ...FOLLOWING_POOL); Object.assign(MORE, FOLLOWING, ENEMY); REIGN_POOL.push(...FOLLOWING_REIGN);
 const inOfficeHigh = (c) => ['praetor', 'consul'].includes(C.inOffice(c));
 /** Something for this season, or nothing: { id, x }. */
 export function pickScene(s) {

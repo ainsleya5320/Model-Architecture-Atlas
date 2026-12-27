@@ -451,7 +451,8 @@ sent along it, or down into the street behind (right-click the place); if others
 change places. They will not go outside. You can still command from above if you have fallen.
 
 **Archers** shoot at the nearest enemy within about 75 metres, over the heads of their own side,
-and stop when that enemy is locked in a melee with friends. They carry no shield and fold quickly
+and when every enemy in reach is locked in a melee with friends they drop their arrows on its back ranks (`OVER` in `sim.js`),
+as long as some of those stand a good four metres clear of any friend. In a siege they still wait. They carry no shield and fold quickly
 if anyone reaches them. **Cavalry** told to charge choose their own mark (a unit already fighting,
 or archers, before fresh formed infantry), come at it from a flank where they can, ride through,
 pull clear and come round again. Horses lean into their turns and stand to the slope; a man ridden down is flung, and a horse killed at the gallop slides on. A horse at speed knocks men down; men standing in formation facing

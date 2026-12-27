@@ -80,7 +80,9 @@ export function makeDressing(maps, { F, heightAt, coverAt, rng, wind, plain = fa
     };
     const grow = (k, x, z, big = 1) => {
       if (n >= LOTS || (F.snow > 0.5 && k !== REED && k !== THORN && rnd() < 0.7)) return; const K = SHEET.trees[k], h = (K.lo + rnd() * (K.hi - K.lo)) * big, y = heightAt(x, z), size = h * K.frame, v = (0.85 + rnd() * 0.35) * (k === TUSSOCK ? 0.95 : 1.5), warm = (rnd() - 0.5) * 0.12, dry = k === BROOM || k === TUSSOCK ? 0 : 1;
-      where.setXYZW(n, x, y - 0.03, z, rnd() * 6.283); kind.setX(n, k); under.setMatrixAt(n, m.makeScale(size, size, size)); under.setColorAt(n, col.setRGB(v * (1 + warm) * F.tint[0] * (k === BROOM ? 0.95 : 1), v * F.tint[1] * (k === BROOM ? 1.35 : 1), v * (1 - warm) * F.tint[2] * (dry ? 0.85 : 0.95)));
+      // (its foot goes down to the lowest ground under its card, or on a bank the cut edge of the picture shows)
+      const g = size * 0.36, foot = Math.max(y - 0.7, Math.min(y, heightAt(x + g, z), heightAt(x - g, z), heightAt(x, z + g), heightAt(x, z - g)));
+      where.setXYZW(n, x, foot - 0.03, z, rnd() * 6.283); kind.setX(n, k); under.setMatrixAt(n, m.makeScale(size, size, size)); under.setColorAt(n, col.setRGB(v * (1 + warm) * F.tint[0] * (k === BROOM ? 0.95 : 1), v * F.tint[1] * (k === BROOM ? 1.35 : 1), v * (1 - warm) * F.tint[2] * (dry ? 0.85 : 0.95)));
       const wide = k === REED ? 0.55 * h : k === TUSSOCK ? h * 1.1 : h * (k === THORN ? 1.1 : 1.5); lean(x, z); patch.setMatrixAt(n, m.compose(p.set(x, y + 0.04, z), q.setFromUnitVectors(up, n3), s.set(wide, 1, wide))); n++;
     };
     const pick = () => { let u = rnd(); for (const [k, w] of L.grows) if ((u -= w) <= 0) return k; return L.grows[0][0]; };

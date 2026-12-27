@@ -82,6 +82,7 @@ export class Hud {
   }
 
   say(text, tone = '') {
+    const same = this.feed.findIndex((f) => f.p.textContent === text); if (same >= 0) this.feed.splice(same, 1)[0].p.remove(); // (said again while it is still up: once is enough)
     const p = document.createElement('p');
     p.textContent = text; p.className = tone;
     $('feed').appendChild(p);

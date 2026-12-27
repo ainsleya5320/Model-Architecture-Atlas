@@ -93,6 +93,8 @@ export const FIRE = { arrow: 0.007, pot: 0.18, dies: 0.004, beaten: 0.0018, ever
 /** Where the player takes hold of an engine, from its middle: behind the ram, or in place of one of a tower's crew. */
 const HAND = { ram: { x: 0, d: -3.45 }, tower: { x: -0.45, d: -2.75, post: 2 } };
 const BOW = { speed: 42, range: 78, min: 12, arrows: 24 };
+// Over their friends' heads, into the back of a fight: how far from any friend a man must be to be shot at, how many such there must be, and how much wilder the shooting is.
+export const OVER = { clear: 4.2, least: 5, wild: 1.3 };
 const OPEN = { file: 2.1, rank: 1.8, cols: 0.72, shut: 28 };
 const SLING = { speed: 52, range: 92, shot: 28, spread: 1.4, weather: 0.35 /* how much of what rain does to a bowstring it does to a sling */, through: 0.15 /* of a man's armour, what counts against lead */, harm: 0.8 };
 const MISSILE = { speed: 21, range: 27, min: 8, gravity: 9.8 };
@@ -1811,7 +1813,7 @@ export class Battle {
       return;
     }
     const d0 = Math.hypot(tx - a.x, tz - a.z), T = arrow ? Math.max(0.5, d0 / (lead ? SLING.speed : BOW.speed) + 0.25 + d0 * 0.008) : Math.max(0.45, d0 / MISSILE.speed + 0.2);
-    const spread = arrow ? (0.5 + d0 * 0.028) * (lead ? SLING.spread * (1 + (this.weather.spread - 1) * SLING.weather) : this.weather.spread) : a.isPlayer ? (0.4 + d0 * 0.055) * (a.steady ?? 1) : 1.6;
+    const spread = arrow ? (0.5 + d0 * 0.028) * (lead ? SLING.spread * (1 + (this.weather.spread - 1) * SLING.weather) : this.weather.spread) * (a.unit?.over ? OVER.wild : 1) : a.isPlayer ? (0.4 + d0 * 0.055) * (a.steady ?? 1) : 1.6;
     tx += (t.vx || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread; tz += (t.vz || 0) * T * 0.8 + (this.rand() - 0.5) * 2 * spread;
     const y0 = a.y + 1.85, y1 = this.surface(tx, tz) + (t.fire ? 1.9 : 1.0);
     this.missiles.push({ fire: !!t.fire, out: !a.in, x: a.x, y: y0, z: a.z, vx: (tx - a.x) / T, vz: (tz - a.z) / T, vy: (y1 - y0 + 0.5 * MISSILE.gravity * T * T) / T, t: 0, T, by: a, team: a.team, heavy: a.type === 'legionary' || a.type === 'centurion', arrow, lead });
@@ -1822,7 +1824,17 @@ export class Battle {
   /** How far a man (or a company of them) shoots today. */
   shot(st) { return st.sling ? SLING.range * (1 - (1 - this.weather.range) * SLING.weather) : this.bowRange; }
 
-  /** Which enemy unit a company of archers shoots at: the nearest in bowshot that is not locked in a melee with their friends. */
+  /** The men at the back of a unit that is fighting our own: those with none of ours near enough to be hit in their place. */
+  behind(e, team) {
+    const out = [];
+    for (const b of e.agents) {
+      if (b.dead || b.gone || b.yielded || b.routing) continue;
+      let clear = true; this.near(b.x, b.z, OVER.clear, (f) => { if (f.team === team && !f.dead) clear = false; });
+      if (clear) out.push(b);
+    }
+    return out;
+  }
+  /** Which enemy unit a company of archers shoots at: the nearest in bowshot; or, when all are at grips with their friends, the back ranks of one that is. */
   pickMark(u, dt) {
     u.markWait = (u.markWait ?? 0) - dt;
     if (u.markWait > 0) return;
@@ -1836,14 +1848,26 @@ export class Battle {
       if (score < bd) { bd = score; best = e; }
     }
     // an engaged unit is only shot at while it is still clear of friends
-    if (best && best.engaged) { let clear = true; this.near(best.cx, best.cz, 9, (b) => { if (b.team === u.team) clear = false; }); if (!clear) best = null; }
-    if (best && !u.mark) this.events.push({ type: 'volley', unit: u, team: u.team, arrows: true });
+    u.over = null;
+    if (best && best.engaged) {
+      let clear = true; this.near(best.cx, best.cz, 9, (b) => { if (b.team === u.team) clear = false; });
+      if (!clear) {
+        // (every company of his in bowshot is at grips, or this would not be the best: take the one with most men standing clear)
+        best = null; let most = OVER.least - 1;
+        if (!this.rampart) for (const e of this.units) {
+          if (e.team === u.team || e.routed || e.alive === 0) continue;
+          const d = Math.hypot(e.cx - u.cx, e.cz - u.cz); if (d > this.shot(STATS[u.type]) || d < BOW.min) continue;
+          const men = this.behind(e, u.team); if (men.length + (e === u.prey ? 1000 : 0) > most) { most = men.length + (e === u.prey ? 1000 : 0); best = men.length >= OVER.least ? e : best; u.over = men.length >= OVER.least ? men : u.over; }
+        }
+      }
+    }
+    if (best && !u.mark) this.events.push({ type: 'volley', unit: u, team: u.team, arrows: true, over: !!u.over });
     u.mark = best;
   }
 
   startShot(a, foe) {
     let aim = null;
-    for (let i = 0; i < 3 && !aim; i++) { const b = foe.agents[Math.floor(this.rand() * foe.agents.length)]; if (!b.dead && !b.gone) aim = b; }
+    for (let i = 0; i < 3 && !aim; i++) { const list = a.unit?.over || foe.agents, b = list[Math.floor(this.rand() * list.length)]; if (!b.dead && !b.gone) aim = b; }
     // the garrison's bowmen send every other arrow or so burning at an engine, while there is one to stop
     if (this.rampart && a.team === this.home && !a.st.sling && this.rand() < 0.45) {
       const E = this.rampart.engines.find((e) => !e.done && !e.burning && Math.hypot(e.x - a.x, this.town.front + this.town.side * e.d - a.z) < this.bowRange);

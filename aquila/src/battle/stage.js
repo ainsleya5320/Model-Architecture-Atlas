@@ -178,7 +178,7 @@ export async function createStage() {
     world.scene.add(mesh);
     return tracked(mesh);
   })();
-  const fire = new Fire(), lamps = new Lamps(), dust = new Dust(), crows = new Crows(), pins = new Pins(rig, bake), marks = new Marks(), hands = new Hands();
+  const fire = new Fire(), lamps = new Lamps(), dust = new Dust(), crows = new Crows(), pins = new Pins(rig, bake), marks = new Marks(), hands = new Hands(); dust.cloud.ground = world.heightAt;
   const onGround = (a) => a.y < heightAt(a.x, a.z) + 0.6; // and not up on a wall
   /** A number between 0 and 1 that belongs to this man, for telling him from his neighbour. */
   const own = (id, k) => { const v = Math.sin(id * 91.7 + k * 47.3) * 9341.7; return v - Math.floor(v); };
@@ -320,7 +320,7 @@ export async function createStage() {
   command.onChip = (chip) => { const o = ORDERS.find((k) => hud.orders[k] === chip); if (o) command.order(o); else if (chip === hud.ranks) openOrder(); else if (chip === hud.rally) battle.input.rally = true; else if (chip === hud.groupEl) nextGroup(); };
   function nextGroup() { if (groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); } if (command.on) command.pick(group); }
   let lullSaid = false, lullAt = -99, ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, harrySaid = false, wallHint = 0;
-  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, horseSaid = -99, spitSaid = -99, shiverSaid = -99, horseWarned = false, camLift = 0, camLance = 0, camBow = 0, fovNow = 58, leans = new Float32Array(0), looks = new Float32Array(0), joy = new Float32Array(0), joyT = new Float32Array(0), joyHow = new Uint8Array(0), sets = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
+  let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, overSaid = null, horseSaid = -99, spitSaid = -99, shiverSaid = -99, horseWarned = false, camLift = 0, camLance = 0, camBow = 0, fovNow = 58, leans = new Float32Array(0), looks = new Float32Array(0), joy = new Float32Array(0), joyT = new Float32Array(0), joyHow = new Uint8Array(0), sets = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
   /** Test helper: drives the player at the nearest enemy and swings. */
@@ -521,7 +521,7 @@ export async function createStage() {
       mine(e); marks.event(e, onGround);
       switch (e.type) {
         case 'volley':
-          if (e.team !== TEAM.GAUL) break;
+          if (e.team !== TEAM.GAUL) { if (e.over && overSaid !== battle) { overSaid = battle; hud.say(`${e.unit.name} ${does(e.unit, 'shoots', 'shoot')} over our heads, at the men behind.`, 'good'); } break; }
           if (e.arrows) { if (!arrowsAnnounced) { arrowsAnnounced = true; hud.say(e.unit.agents[0].st.sling ? 'Slingers! Mail will not stop lead. Shields up.' : 'Their archers are loosing. Shields up.', 'bad'); } }
           else if (!volleyAnnounced) { volleyAnnounced = true; hud.say('Javelins! Shields up.', 'bad'); }
           break;

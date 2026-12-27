@@ -37,20 +37,21 @@ class Cloud {
     const quad = new THREE.PlaneGeometry(2, 2), geo = this.geo = new THREE.InstancedBufferGeometry();
     geo.index = quad.index; geo.setAttribute('position', quad.attributes.position);
     const at = (name, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
-    this.where = at('where', 4); this.how = at('how', 4); this.tone = at('tone', 3); geo.instanceCount = 0;
+    this.where = at('where', 4); this.how = at('how', 4); this.tone = at('tone', 3); this.lie = at('lie', 2); geo.instanceCount = 0; this.ground = null; // (ground: how high the land is at a place, if anyone knows)
     this.u = { noise: { value: billows() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, skyCol: { value: new THREE.Color() }, hazeCol: { value: new THREE.Color() }, haze: { value: 0 } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false,
-      // where: middle and half its size; how: thickness, age (0 to 1), a number of its own, how high the ground is
-      vertexShader: `attribute vec4 where, how; attribute vec3 tone; varying vec2 vC; varying vec4 vHow; varying vec3 vTone, vW; varying float vNear;
+      // where: middle and half its size; how: thickness, age (0 to 1), a number of its own, how high the ground is under it; lie: which way that slopes
+      vertexShader: `attribute vec4 where, how; attribute vec3 tone; attribute vec2 lie; varying vec2 vC; varying vec4 vHow; varying vec3 vTone, vW; varying float vNear, vUp;
       void main() {
         vC = position.xy; vHow = how; vTone = tone;
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         vW = where.xyz + (right * position.x * 1.18 + up * position.y * 0.86) * where.w;
+        vUp = vW.y - how.w - dot(lie, vW.xz - where.xz);
         vec4 mv = viewMatrix * vec4(vW, 1.0); vNear = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
       fragmentShader: `${AUX}
-      uniform sampler2D noise; uniform vec3 sunDir, sunCol, skyCol, hazeCol; uniform float haze; varying vec2 vC; varying vec4 vHow; varying vec3 vTone, vW; varying float vNear;
+      uniform sampler2D noise; uniform vec3 sunDir, sunCol, skyCol, hazeCol; uniform float haze; varying vec2 vC; varying vec4 vHow; varying vec3 vTone, vW; varying float vNear, vUp;
       void main() {
         float r = length(vC); if (r > 1.0) discard;
         float t = vHow.y, own = vHow.z, sn = sin(own * 6.28 + t * 0.5), cs = cos(own * 6.28 + t * 0.5); mat2 turn = mat2(cs, sn, -sn, cs);
@@ -59,7 +60,7 @@ class Cloud {
         float n = big.r * 0.7 + small.r * 0.3, body = 1.0 - r * r;
         // thick at first, then the thin places open and it goes to rags
         float a = smoothstep(0.08 + 0.34 * t, 0.86 + 0.34 * t, body * (0.62 + 0.8 * n)) * vHow.x;
-        a *= smoothstep(0.0, 0.32, vW.y - vHow.w) * smoothstep(0.5, 2.6, vNear);
+        a *= smoothstep(0.03, 0.5, vUp) * smoothstep(0.5, 2.6, vNear);
         if (a < 0.004) discard;
         vec2 slope = ((big.gb - 0.5) * 1.1 + (small.gb - 0.5) * 0.4) * turn;
         vec3 N = normalize(vec3(vC * 0.85 + slope, sqrt(max(0.05, 1.0 - r * r))));
@@ -79,6 +80,8 @@ class Cloud {
   add(x, y, z, vx, vy, vz, life, s0, s1, a, c, low, drag = 2.2) {
     const p = this.p[this.at]; this.at = (this.at + 1) % this.n;
     Object.assign(p, { life, age: 0, x, y, z, vx, vy, vz, s0, s1, a, seed: Math.random(), low, drag }); const k = U(0.88, 1.1); p.r = c.r * k; p.g = c.g * k; p.b = c.b * k;
+    // the slope there, unless it was raised on something that stands on the ground (a walkway, a bank)
+    const g = this.ground, h = g ? g(x, z) : 0, on = g && Math.abs(h - low) < 0.35; p.x0 = x; p.z0 = z; p.gx = on ? (g(x + 0.8, z) - h) / 0.8 : 0; p.gz = on ? (g(x, z + 0.8) - h) / 0.8 : 0;
   }
   tick(dt, eye, wind) {
     const list = this.alive; list.length = 0;
@@ -90,15 +93,15 @@ class Cloud {
       p.far = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2; list.push(p);
     }
     list.sort((a, b) => b.far - a.far); // (the furthest first, or the light and dark sides show through each other)
-    const W = this.where.array, H = this.how.array, T = this.tone.array; let k = 0;
+    const W = this.where.array, H = this.how.array, T = this.tone.array, L = this.lie.array; let k = 0;
     for (const p of list) {
       const t = Math.min(1, p.age / p.life), s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) ** 2.4); // (quick to swell, and then hardly growing)
       W[k * 4] = p.x; W[k * 4 + 1] = p.y + s * 0.42; W[k * 4 + 2] = p.z; W[k * 4 + 3] = s;
-      H[k * 4] = p.a * Math.min(1, p.age * 11) * (1 - t) ** 0.9; H[k * 4 + 1] = t; H[k * 4 + 2] = p.seed; H[k * 4 + 3] = p.low;
+      H[k * 4] = p.a * Math.min(1, p.age * 11) * (1 - t) ** 0.9; H[k * 4 + 1] = t; H[k * 4 + 2] = p.seed; H[k * 4 + 3] = p.low + p.gx * (p.x - p.x0) + p.gz * (p.z - p.z0); L[k * 2] = p.gx; L[k * 2 + 1] = p.gz;
       T[k * 3] = p.r; T[k * 3 + 1] = p.g; T[k * 3 + 2] = p.b; k++;
     }
     this.geo.instanceCount = k; this.mesh.visible = k > 0;
-    for (const a of [this.where, this.how, this.tone]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; }
+    for (const a of [this.where, this.how, this.tone, this.lie]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; }
   }
   clear() { for (const p of this.p) p.age = p.life; }
 }

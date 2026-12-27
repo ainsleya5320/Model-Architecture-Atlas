@@ -219,11 +219,11 @@ ${hide ? COAT : ''}
         float dull = 0.0;
 ${hide ? '' : LIVED_IN}
         // the battle on him: mud from the ground up, dust all over, and blood in splashes (vRest is where the point lies on the man at rest)
-        float sn = soil(vRest * 7.0), sf = soil(vRest * 27.0 + 5.0), skinOff = vFace.z > 0.5 ? 0.45 : 1.0;
-        float mud = clamp(vWear.x * (smoothstep(0.95, 0.0, vRest.y + (sn - 0.5) * 0.7) * 1.1 + smoothstep(0.45, 0.8, sn * 0.6 + sf * 0.4) * 0.45), 0.0, 0.85) * skinOff;
-        float gore = vWear.y < 0.01 ? 0.0 : smoothstep(0.0, 0.16, sn * 0.62 + sf * 0.38 - mix(0.8, 0.52, vWear.y)) * smoothstep(0.2, 0.75, vRest.y) * (vFace.z > 0.5 ? 0.5 : 0.85);
+        float sn = soil(vRest * 7.0), sf = soil(vRest * 27.0 + 5.0), run = soil(vRest * vec3(19.0, 4.2, 19.0) + 9.0), skinOff = vFace.z > 0.5 ? 0.45 : 1.0;
+        float mud = clamp(vWear.x * (smoothstep(0.95, 0.0, vRest.y + (sn - 0.5) * 0.7) * 1.1 + ${hide ? 'smoothstep(0.3, 0.95, soil(vRest * 2.6 + 3.0)) * (0.2 + 0.16 * sf)' : 'smoothstep(0.45, 0.8, sn * 0.6 + sf * 0.4) * 0.45'}), 0.0, 0.85) * skinOff; // (on a horse it lies as a film: spots of it look like paint)
+        float gore = vWear.y < 0.01 ? 0.0 : smoothstep(0.0, 0.17, sn * 0.5 + run * 0.4 + sf * 0.1 - mix(0.78, 0.52, vWear.y)) * smoothstep(0.2, 0.75, vRest.y) * (vFace.z > 0.5 ? 0.5 : 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.115, 0.075) * (0.7 + 0.6 * sf), mud);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.092, 0.009, 0.007) * (0.6 + 0.8 * sf), gore);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.082, 0.0085, 0.0065) * (0.45 + 0.75 * run + 0.3 * sf), gore);`);
     // falling snow settles on whatever faces the sky: helmets, shoulders, the backs of horses and of the fallen. On skin it melts
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (uFrost > 0.0) {

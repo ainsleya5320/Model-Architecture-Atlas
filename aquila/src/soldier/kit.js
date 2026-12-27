@@ -164,6 +164,37 @@ function shoulderTop(mb) {
   });
 }
 
+/**
+ * A soldier's cloak: gathered over the shoulders, pinned at the right collar-bone, and hanging free behind.
+ * long: how far down it comes. seated: for a man who never gets off his horse, whose cloak lies back over its rump instead of hanging through it.
+ */
+export function cloak(mb, { color = [0.42, 0.07, 0.05], tile = 'cloth', long = 0.56, over = 0.02, seated = false, pelt = false } = {}) {
+  const { chest, torso } = ctx(mb), top = shoulderTop(mb), B = mb.rig.boneIndex, soft = upper(mb), LAP = 0.3, open = 0.62;
+  const away = (th) => (1 - Math.cos(th)) / 2, fold = (th, k) => (0.013 * Math.sin(th * 13 + 1.7 * Math.sin(th * 3)) + 0.007 * Math.sin(th * 23 + 1)) * k;
+  const at = (u, v, out) => {
+    const th = lerp(open, TAU - open, u), back = away(th), lat = Math.sin(th) ** 2, sx = Math.sin(th), cz = Math.cos(th);
+    const edge = lerp(chest(1.4, th) + 0.05 + over, 0.238 + over * 0.4, lat), y1 = lerp(1.395, 1.425, lat), k = Math.min(1, v / LAP);
+    const r = lerp(0.074, edge, k), x = sx * r, z = cz * r - 0.022, ride = Math.max(lerp(1.5, y1, k), Math.min(top(x, z), 1.54) + over + 0.026 + 0.018 * Math.sin(k * Math.PI));
+    let y = lerp(ride, Math.min(ride, y1 + 0.014), smooth(k, 0.7, 1)) + fold(th, 0.6 * k); out.set(x, y, z);
+    if (v <= LAP) return out;
+    // past the shoulders it falls: a hand's breadth over the arms and the breast, and all the way behind
+    const s = (v - LAP) / (1 - LAP), fall = lerp(0.1, 1.42 - long, smooth(back, 0.56, 0.86)) * (1 + 0.03 * Math.sin(th * 5)), down = s * fall, Y = y - down, behind = smooth(back, 0.5, 0.8);
+    const body = Math.max(torso(Math.max(0.95, Y), th), torso(1.3, th) * 0.96) + over + 0.035, girth = lerp(edge + 0.012 * smooth(down, 0, 0.06) * (1 - behind), Math.max(body, edge * 0.94), smooth(down, 0, 0.2) * behind) + 0.1 * behind * smooth(down, 0.1, 0.9) + fold(th, 1 + 2.2 * s);
+    out.set(sx * girth * lerp(1, 0.92, behind * smooth(down, 0, 0.3)), Y, cz * girth - 0.022);
+    if (seated && Y < 1.05) { const over2 = 1.05 - Y; out.y = 1.05 - over2 * 0.12; out.z -= over2 * 0.9; } return out;
+  };
+  mb.hold = HELD.cloak;
+  surface(mb, { rows: pelt ? 12 : 16, segs: 40, tile, color, uv: tile === 'hair' ? [6, 3] : [10, 6], point: at,
+    loose: (u, v) => { const back = away(lerp(open, TAU - open, u)); return smooth(v, LAP + 0.04, 1) ** 1.3 * smooth(back, 0.5, 0.8); },
+    weights: (p, u, v) => {
+      if (v <= LAP + 0.02) return soft(p); const s = smooth(v, LAP, LAP + 0.35), w = soft(p).map(([b, k]) => [b, k * (1 - s)]);
+      const low = smooth(p.y, 1.3, 0.95); w.push([B.spine_02, s * (1 - low)], [B.pelvis, s * low]); const m = new Map(); for (const [b, k] of w) m.set(b, (m.get(b) || 0) + k); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    } });
+  // the pin that holds it
+  const q = at(0.985, 0.2, new V3()); addProp(mb, new THREE.SphereGeometry(0.021, 10, 6).scale(1, 1, 0.45), place([q.x, q.y, q.z + 0.012], [-0.5, 0.2, 0]), 'spine_03', 'bronze', { uvScale: [0.1, 0.1] });
+  mb.hold = 0;
+}
+
 /** Collar piece spanning neck to shoulder tips, closing the gap between a garment's body and its sleeves. */
 /** `under`: how far the shirt below stands off the body; the yoke's edge is then tucked in under it, where plate lies on top. */
 export function yoke(mb, { tile = 'cloth', tint = TINT.none, lift = 0.014, under = null, color, uv = [3, 1] } = {}) {
@@ -521,7 +552,15 @@ export function standard(mb, matrix, bone, kind = 'eagle') {
   const flag = (y, w, h, tint) => {
     addProp(mb, new THREE.CylinderGeometry(0.011, 0.011, w + 0.06, 6).rotateZ(Math.PI / 2), M([0, y, z]), bone, 'wood', { uvScale: [0.5, 0.1] });
     // hangs with a slight belly so it catches the light
-    surface(mb, { rows: 6, segs: 6, weights: bone, tile: 'cloth', tint, uv: [1.2, 1.4], loose: (u, v) => 0.75 * v ** 1.4, point: (u, v, out) => out.set((u - 0.5) * w, y - 0.012 - v * h, z + 0.014 + 0.03 * Math.sin(v * 2.6) * Math.sin(u * Math.PI)).applyMatrix4(matrix) });
+    surface(mb, { rows: 6, segs: 6, weights: bone, tile: 'cloth', tint, color: [1.45, 1.4, 1.35], uv: [1.2, 1.4], loose: (u, v) => 0.75 * v ** 1.4, point: (u, v, out) => out.set((u - 0.5) * w, y - 0.012 - v * h, z + 0.014 + 0.03 * Math.sin(v * 2.6) * Math.sin(u * Math.PI)).applyMatrix4(matrix) });
+    // a border and a wreath in yellow thread, and a fringe
+    const thread = (a) => surface(mb, { rows: 6, segs: 3, weights: bone, tile: 'cloth', color: [0.9, 0.68, 0.26], uv: [0.5, 0.5], ...a }), hung = (x, v, out, off) => out.set(x, y - 0.012 - v * h, z + 0.014 + 0.03 * Math.sin(v * 2.6) + off).applyMatrix4(matrix);
+    for (const off of [0.004, -0.004]) {
+      for (const sx of [-1, 1]) thread({ loose: (u, v) => 0.75 * v ** 1.4, point: (u, v, out) => hung(sx * (w * 0.44) + (u - 0.5) * 0.014, 0.03 + v * 0.93, out, off) });
+      thread({ rows: 2, loose: (u, v) => 0.75 * (0.94 + 0.04 * v) ** 1.4, segs: 6, point: (u, v, out) => hung((u - 0.5) * w * 0.9, 0.93 + 0.04 * v, out, off) });
+      thread({ rows: 1, segs: 18, loose: (u) => 0.75 * (0.5 + 0.26 * Math.sin(u * TAU)) ** 1.4, point: (u, v, out) => hung(Math.cos(u * TAU) * h * (0.24 + 0.035 * v), 0.5 + Math.sin(u * TAU) * (0.24 + 0.035 * v), out, off) });
+    }
+    thread({ rows: 1, segs: 24, loose: () => 0.75, point: (u, v, out) => hung((u - 0.5) * w, 1 + 0.09 * v * (0.75 + 0.25 * Math.sin(u * 150)), out, 0) });
     for (const sx of [-1, 1]) ball([sx * (w / 2 + 0.03), y, z], [0.03, 0.03, 0.03]);
   };
   if (kind === 'eagle') {

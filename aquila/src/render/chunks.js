@@ -18,8 +18,12 @@ function able() {
 export const HDR = (asked || settings.quality) !== 'low' && able();
 export const EXPOSURE = 0.82;
 
-/** Shared by every material that knows about haze: [direction to the sun, how fast haze thins with height], [colour of the glow about the sun, how grey the sky is]. */
-export const ATMO = { value: new Float32Array(8) };
+/**
+ * Shared by every material that knows about haze: [direction to the sun, how fast haze thins with height], [colour of the glow about
+ * the sun, how grey the sky is], [how dark the shadows of clouds are, how far they have drifted (x, z), whether the second light is
+ * only the first one's shadows farther off]. The last four are for the battlefield alone: whoever else sets the rest leaves them at 0.
+ */
+export const ATMO = { value: new Float32Array(12) };
 /** The camera's unjittered view-projection now and a frame ago, and 0 when movement is to be ignored (a picture being left to settle). */
 export const MOTION = { now: { value: new THREE.Matrix4() }, was: { value: new THREE.Matrix4() }, on: { value: 1 } };
 
@@ -48,6 +52,16 @@ export function unfilmic(col) {
 }
 
 export const SUNGLOW = 'float sunGlow(vec3 dir, vec3 sun) { float k = max(0.0, dot(dir, sun)); return 0.35 * k * k * k * k + 0.65 * pow(k, 48.0); }';
+/** How much of the sun reaches a place on the field (1 all of it) past the clouds, whose shadows cross it on the wind. */
+export const CLOUDS = `
+  float skyH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
+  float skyN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(skyH(i), skyH(i + vec2(1.0, 0.0)), f.x), mix(skyH(i + vec2(0.0, 1.0)), skyH(i + vec2(1.0, 1.0)), f.x), f.y); }
+  float cloudShade(vec3 at) {
+    if (uAtmo[2].x <= 0.0) return 1.0;
+    vec2 p = (at.xz - uAtmo[0].xz / max(0.2, uAtmo[0].y) * at.y + uAtmo[2].yz) / 150.0;
+    float n = skyN(p) * 0.6 + skyN(p * 2.3 + 7.0) * 0.28 + skyN(p * 5.1 + 3.0) * 0.12;
+    return 1.0 - uAtmo[2].x * smoothstep(0.54, 0.68, n);
+  }`;
 /** For a shader of our own that is part of the scene: declares the second output. It says nothing there unless it writes `auxOut`. */
 export const AUX = 'layout(location = 1) out highp vec4 outAux;\n';
 
@@ -61,13 +75,14 @@ C.fog_pars_fragment = `
   ${AUX}
   vec4 auxOut = vec4(0.0);
   #ifdef USE_FOG
-    uniform vec3 fogColor; varying vec3 vFogPos; uniform vec4 uAtmo[2];
+    uniform vec3 fogColor; varying vec3 vFogPos; uniform vec4 uAtmo[3];
     #ifdef FOG_EXP2
       uniform float fogDensity;
     #else
       uniform float fogNear, fogFar;
     #endif
     ${SUNGLOW}
+    ${CLOUDS}
   #endif`;
 C.fog_fragment = `
   #ifdef USE_FOG
@@ -89,6 +104,36 @@ C.lights_fragment_maps += `
   #if defined( USE_FOG ) && defined( RE_IndirectSpecular )
     radiance = mix(radiance, vec3(dot(radiance, vec3(0.3, 0.55, 0.15))), uAtmo[1].w * 0.8) * (1.0 - 0.55 * uAtmo[1].w);
   #endif`;
+// The sun's shadows: sharp ones about the camera, and beyond them a second, coarser picture of the whole field, carried by a second light that
+// gives none of its own. And its light comes and goes with the clouds. (A material may define LEAFY: how much light comes through it from behind.)
+{
+  const was = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;', src = C.lights_fragment_begin;
+  if (!src.includes(was)) console.warn('the sun has no far shadows: three.js has changed its lights');
+  const map = (n) => `getShadow( directionalShadowMap[ ${n} ], directionalLightShadows[ ${n} ].shadowMapSize, directionalLightShadows[ ${n} ].shadowIntensity, directionalLightShadows[ ${n} ].shadowBias, directionalLightShadows[ ${n} ].shadowRadius, vDirectionalShadowCoord[ ${n} ] )`;
+  C.lights_fragment_begin = src.replace(was, `
+    #if defined( USE_FOG ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
+      if (uAtmo[2].w > 0.5) {
+        if (receiveShadow) {
+          vec3 sc = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w; float edge = smoothstep(0.42, 0.49, max(abs(sc.x - 0.5), abs(sc.y - 0.5)));
+          directLight.color *= mix(edge < 1.0 ? ${map(0)} : 1.0, edge > 0.0 ? ${map(1)} : 1.0, edge);
+        }
+      } else
+    #endif
+    ${was}`);
+  const at = C.lights_fragment_begin.indexOf('directionalLight = directionalLights[ i ];'), call = 'RE_Direct( directLight,';
+  if (at > 0) C.lights_fragment_begin = C.lights_fragment_begin.slice(0, at) + C.lights_fragment_begin.slice(at).replace(call, `
+    #if defined( USE_FOG ) && UNROLLED_LOOP_INDEX == 0
+      directLight.color *= cloudShade((vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition);
+      #ifdef LEAFY
+        { float through = max(0.0, dot(-geometryViewDir, directLight.direction)); reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.05, 1.1, 0.6) * (LEAFY) * 0.32 * (0.25 + through * through * through); }
+      #endif
+    #endif
+    #if defined( USE_FOG ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 1
+      if (uAtmo[2].w < 0.5)
+    #endif
+    ${call}`);
+  if (!C.lights_fragment_begin.includes('cloudShade')) console.warn('the clouds throw no shadows: three.js has changed its lights');
+}
 for (const lib of Object.values(THREE.ShaderLib)) if (lib.fragmentShader?.includes('<fog_pars_fragment>')) lib.uniforms.uAtmo = ATMO;
 // how much of the light on this point is the sun's: shade from what is around it takes from the rest, contact shadows from this
 for (const k of ['physical', 'standard']) THREE.ShaderLib[k].fragmentShader = THREE.ShaderLib[k].fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>

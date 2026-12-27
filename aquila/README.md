@@ -579,7 +579,15 @@ glows towards the sun. The ground has scanned roughness maps, and in the rain ev
 the hollows. `src/render/chunks.js` puts what all materials share into three.js's own shader pieces, so new materials get it for nothing;
 a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or the browser refuses to draw it.
 
-On a slow machine the game steps down by itself: cheaper shade, then lower resolution, then no shade or blur. `?settle=0` (with
+- **Sun and shade.** The sun stands off to one side of the armies, never behind you or full in your face, and the sky picture is turned to match. Two shadow maps: a sharp one near, a
+  coarse one out to 128 m. Clouds drift over and darken the ground under them. The sun's own disc is taken out of the sky picture before that is used as light from all round,
+  or everything would be lit twice, the second time with no shadow.
+- **Grass** (`src/world/blades.js`) is made of blades near the camera, in two rings that travel with it, trodden down where men have been; farther off it goes over to painted tufts.
+- **The country** (`src/world/country.js`) round the field is worked land with hedges and plots, wooded hills, and mountains painted into the sky.
+- **The men** each carry marks of their own, worked out in `material.js` from one number per man: faded or checked cloth, chipped shields, tarnished helmets, chest hair, war paint.
+  Cloaks (`kit.cloak`) hang from the shoulders of leaders, horsemen and some warriors, and stream behind them. On his guard each man moves between two stances in his own time.
+
+On a slow machine the game steps down by itself: thinner grass and coarser shadows, cheaper shade, then lower resolution, then no shade or blur. `?settle=0` (with
 `auto` and `freeze`) shows a test frame as it was in motion; otherwise a still picture is left to settle first.
 
 ## Single combat
@@ -669,8 +677,8 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 - Nobody but you is a marksman: bowmen shoot at a unit, not at a man you point out. A rider cannot shoot to his right rear, as his bow is in his left hand. Your fire arrows char a gate and heat an engine, but
   do nothing to a palisade or a roof.
 - Slopes and water count in the open field only, not in a storm, and a battle settled by your officers takes no notice of them. A stream has no bridge, and nobody is swept away or drowned in it.
-- Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
-  shining through a blade. The campaign map has light and shadow but none of the rest of the picture work above.
+- Reflections are of the sky only: puddles and armour do not mirror the men beside them. Cloaks swing by a formula, not as real cloth: they never catch on anything, and
+  now and then pass through an arm or a slung shield. The country beyond the field is only scenery. The campaign map has light and shadow but none of the rest of the picture work above.
 
 - The people of the career share a small stock of faces: five men, two old men and three women stand in for every witness, client and
   passer-by. Everybody else goes grey and lined with the years, in

@@ -81,6 +81,27 @@ function seatedPose(rig, idle) {
 }
 
 /** Builds the game clips from the rig's source clips. Returns { name: AnimationClip } with .userData = action. */
+/** In these a man has an enemy before him, and looks at him: the clips as recorded have him bent over with his eyes on the ground a yard ahead. */
+const WATCHFUL = ['ready', 'guard', 'crouch', 'creep', 'thrust', 'slash', 'overhead', 'backhand', 'block', 'bash', 'throw'], LEVEL_EYES = 0.1;
+/** Lifts his face until he looks no more than LEVEL_EYES below the level, the lift shared out between the neck and the head. */
+function eyesUp(rig, clip) {
+  const mixer = new THREE.AnimationMixer(rig.scene), neck = rig.bones[rig.boneIndex.neck_01], head = rig.bones[rig.boneIndex.Head], kept = rig.bones.map((b) => [b.position.clone(), b.quaternion.clone()]);
+  const n = Math.max(2, Math.round(clip.duration * 30) + 1), times = Array.from({ length: n }, (_, i) => (i / (n - 1)) * clip.duration), qs = [[], []], rest = rig.boneQuat.Head.clone().invert();
+  const f = new THREE.Vector3(), axis = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), r = new THREE.Quaternion();
+  mixer.clipAction(clip).play();
+  for (const t of times) {
+    mixer.setTime(Math.min(clip.duration - 1e-4, t)); rig.scene.updateMatrixWorld(true);
+    f.set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(q).multiply(rest)); const down = Math.asin(Math.max(-1, Math.min(1, -f.y))), lift = Math.max(0, down - LEVEL_EYES) * 0.9;
+    axis.crossVectors(f, up).normalize();
+    [[neck, 0.45], [head, 0.55]].forEach(([b, share], i) => { // turned about an axis of the world, in the bone's own terms
+      const p = b.parent.getWorldQuaternion(q); r.setFromAxisAngle(axis, lift * share).multiply(p).premultiply(p.clone().invert()); b.quaternion.premultiply(r); b.updateMatrixWorld(true); qs[i].push(...b.quaternion.toArray());
+    });
+  }
+  mixer.stopAllAction(); mixer.uncacheClip(clip); rig.bones.forEach((b, i) => { b.position.copy(kept[i][0]); b.quaternion.copy(kept[i][1]); }); rig.scene.updateMatrixWorld(true);
+  const out = new THREE.AnimationClip(clip.name, clip.duration, [...clip.tracks.filter((t) => !/^(neck_01|Head)\.quaternion$/.test(t.name)), new THREE.QuaternionKeyframeTrack('neck_01.quaternion', times, qs[0]), new THREE.QuaternionKeyframeTrack('Head.quaternion', times, qs[1])]);
+  out.userData = clip.userData; return out;
+}
+
 export function buildActionClips(rig) {
   const byName = Object.fromEntries(rig.clips.map((c) => [c.name, c]));
   const shieldSrc = byName.Idle_Shield_Loop;
@@ -127,6 +148,7 @@ export function buildActionClips(rig) {
     clip.userData = { ...a, name, duration: src.duration };
     out[name] = clip;
   }
+  for (const name of WATCHFUL) if (out[name]) out[name] = eyesUp(rig, out[name]);
   out.shoot = shootClip(rig, out.b_stand);
   out.sling = slingClip(rig, out.b_stand);
   out.climb = climbClip(rig, out.stand);

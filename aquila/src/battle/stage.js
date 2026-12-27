@@ -132,16 +132,16 @@ export async function createStage() {
   // arrows likewise; drawn stouter than life at a distance so that a volley can be seen at all
   const ARROWS = 1300;
   const arrows = (() => {
-    const shade = { wood: [0.4, 0.29, 0.17], steel: [0.25, 0.25, 0.27], cloth: [0.5, 0.47, 0.41] }, parts = arrowParts().map((p) => ({ g: (p.tile === 'cloth' ? p.geometry.scale(0.6, 0.6, 1) : p.geometry.scale(2.2, 2.2, 1)).toNonIndexed(), c: shade[p.tile] })); // stout shaft, modest fletching
+    const shade = { wood: [0.4, 0.29, 0.17], steel: [0.25, 0.25, 0.27], cloth: [0.44, 0.39, 0.31] }, parts = arrowParts().map((p) => ({ g: (p.tile === 'cloth' ? p.geometry.scale(0.6, 0.6, 1) : p.geometry.scale(2.2, 2.2, 1)).toNonIndexed(), c: shade[p.tile] })); // stout shaft, modest fletching
     const count = parts.reduce((s, p) => s + p.g.attributes.position.count, 0), geo = new THREE.BufferGeometry();
     const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3);
     let o = 0;
     for (const { g, c } of parts) { pos.set(g.attributes.position.array, o); nor.set(g.attributes.normal.array, o); for (let i = 0; i < g.attributes.position.count; i++) col.set(c, o + i * 3); o += g.attributes.position.array.length; }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide });
-    mat.onBeforeCompile = (sh) => { // near to, the shafts and heads (all but the pale fletching) go down to their true thickness
+    mat.onBeforeCompile = (sh) => { // near to, the shafts and heads go down to their true thickness
       sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        if (color.r < 0.45) transformed.xy *= mix(0.42, 1.0, smoothstep(2.0, 24.0, distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz)));`);
+        transformed.xy *= mix(color.r < 0.42 ? 0.42 : 0.5, 1.0, smoothstep(2.0, 24.0, distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz)));`);
     };
     const mesh = new THREE.InstancedMesh(geo, mat, ARROWS);
     mesh.frustumCulled = false; mesh.count = 0;
@@ -312,7 +312,7 @@ export async function createStage() {
     if (i >= talk.lines.length || (talk.t > 0.5 && input.strike)) hush();
   }
   function finish() {
-    running = false; mode = 'idle';
+    running = false; mode = 'idle'; world.calm();
     audio.quiet();
     input.unlock();
     overlay.hidden = true; hud.show(false); canvas.hidden = true;
@@ -647,7 +647,7 @@ export async function createStage() {
       dist = 13; side = 0; pitch = Math.max(0.12, pitch);
     }
     if (talk) { yaw = p.yaw + Math.PI - 0.5 + talk.t * 0.04; pitch = p.mounted ? -0.05 : battle.rampart && p.team === battle.home ? 0.24 : 0.02; dist = (p.mounted ? 2.9 : 1.9) + talk.t * 0.06; side = -0.5; }
-    const testCam = params.get('cam') ? params.get('cam').split(',').map(Number) : null;
+    const testCam = AUTO && window.__cam ? window.__cam : params.get('cam') ? params.get('cam').split(',').map(Number) : null;
     if (testCam) { yaw = testCam[0]; pitch = testCam[1]; dist = testCam[2]; side = testCam[3] ?? side; }
     const sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     shake = Math.max(0, shake - dt * 2.5);
@@ -704,7 +704,7 @@ export async function createStage() {
       return Math.max(wink, a.state === 'attack' ? 0.3 : 0);
     };
     const show = (a, x, y, z, rowA, rowB, blend, stow) => { crowd.look = glance(a); crowd.lid = lid(a); const yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw; crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : 0, rider ? tilt.pitch : 0); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
-    const C = bake.clips;
+    const C = bake.clips, STANCES = { guard: ['ready', 'crouch', 'ready', '', 'crouch'], stand: ['ready', '', '', ''] };
     // foot who see horse coming at them set their shields and get down behind them (only to look at: what it is worth is in rideDown)
     ridden.clear();
     for (const u of battle.units) { const c = u.cav, g = c && c.phase === 'charge' && !u.routed && c.target; if (g && !g.mounted && !g.bow && !g.spears && !g.routed && (u.cx - g.cx) ** 2 + (u.cz - g.cz) ** 2 < 30 ** 2) ridden.add(g); }
@@ -772,7 +772,13 @@ export async function createStage() {
       const down = !a.mounted && a.state === 'idle' && a.unit && ridden.has(a.unit) && Math.abs(a.speed) < 1.4 && a.slot < a.unit.cols * 2 && !a.bearer && !a.crew && !a.aloft && !a.work && !(a.climb > 0) && !a.st.bow && !a.routing;
       if (sets[a.id] > 0 || down) sets[a.id] = Math.max(0, Math.min(1, sets[a.id] + (down ? 1 / (0.3 + 0.4 * own(a.id, 21)) : -4) * (dt || 0.016))); if (AUTO && !dt) sets[a.id] = +down;
       if (sets[a.id] > 0.01 && a.blend <= 0 && a.anim !== 'crouch') { const k = sets[a.id]; show(a, x, y, z, clipRow(C.crouch, a.animT), clipRow(now, a.animT), 1 - k * k * (3 - 2 * k), stow); continue; }
-      const rowA = clipRow(now, a.animT);
+      // on his guard, or waiting in the ranks, each has a stance of his own, and shifts in and out of it in his own time
+      const rowA = clipRow(now, a.animT), stance = !a.mounted && !a.carry && !a.crew && !a.aloft && !a.work && !(a.climb > 0) ? STANCES[a.anim] || (a.blend > 0 && STANCES[a.prevAnim]) : null;
+      if (stance && (!a.st.bow || hand.knife)) {
+        const o = own(a.id, 31), name = stance[Math.floor(o * stance.length)], alt = name && C[(now === C[a.anim] ? '' : 'l_') + name], s = Math.sin(battle.time * (0.3 + 0.35 * own(a.id, 32)) + o * 40), w = alt ? Math.max(0, Math.min(1, (s + 0.35) * 1.6)) * (name === 'crouch' ? 0.5 : 0.92) : 0;
+        if (w > 0.02 && a.blend <= 0) { show(a, x, y, z, clipRow(alt, a.animT), rowA, 1 - w * w * (3 - 2 * w), stow); continue; }
+        if (w > 0.5 && a.blend > 0 && !STANCES[a.anim]) was = alt;
+      }
       show(a, x, y, z, rowA, a.blend > 0 ? clipRow(was, a.prevT) : rowA, a.blend, stow);
     }
     // the player's own horse, under him or standing where he left it
@@ -787,7 +793,7 @@ export async function createStage() {
       const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const row = clipRow(/^archer|^slinger/.test(type) ? C.b_stand : C.stand, 0.5);
       for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * 0.62; if (params.has('lids')) crowd.lid = f / (FACES - 1); crowd.add(type, x, heightAt(x, +lz), +lz, Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
     }
-    crowd.end(); { const u = figure.userData.mesh.material.userData.uniforms.pace, go = Math.min(1, Math.abs(p.speed) / 9); u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
+    crowd.end(); { const U = figure.userData.mesh.material.userData.uniforms, u = U.pace, go = Math.min(1, Math.abs(p.speed) / 9); U.uSeat.value = p.mounted && !p.dead ? 1 : 0; u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
     marks.send(performance.now() / 1000);
     figure.userData.mesh.material.userData.uniforms.wear.value.set(marks.dirt[p.id], marks.bloodOn(p.id));
     drawFire(mode === 'play' ? Math.min(dt, 0.1) : 0);
@@ -804,13 +810,13 @@ export async function createStage() {
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
 
     command.draw();
-    if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((watch ? watch.x : p.x) + sy * 16, 0, (watch ? watch.z : p.z) + cy * 16);
-    world.update(camera, focus);
+    if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((testCam ? fx : watch ? watch.x : p.x) + sy * 16, 0, (testCam ? fz : watch ? watch.z : p.z) + cy * 16);
+    world.update(camera, focus, !!FREEZE);
     if (mode === 'play') { hud.radar.draw(battle, command.k > 0.5 ? command : { x: (watch || p).x, z: (watch || p).z, yaw }, command.on ? command.selected : null, dt || 0.016); hud.fov = fovNow; hud.update(battle, input, dt); if (!AUTO || params.has('tips')) tips.update(battle, dt, command.on); }
     hud.chief(mode === 'play' && !testCam ? battle.chief : null, camera, p, command.on);
     if (!params.has('norender')) { // test: run the battle at full speed without drawing it
       if (post) post.render(world.scene, camera, world.front, dt, mode !== 'play'); else renderer.render(world.scene, camera);
-      if (post && AUTO && frames + 1 === (FREEZE || 3) && params.get('settle') !== '0') for (let i = 0; i < 9; i++) post.render(world.scene, camera, world.front, 0, true); // test: let a still picture settle
+      if (post && AUTO && frames + 1 === (FREEZE || 3) && params.get('settle') !== '0') for (let i = 0; i < +(params.get('settle') || 9); i++) post.render(world.scene, camera, world.front, 0, true); // test: let a still picture settle
       figure.userData.keep();
     }
 
@@ -818,7 +824,7 @@ export async function createStage() {
     if (mode === 'play' && !AUTO) {
       slow = dt > 0.03 ? slow + dt : Math.max(0, slow - dt * 2);
       if (slow > 3) {
-        slow = 0; const least = post && post.level > 1 ? 0.75 : 1;
+        slow = 0; world.ease(); const least = post && post.level > 1 ? 0.75 : 1;
         if (post && post.level === 0) post.ease(); else if (pixelRatio > least) { pixelRatio = Math.max(least, pixelRatio - 0.25); resize(); } else post?.ease();
       }
     }
@@ -885,7 +891,7 @@ export async function createStage() {
     if (skip || until) for (let k = 0; k < 30; k++) for (const a of battle.agents) if (!a.gone) hands.step(a, 1 / 30); // (their hands as they would be by now)
     skipping = false;
     canvas.hidden = false; resize();
-    window.__game = { post, pad, command, hud, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
+    window.__game = { redraw: (cam, settle = 5) => { window.__cam = cam; frames = Math.max(0, FREEZE - 1); last = performance.now(); acc = 0; params.set('settle', settle); frame(); }, post, pad, command, hud, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
     if (AUTO && params.get('say')) { const [id, t = 0] = params.get('say').split(','); speak(id); talk.t = +t; } // test: say=front,3 has him three seconds into it
     if (AUTO) { mode = 'play'; overlay.hidden = true; hud.show(!params.has('nohud')); if (params.has('sound')) audio.unlock().then(() => audio.begin(battle)); }
     else { mode = 'ready'; showOverlay('start'); }

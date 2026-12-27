@@ -2,7 +2,9 @@
 // haze, grass and a distant tree line.
 import { WEATHER } from './weather.js';
 import { BOUNCE, SNOW, WET } from './bounce.js';
-import { ATMO, AUX, HDR, SUNGLOW, unfilmic } from '../render/chunks.js';
+import { ATMO, AUX, CLOUDS, HDR, SUNGLOW, unfilmic } from '../render/chunks.js';
+import { makeBlades } from './blades.js';
+import { COUNTRY, MOUNTAINS, lie, worked } from './country.js';
 import { makeRain, makeSnow } from './rain.js';
 import { loadTreeMaps, makeTrees } from './trees.js';
 import * as THREE from 'three';
@@ -123,11 +125,11 @@ function makeTerrain(tex) {
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true; NOISE.value = noise;
   const mat = new THREE.MeshStandardMaterial({ map: tex.terrain_grass_col, normalMap: tex.terrain_grass_nor, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
   mat.normalScale.set(0.9, 0.9);
-  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tRough: { value: tex.terrain_rough }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uStream: { value: new THREE.Vector4() }, uBends: { value: new THREE.Vector4() }, uPhase: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() }, uDitch: { value: 0 } };
+  const uniforms = { tDirt: { value: tex.terrain_dirt_col }, tDry: { value: tex.terrain_dry_col }, tDirtN: { value: tex.terrain_dirt_nor }, tDryN: { value: tex.terrain_dry_nor }, tRough: { value: tex.terrain_rough }, tMarks: { value: MARKS.texture }, tNoise: { value: noise }, uBias: { value: new THREE.Vector2() }, uStream: { value: new THREE.Vector4() }, uBends: { value: new THREE.Vector4() }, uPhase: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTown: { value: new THREE.Vector4() }, uDitch: { value: 0 }, uPlots: { value: new THREE.Vector4(1, 0, 0, 0) }, uSun: ATMO };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms); sh.uniforms.uSnow = SNOW; sh.uniforms.uWet = WET; sh.uniforms.uWind = WIND;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform float uDitch; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tDirt, tDry, tDirtN, tDryN, tNoise, tRough; uniform float uWet, uWind; uniform vec2 uBias, uPhase; uniform vec4 uStream, uBends; uniform vec3 uTint; uniform vec4 uTown; uniform float uDitch; uniform sampler2D tMarks; uniform float uSnow;\n' + DRIFT + COUNTRY)
       .replace('#include <map_fragment>', `
         vec2 tuv = vMapUv;
         float n1 = texture2D(tNoise, tuv * 0.021).r, n2 = texture2D(tNoise, tuv * 0.13 + 0.37).g, n3 = texture2D(tNoise, tuv * 0.009 + 0.11).b;
@@ -155,7 +157,28 @@ function makeTerrain(tex) {
         vec3 cDry = mix(texture2D(tDry, tuv * 0.8).rgb, texture2D(tDry, tuv * 0.17 + 0.6).rgb, 0.45);
         vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
         vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * mix(vec3(0.6, 0.52, 0.41), vec3(0.5, 0.37, 0.24), smoothstep(0.03, 0.3, mk.r)), wDirt);
-        ground *= mix(0.36, 0.52, texture2D(tNoise, tuv * 0.004 + 0.5).r) * uTint; ground *= 1.0 - 0.42 * bank;
+        // no two stretches of a meadow are the same green: rank and dark in one place, thin and yellow in the next
+        float rank = texture2D(tNoise, tuv * 0.055 + 0.15).b, broad = texture2D(tNoise, tuv * 0.004 + 0.5).r;
+        ground *= mix(vec3(0.66, 0.82, 0.62), vec3(1.34, 1.16, 0.92), smoothstep(0.3, 0.7, rank * 0.55 + broad * 0.45)) * (1.0 - wDirt * 0.25);
+        ground *= mix(vec3(1.0), vec3(1.42, 1.5, 1.2), smoothstep(14.0, 46.0, length(vViewPosition)) * (1.0 - wDirt)); // (from afar one sees the tips of the grass, not the earth between)
+        ground *= mix(0.36, 0.52, broad) * uTint; ground *= 1.0 - 0.42 * bank;
+        // past the battlefield the land is worked, and there are woods on the hills (see country.js)
+        vec2 afar = tuv * ${TILE.toFixed(1)}; float ro = length(afar), wild = 0.0, crop = 0.0;
+        if (ro > 130.0) {
+          float open = smoothstep(132.0, 160.0, ro), grain = texture2D(tNoise, tuv * 0.9).g;
+          if (uTown.y != 0.0) { float td = (afar.y - uTown.x) * uTown.y; open *= 1.0 - smoothstep(-80.0, -50.0, td) * (1.0 - smoothstep(uTown.w + 30.0, uTown.w + 50.0, td)) * (1.0 - smoothstep(uTown.z + 30.0, uTown.z + 50.0, abs(afar.x))); }
+          if (uStream.w > 0.0) open *= smoothstep(14.0, 26.0, abs(afar.y - uStream.x));
+          vec4 plot = plotAt(afar); float inside = smoothstep(1.2, 3.0, plot.z), rows = 0.5 + 0.5 * sin(plot.w * 3.4), near = 1.0 - smoothstep(150.0, 330.0, length(vViewPosition));
+          vec3 what = plot.x < 0.36 ? ground * mix(vec3(0.85, 1.0, 0.8), vec3(1.25, 1.12, 0.8), plot.y) : plot.x < 0.55 ? vec3(0.27, 0.205, 0.095) : plot.x < 0.7 ? vec3(0.33, 0.225, 0.065) : plot.x < 0.83 ? vec3(0.105, 0.07, 0.045) : vec3(0.075, 0.12, 0.032);
+          if (plot.x >= 0.36) what *= (0.72 + 0.5 * grain) * (0.86 + 0.28 * plot.y) * mix(1.0, 0.7 + 0.5 * rows, near * (plot.x < 0.55 ? 0.35 : 0.8));
+          crop = open * inside * (1.0 - wDirt * 0.5); ground = mix(ground, what, crop * 0.92); ground *= 1.0 - 0.4 * open * (1.0 - smoothstep(0.0, 2.4, plot.z)) * step(0.01, uPlots.z);
+          // the woods: crowns from above, each lit on the side the sun is
+          float w1 = texture2D(tNoise, tuv * 0.0125 + 0.27).g * 0.6 + texture2D(tNoise, tuv * 0.05).r * 0.4; wild = smoothstep(0.5, 0.56, w1 + smoothstep(230.0, 420.0, ro) * 0.13 - 0.02) * smoothstep(205.0, 245.0, ro);
+          if (wild > 0.0) {
+            vec2 cu = tuv * 0.22; float c0 = texture2D(tNoise, cu).r * 0.7 + texture2D(tNoise, cu * 2.7).g * 0.3, c1 = texture2D(tNoise, cu + uSun[0].xz * 0.006).r * 0.7 + texture2D(tNoise, cu * 2.7 + uSun[0].xz * 0.012).g * 0.3;
+            ground = mix(ground, mix(vec3(0.034, 0.056, 0.02), vec3(0.075, 0.085, 0.026), texture2D(tNoise, tuv * 0.11).b) * clamp(0.9 + (c0 - c1) * 5.5 + (c0 - 0.5) * 1.2, 0.25, 2.2), wild);
+          }
+        }
         // snow lies in drifts, thin at their edges, is trodden to slush where men and horses have been and swept off the roads
         float fine = texture2D(tNoise, tuv * 0.7 + 0.4).g;
         float lying = drifted(uSnow, n1, n2, fine);
@@ -192,6 +215,7 @@ function makeTerrain(tex) {
     P.needsUpdate = U.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
     uniforms.uBias.value.set(F.dry, F.dirt); uniforms.uTint.value.fromArray(F.tint);
     const S = F.stream; if (S) { uniforms.uStream.value.set(S.z, S.half, S.level, 1); uniforms.uBends.value.set(S.bends[0][0], S.bends[0][1], S.bends[1][0], S.bends[1][1]); uniforms.uPhase.value.set(S.bends[0][2], S.bends[1][2]); } else uniforms.uStream.value.set(0, 0, 0, 0);
+    uniforms.uPlots.value.set(Math.cos(lie()), Math.sin(lie()), worked(), F.ox % 97);
     const t = F.town; if (t) { uniforms.uTown.value.set(t.front, t.side, t.half, t.depth); uniforms.uDitch.value = t.ditch ? 1 : 0; } else uniforms.uTown.value.set(0, 0, 0, 0);
   };
   return mesh;
@@ -199,18 +223,20 @@ function makeTerrain(tex) {
 
 function makeSky(tex) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, uAtmo: ATMO, gain: { value: new THREE.Vector3(1, 1, 1) }, grey: { value: 0 }, veil: { value: 0 } },
+    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, uAtmo: ATMO, gain: { value: new THREE.Vector3(1, 1, 1) }, grey: { value: 0 }, veil: { value: 0 }, uTurn: { value: 0 }, uRange: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: `${AUX}#include <display_pars_fragment>
       ${SUNGLOW}
-      uniform sampler2D map; uniform vec3 haze, gain; uniform vec4 uAtmo[2]; uniform float grey, veil; varying vec3 vDir;
+      uniform sampler2D map; uniform vec3 haze, gain; uniform vec4 uAtmo[3]; uniform float uTurn; uniform float grey, veil; varying vec3 vDir;
+      ${CLOUDS}${MOUNTAINS}
       void main(){
         vec3 d = normalize(vDir);
-        float u = atan(d.z, d.x) / 6.2831853 + 0.5;
+        float u = fract(atan(d.z, d.x) / 6.2831853 + 0.5 + uTurn);
         float turned = fract(u + 0.5) - 0.5; if (fwidth(turned) < fwidth(u) - 1e-5) u = turned; // where the picture's two ends meet, or a line shows there
         float v = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963;
         vec3 c = texture2D(map, vec2(u, clamp(v, 0.004, 0.999))).rgb;
         c = mix(c, vec3(mix(dot(c, vec3(0.3, 0.55, 0.15)), 0.42, 0.55)), grey) * gain;
+        if (d.y < 0.24 && d.y > -0.05 && veil < 0.55) { vec4 m = mountains(d, haze, uAtmo[0].xyz); c = c * (1.0 - m.a) + m.rgb * mix(vec3(1.0), gain, 0.7); }
         float lost = max(smoothstep(0.1 + veil * 0.5, -0.02, d.y) * mix(0.9, 1.0, veil), veil * veil * 0.8);
         gl_FragColor = vec4(mix(c, haze, lost), 1.0);
         #include <display_fragment>
@@ -225,6 +251,15 @@ function makeSky(tex) {
 }
 
 /** Direction to the brightest part of an equirect HDR (three.js equirect convention). */
+/**
+ * Takes the sun's own disc out of the picture that lights the field from all round. It gives two and a half times the light of all the rest of
+ * the sky, and light from a picture throws no shadow: with it, whatever stood in shade was sunlit all the same. The sun is a light of its own here.
+ */
+function unsun(hdr) {
+  const { data } = hdr.image, MOST = 5;
+  for (let i = 0; i < data.length; i += 4) { const l = data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07; if (l > MOST) { const k = MOST / l; data[i] *= k; data[i + 1] *= k; data[i + 2] *= k; } }
+}
+
 function sunDirection(hdr) {
   const { data, width, height } = hdr.image;
   let best = -1, bx = 0, by = 0;
@@ -239,7 +274,7 @@ function sunDirection(hdr) {
 }
 
 /** Seconds, for whatever moves in the wind. */
-const WIND = { value: 0 }, NOISE = { value: null };
+const WIND = { value: 0 }, NOISE = { value: null }, BLADES = { value: 0 }; // (whether there are blades of grass about the camera, see blades.js)
 /** Where drifts of snow lie, from the three noises a place has (0.5 on the whole). */
 const DRIFT = 'float drifted(float snow, float n1, float n2, float fine) { float d = n1 * 0.42 + n2 * 0.36 + fine * 0.22, at = mix(0.68, 0.27, snow); return snow <= 0.0 ? 0.0 : smoothstep(at - 0.05, at + 0.07, d); }';
 
@@ -279,14 +314,15 @@ function makeGrass(count, radius) {
   }
   const geo = mergeGeometries(quads);
   const N = geo.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); // lit like the ground it stands on
-  const mat = new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.5 });
+  const mat = new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.6 }); mat.defines = { ...mat.defines, LEAFY: '0.9' };
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = WIND; sh.uniforms.tMarks = { value: MARKS.texture }; sh.uniforms.uSnow = SNOW; sh.uniforms.tNoise = NOISE;
+    sh.uniforms.uWind = WIND; sh.uniforms.uBlades = BLADES; sh.uniforms.tMarks = { value: MARKS.texture }; sh.uniforms.uSnow = SNOW; sh.uniforms.tNoise = NOISE;
     // fade tufts into the ground texture with distance instead of popping
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind, uSnow; uniform sampler2D tMarks, tNoise; varying float vSteep, vTop, vCold;\n' + DRIFT).replace('#include <project_vertex>', `
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind, uSnow, uBlades; uniform sampler2D tMarks, tNoise; varying float vSteep, vTop, vCold;\n' + DRIFT).replace('#include <project_vertex>', `
       vec4 wp = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       float gd = distance(wp.xyz, cameraPosition);
       transformed.y *= 1.0 - smoothstep(55.0, 95.0, gd);
+      if (uBlades > 0.0) { float grown = mix(1.0, smoothstep(13.0, 34.0, gd), 1.0 - smoothstep(8.0, 15.0, cameraPosition.y - wp.y)); transformed.y *= grown; transformed *= step(0.02, grown); } // (nearer, there are blades)
       vTop = uv.y; vCold = 0.0;
       if (uSnow > 0.0) { // under a drift the grass is gone
         vec2 su = wp.xz / ${TILE.toFixed(1)};
@@ -305,7 +341,7 @@ function makeGrass(count, radius) {
       transformed.x += dot(splay, normalize(instanceMatrix[0].xz)); transformed.z += dot(splay, normalize(instanceMatrix[2].xz));
       #include <project_vertex>`);
     // Blades are lit as if they were the ground (straight up), whichever way a card faces.
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep, vTop, vCold; uniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), max(vCold * 0.85, uSnow * 0.45));\ndiffuseColor.rgb *= mix(0.88, 1.08, smoothstep(0.0, 0.55, vTop + vSteep * 0.4));' /* little light gets down to the roots */)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSteep, vTop, vCold; uniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.87)) * 1.03, vSteep);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), max(vCold * 0.85, uSnow * 0.45));\ndiffuseColor.rgb *= mix(0.95, 1.32, smoothstep(0.0, 0.55, vTop + vSteep * 0.4));' /* little light gets down to the roots */)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);')
       .replace('#include <fog_fragment>', 'auxOut.z = -auxOut.z;\n#include <fog_fragment>'); // (less than nothing: takes no part in the short shadows, see render/post.js)
   };
@@ -363,6 +399,7 @@ const LOWTREES = (grass) => (grass < 50000 ? 320 : 460);
 export async function createWorld(renderer, { assets = ASSETS, grass = 70000, shadowSize = 2048 } = {}) {
   const [tex, treeMaps, hdr] = await Promise.all([loadTextures(assets), loadTreeMaps(), load(new RGBELoader().setDataType(THREE.FloatType), assets.skyHdr), loadTownTextures(assets)]);
   const scene = new THREE.Scene();
+  const noonAt = sunDirection(hdr); unsun(hdr);
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromEquirectangular(hdr).texture;
@@ -373,7 +410,10 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   const sky = makeSky(tex); scene.add(sky);
   const terrain = makeTerrain(tex); scene.add(terrain);
   const grassMesh = makeGrass(grass, 110); scene.add(grassMesh);
-  const trees = makeTrees(treeMaps, LOWTREES(grass), { F, heightAt, rng: mulberry, wind: WIND }); scene.add(trees);
+  const blades = grass > 40000 ? makeBlades({ wind: WIND, noise: NOISE, marks: MARKS, drift: DRIFT, heightAt, coverAt, F, tile: TILE }) : null; if (blades) { scene.add(blades); BLADES.value = 1; }
+  // (the same sums as the ground's shader does for the woods on the hills)
+  const wooded = (x, z) => { const u = x / TILE, v = z / TILE, r = Math.hypot(x, z); return sstep(0.5, 0.56, noiseAt(u * 0.0125 + 0.27, v * 0.0125 + 0.27, 1) * 0.6 + noiseAt(u * 0.05, v * 0.05, 0) * 0.4 + sstep(230, 420, r) * 0.13 - 0.02) * sstep(205, 245, r); };
+  const trees = makeTrees(treeMaps, LOWTREES(grass), { F, heightAt, rng: mulberry, wind: WIND, country: blades ? 1100 : 0, wooded }); scene.add(trees);
   const water = makeWater(WIND, NOISE, heightAt); scene.add(water);
   let town = null;
   /**
@@ -392,17 +432,21 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
       F.town = { ...TOWN, side: defender, front, level, walled: settlement.walls > 0, ditch: rampart?.ditch ? { short: rampart.gaps[1].x } : null };
     }
     setRows(F.town?.ditch ? DITCH_ROWS.map((d) => F.town.front + F.town.side * d).sort((a, b) => a - b) : null);
+    // Where the sun stands: to one side and a little ahead of whoever comes up the field, so that men are lit across, with shadows to stand on. A wall
+    // is lit along its face, which shows its stones, by whichever way it faces.
+    { const r = rnd(), side = rnd() < 0.5 ? -1 : 1; F.sunAt = side * (settlement ? (defender > 0 ? 1.75 + 0.35 * r : 1.05 + 0.35 * r) : 0.95 + 0.5 * r); }
     SNOW.value = WEATHER[weather]?.snow ? Math.max(0.6, snow) : snow; F.snow = SNOW.value;
     setWeather(weather);
-    terrain.rebuild(); water.rebuild(); grassMesh.rebuild(); trees.rebuild();
+    terrain.rebuild(); water.rebuild(); grassMesh.rebuild(); blades?.rebuild(); trees.rebuild(); sky.material.uniforms.uRange.value = F.ox * 0.31 + seed % 50;
     if (town) { scene.remove(town); town.dispose(); town = null; }
     if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, camp: settlement.camp, seed, heightAt, rampart }); scene.add(town);
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
-      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; weathered(m); } });
+      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; weathered(m); } }); turnTown();
     }
     return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses, fires: town.fires };
   }
-  const sunDir = sunDirection(hdr);
+  const turnTown = () => town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) m.envMapRotation.copy(scene.environmentRotation); });
+  const sunDir = noonAt;
   if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows a readable length
   const noon = sunDir.clone();
   hdr.dispose();
@@ -413,6 +457,13 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 260 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
+  // The same sun once more, giving no light, for the shadows of all that is farther off (see render/chunks.js). They are coarse, and drawn every other frame.
+  const FAR = 128, far = shadowSize > 1024 ? new THREE.DirectionalLight(0x000000, 1) : null;
+  if (far) {
+    far.castShadow = true; far.shadow.mapSize.set(2048, 2048); Object.assign(far.shadow.camera, { left: -FAR, right: FAR, top: FAR, bottom: -FAR, near: 1, far: 460 });
+    far.shadow.bias = -0.00022; far.shadow.normalBias = 0.12; far.shadow.radius = 0.7; far.shadow.autoUpdate = false; scene.add(far, far.target);
+  }
+  let beat = 0;
 
   const texel = (R * 2) / shadowSize;
   const tint = new THREE.Color(), right = new THREE.Vector3(), upv = new THREE.Vector3();
@@ -423,13 +474,14 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   function setWeather(kind) {
     const w = WEATHER[kind] || WEATHER.fair, u = sky.material.uniforms;
     F.weather = WEATHER[kind] ? kind : 'fair';
-    sunDir.copy(noon);
-    if (w.low !== undefined) { const h = Math.hypot(noon.x, noon.z) || 1, k = Math.sqrt(1 - w.low * w.low) / h; sunDir.set(noon.x * k, w.low, noon.z * k); }
+    const low = w.low ?? noon.y, flat = Math.sqrt(1 - low * low), turn = F.sunAt - Math.atan2(noon.x, noon.z); // (the sky and all its light are turned with it)
+    sunDir.set(Math.sin(F.sunAt) * flat, low, Math.cos(F.sunAt) * flat); u.uTurn.value = turn / (Math.PI * 2); scene.environmentRotation.set(0, turn, 0);
+    if (town) turnTown();
     right.set(0, 1, 0).cross(sunDir).normalize(); upv.copy(sunDir).cross(right).normalize();
     sun.intensity = w.sun; sun.color.set(w.sunCol);
     scene.environmentIntensity = w.sky; BOUNCE.value = w.bounce * (1 + 0.35 * SNOW.value);
     scene.fog.color.set(w.haze); if (HDR) unfilmic(scene.fog.color); scene.fog.density = F.fog * w.fog; WET.value = w.rain;
-    const glow = HDR ? w.glow || 0.05 : 0, A = ATMO.value; tint.set(w.sunCol); A.set([sunDir.x, sunDir.y, sunDir.z, w.low_lying || 0.012, tint.r * glow, tint.g * glow, tint.b * glow, w.grey]);
+    const glow = HDR ? w.glow || 0.05 : 0, A = ATMO.value; tint.set(w.sunCol); A.set([sunDir.x, sunDir.y, sunDir.z, w.low_lying || 0.012, tint.r * glow, tint.g * glow, tint.b * glow, w.grey, w.clouds || 0, 0, 0, far ? 1 : 0]);
     u.haze.value.set(w.haze); u.gain.value.set(...w.tint); u.grey.value = w.grey; u.veil.value = w.veil;
     rain.visible = w.rain > 0; flakes.visible = !!w.snow;
     // wet earth and grass are darker
@@ -437,9 +489,9 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   }
   const tmp = new THREE.Vector3();
   /** Keeps the shadowed area centred ahead of the camera, snapped to shadow texels so edges do not shimmer. */
-  function update(camera, focus) {
+  function update(camera, focus, still = false) {
     WIND.value = (performance.now() / 1000) % 3600;
-    if (town) town.tick();
+    if (town) town.tick(); blades?.follow(camera);
     sky.position.copy(camera.position); if (rain.visible) rain.follow(camera); if (flakes.visible) flakes.follow(camera);
     tmp.copy(focus);
     const a = Math.round(tmp.dot(right) / texel) * texel, b = Math.round(tmp.dot(upv) / texel) * texel, c = tmp.dot(sunDir);
@@ -447,9 +499,20 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     sun.target.position.copy(tmp);
     sun.position.copy(tmp).addScaledVector(sunDir, 120);
     sun.target.updateMatrixWorld();
+    if (far && (beat++ % (eased > 1 ? 5 : 2) === 0 || still)) {
+      const wide = (FAR * 2) / 2048, p = Math.round(focus.dot(right) / wide) * wide, q = Math.round(focus.dot(upv) / wide) * wide;
+      far.target.position.set(0, 0, 0).addScaledVector(right, p).addScaledVector(upv, q).addScaledVector(sunDir, c);
+      far.position.copy(far.target.position).addScaledVector(sunDir, 230); far.target.updateMatrixWorld(); far.shadow.needsUpdate = true;
+    }
+    const A = ATMO.value; A[9] = WIND.value * 6.5; A[10] = WIND.value * 4.1 + F.ox;
   }
+  /** For a machine that cannot keep up: thinner grass about the camera, then none but the old cards, and the far shadows drawn less often. */
+  let eased = 0;
+  const ease = () => { eased++; if (blades) { for (const m of blades.children) m.geometry.instanceCount = Math.round((m.userData.all ??= m.geometry.instanceCount) * [1, 0.6, 0.35, 0][Math.min(3, eased)]); if (eased > 2) BLADES.value = 0; } };
+  /** Leaves nothing behind that would darken another scene. */
+  const calm = () => ATMO.value.fill(0, 8);
   setField();
   /** The water on the field, as the rules want to know it. */
   const waterHere = () => (F.stream ? { depth: (x, z) => waterOver(x, z, heightAt(x, z)), level: F.stream.level, at: F.stream } : null);
-  return { scene, front, waterHere, sun, sunDir, terrain, sky, grass: grassMesh, update, heightAt, coverAt, haze: HAZE, setField, field: F };
+  return { scene, front, calm, ease, waterHere, sun, sunDir, terrain, sky, grass: grassMesh, blades, update, heightAt, coverAt, haze: HAZE, setField, field: F };
 }

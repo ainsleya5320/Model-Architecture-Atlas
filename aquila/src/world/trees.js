@@ -1,6 +1,7 @@
 // Trees and scrub around the field. Each is a card turned to the camera, showing the photograph (of eight taken
 // round the real model, see tools/build-trees.mjs) nearest the side it is seen from, and lit by the field's own sun.
-import { fromStream } from './shape.js';
+import { fromStream, sstep } from './shape.js';
+import { PLOT, fromPlot, outside, plotHash, worked } from './country.js';
 import * as THREE from 'three';
 import { ASSETS } from '../assets.js';
 import { BOUNCE, SNOW } from './bounce.js';
@@ -17,8 +18,9 @@ export async function loadTreeMaps() {
   return { col, nor };
 }
 
-function material(maps, wind) {
-  const mat = new THREE.MeshStandardMaterial({ map: maps.col, normalMap: maps.nor, roughness: 0.9, metalness: 0, envMapIntensity: 0.75, alphaTest: 0.42, side: THREE.DoubleSide });
+/** shadow: for the picture the sun takes of them, in which each card faces the sun. */
+function material(maps, wind, shadow = false) {
+  const mat = shadow ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: maps.col, alphaTest: 0.42, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: maps.col, normalMap: maps.nor, roughness: 0.9, metalness: 0, envMapIntensity: 0.75, alphaTest: 0.42, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = wind; sh.uniforms.uBounce = BOUNCE; sh.uniforms.uSnow = SNOW;
     sh.vertexShader = sh.vertexShader
@@ -29,7 +31,7 @@ function material(maps, wind) {
         vec3 to = cameraPosition - iTree.xyz; to.y = 0.0; to = normalize(to + vec3(1e-4, 0.0, 0.0));
         vec3 rt = vec3(to.z, 0.0, -to.x);
         float size = instanceMatrix[0][0];
-        vec3 wpos = iTree.xyz + rt * position.x * size + vec3(0.0, position.y * size, 0.0);
+        vec3 wpos = iTree.xyz + rt * position.x * size + vec3(0.0, position.y * size, 0.0)${shadow ? ' - to * size * 0.12' : ''};
         // the crown leans and comes back in the wind, each tree in its own time, the foot staying put
         float gust = uWind * 1.15 + iTree.x * 0.11 + iTree.z * 0.07;
         wpos.xz += vec2(0.8, 0.6) * (sin(gust) + 0.4 * sin(gust * 2.7 + 1.3) + 0.5) * 0.011 * size * position.y * position.y;
@@ -39,6 +41,7 @@ function material(maps, wind) {
         vec4 mvPosition = viewMatrix * vec4(wpos, 1.0);
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(wpos, 1.0);');
+    if (shadow) sh.vertexShader = sh.vertexShader.replace('#include <worldpos_vertex>', ''); // (its position is all that is wanted)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vPick; varying vec2 vCard; varying vec3 vRight, vToCam; uniform float uWind, uBounce, uSnow;
@@ -73,12 +76,12 @@ function shade() {
  * count: how many trees at most; F: the field's settings (see world.js); rng(seed) gives a random function.
  * The group's rebuild() plants them afresh for the field in use.
  */
-export function makeTrees(maps, count, { F, heightAt, rng, wind }) {
-  const bushes = Math.round(count * 0.75), total = count + bushes;
+export function makeTrees(maps, count, { F, heightAt, rng, wind, country = 0, wooded = () => 0 }) {
+  const bushes = Math.round(count * 0.75), total = count + bushes + country;
   const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const where = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), kind = new THREE.InstancedBufferAttribute(new Float32Array(total), 1);
   card.setAttribute('iTree', where); card.setAttribute('iKind', kind);
-  const mesh = new THREE.InstancedMesh(card, material(maps, wind), total); mesh.frustumCulled = false;
+  const mesh = new THREE.InstancedMesh(card, material(maps, wind), total); mesh.frustumCulled = false; if (country) { mesh.castShadow = true; mesh.customDepthMaterial = material(maps, wind, true); }
   const patch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade(), total); patch.frustumCulled = false; patch.renderOrder = 1;
   const group = new THREE.Group(); group.add(patch, mesh);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), n3 = new THREE.Vector3(), col = new THREE.Color();
@@ -116,6 +119,18 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind }) {
       if (rnd() < 0.62) { const cp = copses[Math.floor(rnd() * copses.length)], a = rnd() * 6.28, r = cp[2] * (0.7 + rnd() * 0.5); x = cp[0] + Math.cos(a) * r; z = cp[1] + Math.sin(a) * r; }
       else { const a = rnd() * 6.28, r = 58 + rnd() * 150; x = Math.cos(a) * r; z = Math.sin(a) * r + 12; }
       if (clear(x, z) && !inTown(x, z, 3)) plant(x, z, SCRUB, T.lo + rnd() * rnd() * (T.hi - T.lo));
+    }
+    // the country beyond: hedges along the plots, with a tree in them here and there, and the near edges of the woods on the hills (see country.js)
+    if (country && worked()) for (let row = -6; row <= 6; row++) for (let k = 0; k < 230 && n < total; k++) {
+      const along = k % 2 === 0, u = (k / 230 - 0.5) * 700 + (rnd() - 0.5) * 3; let p;
+      if (along) { if (plotHash(row + 3, Math.floor(u / 60) + 11) > 0.62) continue; p = [u, row * PLOT.deep + (rnd() - 0.5) * 1.6]; }
+      else { const side = Math.floor(u / PLOT.wide), up = rnd(); if (plotHash(side + 19, row + 5) > 0.5) continue; p = [side * PLOT.wide - plotHash(row + 7, 3) * PLOT.wide + (rnd() - 0.5) * 1.6, (row + up) * PLOT.deep]; }
+      const [x, z] = fromPlot(...p), r = Math.hypot(x, z); if (r > 330 || rnd() > outside(x, z) * (1.15 - r / 420) * (0.35 + worked() * 0.65)) continue;
+      const tall = rnd() < 0.13, kk = tall ? Math.floor(rnd() * SCRUB) : SCRUB, K = SHEET.trees[kk]; plant(x, z, kk, tall ? K.lo + rnd() * (K.hi - K.lo) * 0.8 : K.lo + (0.35 + rnd() * 0.65) * (K.hi - K.lo) * 1.15);
+    }
+    for (let tries = 0; country && tries < country * 5 && n < total; tries++) {
+      const a = rnd() * 6.28, r = 205 + Math.sqrt(rnd()) * 200, x = Math.cos(a) * r, z = Math.sin(a) * r; if (wooded(x, z) < 0.35 || !clear(x, z)) continue;
+      const k = rnd() < 0.7 ? 0 : 1 + Math.floor(rnd() * (SCRUB - 1)), K = SHEET.trees[k]; plant(x, z, k, K.lo + rnd() * (K.hi - K.lo));
     }
     mesh.count = patch.count = n;
     for (const a of [where, kind, mesh.instanceMatrix, mesh.instanceColor, patch.instanceMatrix]) a.needsUpdate = true;

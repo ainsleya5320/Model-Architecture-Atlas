@@ -21,17 +21,19 @@ export async function loadSoldierMaps(urls = ASSETS) {
  */
 export const LOOSE_CLOTH = `
   float looseOf(float h) { return max(0.0, fract(h + 0.02) - 0.02) / 0.45; }
-  vec3 looseTo(float w, vec3 fwd, vec3 wind, float pace, float own) {
+  float capeOf(float h) { return step(9.5, h); }
+  vec3 looseTo(float w, vec3 fwd, vec3 wind, float pace, float own, float cape) {
     float T = wind.z, side = sin(T * 5.2 + own - w * 5.0) + 0.45 * sin(T * 7.3 + own * 2.7 - w * 9.0), beat = sin(T * 10.4 - w * 5.0 + own * 1.7);
     float gust = 0.55 + 0.45 * sin(T * 0.83 + own * 0.35);
     vec3 d = -fwd * pace * (0.72 + 0.22 * beat) + vec3(wind.x, 0.0, wind.y) * gust * (1.0 - 0.7 * pace) + vec3(fwd.z, 0.0, -fwd.x) * side * (0.1 + 0.2 * pace);
+    if (cape > 0.5) { float back = dot(d, -fwd); d += fwd * max(0.0, -back) * 0.85; d *= w * (0.3 + 0.42 * pace); d.y += dot(d, d) * (0.9 + 0.5 * pace) + w * 0.09 * pace * (beat + 0.5); return d; } // (never blown forward through his back)
     d *= w * 0.25; d.y += dot(d, d) * 1.6 + w * w * 0.05 * pace * (beat + 0.6); return d;
   }`;
 /** Shrinks away the gear a man is not using: `stow` is 1 with his sword sheathed (or his spear gone), 2 with his shield slung, 3 with both; 4 more with a spearman's sword drawn. 10: he has thrown it all down; 20: nothing but what he threw down. */
 const OTHERS = (stow) => `(${stow} > 15.0 ? step(0.5, held) * step(held, 2.5) : ${stow} > 8.0 ? step(held, 0.5) : held < 0.5 ? 1.0 : held < 1.5 ? step(mod(${stow}, 2.0), 0.5) : held < 2.5 ? step(mod(${stow}, 4.0), 1.5) : held < 3.5 ? step(0.5, mod(${stow}, 2.0)) : held < 4.5 ? step(1.5, mod(${stow}, 4.0)) : held < 5.5 ? step(3.5, ${stow}) : step(${stow}, 3.5))`;
 // (32 and over: the player has his cavalry spear in his hand; what is left after taking 32 away says how he carries the rest)
 // (and 64: his bow)
-export const STOWED = (stow) => `(held > 8.5 ? step(${stow}, 63.5) : held > 7.5 ? step(63.5, ${stow}) : held > 6.5 ? step(31.5, mod(${stow}, 64.0)) : ${OTHERS(`mod(${stow}, 32.0)`)})`;
+export const STOWED = (stow) => `(held > 9.5 ? (${stow} == 20.0 ? 0.0 : 1.0) : held > 8.5 ? step(${stow}, 63.5) : held > 7.5 ? step(63.5, ${stow}) : held > 6.5 ? step(31.5, mod(${stow}, 64.0)) : ${OTHERS(`mod(${stow}, 32.0)`)})`;
 
 // smooth random blotches in space, 0..1
 const SOIL = `
@@ -40,6 +42,42 @@ const SOIL = `
     vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(soilAt(i), soilAt(i + vec3(1, 0, 0)), f.x), mix(soilAt(i + vec3(0, 1, 0)), soilAt(i + vec3(1, 1, 0)), f.x), f.y),
       mix(mix(soilAt(i + vec3(0, 0, 1)), soilAt(i + vec3(1, 0, 1)), f.x), mix(soilAt(i + vec3(0, 1, 1)), soilAt(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }`;
+
+// What campaigning has done to a man and his kit, no two alike (vOwn is a number of his own): his skin is browned by the sun, his tunic faded, with a
+// border or a check woven into it; the paint of his shield is chipped and scored, his bronze tarnished. `dull` is how far his metal has lost its shine.
+const LIVED_IN = `
+  { vec2 tl = floor(vMapUv * 4.0), lo = fract(vMapUv * 4.0); bool mine = vSkin.z < 0.5 && vFace.z < 0.5; float seen = length(vViewPosition), o2 = fract(vOwn * 7.31), o3 = fract(vOwn * 23.7), close = smoothstep(30.0, 12.0, seen);
+    float broad = soil(vRest * 3.1 + vOwn * 40.0), mid = soil(vRest * 11.0 + vOwn * 30.0), lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+    if (!mine && vSkin.z > 0.5) { // hair on his chest, belly and forearms; and some of the bare-chested ones go into battle painted
+      float arm = smoothstep(0.42, 0.5, abs(vRest.x)) * smoothstep(0.72, 0.66, abs(vRest.x)), breast = step(0.02, vRest.z) * smoothstep(0.13, 0.05, abs(vRest.x)) * smoothstep(1.02, 1.12, vRest.y) * smoothstep(1.43, 1.36, vRest.y) * smoothstep(0.02, 0.16, 0.03 + max(0.0, vRest.y - 1.17) * 0.9 + 0.09 * smoothstep(0.03, 0.01, abs(vRest.x)));
+      float strand = soil(vec3(vRest.x * 260.0, vRest.y * 90.0, vRest.z * 260.0)); diffuseColor.rgb *= 1.0 - (0.5 * breast * smoothstep(0.25, 0.7, o3) + 0.2 * arm) * smoothstep(0.3, 0.75, strand * 0.75 + mid * 0.35) * uWorn;
+      if (o2 > 0.6 && uWorn > 0.5 && vTint.b > 0.2) { vec2 q = vec2(atan(vRest.x, vRest.z) * 0.13, vRest.y) * 15.0; q += 0.8 * vec2(sin(q.y * 1.7 + vOwn * 20.0), cos(q.x * 1.9 + vOwn * 9.0)); float coil = abs(sin(length(fract(q * 0.5) - 0.5) * 22.0 + atan(fract(q.y * 0.5) - 0.5, fract(q.x * 0.5) - 0.5))), on = step(vRest.y, 1.44) * step(1.02, vRest.y) + step(0.24, abs(vRest.x)) * step(abs(vRest.x), 0.44);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.09, 0.17), smoothstep(0.55, 0.75, coil) * min(1.0, on) * smoothstep(0.35, 0.6, soil(vRest * 5.0 + vOwn * 70.0)) * 0.72); }
+    }
+    if (!mine) diffuseColor.rgb *= mix(mix(vec3(0.9, 0.8, 0.73), vec3(0.6, 0.47, 0.385), o2 * uWorn), vec3(0.92, 0.7, 0.62), smoothstep(0.55, 0.85, mid) * 0.35) * (0.88 + 0.2 * broad);
+    else if (tl.x > 2.5 && tl.y > 2.5) { // cloth
+      bool red = vTint.r > 2.3 * vTint.g; vec3 c = mix(diffuseColor.rgb, vec3(lum) * vec3(1.08, 1.0, 0.86), (0.12 + 0.3 * o2) * uWorn) * mix(1.0, (0.62 + 0.62 * broad) * (0.9 + 0.24 * o3), uWorn);
+      float ring = atan(vRest.x, vRest.z), body = step(abs(vRest.x), 0.24);
+      if (!red && o3 > 0.42 && uWorn > 0.5) { // a check, or stripes
+        vec2 q = vec2(ring * (o2 > 0.5 ? 3.4 : 2.2), vRest.y * (o2 > 0.5 ? 13.0 : 8.0)), w = fwidth(q) + 0.02, d = abs(fract(q) - 0.5); vec2 b = smoothstep(0.15 + w, 0.15 - w, d) * body * (1.0 - smoothstep(0.25, 0.6, w));
+        if (o3 > 0.8) b.x = 0.0; else if (o3 > 0.68) b.y = 0.0; c *= 1.0 - 0.42 * b.x; c = mix(c, c * 0.55 + vec3(lum) * vec3(0.75, 0.62, 0.36) * 0.5, b.y * 0.75);
+      }
+      if (vWear.z > 0.5) { body = 0.0; c = mix(diffuseColor.rgb, vec3(lum) * vec3(1.08, 1.0, 0.86), 0.25 * o3 * uWorn) * (0.7 + 0.5 * broad) * mix(1.0, 0.8 + 0.35 * o2, uWorn); }
+      float hem = vRest.y < 0.78 ? abs(vRest.y - 0.694) : abs(vRest.y - 0.826), cuff = abs(abs(vRest.x) - 0.326) + vWear.z, fw = fwidth(vRest.y) + 0.002;
+      float edge = max(smoothstep(0.013 + fw, 0.013 - fw, hem) * body, smoothstep(0.008 + fw, 0.008 - fw, cuff)); if (vOwn > 0.4) c = mix(c, o2 < 0.4 ? vec3(0.42, 0.34, 0.2) : o2 < 0.7 ? vec3(0.07, 0.05, 0.05) : vec3(0.36, 0.25, 0.07), edge * 0.8 * uWorn);
+      diffuseColor.rgb = c * (1.0 - 0.3 * uWorn * smoothstep(1.36, 1.44, vRest.y) * (0.5 + mid)); // sweat at the neck
+    } else if (tl.y < 0.5 && tl.x > 1.5) { // painted shields
+      vec3 c = mix(diffuseColor.rgb, vec3(lum) * vec3(1.15, 1.0, 0.82), (0.1 + 0.32 * o2) * uWorn) * mix(1.0, 0.66 + 0.42 * o3, uWorn) * (0.84 + 0.34 * broad);
+      vec2 s1 = vec2(lo.x * 0.8 + lo.y * 0.6, lo.y * 0.8 - lo.x * 0.6), s2 = vec2(lo.x * 0.9 - lo.y * 0.44, lo.y * 0.9 + lo.x * 0.44); float rim = min(min(lo.x, 1.0 - lo.x), min(lo.y, 1.0 - lo.y));
+      float cut = max(smoothstep(0.8, 0.88, soil(vec3(s1 * vec2(4.0, 90.0), vOwn * 90.0))), smoothstep(0.82, 0.9, soil(vec3(s2 * vec2(70.0, 3.0), vOwn * 50.0 + 9.0)))) * close;
+      float chip = smoothstep(0.7, 0.76, soil(vec3(lo * 13.0, vOwn * 60.0)) * 0.55 + soil(vec3(lo * 41.0, vOwn * 30.0)) * 0.35 + 0.22 * smoothstep(0.09, 0.0, rim) + 0.08 * o2);
+      c = mix(c, vec3(0.26, 0.18, 0.11) * (0.6 + 0.7 * mid), max(chip * 0.85, cut * 0.7) * uWorn); diffuseColor.rgb = c * (1.0 - 0.35 * uWorn * smoothstep(0.35, 0.0, lo.y) * (0.4 + mid));
+    } else if (tl.x > 2.5 && tl.y == 1.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * vec3(1.12, 1.0, 0.84), 0.45 * uWorn) * mix(1.0, 0.6 + 0.4 * o2, uWorn) * (0.85 + 0.3 * broad); // bare boards
+    else if ((tl.x < 0.5 && tl.y == 1.0) || (tl.x > 1.5 && tl.y == 2.0)) { // bronze and steel
+      float worn = mid * 0.6 + soil(vRest * 31.0 + vOwn * 9.0) * 0.4, off = smoothstep(0.62, 0.34, worn) * uWorn; dull = off * 0.3 + 0.12 * o2 * uWorn;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), tl.x < 0.5 ? 0.3 * uWorn : 0.0) * mix(1.0, 0.45, off) * mix(1.0, 0.78, uWorn * (tl.x < 0.5 ? 1.0 : 0.3 * o3)) * mix(vec3(1.0), vec3(1.15, 0.88, 0.66), off * (tl.x < 0.5 ? 0.0 : 0.5 * o3));
+    }
   }`;
 
 // A horse's hide, worked out from the place on the animal. Its legs, muzzle and ears take the colour of its mane, as a
@@ -86,7 +124,7 @@ export const lidded = (face, lid) => face + 0.9 * Math.max(0, Math.min(1, lid));
  * (single figure) or rides in the fourth component of the instance's skin tint (crowd). Head
  * vertices are the ones whose UVs lie in the atlas's top-left quarter (see headUV in atlas.js).
  */
-export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, hide = false } = {}) {
+export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, hide = false, worn = instanced ? 1 : 0.35 } = {}) {
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, map: maps.col, normalMap: maps.nor, roughnessMap: maps.orm, metalnessMap: maps.orm, metalness: 1, roughness: 1, envMapIntensity: 1 });
   mat.normalScale.set(1, 1);
   const u = {
@@ -97,7 +135,9 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     faceIndex: { value: face },
     stow: { value: 0 },
     pace: { value: 0 }, // how fast he goes, for his loose cloth: 0 to 1
+    uSeat: { value: 0 }, // whether he sits a horse
     wear: { value: new THREE.Vector2(0, 0) }, // how dirty, how bloodied
+    uWorn: { value: worn }, // how far his kit shows its age: 0 to 1
   };
   mat.userData.uniforms = u;
   // where a single figure's body was a frame ago (see figure.js); a crowd's men each carry their own (see crowd.js)
@@ -107,8 +147,8 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 tintMask;
-        ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held; uniform float pace; uniform vec3 uBreeze;' + LOOSE_CLOTH}
-        varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; varying vec3 vSkin;
+        ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held; uniform float pace, uSeat; uniform vec3 uBreeze;' + LOOSE_CLOTH}
+        varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying float vOwn;
         uniform mat4 uNowVP, uWasVP; varying vec3 vNowAt, vWasAt; vec4 wasAt;
         ${instanced ? '' : 'uniform highp sampler2D wasBones; mat4 wasBone(float i) { int w = textureSize(wasBones, 0).x, j = int(i) * 4, x = j % w, y = j / w; return mat4(texelFetch(wasBones, ivec2(x, y), 0), texelFetch(wasBones, ivec2(x + 1, y), 0), texelFetch(wasBones, ivec2(x + 2, y), 0), texelFetch(wasBones, ivec2(x + 3, y), 0)); }'}
         ${hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : ''}
@@ -116,12 +156,13 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, tintMask.y) * mix(vec3(1.0), ${instanced ? 'iTintSkin.rgb' : 'tintSkin'}, tintMask.z);
         ${hide ? 'vHide = tintMask.z; vMark = iTintSkin.w; vHideC = iTintSkin.rgb; vManeC = iTintAccent;' : ''}
-        vRest = position; vWear = ${instanced ? 'mod(iWear.xy, 2.0)' : 'wear'};
+        vOwn = ${instanced ? 'fract(dot(iTintCloth, vec3(91.7, 37.1, 53.3)) + dot(iTintSkin.rgb, vec3(17.3, 71.9, 29.7)) + floor(mod(iAnim.w, 4.0) * 400.0 + 0.5) * 0.618)' : '0.31'};
+        vRest = position; vWear = vec3(${instanced ? 'mod(iWear.xy, 2.0)' : 'wear'}, step(9.5, held));
         float faceLid = ${instanced ? 'iTintSkin.w' : 'faceIndex'}, faceN = floor(faceLid + 0.001), faceRow = floor(faceN / 4.0 + 0.01);
         vFace = uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0 + max(0.0, faceLid - faceN) / 0.9) : vec3(0.5, 0.5, 0.0);
         vSkin = vec3(uv.x - 2.0, uv.y, 1.0); if (uv.x > 1.5) vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('skin', 0.5, 0.5).map((x) => x.toFixed(5))}); else vSkin = vec3(0.5, 0.5, 0.0); // the body has a picture of its own`);
-    if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `transformed *= ${STOWED('stow')};
-      vec3 blown = looseTo(looseOf(held), vec3(0.0, 0.0, 1.0), vec3(0.0, -0.3, uBreeze.z), pace, 1.0); transformed += blown;
+    if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `transformed *= ${STOWED('stow')}; if (held > 9.5 && uSeat > 0.0) { float lies = max(0.0, 1.05 - transformed.y) * uSeat; transformed.y += lies * 0.88; transformed.z -= lies * 0.9; } // (in the saddle his cloak lies back over the horse)
+      vec3 blown = looseTo(looseOf(held), vec3(0.0, 0.0, 1.0), vec3(0.0, -0.3, uBreeze.z), pace, 1.0, capeOf(held)); transformed += blown;
       #ifdef USE_SKINNING
       { vec4 at = bindMatrix * vec4(position, 1.0); wasAt = vec4((wasBone(skinIndex.x) * at * skinWeight.x + wasBone(skinIndex.y) * at * skinWeight.y + wasBone(skinIndex.z) * at * skinWeight.z + wasBone(skinIndex.w) * at * skinWeight.w).xyz + blown, 1.0); }
       #else
@@ -131,7 +172,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     // how far this point has moved on the screen since the last frame
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNowAt = (uNowVP * modelMatrix * vec4(transformed, 1.0)).xyw; vWasAt = (uWasVP * wasAt).xyw;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec2 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; uniform float uMoving, uWet; uniform sampler2D faceMap, skinMap;' + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn; uniform sampler2D faceMap, skinMap;' + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, shut);')
       .replace('#include <map_fragment>', `vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
 float shut = vFace.z > 1.02 && vFace.z < 2.1 ? lids(atlasColor.rgb, vFace.z - 1.0) : 0.0;
@@ -139,6 +180,8 @@ if (vSkin.z > 0.5) atlasColor = texture2D(skinMap, vSkin.xy);
 diffuseColor *= atlasColor;
 diffuseColor.rgb *= vTint;
 ${hide ? COAT : ''}
+        float dull = 0.0;
+${hide ? '' : LIVED_IN}
         // the battle on him: mud from the ground up, dust all over, and blood in splashes (vRest is where the point lies on the man at rest)
         float sn = soil(vRest * 7.0), sf = soil(vRest * 27.0 + 5.0), skinOff = vFace.z > 0.5 ? 0.45 : 1.0;
         float mud = clamp(vWear.x * (smoothstep(0.95, 0.0, vRest.y + (sn - 0.5) * 0.7) * 1.1 + smoothstep(0.45, 0.8, sn * 0.6 + sf * 0.4) * 0.45), 0.0, 0.85) * skinOff;
@@ -176,7 +219,7 @@ ${hide ? COAT : ''}
           diffuseColor.rgb *= mix(1.0, 0.72 + 0.4 * fold, cloth);
         } }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) roughnessFactor = 0.56; else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore) * (1.0 - 0.45 * uWet);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) roughnessFactor = 0.56; else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = min(1.0, roughnessFactor + dull); roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore) * (1.0 - 0.45 * uWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) metalnessFactor = 0.0;\n' : '') + 'metalnessFactor *= (1.0 - mud) * (1.0 - gore);');
     sh.uniforms.uBounce = BOUNCE; sh.fragmentShader = 'uniform float uBounce;\n' + sh.fragmentShader;
     // light thrown back up from sunlit ground and grass: without it every shaded cloak, shield and horse goes black

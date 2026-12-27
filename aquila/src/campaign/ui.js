@@ -11,6 +11,7 @@ import { cardOf, faceOf, townOf, workOf, gearOf, sizeOf } from './thumbs.js';
 import { loadTerritory, provinceAt, tint } from './territory.js';
 import { createMapView, outline } from './mapview.js';
 import * as R from './rules.js';
+import { weigh, inShort } from './orders.js';
 import * as C from '../career/career.js';
 import * as H from './hero.js';
 import * as T from './treaty.js';
@@ -40,9 +41,9 @@ const inSeasons = (n) => (n <= 1 ? 'this season' : n === 2 ? 'next season' : `in
 const placeName = (n) => (isTown(n) ? TOWNS[n].name : nodeName(n));
 const atPlace = (n) => (isTown(n) ? `before ${TOWNS[n].name}` : `on ${nodeName(n)}`);
 /** What a marching order to a place is called, by what entering it means; and which of them mean a fight. */
-const ORDER = { move: 'March', home: 'March', guest: 'March', join: 'Reinforce', field: 'Attack', relief: 'Relieve', take: 'Take', assault: 'Attack', invest: 'Besiege', peace: 'War…' };
-const LONG = { move: 'March here', home: 'March here', guest: 'Camp by your ally\'s walls', join: 'Reinforce the siege', field: 'Attack this army', relief: 'Break the siege', take: 'Walk in', assault: 'Attack', invest: 'Lay siege', peace: 'Declare war and march' };
-const FRIENDLY = { guest: true, move: true, home: true, join: true };
+const ORDER = { move: 'March', home: 'March', guest: 'March', join: 'Reinforce', field: 'Attack', relief: 'Relieve', take: 'Take', assault: 'Attack', invest: 'Besiege', peace: 'War…', help: 'Join', near: 'Stand by' };
+const LONG = { move: 'March here', home: 'March here', guest: 'Camp by your ally\'s walls', join: 'Reinforce the siege', field: 'Attack this army', relief: 'Break the siege', take: 'Walk in', assault: 'Attack', invest: 'Lay siege', peace: 'Declare war and march', help: 'Join your ally\'s siege', near: 'Camp nearby and wait' };
+const FRIENDLY = { help: true, near: true, guest: true, move: true, home: true, join: true };
 /** How many marches a road or sea lane between two towns takes. */
 const stages = (a, b) => { const r = routeBetween(a, b); return r.sea ? 2 : 1 + WAYPOINTS.filter((w) => w.a === r.a && w.b === r.b).length; };
 
@@ -53,6 +54,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     <div id="side"></div>
     <div id="mini"><p class="where"></p><div class="frame"><canvas width="440" height="320"></canvas><i></i></div><div class="modes"></div></div>
     <div id="log"></div>
+    <div id="way" hidden></div>
     <div id="toast"></div>
     <button id="endTurn">End season</button>
     <div id="modal" hidden></div>`;
@@ -66,6 +68,8 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   // threats: for each of the player's towns, who could be at its gates within a season.
   let state = null, sel = -1, armySel = -1, src = null, picked = new Set(), ways = new Map(), far = new Map(), threats = new Map(), busy = false;
   // tab: what the panel of a town of the player's shows; fresh: the news that came in when the season last turned, and what the treasury held before; folded: whether the news is rolled up
+  // aim: the place under the pointer that the ticked units could march to; plan: what going there (or to the town in the panel) would mean
+  let aim = -1, plan = null, shut = null, wayPins = [];
   let tab = 'troops', fresh = null, folded = false;
 
   // ---------- map view ----------
@@ -92,7 +96,10 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   // ---------- territories and the small map ----------
   const groundAt = (e) => { if (!view) return -1; const p = view.pick(...spotOf(e)); return provinceAt(p.x, p.z); };
   function hover(e) {
-    const t = e ? groundAt(e) : -1; if (t === over || !state) return;
+    if (!state) return;
+    const t = e ? groundAt(e) : -1, h = e && src && !busy ? hitAt(e).node : -1, n = h >= 0 ? h : t < WILDS ? t : -1, to = src && !busy && (ways.has(n) || far.has(n)) ? n : -1;
+    if (to !== aim) { aim = to; findPlan(); if (t === over) { drawSigns(); layout(); } }
+    if (t === over) return;
     over = t; drawSigns(); caption(); layout();
   }
   mapEl.addEventListener('pointerleave', () => { if (!drag) hover(null); });
@@ -184,6 +191,19 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     threats = new Map();
     state.towns.forEach((t, i) => { if (t.owner === PLAYER) { const th = R.threatsTo(state, i); if (th.length) threats.set(i, th); } });
   }
+  /** What marching to the place under the pointer would mean, or else to the town or army in the panel. */
+  function findPlan() {
+    const shown = sel >= 0 ? sel : armySel >= 0 ? R.armyById(state, armySel)?.at ?? -1 : -1, n = aim >= 0 ? aim : shown, m = movers(), way = ways.get(n) || far.get(n);
+    plan = m.length && way && n !== srcAt() ? { to: n, ...weigh(state, src, m, n, way) } : null;
+    for (const p of wayPins) p.g.remove(); wayPins = [];
+    const strip = $('way'); strip.hidden = !(plan && aim >= 0 && aim !== sel);
+    shut = !plan && m.length && aim < 0 && sel >= 0 && sel !== srcAt() ? R.barrier(state, PLAYER, srcAt(), sel) : null;
+    if (!plan) return;
+    // a number at each halt: the season they would be there
+    for (const x of plan.stops) { const p = nodeXY(x.n), g = el('g', { class: 'stage' + (x.n === plan.to && plan.hostile ? ' war' : '') }); el('circle', { r: 9 }, g); el('text', { y: 3.8 }, g).textContent = x.season; wayPins.push({ g, x: p.x, z: p.y, up: isTown(x.n) ? view?.townRadius(x.n, sizeAt(x.n)) || 0 : 0 }); }
+    if (!strip.hidden) strip.innerHTML = `<p><b>${ORDER[plan.kind] === 'March' ? 'To' : ORDER[plan.kind].replace('…', '') + ':'} ${placeName(plan.to)}</b> · ${when(plan)}</p>${inShort(plan).map((t) => `<p class="${plan.gives.concat(plan.finds).find((x) => x.text === t)?.bad ? 'bad' : ''}">${t}.</p>`).join('')}<p class="hint">${isTown(plan.to) ? 'Click to weigh it up · right-click to march' : 'Click to march'}</p>`;
+  }
+  const when = (w) => `${w.seasons === 1 ? (w.hostile && w.stops.every((x) => x.n !== w.to) ? 'at its gates this season' : 'this season') : `${w.hostile ? 'at its gates' : 'there'} in ${plural(w.seasons, 'season')}, ${R.dateOf(w.arrives)}`}`;
   /** The road an army will take from where it stands, as points on the map. */
   const planLine = (from, path) => { const pts = []; let p = from; for (const n of path) { pts.push(...linkPath(p, n)); p = n; } return pts; };
 
@@ -205,6 +225,9 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
         const route = R.routeTo(state, PLAYER, a.at, a.goal); if (!route?.path.length) continue;
         s.add(flatten(planLine(a.at, route.path)), [1, 0.88, 0.55, a.id === armySel ? 1 : 0.7], a.id === armySel ? 2.4 : 1.7, { style: 'march' });
       }
+      // the way to the place being weighed up, over everything else; or the road there that is shut, and by whom
+      if (shut?.blocks.length) { s.add(flatten(planLine(srcAt(), shut.path)), [0.1, 0.08, 0.07, 0.9], 3.4); s.add(flatten(planLine(srcAt(), shut.path)), [0.75, 0.7, 0.62, 0.9], 1.8, { style: 'dash' }); for (const b of shut.blocks) { const p = nodeXY(b.n); s.ring(p.x, p.y, isTown(b.n) ? view.townRadius(b.n, sizeAt(b.n)) + 1.6 : 3, b.kind === 'peace' ? [...cold, 0.95] : [...foe, 0.95], 6, { style: 'glow' }); } }
+      if (plan) { const pts = flatten(planLine(plan.from, plan.path)), hot = plan.hostile ? [1, 0.36, 0.16, 1] : [1, 0.93, 0.62, 1]; s.add(pts, [0.03, 0.02, 0.01, 0.85], 5.2); s.add(pts, hot, 3.2, { style: 'march' }); for (const x of plan.stops) { const p = nodeXY(x.n); if (!isTown(x.n)) s.ring(p.x, p.y, 2.8, hot, 2); } }
       for (const w of WAYPOINTS) { const way = ways.get(w.id); if (way) { s.ring(w.x, w.y, 2.6, [...hue(way.kind), 0.9], 5, { style: 'glow' }); } else if (far.has(w.id)) s.ring(w.x, w.y, 1.5, [1, 0.8, 0.45, 0.65], 1.1); }
       TOWNS.forEach((t, i) => {
         const rad = view.townRadius(i, sizeAt(i)), siege = state.towns[i].siege;
@@ -214,7 +237,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       });
       for (const a of state.armies) if (a.id === armySel) { const p = place(a); s.ring(p.x, p.z, view.figureScale() * 1.9, [1, 0.8, 0.4, 1], 4.5, { style: 'glow' }); }
       for (const a of state.armies) { const p = place(a); s.ring(p.x, p.z, view.figureScale() * 1.5, lin(a.f, 0.9), 2.2); }
-    }, ways.size > 0 || sel >= 0 || armySel >= 0 || state.armies.some((a) => a.f === PLAYER && a.goal !== undefined));
+    }, !!plan || ways.size > 0 || sel >= 0 || armySel >= 0 || state.armies.some((a) => a.f === PLAYER && a.goal !== undefined));
   }
   /** Where an army's men stand: on the road, or beside the town they are before, on whichever side is dry. */
   const DRY = [[-1, 0.25], [1, 0.25], [-0.6, 0.85], [0.6, 0.85], [-0.75, -0.65], [0.75, -0.65]];
@@ -240,6 +263,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       const rad = view.townRadius(m.i, m.size) * k, ry = rad * squash, y = ry + 5; m.hit.setAttribute('rx', rad + 3); m.hit.setAttribute('ry', ry + 4); m.above?.setAttribute('transform', `translate(0,${(-ry - 12).toFixed(1)}) scale(${ls})`);
       const s = ls * (m.chief ? 1 : 0.88), must = m.i === sel || m.i === over || m.vital, free = take(q.x, q.y + y, m.wide * s + 4, 19 * s); m.tag.style.display = m.i === over || free || (must && m.i === sel) ? '' : 'none'; m.tag.setAttribute('transform', `translate(0,${y.toFixed(1)}) scale(${s})`);
     }
+    for (const p of wayPins) { const q = view.project(p.x, p.z); p.g.setAttribute('transform', `translate(${q.x.toFixed(1)},${(q.y - (p.up ? p.up * k * squash + 14 : 0)).toFixed(1)}) scale(${ls})`); }
     // what part of the map is in sight, on the small one
     const c = 220 / MAP.w, a = view.flat(0, H2), b = view.flat(W2 - 348, 0), box = miniEl.querySelector('.frame i').style, x0 = view.view.x - W2 / 2 / k; box.left = x0 * c + 'px'; box.top = b.z * c + 'px'; box.width = ((W2 - 348) / k) * c + 'px'; box.height = (a.z - b.z) * c + 'px';
   }
@@ -293,6 +317,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       el('title', {}, g).textContent = `${led ? (mine ? `The army of ${led.gen.name}` : `${FACTIONS[a.f].name}: the army of ${led.gen.name}`) : mine ? 'Your army' : a.band ? a.band.name : `An army of ${the(a.f)}`} · ${plural(a.units.length, 'unit')}, ${plural(men(a.units), 'man')}${mine ? ` · ${R.marchesLeft(a.units) < 1 ? 'has marched this season' : plural(R.marchesLeft(a.units), 'march') + ' left'}${a.goal !== undefined ? ` · bound for ${placeName(a.goal)}` : ''}` : ''}`;
       people.push({ g, hit, tag, a, at: () => place(a) });
     }
+    findPlan();
     view.setSieges(TOWNS.map((_, i) => i).filter((i) => state.towns[i].siege)); drawSigns(); sendMen(); layout();
   }
 
@@ -377,9 +402,19 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   }
   /** The button that sends the ticked units to the place now in the panel. */
   const marchIn = (n) => {
-    const w = ways.get(n), plan = w ? null : far.get(n);
+    const w = ways.get(n), plan = w ? null : far.get(n), m = movers(); if (!m.length || n === srcAt()) return ''; if (!w && !plan) return shutRoad(n);
+    const x = weigh(state, src, m, n, w || plan), rows = (l) => l.map((y) => `<li class="${y.bad ? 'bad' : ''}">${y.text}.</li>`).join(''), towns = x.path.filter((q) => isTown(q) && q !== n).map((q) => TOWNS[q].name);
+    return `<div class="weigh"><h3>The march <small>${when(x)}</small></h3><p>From ${placeName(x.from)}${towns.length ? ` by ${towns.join(', ')}` : ''}. ${x.seasons > 1 ? 'The numbers on the map show where they halt each season.' : ''}</p>${x.gives.length ? `<h4>What you give up</h4><ul>${rows(x.gives)}</ul>` : ''}${x.finds.length ? `<h4>What they will find</h4><ul>${rows(x.finds)}</ul>` : ''}${marchBtn(n, w, plan)}</div>`;
+  };
+  /** There is no open road: say what is in the way. */
+  const shutRoad = (n) => {
+    const b = R.barrier(state, PLAYER, srcAt(), n); if (!b?.blocks.length) return '';
+    const rows = b.blocks.slice(0, 4).map(({ n: q, kind }) => { const foe = R.hostileAt(state, PLAYER, q), o = isTown(q) ? state.towns[q].owner : foe?.f; return `<button class="row" data-act="look" data-i="${q}"><span><i class="dotc" style="background:${FACTIONS[o].colour}"></i>${placeName(q)}</span><span>${kind === 'peace' ? `${FACTIONS[o].name}, at peace with you` : kind === 'field' ? `an army of ${the(foe.f)}` : `${FACTIONS[o].name}, hostile`}</span></button>`; }).join('');
+    return `<div class="weigh"><h3>No open road</h3><p>To reach ${placeName(n)} from ${placeName(srcAt())} your men would have to get past:</p>${rows}<p class="hint">${b.blocks[0].kind === 'peace' ? 'An alliance would let them through, or a war.' : `Deal with ${placeName(b.blocks[0].n)} first.`}</p></div>`;
+  };
+  const marchBtn = (n, w, plan) => {
     if (w) return `<button class="big ${FRIENDLY[w.kind] ? '' : 'attack'}" data-act="march" data-to="${n}">${LONG[w.kind]} with ${plural(movers().length, 'unit')}${w.sea ? ' (by sea)' : ''}</button>`;
-    return plan ? `<button class="big" data-act="marchFar" data-to="${n}">${plan.hostile ? 'March on this place' : 'March here'} with ${plural(movers().length, 'unit')}<small>${plural(plan.seasons, 'season')}${plan.hostile ? ' to its gates' : ''}, by ${plan.route.path.filter(isTown).slice(0, -1).map((i) => TOWNS[i].name).join(', ') || 'the direct road'}</small></button>` : '';
+    return plan ? `<button class="big${plan.hostile ? ' attack' : ''}" data-act="marchFar" data-to="${n}">${plan.hostile ? (R.entering(state, PLAYER, n) === 'peace' ? 'March to its borders' : 'March on this place') : 'March here'} with ${plural(movers().length, 'unit')}<small>${plural(plan.seasons, 'season')}${plan.hostile ? ' to its gates' : ''}, by ${plan.route.path.filter(isTown).slice(0, -1).map((i) => TOWNS[i].name).join(', ') || 'the direct road'}</small></button>` : '';
   };
   /** The tools for a garrison or an army of the player's: merge its depleted units. */
   const mergeBtn = (where) => { const g = R.mergeGain(state, where); return g < 0 ? '' : `<button class="row tool" data-act="merge" title="Pool the men of understrength units of the same kind, filling the general's and the most seasoned first"><span>Merge depleted units</span><span>${g ? `${plural(g, 'unit')} struck off` : 'none struck off'}</span></button>`; };
@@ -411,15 +446,18 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   /** A siege, as the side panel shows it for the town or for the army before it. */
   function siegeBox(i, rows = true) {
     const t = state.towns[i], s = t.siege, own = t.owner === PLAYER, lines = R.besiegers(state, i), mineLines = s.by === PLAYER, left = R.siegeHold(state, i) - s.turns;
-    let h = `<div class="siegebox"><h3>${mineLines ? 'Your siege lines' : `Besieged by ${the(s.by)}`} <small>${s.turns ? `${plural(s.turns, 'season')} so far` : 'just begun'}</small></h3>
+    const crowd = R.helpers(state, i), us = crowd.find((a) => a.f === PLAYER), others = crowd.filter((a) => a.f !== PLAYER);
+    let h = `<div class="siegebox"><h3>${mineLines ? 'Your siege lines' : us ? `You and ${the(s.by)}` : `Besieged by ${the(s.by)}`} <small>${s.turns ? `${plural(s.turns, 'season')} so far` : 'just begun'}</small></h3>
       <p>${left <= 0 ? 'The stores are gone. The garrison will yield before the season is out.' : own ? `The stores will last ${seasons(left)}. After that the garrison must yield.` : `The town's stores will last ${seasons(left)}.`}</p>${t.b.walls ? worksBox(i, t, s, mineLines) : ''}
       ${rows && lines ? cards(lines.units, s.by, false, mineLines) : ''}`;
-    if (mineLines) h += `<div class="pair"><button class="big attack" data-act="storm" data-i="${i}" ${R.canStorm(state, i) ? '' : `disabled title="${s.turns < 1 && t.b.walls ? 'The ladders are not ready. Give the works a season' : 'These men have done their marching and fighting for the season'}"`}>Storm the ${t.b.walls ? 'walls' : 'town'}</button>${rows && lines ? `<button class="big" data-act="army" data-i="${lines.id}">Orders for the army</button>` : `<button class="big" data-act="goto" data-i="${i}">Show ${TOWNS[i].name}</button>`}</div><p class="hint">To raise the siege, march the army away.</p>`;
+    if (others.length) h += `<p>${others.map((a) => `${the(a.f, true)} ${verb(a.f, 'have')} ${plural(a.units.length, 'unit')} in the lines too`).join('. ')}${mineLines ? '. They will come over the walls with you' : ''}.</p>`;
+    if (us) h += `<p>Your ${plural(us.units.length, 'unit')} help with the works, which go up twice as fast. The town will belong to ${the(s.by)}; you share the plunder and the credit.</p><button class="big attack" data-act="storm" data-i="${i}" ${R.canLead(state, i) ? '' : `disabled title="${s.turns < 1 && t.b.walls ? 'The ladders are not ready. Give the works a season' : 'There are men in the lines who have done their marching and fighting for the season'}"`}>Lead everyone over the ${t.b.walls ? 'walls' : 'ditch'}</button><p class="hint">Leave it to them, and they will ask you to come along when they think the time is right.</p>`;
+    else if (mineLines) h += `<div class="pair"><button class="big attack" data-act="storm" data-i="${i}" ${R.canStorm(state, i) ? '' : `disabled title="${s.turns < 1 && t.b.walls ? 'The ladders are not ready. Give the works a season' : 'These men have done their marching and fighting for the season'}"`}>Storm the ${t.b.walls ? 'walls' : 'town'}</button>${rows && lines ? `<button class="big" data-act="army" data-i="${lines.id}">Orders for the army</button>` : `<button class="big" data-act="goto" data-i="${i}">Show ${TOWNS[i].name}</button>`}</div><p class="hint">To raise the siege, march the army away.</p>`;
     else if (own) h += `<button class="big attack" data-act="sally" data-i="${i}" ${R.canSally(state, i) ? '' : 'disabled title="The garrison has already fought this season"'}>Sally out against them</button><p class="hint">Or march an army to its relief: that army and the garrison will fall on the besiegers together.</p>`;
     return h + '</div>';
   }
   function armyPanel(a) {
-    const mine = a.f === PLAYER, lead = R.generalIn(a.units), town = isTown(a.at) ? state.towns[a.at] : null, lines = !!town && !!town.siege && town.siege.by === a.f;
+    const mine = a.f === PLAYER, lead = R.generalIn(a.units), town = isTown(a.at) ? state.towns[a.at] : null, lines = !!town && !!town.siege && (town.siege.by === a.f || R.helping(state, a));
     let h = `<button class="close" data-act="close" title="Close">×</button><h2>${a.band ? a.band.name : lead ? `The army of ${lead.gen.name}` : mine ? 'Your army in the field' : `An army of ${the(a.f)}`}</h2>
       <p class="blurb">${lines ? `In siege lines before ${TOWNS[a.at].name}` : town ? `Camped outside the walls of ${TOWNS[a.at].name}` : `On ${nodeName(a.at)}`}.</p>
       <p>${chip(a.f)}${mine ? '' : ` <span class="rel ${state.rel[PLAYER][a.f]}">${REL[state.rel[PLAYER][a.f]]}</span>`}</p>${lead ? `<div class="leader">${face(lead.gen, a.f, 'mid')}<p>${stars(lead.gen)} ${lead.gen.name}<br>${traits(lead.gen)}</p></div>` : ''}`;
@@ -547,7 +585,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       h += `<div class="stats"><span>Walls <b>${t.b.walls ? BUILDINGS.walls.levels[t.b.walls - 1].toLowerCase() : 'none'}</b></span><span>Worth <b>+${TOWNS[sel].income}</b></span>${lead ? `<span>Commander <b>${lead.gen.name}</b> ${stars(lead.gen)}</span>${traits(lead.gen)}` : ''}</div>
         <h3>Garrison <small>${plural(men(t.units), 'man')}</small></h3>${t.units.length ? cards(t.units, t.owner, false, false) : '<p class="hint">Undefended.</p>'}`;
       const near = NEIGHBOURS[sel].filter((n) => state.towns[n.to].owner === PLAYER);
-      h += near.length ? '<h3>Your towns nearby</h3>' + near.map((n) => `<button class="row" data-act="goto" data-i="${n.to}"><span>${TOWNS[n.to].name} <small>${n.sea ? 'by sea' : plural(stages(sel, n.to), 'march')}</small></span><span>${plural(state.towns[n.to].units.length, 'unit')}</span></button>`).join('') : '<p class="hint">None of your towns has a road or sea lane to this place.</p>';
+      h += near.length ? '<h3>Your towns nearby</h3>' + near.map((n) => `<button class="row" data-act="goto" data-i="${n.to}"><span>${TOWNS[n.to].name} <small>${n.sea ? 'by sea' : plural(stages(sel, n.to), 'march')}</small></span><span>${plural(state.towns[n.to].units.length, 'unit')}</span></button>`).join('') : '<p class="hint">No town of yours is next to this one.</p>';
     }
     side.innerHTML = h;
   }
@@ -578,7 +616,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   function select(i) {
     sel = i; armySel = -1;
     if (i >= 0 && state.towns[i].owner === PLAYER) { src = { town: i }; pickAll(state.towns[i].units); }
-    else if (i < 0 || !(ways.has(i) || far.has(i))) { src = null; picked = new Set(); }
+    else if (i < 0) { src = null; picked = new Set(); }
     render();
   }
   function selectArmy(id) {
@@ -613,7 +651,10 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     const n = starsIn(g, kind, attacking) - g.cmd;
     return `<p class="leads">${face(g, f)}${stars(g)} ${g.name}${n ? ` <b class="${n > 0 ? 'good' : 'bad'}" title="What he is like tells in this sort of fight">${n > 0 ? '+' : '−'}${Math.abs(n)}</b>` : ''}<br>${traits(g)}</p>`;
   };
-  const force = (title, f, units, extra = '', kind = 'field', attacking = true) => `<div class="force"><h3>${title}</h3><p>${chip(f)}</p>${leads(units, kind, attacking, f)}${units.length ? cards(units, f, false, false) : '<p class="hint">No one.</p>'}<p class="total">${plural(men(units), 'man')}${extra}</p></div>`;
+  const force = (title, f, units, extra = '', kind = 'field', attacking = true, beside = []) => `<div class="force"><h3>${title}</h3><p>${[f, ...beside].map((x) => chip(x)).join(' ')}</p>${leads(units, kind, attacking, f)}${units.length ? cards(units, f, false, false) : '<p class="hint">No one.</p>'}<p class="total">${plural(men(units), 'man')}${extra}</p></div>`;
+
+  /** The other powers whose men stand on one side of a battle. */
+  const beside = (f, main, also) => [...new Set([main, ...(also || [])])].filter((x) => x !== undefined && x !== null && x !== f);
 
   // ---------- battles ----------
   /** After a won battle: what becomes of the prisoners. */
@@ -643,6 +684,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       lookAt(ctx.to);
       const walls = ctx.walls ? ` and its ${BUILDINGS.walls.levels[ctx.walls - 1].toLowerCase()}` : '';
       const kit = ctx.works ? [ctx.works.ram && 'a ram', ctx.works.tower && (ctx.works.tower > 1 ? 'two siege towers' : 'a siege tower'), ctx.works.mine && 'a breach already made'].filter(Boolean) : [];
+      const allies = attacking ? ctx.attMain !== undefined && ctx.attMain !== PLAYER ? ctx.attMain : null : ctx.defMain !== undefined && ctx.defMain !== PLAYER ? ctx.defMain : null, joined = allies !== null ? ` You fight beside ${the(allies)}${attacking ? ', and the town will be theirs' : ', whose lines these are'}.` : (attacking ? ctx.attAlso : ctx.defAlso)?.length ? ` ${the((attacking ? ctx.attAlso : ctx.defAlso)[0].f, true)} fight beside you.` : '';
       const worn = kit.length ? ` ${attacking ? 'You have' : 'They have'} ladders${kit.length > 1 ? ', ' + kit.slice(0, -1).join(', ') : ''} and ${kit[kit.length - 1]}.` : '', pots = ctx.guards?.pitch && (ctx.works?.ram || ctx.works?.tower), bolts = ctx.guards?.scorpion;
       const met = pots || bolts ? ` ${attacking ? 'The garrison has' : 'Your garrison has'} ${[pots && 'fire pots', bolts && 'bolt-throwers'].filter(Boolean).join(' and ')} ready.` : '';
       const camp = R.inCamp(ctx);
@@ -655,11 +697,11 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       }[ctx.kind || 'assault'];
       const mine = attacking ? o.sa : o.sd, word = mine / (o.sa + o.sd) > 0.62 ? 'The odds favour you.' : mine / (o.sa + o.sd) > 0.45 ? 'It will be close.' : 'The odds are against you.';
       const r = await ask(`<h2>${text[0]}</h2>
-        <p class="sub">${text[1]}${ctx.sea ? ' The attackers come off ships, tired and disordered.' : ''}</p>
-        <div class="forces">${force('Attacking', ctx.attacker, ctx.att, '', ctx.kind, true)}${force('Defending', ctx.defender, ctx.def, camp ? ' · behind a ditch' : ctx.walls ? ' · walled' : '', ctx.kind, false)}</div>
+        <p class="sub">${text[1]}${joined}${ctx.sea ? ' The attackers come off ships, tired and disordered.' : ''}</p>
+        <div class="forces">${force('Attacking', ctx.attacker, ctx.att, '', ctx.kind, true, beside(ctx.attacker, ctx.attMain, ctx.attAlso))}${force('Defending', ctx.defender, ctx.def, camp ? ' · behind a ditch' : ctx.walls ? ' · walled' : '', ctx.kind, false, beside(ctx.defender, ctx.defMain, ctx.defAlso))}</div>
         <div class="odds"><i style="width:${o.ratio * 100}%;background:${FACTIONS[ctx.attacker].colour}"></i><b style="background:${FACTIONS[ctx.defender].colour}"></b></div>
         <p class="sub">${word}</p>
-        <div class="btns"><button data-r="fight" class="primary">Lead them yourself</button><button data-r="auto">Let your officers settle it</button>${attacking ? '<button data-r="off">Call it off</button>' : ''}</div>`, true);
+        <div class="btns"><button data-r="fight" class="primary">Lead them yourself</button><button data-r="auto">Let your officers settle it</button>${attacking ? `<button data-r="off">${allies !== null ? 'Keep your men back' : 'Call it off'}</button>` : ''}</div>`, true);
       if (r === 'off') return null;
       if (r === 'fight' && ctx.kind === 'storm' && !state.films?.engines && await films.play('engines')) (state.films ??= {}).engines = 1;
       if (r === 'fight') { const out = await fight(ctx); if (out) { lastYou = out.you; await learned(ctx, out.you); return out; } toast('The field could not be shown on this machine. Your officers settled it.'); }
@@ -679,10 +721,11 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       if (reported) { reported = false; await captives(res); await fame(ctx, res); return; }
       const attacking = ctx.attacker === PLAYER, won = attacking === res.attackerWon, name = placeName(ctx.to), where = atPlace(ctx.to);
       const mineLost = attacking ? res.attLost : res.defLost, theirLost = attacking ? res.defLost : res.attLost;
-      let line = '';
+      let line = ''; const theirs = res.captured && res.to !== undefined && res.to !== PLAYER && attacking;
       const back = res.retreat >= 0 ? (res.retreat === ctx.to ? `inside ${name}` : `to ${placeName(res.retreat)}`) : '';
       const fled = back ? `What is left of the besiegers falls back ${back}.` : 'Those of the besiegers who live scatter.';
-      if (ctx.kind === 'field') {
+      if (theirs) line = `${name} has fallen. It belongs to ${the(res.to)} now, as was agreed; your share of the plunder is ${res.share || 0}.`;
+      else if (ctx.kind === 'field') {
         const after = res.captured ? ` ${name} had no garrison, and is yours.` : isTown(ctx.to) && state.towns[ctx.to].siege?.by === ctx.attacker && res.attackerWon ? (attacking ? ` Your army sits down before ${name}.` : ` ${R.sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'sit')} down before ${name}.`) : '';
         if (attacking) line = won ? `The enemy is broken ${where}. ${back ? `What is left of them falls back ${back}.` : res.destroyed ? 'None of them get away.' : 'They have nowhere to go, and scatter.'}${after}` : `Your attack ${where} is beaten off, and your men fall back to ${placeName(ctx.from)}.`;
         else line = won ? `Your army holds its ground ${where}. ${R.sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'draw')} off.` : `Your army is beaten ${where}. ${back ? `The survivors get away ${back}.` : res.destroyed ? 'It is cut to pieces where it stands.' : 'There was nowhere to fall back to, and it is gone.'}${after}`;
@@ -749,7 +792,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     const ids = units.map((u) => u.id), from = { ...src };
     let way = ways.get(dest);
     if (!way) { toast('That is too far to march this season.'); return; }
-    if (!(await leaveCheck(from, ids))) { follow(ids, from.town ?? -1); return; }
+    if (!(await leaveCheck(from, ids, dest))) { follow(ids, from.town ?? -1); return; }
     if (way.kind === 'peace') {
       const o = state.towns[dest].owner, ally = state.rel[PLAYER][o] === 'ally', truce = state.truce[PLAYER][o] > 0;
       const r = await ask(`<h2>This means war</h2><p class="sub">${TOWNS[dest].name} belongs to ${the(o)}. ${ally ? 'They are your allies; every power will remember the betrayal.' : truce ? 'The ink on your peace is barely dry; others will take note.' : 'You are at peace with them.'}</p>
@@ -782,8 +825,12 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     emptied(from, dest);
   }
   /** An emptied town is an open gate. If someone could be at it within the season, ask first. */
-  async function leaveCheck(from, ids) {
-    const t = from.town !== undefined ? state.towns[from.town] : null;
+  async function leaveCheck(from, ids, dest) {
+    const t = from.town !== undefined ? state.towns[from.town] : null, a = t ? null : R.armyById(state, from.army), s = a && isTown(a.at) ? state.towns[a.at].siege : null;
+    if (s && s.by === PLAYER && s.turns > 0 && a.units.every((u) => ids.includes(u.id)) && dest !== a.at) {
+      const name = TOWNS[a.at].name; return (await ask(`<h2>Raise the siege of ${name}?</h2><p class="sub">${plural(s.turns, 'season')} of work ${s.turns === 1 ? 'is' : 'are'} lost if this army marches away. The garrison had food for ${plural(Math.max(1, R.siegeHold(state, a.at) - s.turns), 'season')} more.</p>
+        <div class="btns"><button data-r="go" class="primary">March away</button><button data-r="stay">Keep the siege</button></div>`)) === 'go';
+    }
     if (!t || t.units.some((u) => !ids.includes(u.id))) return true;
     const th = threats.get(from.town);
     if (!th) return true;
@@ -803,7 +850,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     if (!units.length) { toast('Tick the units that should march.'); return; }
     if (!plan) { toast(isTown(dest) && state.rel[PLAYER][state.towns[dest].owner] !== 'war' && state.towns[dest].owner !== PLAYER ? 'You are at peace with them. Declare war first.' : 'There is no open road there.'); return; }
     const ids = units.map((u) => u.id), from = { ...src }, start = srcAt();
-    if (!(await leaveCheck(from, ids))) { follow(ids, from.town ?? -1); return; }
+    if (!(await leaveCheck(from, ids, dest))) { follow(ids, from.town ?? -1); return; }
     busy = true; render();
     const out = await marchToward(state, from, ids, dest, hooks);
     follow(ids, from.town ?? -1);
@@ -936,6 +983,8 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     for (let again = false; ; again = true) {
       const silver = Math.floor(state.career ? state.career.purse : state.treasury[PLAYER]);
       const skills = Object.entries(H.SKILLS).map(([k, s]) => `<div class="skill"><div><b>${s.name}</b> ${pips(h.skills[k], H.RANKS)}<p>${s.text}</p><p class="hint">Each rank: ${H.says(s.per)}</p></div>${h.points && h.skills[k] < H.RANKS ? `<button data-r="learn:${k}">Learn</button>` : ''}</div>`).join('');
+      const knot = (k) => { const t = H.TREE[k], may = H.mayStudy(h, k); return `<${may === 'yes' ? `button data-r="study:${k}"` : 'div'} class="knot ${may}"><b>${t.name}</b><span class="hint">${H.says(t.gives)}</span><small>${t.text}</small><em>${may === 'has' ? 'Learned' : may === 'yes' ? 'Learn' : may === 'shut' ? `After ${H.TREE[t.needs].name.toLowerCase()}` : 'Next level'}</em></${may === 'yes' ? 'button' : 'div'}>`; };
+      const tree = `<div class="tree"><div class="root">${knot('hand')}</div><div class="branches">${Object.entries(H.BRANCHES).map(([br, name]) => `<div class="branch"><h4>${name}</h4>${Object.keys(H.TREE).filter((k) => H.TREE[k].branch === br).sort((x, y) => H.TREE[x].row - H.TREE[y].row).map(knot).join('')}</div>`).join('')}</div></div>`;
       const gear = H.SLOTS.map((s) => {
         const on = H.wears(h, s), n = H.next(h, s), may = H.mayBuy(h, s, silver);
         const cell = (t, tier, cls) => `<div class="piece ${cls}"><img src="${pic('gear', gearOf(s, tier))}" alt=""><div><b>${t.name}</b><p>${t.text}</p><p class="hint">${H.says(t.gives) || 'What you started with'}</p></div></div>`;
@@ -943,11 +992,12 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       }).join('');
       const p = ask(`<h2>Yourself <small>level ${h.level} · ${H.standing(h).toLowerCase()}</small></h2><p class="sub">${h.battles ? `${plural(h.battles, 'battle')} led in person, ${h.kills} killed by your own hand.` : 'You have yet to lead a battle in person. Those your officers settle teach you nothing.'}</p>
         <div class="self"><div class="stand"><p class="hint">Finding your armour…</p></div><div class="learn">${rising(h)}<h3>What you know${h.points ? ` <em>${plural(h.points, 'thing')} to learn</em>` : ''}</h3><div class="skills">${skills}</div></div></div>
+        <h3>The bow${h.points ? ` <em>${plural(h.points, 'thing')} to learn</em>` : ''} <small>C takes it up in battle, on foot, on a wall or in the saddle</small></h3>${tree}
         <h3>What you carry <small>${state.career ? 'Your purse' : 'Treasury'}: ${silver}</small></h3><div class="gear">${gear}</div>
         <div class="btns"><button data-r="close" class="primary">Close</button></div>`, 'mine', again);
       hang();
       const [act, k] = (await p).split(':');
-      if (act === 'learn') H.learn(h, k); else if (act === 'buy') { if (state.career ? C.outfit(state, k) : R.outfitHero(state, k)) toast(`${H.wears(h, k).name}: yours.`); } else break;
+      if (act === 'learn') H.learn(h, k); else if (act === 'study') H.study(h, k); else if (act === 'buy') { if (state.career ? C.outfit(state, k) : R.outfitHero(state, k)) toast(`${H.wears(h, k).name}: yours.`); } else break;
       renderTop();
     }
     if (!busy) save(state);

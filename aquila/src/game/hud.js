@@ -37,6 +37,7 @@ export class Hud {
     this.arms = document.createElement('div');
     this.arms.className = 'order own'; this.arms.innerHTML = '<kbd>X</kbd><span></span>'; this.arms.style.display = 'none';
     $('orders').appendChild(this.arms);
+    this.bow = document.createElement('div'); this.bow.className = 'order own'; this.bow.innerHTML = '<kbd>C</kbd><span></span>'; this.bow.style.display = 'none'; $('orders').appendChild(this.bow);
     this.mount = document.createElement('div');
     this.mount.className = 'order own'; this.mount.innerHTML = '<kbd>E</kbd>Dismount';
     $('orders').appendChild(this.mount);
@@ -151,6 +152,11 @@ export class Hud {
       const S = battle.lance, on = !!S && p.mounted && !p.dead; this.arms.style.display = on ? '' : 'none';
       if (on) { const text = p.lance ? 'Draw sword' : S.left ? `Spear × ${S.left}` : 'Spears gone'; if (this.arms.lastChild.textContent !== text) this.arms.lastChild.textContent = text; this.arms.classList.toggle('cool', !p.lance && !S.left); }
     }
+    { // the bow, and with it out, whether his arrows are burning ones
+      const A = battle.archer; this.bow.style.display = A && !p.dead ? '' : 'none';
+      if (A) { const text = p.bow ? `Bow × ${A.left}` : A.left ? 'Take up bow' : 'No arrows'; if (this.bow.lastChild.textContent !== text) this.bow.lastChild.textContent = text; this.bow.classList.toggle('on', !!p.bow); this.bow.classList.toggle('cool', !A.left);
+        const lit = p.bow && !mark && (A.pitch > 0 || A.lit); if (lit) { this.pila.lastChild.textContent = `${A.lit ? 'Burning' : 'Fire'} arrows × ${A.pitch}`; this.pila.classList.remove('cool'); } this.pila.classList.toggle('on', lit && A.lit); }
+    }
     // the horse: how it is, and what E would do just now
     const h = p.horse;
     $('horseMeter').style.display = h && !h.dead ? '' : 'none';
@@ -197,7 +203,7 @@ export class Hud {
     const aim = $('aimDir'), threat = $('threat');
     let stance = '';
     if (p.state === 'guard') { aim.className = 'on block'; this.arrow(aim, p.blockDir, 26); stance = p.roof ? 'shield overhead' : 'shield up'; }
-    else if (p.state === 'chamber' || p.state === 'attack') { const way = ATTACK_ARROW[p.kind]; aim.className = way ? 'on' : ''; if (way) this.arrow(aim, way, 26); stance = p.couched ? 'spear couched · keep him in front of you' : p.lance ? (p.kind === 'overhead' ? 'spear, overarm' : 'spear') : ATTACK_NAME[p.kind]; aim.classList.toggle('lance', !!p.couched); }
+    else if (p.state === 'chamber' || p.state === 'attack') { const way = ATTACK_ARROW[p.kind]; aim.className = way ? 'on' : ''; if (way) this.arrow(aim, way, 26); stance = p.kind === 'shoot' ? '' : p.couched ? 'spear couched · keep him in front of you' : p.lance ? (p.kind === 'overhead' ? 'spear, overarm' : 'spear') : ATTACK_NAME[p.kind]; aim.classList.toggle('lance', !!p.couched); }
     else {
       aim.className = '';
       if (p.aloft) { const s = p.aloft; stance = s.bolts <= 0 ? 'no bolts left' : (s.t > 0 ? `winding back, ${Math.ceil(s.t)}` : 'ready to loose') + ` · ${s.bolts} bolts`; }
@@ -208,6 +214,12 @@ export class Hud {
     const ring = $('cast'), c = !p.dead && p.state === 'chamber' && p.kind === 'throw' ? p.cast : null;
     ring.className = c ? (c.foe ? 'on foe' : c.far ? 'on far' : 'on') : '';
     if (c) { const r = 12 + p.steady * 42; ring.style.width = ring.style.height = `${r.toFixed(1)}px`; stance = c.far ? 'out of reach' : `${Math.round(c.d)} m · let go to throw`; }
+    const A = battle.archer;
+    if (!p.dead && A?.drawing && A.at) { // the bow's ring is honest: it is as wide as the arrow may stray
+      const foe = A.at.foe || A.at.E || A.at.gate, r = 8 + 2 * (A.spread || 0) * innerHeight / (2 * Math.tan(((this.fov || 45) * Math.PI) / 360)) + (1 - A.power) * 60;
+      ring.className = A.barred || A.far ? 'on far' : foe ? 'on foe' : 'on'; ring.style.width = ring.style.height = `${r.toFixed(1)}px`;
+      stance = A.barred ? 'not to your right' : A.far ? 'out of reach' : A.power < 1 ? 'drawing' : `${Math.round(A.at.d)} m${A.at.gate ? ' · the gate' : A.at.E ? ` · the ${A.at.E.kind}` : ''} · let go to loose`;
+    }
     $('stance').textContent = p.dead ? this.watching || 'you have fallen' : stance;
     let incoming = null;
     if (!p.dead) battle.near(p.x, p.z, 3, (a) => { if (a.team !== p.team && a.state === 'attack' && a.victim === p && !a.struck) incoming = a; });

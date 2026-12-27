@@ -16,7 +16,7 @@ export async function engage(state, ctx, hooks = NONE) {
   const outcome = walkover ? { attackerWon: true, att: ctx.att.map((u) => u.men), def: [] } : players && hooks.battle ? await hooks.battle(ctx) : R.autoResolve(state, ctx);
   if (!outcome) return null;
   let sack = false;
-  if (outcome.attackerWon && (ctx.kind === 'assault' || ctx.kind === 'storm')) sack = ctx.attacker === PLAYER && hooks.capture ? (await hooks.capture(ctx, outcome)) === 'sack' : ctx.attacker !== PLAYER && R.rand(state) < 0.2;
+  if (outcome.attackerWon && (ctx.kind === 'assault' || ctx.kind === 'storm') && !(ctx.attMain !== undefined && ctx.attMain !== ctx.attacker)) sack = ctx.attacker === PLAYER && hooks.capture ? (await hooks.capture(ctx, outcome)) === 'sack' : ctx.attacker !== PLAYER && R.rand(state) < 0.2;
   const res = R.applyBattle(state, ctx, outcome, { sack });
   res.walkover = walkover;
   if (players && hooks.report) await hooks.report(ctx, res);
@@ -40,7 +40,7 @@ export async function march(state, src, ids, dest, hooks = NONE, how = {}) {
   if (!way || way.kind === 'peace') return null;
   let army = R.detach(state, src, body.map((u) => u.id));
   if (!army) return null;
-  const id = army.id, count = army.units.length, stands = way.kind === 'move' || way.kind === 'home' || way.kind === 'join' || way.kind === 'guest';
+  const id = army.id, count = army.units.length, stands = !!R.STAND[way.kind];
   const sits = way.kind === 'invest' || (way.kind === 'assault' && how.open === 'invest');
   const walk = stands || sits ? way.path : way.path.slice(0, -1);
   if (walk.length && hooks.move) await hooks.move({ faction: f, path: [start, ...walk], attack: sits, count });

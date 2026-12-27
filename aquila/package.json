@@ -36,6 +36,8 @@
     "realm": "node tools/realm-test.mjs",
     "generals": "node tools/generals-test.mjs",
     "hero": "node tools/hero-test.mjs",
+    "bow": "node tools/bow-test.mjs",
+    "march": "node tools/march-test.mjs && node tools/ally-siege-test.mjs",
     "treaty": "node tools/treaty-test.mjs",
     "campaign": "node tools/campaign-test.mjs",
     "armies": "node tools/armies-test.mjs",

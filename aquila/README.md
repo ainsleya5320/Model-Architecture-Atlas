@@ -102,6 +102,10 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   orders. Every people raises line infantry,
   bowmen and horse of its own kind; on the field the bowmen form behind the foot and the horse on
   the wings.
+- **Before you march.** Pick the men, then point at any place, or click it. The road they would take is drawn with a number at each halt, one for each
+  season, and a card says what you give up by going (who is left to hold the town, whether anybody hostile could be in it, what
+  happens to its order and its income, your orders if they could not be back in time, the pay) and what they will find (garrison, walls, armies near the road, a crossing in winter).
+  Nothing moves until you press the button; right-click still marches at once. If there is no open road the card names whoever is in the way (`orders.js`).
 - **Battles** can be led in person on the 3D field or settled by your officers. Leading in person
   uses the units actually present, at their real strength and experience, and the survivors are
   written back to the campaign. The ground matches the country (meadow, downland, hillside, woodland
@@ -129,6 +133,10 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   then the garrison may sally, and a friendly army may march to break the lines together with the
   garrison. Marching the besiegers away raises the siege. A besieged town earns little, builds
   nothing and musters no one.
+- **Sieges with more than one power.** A town under siege by somebody else is not closed to you. If the besieger is your ally, your
+  army can join the lines: the works go up twice as fast, either of you may lead the storm, both armies fight in it side by side, and the town goes to
+  the ally with a share of the plunder and the gratitude for you. If the besieger is neither friend nor enemy, your army can camp nearby and wait, and takes the siege over if it is given up.
+  If he is an enemy you can attack him in his lines, whoever owns the town. An ally can be asked to help with yours in the same way (Diplomacy, a promise to march).
 - **Storming a wall.** A storm of a palisade or stone wall is fought at the wall itself. The
   garrison mans the walkway either side of the gate, with bowmen further along and a reserve in
   the street behind. The attackers' foot carry ladders up with them, two men to a ladder (one
@@ -173,7 +181,9 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   winning hard fights, die in lost ones, of old age, and sometimes when you fall leading them
   yourself. A captain who wins without a general may be raised to one.
 - **The Senate** gives you one instruction at a time (take a town, raise a building, keep so many
-  units under arms) and votes you money if you carry it out in time.
+  units under arms) and votes you money if you carry it out in time. A town you are ordered to take is left alone by the other powers while the order runs, unless it was theirs to begin with or
+  they already lie before it. If one of them is besieging it when time runs out the Senate waits; if it falls to an enemy you get at least five more seasons, and if to somebody
+  you are at peace with, the order is withdrawn.
 - **Builders' list.** A town builds one thing at a time, but up to four more can be put on its list; each is
   paid for when work on it begins, and waits if the money is not there.
 - **Companies for hire.** Up to nine companies at a time look for work somewhere on the map, each in its own
@@ -192,11 +202,14 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   records, traits, the enemy's generals, and the dead. When the campaign ends there is an account of the war.
 - **You are somebody too.** Whichever general you ride as, the man in the saddle is yours: he starts with a cavalry spatha, a spear, an
   oval horseman's shield and a mail shirt, and gets better. Battles you lead in person teach him (kills, victories, enemy commanders
-  dead; half as much if he is carried off, and nothing for those your officers settle). Each of fifteen levels brings a rank in one of
-  six skills: swordsmanship, shield work, riding, the javelin, endurance and command. There are eighteen ranks and fourteen
-  choices, so nobody has them all. Silver buys better swords, spears, shields, armour, helmets and horses, four grades of each, the finer
+  dead; half as much if he is carried off, and nothing for those your officers settle). Each of twenty levels brings a rank in one of
+  six skills (swordsmanship, shield work, riding, the javelin, endurance and command) or a thing out of the bow's own tree. There are eighteen ranks, thirteen things about the bow and nineteen
+  choices, so nobody has them all. Silver buys better swords, spears, bows, shields, armour, helmets and horses, four grades of each, the finer
   ones only once he has a name; kill an enemy commander, win and stay on your feet, and one piece comes free. All of it shows on the
   field. **H** opens his page. Battles outside a campaign are fought with what he starts with.
+- **The bow.** He carries one from the start, with 24 arrows (`src/battle/bow.js`). Its tree has one root and four branches: the *marksman* (holding his breath, the head, the long shot),
+  the *hunter* (quicker, on the move, more arrows), the *besieger* (a heavier draw, fire arrows for engines and gates, heads that go through mail) and the *rider*
+  (from the saddle, from the gallop, and backwards over the tail). A hero saved before there was a bow gets a few extra choices, once.
 - **Hoards leak.** Each season 8% of whatever a treasury holds beyond 2,500 silver goes missing.
 - **Your realm** (R) runs every town from one page: tax, games and building. **The chronicle** (C) keeps the last 400
   dispatches. Tab goes to the next army without orders, `,` and `.` step through your towns.
@@ -282,6 +295,8 @@ Then open the printed address. Other commands:
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |
 | `npm run realm` | Checks the running of the realm headless: the builders' list, companies for hire, leaking hoards, winter, and old saves |
 | `npm run generals` | Checks the commanders headless: what each trait is worth, how they are earned, service records, and old saves |
+| `npm run bow` | Checks the player's bow headless: how often it hits at what distance, on foot and mounted, against shields, men on a wall, gates and engines; every branch of the tree; and that a bow left on his back changes nothing |
+| `npm run march` | Weighs every march the player could order over ten seasons, and plays out sieges that two powers share |
 | `npm run hero` | Checks the player's own character headless: experience, skills, gear, spoils and old saves; then lets a scripted fighter of three levels loose in the same battles |
 | `npm run treaty` | Checks the treaty rules headless: tribute, ceded towns, calls to arms, prices, and that deals cannot be milked for money |
 | `npm run armies` | Checks the army rules headless: marches of several seasons, replacements, merging, command, threats |
@@ -304,6 +319,8 @@ Add `?q=low` to the address on a weak GPU, or choose Lighter under Settings (few
 | Right mouse | Raise the shield |
 | Mouse flick while pressing | Chooses the direction: right or left for a cut, up for an overhead blow, down for a thrust. The same flick aims a block. |
 | F | Throw a javelin (you carry two). Tap for a quick cast at whoever is ahead; hold to take aim, look at your man, and let go when the ring has closed. Right mouse lowers it |
+| C | Take up the bow, or put it away; on foot, on a wall or in the saddle. Hold the left button to draw, let go to shoot; the ring shows how far the arrow may stray, and is at its smallest a moment after full draw. Right mouse lets the string down. Too long at full draw and the arm shakes. The arrow drops with distance, and the mark allows for it |
+| F, with the bow out | Fire arrows, once learned, and back to plain ones |
 | Mounted: W | Hold to let the horse out: a tap gives a walk, longer a canter, longer still the gallop. It keeps the pace when you let go |
 | Mounted: Space | From a halt or a walk, puts the horse's shoulder into the man in front and staggers him; men with locked shields may stand |
 | Mounted: S, A D | Rein in (keep holding to back up); turn the horse. The view turns with it |
@@ -634,6 +651,8 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 
 - Your spear passes through whoever is not the one man it hits, and through the horse's mane when you aim to the left. A trooper's spear is gone when he draws his sword, and is back in his hand a few
   seconds after the fight has left him; neither is shown being put away. Nobody can be lifted out of the saddle on a point, and nobody throws one.
+- Nobody but you is a marksman: bowmen shoot at a unit, not at a man you point out. A rider cannot shoot to his right rear, as his bow is in his left hand. Your fire arrows char a gate and heat an engine, but
+  do nothing to a palisade or a roof.
 - Slopes and water count in the open field only, not in a storm, and a battle settled by your officers takes no notice of them. A stream has no bridge, and nobody is swept away or drowned in it.
 - Reflections are of the sky only: puddles and armour do not mirror the men beside them. Grass and leaves are lit simply, with no light
   shining through a blade. The campaign map has light and shadow but none of the rest of the picture work above.
@@ -659,15 +678,15 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes or bridges. A camp shows only when it is attacked, not on the map, and is always the same size. Roads take the easiest ground and are not the
   real Roman ones. A long march cannot pass a town that is not
-  yours, so it only reaches as far as your own territory and its edges. A power has one army in a
+  yours, so it only reaches as far as your own territory, your allies' and its edges. A power has one army in a
   place at most, of eight units.
 - On a wall: the climbing and work poses are made in code (the animation library has none). The crew of a
   bolt-thrower climb the back of their tower, but the player does not: he goes behind it and is on top. Only the two gate towers can
-  be manned. Fire takes only on engines, never on the gate or a palisade. Only walled towns are
+  be manned. Fire takes only on engines, never on a palisade; a gate is only charred, by your own fire arrows. Only walled towns are
   stormed this way; an open town, and an assault without a siege are still fought
   in front of the town, and a sally or a relief at the besiegers' camp, with the town out of sight. A siege by sea is treated like one by land.
 - Allies lean towards fighting where a friend is fighting,
-  but do not share armies or time their marches to the season. The rivals seldom trade towns by treaty. Only
+  and now and then join each other's sieges, but do not time their marches to the season. The rivals seldom trade towns by treaty. Only
   Rome is playable, and only Rome hears from the Senate.
 - Late in a long campaign the powers still sit on a few thousand silver each. They hire freely when they are rich, and still end with more than they can use.
 - Snow lies on the ground, trees and roofs, but not on men, siege engines or the dead; and feet leave no prints in it.

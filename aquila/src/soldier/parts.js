@@ -14,10 +14,10 @@ const above = (y, z) => y - (1.503 - 0.3 * (z + 0.022));
 const drawIn = (p, by) => { const r = Math.hypot(p.x, p.z + 0.022), k = Math.max(0.3, 1 - by / Math.max(r, 0.001)); p.x *= k; p.z = (p.z + 0.022) * k - 0.022; };
 
 /** Body skin. `hide(boneName, x, y, z)` drops vertices covered by clothing or replaced (head). */
-export function addBody(mb, hide = () => false, { bowHand = false } = {}) {
+export function addBody(mb, hide = () => false, { bowHand = false, both = false } = {}) {
   const { position: P, normal: N, uv: U, index, dominant, count } = mb.rig.body;
   const names = mb.rig.bones.map((b) => b.name);
-  const map = new Int32Array(count).fill(-1), dead = new Uint8Array(count);
+  let map = new Int32Array(count).fill(-1); const dead = new Uint8Array(count);
   for (let i = 0; i < count; i++) dead[i] = hide(names[dominant[i]], P[i * 3], P[i * 3 + 1], P[i * 3 + 2]) ? 1 : 0;
   const p = new V3(), n = new V3(), uv = [0, 0];
   const get = (i) => {
@@ -29,11 +29,17 @@ export function addBody(mb, hide = () => false, { bowHand = false } = {}) {
     }
     return map[i];
   };
-  for (let t = 0; t < index.length; t += 3) {
-    const a = index[t], b = index[t + 1], c = index[t + 2];
-    if (dead[a] || dead[b] || dead[c]) continue;
-    mb.tri(get(a), get(b), get(c));
+  // both: a man who changes from shield to bow has two left forearms, of which one is ever to be seen
+  const rounds = both ? [[0, false], [9, false], [8, true]] : [[0, bowHand]];
+  for (const [hold, turned] of rounds) {
+    bowHand = turned; mb.hold = hold; if (hold) map = new Int32Array(count).fill(-1);
+    for (let t = 0; t < index.length; t += 3) {
+      const a = index[t], b = index[t + 1], c = index[t + 2];
+      if (dead[a] || dead[b] || dead[c] || (both && (Math.max(P[a * 3], P[b * 3], P[c * 3]) > 0.5) !== hold > 0)) continue;
+      mb.tri(get(a), get(b), get(c));
+    }
   }
+  mb.hold = 0;
 }
 
 /** The scanned head, scaled onto the Head bone. Triangles below `cutY`, and the scan's shoulders, are dropped. */

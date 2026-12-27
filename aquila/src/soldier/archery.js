@@ -17,23 +17,26 @@ export const SHOOT = { duration: 2.2, hit: 1.25 };
 
 const boneOf = (rig, n) => rig.bones[rig.boneIndex[n]];
 
+/** The line of a stave through its grip at x: bend is how far its tips curl away again, as those of a bow of horn and sinew do. */
+function stave(x, y, z, bend = 0) { const pts = []; for (let i = 0; i <= 16; i++) { const s = i / 8 - 1, a = Math.abs(s); pts.push(new V3(x - BRACE * (1.2 + 0.25 * bend) * a * a + 0.07 * a ** 6 + bend * (0.05 * Math.sin(Math.PI * a) + 0.045 * a ** 5), y + HALF * s, z)); } return pts; }
+const YEW = [0.9, 0.8, 0.62];
 /** The same bow, strung, on his back beside the quiver. */
-export function slungBow(mb) {
-  const m = new M4().compose(new V3(-0.01, 1.24, -0.205), new Q().setFromEuler(new THREE.Euler(0.05, 0, -0.4)), new V3(1, 1, 1)), pts = [];
-  for (let i = 0; i <= 12; i++) { const s = i / 6 - 1, a = Math.abs(s); pts.push(new V3(0.09 - BRACE * 1.2 * a * a + 0.07 * a ** 6, HALF * s, 0)); }
-  mb.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 6).applyMatrix4(m), 'spine_03', 'wood', TINT.none, [0.2, 3], [0.9, 0.8, 0.62]);
-  mb.add(new THREE.CylinderGeometry(0.0145, 0.0145, 0.11, 6).translate(0.09, 0, 0).applyMatrix4(m), 'spine_03', 'leather', TINT.none, [0.3, 0.3]);
-  mb.add(new THREE.CylinderGeometry(0.0028, 0.0028, HALF * 2, 4).translate(pts[0].x, 0, 0).applyMatrix4(m), 'spine_03', 'leather', TINT.none, [0.2, 0.2], [0.85, 0.8, 0.7]);
+export function slungBow(mb, { wood = YEW, bend = 0, bind = null, thick = 1 } = {}, at = null) {
+  const m = at || new M4().compose(new V3(-0.01, 1.24, -0.205), new Q().setFromEuler(new THREE.Euler(0.05, 0, -0.4)), new V3(1, 1, 1)), pts = stave(0.09, 0, 0, bend);
+  mb.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012 * thick, 6).applyMatrix4(m), 'spine_03', 'wood', TINT.none, [0.2, 3], wood);
+  if (bind) for (const y of BANDS) mb.add(band(pts, y, thick).applyMatrix4(m), 'spine_03', 'cloth', TINT.none, [0.3, 0.1], bind);
+  mb.add(new THREE.CylinderGeometry(0.0145 * thick, 0.0145 * thick, 0.11, 8).translate(0.09, 0, 0).applyMatrix4(m), 'spine_03', 'leather', TINT.none, [0.3, 0.3]);
+  mb.add(new THREE.CylinderGeometry(0.0028 * thick, 0.0028 * thick, HALF * 2, 4).translate(pts[0].x, 0, 0).applyMatrix4(m), 'spine_03', 'leather', TINT.none, [0.2, 0.2], [0.85, 0.8, 0.7]);
 }
 
 /** Adds the bow (in the left hand), its string and the arrow that appears on it. */
-export function bow(mb) {
+const BANDS = [-0.93, -0.6, -0.22, 0.22, 0.6, 0.93], band = (pts, y, k = 1) => { const p = pts[Math.round((y + 1) * 8)]; return new THREE.CylinderGeometry(0.0142 * k, 0.0142 * k, 0.026, 8).translate(p.x, p.y, p.z); };
+export function bow(mb, { wood = YEW, bend = 0, bind = null } = {}) {
   const rig = mb.rig, hand = mb.bone('hand_l');
   // stave: a shallow curve with the tips swept forward a little
-  const pts = [];
-  for (let i = 0; i <= 12; i++) { const s = i / 6 - 1, a = Math.abs(s); pts.push(new V3(GRIP.x + 0.03 - BRACE * 1.2 * a * a + 0.07 * a ** 6, GRIP.y + HALF * s, GRIP.z)); }
-  const stave = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 6);
-  mb.add(stave, 'hand_l', 'wood', TINT.none, [0.2, 3], [0.9, 0.8, 0.62]);
+  const pts = stave(GRIP.x + 0.03, GRIP.y, GRIP.z, bend);
+  mb.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 6), 'hand_l', 'wood', TINT.none, [0.2, 3], wood);
+  if (bind) for (const y of BANDS) mb.add(band(pts, y), 'hand_l', 'cloth', TINT.none, [0.3, 0.1], bind);
   // grip binding
   mb.add(new THREE.CylinderGeometry(0.0145, 0.0145, 0.11, 6).translate(GRIP.x + 0.03, GRIP.y, GRIP.z), 'hand_l', 'leather', TINT.none, [0.3, 0.3]);
   // string: three rings, the middle one riding on the nock bone

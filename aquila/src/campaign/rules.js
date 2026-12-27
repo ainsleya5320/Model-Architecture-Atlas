@@ -397,7 +397,7 @@ export function beginTurn(state, f) {
   for (const a of state.armies) {
     if (!a.band) { a.dug = a.sat === a.at; a.sat = a.at; } // (a whole season in one place, and there is a camp round them)
     if (a.f !== f) continue;
-    const lines = isTown(a.at) && state.towns[a.at].siege && state.towns[a.at].siege.by === f, cold = state.turn > 0 && state.turn % 4 === 0 && winterless(state, a);
+    const lines = isTown(a.at) && state.towns[a.at].siege && (state.towns[a.at].siege.by === f || helping(state, a)), cold = state.turn > 0 && state.turn % 4 === 0 && winterless(state, a);
     let lost = 0; const mild = has(generalIn(a.units)?.gen, 'hardy') ? 0.5 : 1;
     for (const u of a.units) { u.mp = speedOf(u.kind); const was = u.men; if (lines || cold) u.men = Math.max(1, Math.round(u.men * (1 - mild * (cold ? WINTER.loss : 0.04)))); lost += was - u.men; }
     habits(state, f, a.units, -1, cold); drilled(a.units);
@@ -524,28 +524,41 @@ export const hostileAt = (state, f, n) => state.armies.find((a) => a.at === n &&
 export const marchesLeft = (units) => units.reduce((m, u) => Math.min(m, u.mp), 9);
 /** The army besieging a town, if there is one. */
 export const besiegers = (state, i) => { const s = state.towns[i].siege; return s ? armyOf(state, s.by, i) : undefined; };
+/** Is this army helping an ally with a siege: camped beside the ally's lines, and at war with the town? */
+export const helping = (state, a) => { if (!isTown(a.at)) return false; const t = state.towns[a.at], s = t.siege; return !!s && s.by !== a.f && state.rel[a.f][s.by] === 'ally' && atWar(state, a.f, t.owner); };
+/** The armies helping with the siege of a town. */
+export const helpers = (state, i) => state.armies.filter((a) => a.at === i && helping(state, a));
+/** Those who would fight beside an army if power f fell on it where it stands: the rest of the siege lines it belongs to. */
+const beside = (state, army, f) => {
+  if (!isTown(army.at) || !state.towns[army.at].siege) return [];
+  const lines = [besiegers(state, army.at), ...helpers(state, army.at)].filter(Boolean);
+  return lines.includes(army) ? lines.filter((a) => a !== army && atWar(state, f, a.f)) : [];
+};
 function dropArmy(state, army) { const i = state.armies.indexOf(army); if (i >= 0) state.armies.splice(i, 1); }
 
 /**
  * What it means for a power's army to enter a place: 'move' (open road), 'home' (a town of its own), 'join' (its own siege),
  * 'field' (an enemy army holds the place), 'relief' (its own town, besieged), 'take' (an undefended enemy town), 'assault'
- * (an open enemy town with a garrison), 'invest' (a walled one), 'guest' (an ally's town: it camps outside the walls), 'peace' (a town
- * of a power it is not at war with) or 'barred'. An ally's town under siege by a common
- * enemy is relieved like one of its own, its garrison coming out to help.
+ * (an open enemy town with a garrison), 'invest' (a walled one), 'guest' (an ally's town: it camps outside the walls), 'help' (an enemy
+ * town an ally is besieging: it joins the lines), 'near' (a town shut in by somebody else: it camps out of bowshot and waits), or 'peace'
+ * (a town of a power it is not at war with). An ally's town under siege by a common enemy is relieved like one of its own, its garrison
+ * coming out to help; besiegers it is at war with can be attacked in their lines whoever the town belongs to.
  */
 export function entering(state, f, n) {
   const foe = hostileAt(state, f, n);
   if (!isTown(n)) return foe ? 'field' : 'move';
   const t = state.towns[n];
   if (t.owner === f) return foe ? 'relief' : 'home';
-  if (state.rel[f][t.owner] === 'ally') { const lines = t.siege && besiegers(state, n); return lines && atWar(state, f, lines.f) ? 'relief' : t.siege ? 'barred' : foe ? 'field' : 'guest'; }
-  if (!atWar(state, f, t.owner)) return 'peace';
+  if (state.rel[f][t.owner] === 'ally') { const lines = t.siege && besiegers(state, n); return lines && atWar(state, f, lines.f) ? 'relief' : t.siege ? 'near' : foe ? 'field' : 'guest'; }
+  if (!atWar(state, f, t.owner)) return t.siege && atWar(state, f, t.siege.by) ? 'field' : 'peace';
   if (foe) return 'field';
-  if (t.siege) return t.siege.by === f ? 'join' : 'barred';
+  if (t.siege) return t.siege.by === f ? 'join' : state.rel[f][t.siege.by] === 'ally' ? 'help' : 'near';
   if (!t.units.length) return 'take';
   return t.b.walls ? 'invest' : 'assault';
 }
-const PASS = { move: true, home: true, guest: true }, STAND = { move: true, home: true, join: true, guest: true };
+const PASS = { move: true, home: true, guest: true, help: true, near: true };
+/** Where an army may stand without a fight. */
+export const STAND = { move: true, home: true, join: true, guest: true, help: true, near: true };
 /**
  * Everywhere a body of `size` units of power f, standing at `at` with `mp` marches left, can get to this season.
  * Returns Map(node → { cost, path, kind, sea }): `path` is the nodes after the start, `kind` what entering() says of the last.
@@ -560,7 +573,6 @@ export function reach(state, f, at, mp, size = 1) {
       const cost = cur.cost + l.cost;
       if (cost > mp || cost >= (best.get(l.to) ?? 99)) continue;
       const kind = entering(state, f, l.to);
-      if (kind === 'barred') continue;
       const path = [...cur.path, l.to];
       if (PASS[kind]) { best.set(l.to, cost); queue.push({ n: l.to, cost, path }); }
       // there must be room to stand: beside an army of its own already there, or inside a town of its own
@@ -574,7 +586,7 @@ export function reach(state, f, at, mp, size = 1) {
 
 /**
  * The way for a body of power f from one place to another however far, by the roads and lanes it may use: it can pass only
- * through open road and towns of its own, and the last place may be anything it could enter but a town it is at peace with.
+ * through open road and towns that will let it by, and the last place may be anything at all (it halts at the gates of what it must fight for).
  * Returns { path, cost } (path = the places after the start), or null.
  */
 export function routeTo(state, f, from, to) {
@@ -588,7 +600,7 @@ export function routeTo(state, f, from, to) {
       const cost = best.get(n) + l.cost;
       if (cost >= (best.get(l.to) ?? 999)) continue;
       const kind = entering(state, f, l.to);
-      if (kind === 'barred' || (l.to === to ? kind === 'peace' : !PASS[kind])) continue;
+      if (l.to !== to && !PASS[kind]) continue;
       best.set(l.to, cost); prev.set(l.to, n); queue.push(l.to);
     }
   }
@@ -607,6 +619,23 @@ export function seasonsFor(units, from, path) {
     mp -= cost; at = n;
   }
   return seasons;
+}
+/** What stands in the way to a place that there is no open road to: the towns and armies that would have to be fought or treated with first, nearest first, and the road past them. */
+export function barrier(state, f, from, to) {
+  const best = new Map([[from, 0]]), prev = new Map(), queue = [from];
+  while (queue.length) {
+    queue.sort((a, b) => best.get(a) - best.get(b));
+    const n = queue.shift(); if (n === to) break;
+    for (const l of LINKS[n]) { const cost = best.get(n) + l.cost + (l.to !== to && !PASS[entering(state, f, l.to)] ? (entering(state, f, l.to) === 'peace' ? 14 : 5) : 0); if (cost < (best.get(l.to) ?? 9e9)) { best.set(l.to, cost); prev.set(l.to, n); queue.push(l.to); } }
+  }
+  if (!prev.has(to)) return null;
+  const path = []; for (let n = to; n !== from; n = prev.get(n)) path.unshift(n);
+  return { path, blocks: path.slice(0, -1).filter((n) => !PASS[entering(state, f, n)]).map((n) => ({ n, kind: entering(state, f, n) })) };
+}
+/** In which season (1 = this one) a body comes to each place of a path. */
+export function stagesOf(units, from, path) {
+  const speed = units.reduce((m, u) => Math.min(m, speedOf(u.kind)), 9); let mp = marchesLeft(units), season = 1, at = from;
+  return path.map((n) => { const cost = linkBetween(at, n)?.cost ?? 1; if (cost > mp) { season++; mp = speed; } mp -= cost; at = n; return season; });
 }
 /** A march to a place however far: { route, seasons, hostile } or null. For a place that must be fought for, the seasons are those to its gates. */
 export function marchPlan(state, f, units, from, goal) {
@@ -766,6 +795,8 @@ function setDown(state, army, n) {
   if (t && !t.siege && t.units.length && atWar(state, army.f, t.owner)) {
     t.siege = { by: army.f, turns: 0 };
     note(state, `${the(army.f, true)} ${verb(army.f, 'lay')} siege to ${TOWNS[n].name}.`, t.owner === PLAYER ? 'bad' : '', n);
+  } else if (t && helping(state, army) && (army.f === PLAYER || t.siege.by === PLAYER || t.owner === PLAYER)) {
+    note(state, army.f === PLAYER ? `Your army joins ${the(t.siege.by)} before ${TOWNS[n].name}.` : `${the(army.f, true)} ${verb(army.f, 'have')} joined ${t.siege.by === PLAYER ? 'your lines' : `the siege lines of ${the(t.siege.by)}`} before ${TOWNS[n].name}.`, t.owner === PLAYER ? 'bad' : 'good', n);
   }
   return army;
 }
@@ -773,7 +804,7 @@ function setDown(state, army, n) {
 export const WINTER = { loss: 0.12, storm: 0.45, wreck: 0.14 };
 export const isWinter = (state) => state.turn % 4 === 3;
 /** Nobody feeds this army through the winter: no town of its own within a march, and no ally's walls to camp under. */
-export const winterless = (state, a) => supplyTown(state, a) < 0 && !(isTown(a.at) && state.rel[a.f][state.towns[a.at].owner] === 'ally');
+export const winterless = (state, a) => supplyTown(state, a) < 0 && !(isTown(a.at) && state.rel[a.f][state.towns[a.at].owner] === 'ally') && !helping(state, a);
 /** An army puts to sea. In winter the odds are nearly even that it meets weather. */
 export function crossing(state, army) {
   if (!isWinter(state) || rand(state) > WINTER.storm) return 0;
@@ -867,7 +898,8 @@ function tidy(state) {
     if (t.owner === a.f) continue;
     // before someone else's town: go home if the war is over, sit down to a siege if it is not
     if (state.rel[a.f][t.owner] === 'ally') continue; // (a guest outside an ally's walls)
-    if (!atWar(state, a.f, t.owner)) { dropArmy(state, a); sendHome(state, a.f, a.units, a.at, true); }
+    // (it steps back to the road; only if there is no road to stand on is it sent home)
+    if (!atWar(state, a.f, t.owner)) { if (retreat(state, a) < 0 && a.units.length) sendHome(state, a.f, a.units, a.at, true); }
     else if (!t.siege && t.units.length) t.siege = { by: a.f, turns: 0 };
   }
 }
@@ -968,13 +1000,17 @@ export function canStorm(state, i) {
   const t = state.towns[i], army = besiegers(state, i);
   return !!army && (t.siege.turns >= 1 || !t.b.walls) && marchesLeft(army.units) > 0;
 }
+/** Could the player's army in an ally's lines lead everyone there over the walls this season? */
+export const canLead = (state, i) => { const a = armyOf(state, PLAYER, i); return !!a && helping(state, a) && marchesLeft(a.units) > 0 && canStorm(state, i); };
 export const canSally = (state, i) => { const t = state.towns[i]; return !!besiegers(state, i) && t.units.length > 0 && marchesLeft(t.units) > 0; };
 /** A besieged town at the start of its owner's season. */
 function besieged(state, i) {
   const t = state.towns[i], s = t.siege, name = TOWNS[i].name, hold = siegeHold(state, i), army = besiegers(state, i);
+  const crowd = helpers(state, i);
   worksOf(s, t.b.walls); guardsOf(s, t.b.walls); // (settle what an older save has built before this season is counted)
   s.turns++;
-  const built = workSeason(s, t.b.walls);
+  // (an ally's men in the lines are twice as many hands for the works)
+  const built = workSeason(s, t.b.walls) || (crowd.length ? workSeason(s, t.b.walls) : null);
   if (built && s.by === PLAYER) note(state, { ram: `Your engineers have a ram ready before ${name}.`, tower: `A siege tower stands ready before ${name}.`, mine: `Your miners have brought down a length of the wall of ${name}.` }[built], 'good', i);
   else if (built && t.owner === PLAYER) note(state, { ram: `The besiegers have built a ram before ${name}.`, tower: `The besiegers have raised a siege tower before ${name}.`, mine: `A length of the wall of ${name} has fallen in: it was undermined.` }[built], 'bad', i);
   const ready = t.b.walls && t.units.length ? guardSeason(s, t.b.walls) : null;
@@ -994,7 +1030,7 @@ function besieged(state, i) {
   if (state.career && old === PLAYER) { state.career.unhorsed = true; for (const u of t.units) if (u.gen?.mate) state.career.slain = [...(state.career.slain || []), u.gen.mate]; }
   if (lost && old === PLAYER) { bury(state, lost.gen, `in chains, after ${name} fell`); } if (lost && old === PLAYER) note(state, `${lost.gen.name} is led out of ${name} in chains.`, 'bad', i);
   dropArmy(state, army);
-  occupy(state, i, s.by, army.units, 22, 1);
+  shareOut(state, i, s.by, occupy(state, i, s.by, army.units, 22, 1), [{ f: s.by, units: army.units }, ...crowd]);
   note(state, `Starved out, ${name} opens its gates to ${the(s.by)}.`, s.by === PLAYER ? 'good' : old === PLAYER ? 'bad' : '', i);
   afterOwnership(state);
 }
@@ -1003,27 +1039,36 @@ function besieged(state, i) {
 // ctx.kind: 'field' (army against army, on a road or before a town), 'assault' (a march straight at an open town), 'storm'
 // (besiegers go over the walls), 'sally' (the garrison comes out against the siege lines) or 'relief' (a friendly army and
 // the garrison fall on the besiegers together). ctx.to is the place of the fight; ctx.from where the attackers stand.
+/** Several armies on one side: whose side it is called (the player's, if he is there), and what each of the others brings. */
+const face = (main, others) => (others.some((a) => a.f === PLAYER) ? PLAYER : main);
+const part = (a) => ({ id: a.id, f: a.f, units: a.units.map((u) => u.id) });
+/** The siege lines, or an army in the field, as the defenders of a battle with power f. */
+function defending(state, foe, f) {
+  const also = beside(state, foe, f), who = face(foe.f, also);
+  return { defender: who, ...(also.length ? { defMain: foe.f, defAlso: also.map(part) } : {}), def: [foe, ...also].flatMap((a) => a.units), defArmy: foe.id };
+}
 const seaBetween = (a, b) => a !== b && !!linkBetween(a, b)?.sea;
 /** What a side in a battle is called: raiders go by their own name. */
 export const sideName = (ctx, f, start = false) => (f === REBELS && ctx.band ? (start ? 'The ' : 'the ') + ctx.band : the(f, start));
 export function prepareField(state, army, foe) {
-  return { kind: 'field', band: army.band?.name || foe.band?.name, attacker: army.f, defender: foe.f, from: army.at, to: foe.at, att: army.units.slice(), def: foe.units.slice(), attArmy: army.id, defArmy: foe.id, walls: 0, breach: 0, dug: !!foe.dug, sea: seaBetween(army.at, foe.at) };
+  return { kind: 'field', band: army.band?.name || foe.band?.name, attacker: army.f, from: army.at, to: foe.at, att: army.units.slice(), attArmy: army.id, ...defending(state, foe, army.f), walls: 0, breach: 0, dug: !!foe.dug, sea: seaBetween(army.at, foe.at) };
 }
 export function prepareRelief(state, army, i) {
   const foe = besiegers(state, i) || hostileAt(state, army.f, i);
-  return { kind: 'relief', attacker: army.f, defender: foe.f, from: army.at, to: i, att: [...army.units, ...state.towns[i].units], relief: army.units.map((u) => u.id), def: foe.units.slice(), attArmy: army.id, defArmy: foe.id, walls: 0, breach: 0, sea: seaBetween(army.at, i) };
+  return { kind: 'relief', attacker: army.f, from: army.at, to: i, att: [...army.units, ...state.towns[i].units], relief: army.units.map((u) => u.id), attArmy: army.id, ...defending(state, foe, army.f), walls: 0, breach: 0, sea: seaBetween(army.at, i) };
 }
 export function prepareAssault(state, army, i) {
   const t = state.towns[i];
   return { kind: 'assault', band: army.band?.name, attacker: army.f, defender: t.owner, from: army.at, to: i, att: army.units.slice(), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: 0, sea: seaBetween(army.at, i) };
 }
-export function prepareStorm(state, i) {
-  const t = state.towns[i], army = besiegers(state, i);
-  return { kind: 'storm', attacker: army.f, defender: t.owner, from: i, to: i, att: army.units.slice(), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: breachOf(t.siege, t.b.walls), works: { ...worksOf(t.siege, t.b.walls) }, guards: { ...guardsOf(t.siege, t.b.walls) }, sea: false };
+/** Everyone in the lines who has not marched or fought this season goes at the walls together (without the player's own men, if `alone`). */
+export function prepareStorm(state, i, alone = false) {
+  const t = state.towns[i], army = besiegers(state, i), also = helpers(state, i).filter((a) => marchesLeft(a.units) > 0 && !(alone && a.f === PLAYER));
+  return { kind: 'storm', attacker: face(army.f, also), ...(also.length ? { attMain: army.f, attAlso: also.map(part) } : {}), defender: t.owner, from: i, to: i, att: [army, ...also].flatMap((a) => a.units), def: t.units.slice(), attArmy: army.id, walls: t.b.walls, breach: breachOf(t.siege, t.b.walls), works: { ...worksOf(t.siege, t.b.walls) }, guards: { ...guardsOf(t.siege, t.b.walls) }, sea: false };
 }
 export function prepareSally(state, i) {
   const t = state.towns[i], army = besiegers(state, i);
-  return { kind: 'sally', attacker: t.owner, defender: army.f, from: i, to: i, att: t.units.slice(), def: army.units.slice(), defArmy: army.id, walls: 0, breach: 0, sea: false };
+  return { kind: 'sally', attacker: t.owner, from: i, to: i, att: t.units.slice(), ...defending(state, army, t.owner), walls: 0, breach: 0, sea: false };
 }
 /** Whether the defenders have a camp about them: besiegers in their lines, or an army that has stood a whole season where it is. */
 export const inCamp = (ctx) => ctx.kind === 'sally' || ctx.kind === 'relief' || (ctx.kind === 'field' && !!ctx.dug);
@@ -1156,6 +1201,21 @@ export function settlePrisoners(state, { from, n }, how) {
 }
 
 /** Write a battle's outcome into the campaign. `sack` only matters when the attacker takes a town. */
+/** Plunder is shared among those who took a town by the strength each brought, and an order to take it is carried out by whoever had a hand in it. */
+function shareOut(state, i, winner, loot, sides) {
+  const all = sides.reduce((n, s) => n + stackStrength(s.units), 0) || 1; let kept = loot;
+  for (const s of sides) {
+    if (s.f === winner || !s.units.length) continue;
+    const cut = Math.round(loot * Math.min(0.6, stackStrength(s.units) / all)); kept -= cut;
+    if (winner !== REBELS) state.treasury[winner] -= cut; state.treasury[s.f] += cut;
+    shift(state, winner, s.f, 12, 'You helped us take a town'); if (winner === PLAYER) shift(state, s.f, PLAYER, 4, 'We took a town together');
+    if (s.f === PLAYER) {
+      const m = state.career ? state.career.post?.task : state.mission; if (m && m.kind === 'take' && m.town === i) m.helped = true;
+      note(state, `${the(winner, true)} ${verb(winner, 'hold')} ${TOWNS[i].name}, and will not forget who helped. Your share of the plunder is ${cut}.`, 'good', i);
+    }
+  }
+  return kept;
+}
 export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   const to = ctx.to, town = isTown(to) ? state.towns[to] : null, name = nodeName(to), won = outcome.attackerWon;
   const before = (us) => us.reduce((s, u) => s + u.men, 0), attBefore = before(ctx.att), defBefore = before(ctx.def);
@@ -1171,12 +1231,17 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   // the unit that did most in a battle the player led carries the name of the place from then on, and is the steadier for it
   const best = outcome.best ? [...att, ...def].find((u) => u.id === outcome.best) : null;
   if (best) { (best.honours ||= []).push(isTown(to) ? TOWNS[to].name : `${TOWNS[nearestTown(to)].name} road`); note(state, `The ${UNITS[best.kind].name.toLowerCase()} won the day ${isTown(to) ? `at ${name}` : name}, and will carry its name.`, 'good', nearestTown(to)); }
-  // (in the relief of an ally's town each power's generals are its own affair)
-  const friend = ctx.kind === 'relief' && town.owner !== ctx.attacker, came = (us) => (friend ? us.filter((u) => ctx.relief.includes(u.id)) : us);
+  // (where several powers stand on a side, each one's generals are its own affair)
+  const friend = ctx.kind === 'relief' && town.owner !== ctx.attacker, atF = ctx.attMain ?? ctx.attacker, dfF = ctx.defMain ?? ctx.defender;
+  const whose = new Map(); for (const p of [...(ctx.attAlso || []), ...(ctx.defAlso || [])]) for (const id of p.units) whose.set(id, p.f);
+  if (friend) for (const u of ctx.att) if (!ctx.relief.includes(u.id)) whose.set(u.id, town.owner);
   const fight = (attacking) => ({ attacking, kind: ctx.kind, walls: ctx.walls, edge: attacking ? sa / (sd || 1) : sd / (sa || 1), lost: attacking ? 1 - before(att) / (attBefore || 1) : 1 - before(def) / (defBefore || 1), sack: attacking && sack && won });
-  generalsAfter(state, ctx.attacker, ctx.defender, came(ctx.att), came(att), won, sd >= 0.4 * sa, outcome, to, fight(true));
-  if (friend) generalsAfter(state, town.owner, ctx.defender, ctx.att.filter((u) => !ctx.relief.includes(u.id)), att.filter((u) => !ctx.relief.includes(u.id)), won, sd >= 0.4 * sa, {}, to, fight(true));
-  generalsAfter(state, ctx.defender, ctx.attacker, ctx.def, def, !won, sa >= 0.4 * sd, outcome, to, fight(false));
+  for (const [all, left, main, called, foe, win, worthy, attacking] of [[ctx.att, att, atF, ctx.attacker, ctx.defender, won, sd >= 0.4 * sa, true], [ctx.def, def, dfF, ctx.defender, ctx.attacker, !won, sa >= 0.4 * sd, false]]) {
+    const of = (u) => whose.get(u.id) ?? main;
+    for (const f of new Set([called, ...all.map(of)])) generalsAfter(state, f, foe, all.filter((u) => of(u) === f), left.filter((u) => of(u) === f), win, worthy, f === called ? outcome : {}, to, fight(attacking));
+  }
+  /** The men of one side go back to the armies they came from. Returns those who fought beside the first. */
+  const sortOut = (main, left, also = []) => { const theirs = new Set(also.flatMap((p) => p.units)); if (main) main.units = left.filter((u) => !theirs.has(u.id)); return also.map((p) => { const a = armyById(state, p.id); if (a) a.units = left.filter((u) => p.units.includes(u.id)); return a; }).filter(Boolean); };
   const res = { kind: ctx.kind, attackerWon: won, attLost: attBefore - before(att), defLost: defBefore - before(def), captured: false, lifted: false, fell: false, loot: 0, sack, retreat: -1, routed: false, town: to, attacker: ctx.attacker, defender: ctx.defender };
   // hired raiders send their paymaster his share of a field they have won
   { const who = won ? ctx.attacker : ctx.defender, side = won ? ctx.att : ctx.def, cut = side.reduce((n, u) => n + (u.men > 0 && QUIRKS[u.quirk]?.loot || 0), 0); if (cut && who !== REBELS && ctx.att.length && ctx.def.length) { state.treasury[who] += cut; if (who === PLAYER) note(state, `The raiders in your pay send you your share of the field: ${cut} silver.`, 'good', to); } }
@@ -1204,8 +1269,9 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   const rout = (army, avoid) => { res.destroyed = !army.units.length; res.retreat = retreat(state, army, avoid); res.routed = res.retreat < 0; };
 
   if (ctx.kind === 'field') {
-    A.units = att; D.units = def;
+    A.units = att; const also = sortOut(D, def, ctx.defAlso);
     if (won || !def.length) {
+      for (const a of also) rout(a, ctx.from);
       rout(D, ctx.from);
       note(state, `${sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, 'beat')} ${ctx.band && ctx.defender === REBELS ? '' : 'an army of '}${sideName(ctx, ctx.defender)} ${town ? `before ${name}` : `on ${name}`}.`, tone(ctx.attacker, ctx.defender), nearestTown(to));
       if (att.length && !hostileAt(state, A.f, to)) {
@@ -1216,6 +1282,9 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
           res.loot = occupy(state, to, A.f, att, 30, 1.5); res.captured = true;
           note(state, `${the(A.f, true)} ${verb(A.f, 'take')} ${name}, which had no garrison.`, tone(A.f, ctx.defender), to);
           afterOwnership(state);
+        } else if (town && !atWar(state, A.f, town.owner) && town.owner !== A.f && state.rel[A.f][town.owner] !== 'ally') {
+          // (it has driven the besiegers from a town it has no quarrel with, and goes back to the road)
+          shift(state, town.owner, A.f, 16, 'You broke the siege of our town');
         } else setDown(state, A, to);
       }
     }
@@ -1224,9 +1293,10 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
     const relief = new Set(ctx.relief || []);
     town.units = att.filter((u) => !relief.has(u.id));
     if (A) A.units = att.filter((u) => relief.has(u.id));
-    D.units = def;
+    const also = sortOut(D, def, ctx.defAlso);
     if (won || !def.length) {
       town.siege = null; res.lifted = true;
+      for (const a of also) rout(a, ctx.from === to ? -1 : ctx.from);
       rout(D, ctx.from === to ? -1 : ctx.from);
       town.unrest = Math.max(0, town.unrest - 6);
       if (friend) {
@@ -1237,7 +1307,7 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
     } else walkIn();
   } else {
     // storm or assault: an army against a town's garrison
-    A.units = att;
+    const also = sortOut(A, att, ctx.attAlso), sides = [A, ...also].map((a) => ({ a, f: a.f, units: a.units }));
     if (!won) {
       town.units = def;
       if (!att.length && ctx.kind === 'storm') { res.lifted = true; note(state, `The storming of ${name} fails, and the siege with it.`, tone(ctx.defender, ctx.attacker), to); }
@@ -1245,14 +1315,16 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
       walkIn();
       return res;
     }
-    dropArmy(state, A);
-    res.loot = occupy(state, to, ctx.attacker, att, sack ? 46 : 30, sack ? 4.5 : 1.5, sack);
-    if (ctx.defender !== REBELS) shift(state, ctx.defender, ctx.attacker, sack ? -15 : -6, sack ? 'You sacked our towns' : 'You took our towns');
+    // (the town goes to whoever laid the siege, unless none of his men are left to hold it)
+    const first = sides.find((x) => x.units.length) || sides[0]; dropArmy(state, first.a); res.to = first.f;
+    res.loot = occupy(state, to, first.f, first.units, sack ? 46 : 30, sack ? 4.5 : 1.5, sack);
+    if (also.length) { const kept = shareOut(state, to, first.f, res.loot, sides); res.share = ctx.attacker === first.f ? kept : res.loot - kept; }
+    if (ctx.defender !== REBELS) for (const f of new Set(sides.map((x) => x.f))) shift(state, ctx.defender, f, sack ? -15 : -6, sack ? 'You sacked our towns' : 'You took our towns');
     if (sack) for (let c = 0; c < REBELS; c++) if (c !== ctx.attacker && c !== ctx.defender && state.alive[c]) shift(state, c, ctx.attacker, -4, 'You put towns to the sack');
     res.captured = true;
     // what is left of the garrison gets away if it can
     if (def.length && ctx.defender !== REBELS) { const gone = { id: state.nextId++, f: ctx.defender, at: to, from: to, units: def }; state.armies.push(gone); rout(gone, ctx.from === to ? -1 : ctx.from); }
-    note(state, `${sideName(ctx, ctx.attacker, true)} ${verb(ctx.attacker, sack ? 'sack' : 'take')} ${name}${ctx.defender === REBELS ? '' : sack ? `, a town of ${sideName(ctx, ctx.defender)}` : ` from ${sideName(ctx, ctx.defender)}`}.`, tone(ctx.attacker, ctx.defender), to);
+    note(state, `${sideName(ctx, first.f, true)} ${verb(first.f, sack ? 'sack' : 'take')} ${name}${ctx.defender === REBELS ? '' : sack ? `, a town of ${sideName(ctx, ctx.defender)}` : ` from ${sideName(ctx, ctx.defender)}`}.`, tone(ctx.attacker, ctx.defender), to);
     afterOwnership(state);
   }
   tidy(state);
@@ -1448,9 +1520,32 @@ export function missionText(state, m = state.mission) {
   if (m.kind === 'build') return `Raise ${BUILDINGS[m.key].levels[m.level - 1].toLowerCase()} at ${TOWNS[m.town].name}`;
   return `Keep ${m.n} units under arms`;
 }
+/** The town the player is under orders to take, from the Senate or in a career from the man who sent him; or -1. */
+export function orderedTown(state) {
+  const m = state.career ? state.career.post?.task : state.mission;
+  return m && m.kind === 'take' && state.turn <= m.due && state.towns[m.town].owner !== PLAYER ? m.town : -1;
+}
+/**
+ * An order to take a town that somebody else has got to first. While another power sits before it the order waits (up to a year longer);
+ * if that power takes it, the order stands only if the player is at war with the new owner, with time enough to be fair.
+ * Returns 'waits', 'stands', 'void' or null (nothing has changed).
+ */
+export function orderCheck(state, m) {
+  if (!m || m.kind !== 'take') return null;
+  const t = state.towns[m.town]; m.of ??= t.owner;
+  if (t.owner === PLAYER) return null;
+  if (t.owner !== m.of) {
+    m.of = t.owner;
+    if (!atWar(state, PLAYER, t.owner)) return 'void';
+    if (m.due < state.turn + 5) { m.due = state.turn + 5; return 'stands'; }
+    return null;
+  }
+  if (t.siege && t.siege.by !== PLAYER && state.turn >= m.due - 1 && (m.waited || 0) < 4) { m.due++; m.waited = (m.waited || 0) + 1; return m.waited === 1 ? 'waits' : null; }
+  return null;
+}
 export function missionDone(state, m = state.mission) {
   if (!m) return false;
-  if (m.kind === 'take') return state.towns[m.town].owner === PLAYER;
+  if (m.kind === 'take') return state.towns[m.town].owner === PLAYER || !!m.helped;
   if (m.kind === 'build') return state.towns[m.town].owner === PLAYER && state.towns[m.town].b[m.key] >= m.level;
   return unitsOfFaction(state, PLAYER).length >= m.n;
 }
@@ -1458,6 +1553,10 @@ export function missionDone(state, m = state.mission) {
 export function checkMission(state) {
   const m = state.mission;
   if (!m || state.over === 'lost') return null;
+  const word = orderCheck(state, m), place = m.kind === 'take' ? TOWNS[m.town].name : '', holder = m.kind === 'take' ? the(state.towns[m.town].owner) : '';
+  if (word === 'void') { state.mission = null; state.missionWait = 1; note(state, `${place} has gone to ${holder}, with whom you are at peace. The Senate withdraws its order, and nobody blames you.`, '', m.town); return null; }
+  if (word === 'stands') note(state, `${place} has fallen to ${holder} before you could take it. The Senate still wants it, and gives you until ${dateOf(m.due)}.`, '', m.town);
+  if (word === 'waits') note(state, `${the(state.towns[m.town].siege.by, true)} ${verb(state.towns[m.town].siege.by, 'have')} got to ${place} ahead of you. The Senate will wait to see how it ends.`, '', m.town);
   const what = missionText(state).replace(/^./, (c) => c.toLowerCase());
   if (missionDone(state)) {
     state.treasury[PLAYER] += m.reward; state.missions++; state.mission = null; state.missionWait = 2;
@@ -1474,7 +1573,7 @@ export function checkMission(state) {
 function newMission(state) {
   const mine = townsOf(state, PLAYER), opts = [], near = new Set(), round = (v) => Math.round(v / 10) * 10;
   for (const i of mine) for (const n of NEIGHBOURS[i]) { const o = state.towns[n.to].owner; if (o !== PLAYER && state.rel[PLAYER][o] !== 'ally' && !(state.truce[PLAYER][o] > 0)) near.add(n.to); }
-  const hostile = [...near].filter((i) => atWar(state, PLAYER, state.towns[i].owner)), pool = hostile.length ? hostile : state.turn > 8 ? [...near] : [];
+  const hostile = [...near].filter((i) => atWar(state, PLAYER, state.towns[i].owner) && !state.towns[i].siege), pool = hostile.length ? hostile : state.turn > 8 ? [...near] : [];
   if (pool.length) {
     const town = pick(state, pool), t = state.towns[town];
     const take = { kind: 'take', town, due: state.turn + 10 + 2 * t.b.walls, reward: round(220 + TOWNS[town].income * 2 + stackStrength(t.units) * 0.8) };

@@ -185,7 +185,7 @@ export class BattleAudio {
         else if (e.what === 'snapped') { this.play('block', undefined, undefined, 1, { rate: 1.75, delay: 0.04, must: true }); this.play('block', undefined, undefined, 0.6, { rate: 2.2, delay: 0.09, must: true }); }
         else if (e.what === 'spear') this.play('cloth', undefined, undefined, 0.6, { rate: 1.1, must: true }); else if (e.what === 'couched') this.play('armour', undefined, undefined, 0.45, { rate: 1.15, must: true });
         break;
-      case 'loose': if (e.a.st.sling) this.play('swing', e.a.x, e.a.z, 0.6, { rate: 1.15, gapMs: 45 }); else this.play('swing', e.a.x, e.a.z, 0.45, { rate: 1.7, gapMs: 45 }); break; // (a sling cracks lower than a bowstring sings)
+      case 'loose': if (mine(e.a)) { this.play('swing', undefined, undefined, 0.75, { rate: 1.9, must: true }); this.play('block', undefined, undefined, 0.28, { rate: 2.3, must: true }); break; } if (e.a.st.sling) this.play('swing', e.a.x, e.a.z, 0.6, { rate: 1.15, gapMs: 45 }); else this.play('swing', e.a.x, e.a.z, 0.45, { rate: 1.7, gapMs: 45 }); break; // (a sling cracks lower than a bowstring sings)
       case 'lead': this.play('step', e.x, e.z, 0.4, { rate: 1.5, gapMs: 70 }); break;
       case 'impact':
         this.play('block', e.b.x, e.b.z, 0.7 + e.power * 0.5, { rate: 0.5, gapMs: 70, must: mine(e.b) });

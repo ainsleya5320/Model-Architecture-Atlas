@@ -212,25 +212,32 @@ function skinMaterial(K, map, relief, { hair, chin, lined, marks, fair, drawn })
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (n3(vWhere * 5.0) - 0.5) * 0.14 - 0.09 * tip - 0.05 * brow + 0.06 * cheek + 0.05 * uLined + pore * 0.2 - lips * 0.10 - rimmed * 0.28 + roots * 0.3 + stubble * 0.12 + max(-fold, 0.0) * 0.25, 0.2, 0.95);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec2 t = uTile, dh = vec2(folds(vMapUv + ux) * (1.0 - 0.6 * uDrawn) - fold, folds(vMapUv + uy) * (1.0 - 0.6 * uDrawn) - fold) * 0.001; float p0 = texture2D(uPores, vMapUv * t).r, deep = 0.000055 * (0.55 + 0.7 * tip + 0.45 * cheek) * (1.0 - 0.6 * lips) * (1.0 + 0.4 * uLined) * mix(1.0, 0.55, uFair); dh += vec2(texture2D(uPores, (vMapUv + ux) * t).r - p0, texture2D(uPores, (vMapUv + uy) * t).r - p0) * deep; normal = lean(normal, -vViewPosition, dh, faceDirection); vec3 r = vWhere * 2.6; normal = normalize(normal + 0.05 * (vec3(n3(r), n3(r + 31.7), n3(r + 67.3)) - 0.5)); }`)
-      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'float thin = clamp(vShade.y * 2.0 - 1.0, 0.0, 1.0); vec3 deep = mix(vec3(0.24, 0.085, 0.045), vec3(0.55, 0.16, 0.08), thin), soft = clamp((dot(geometryNormal, directLight.direction) + deep) / (1.0 + deep), 0.0, 1.0); soft *= soft * 0.25 + 0.75; reflectedLight.directDiffuse += soft * directLight.color * BRDF_Lambert( material.diffuseColor );'))
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'float thin = clamp(vShade.y * 2.0 - 1.0, 0.0, 1.0); vec3 deep = mix(vec3(0.17, 0.085, 0.058), vec3(0.50, 0.16, 0.08), thin), soft = clamp((dot(geometryNormal, directLight.direction) + deep) / (1.0 + deep), 0.0, 1.0); soft *= soft * 0.25 + 0.75; reflectedLight.directDiffuse += soft * directLight.color * BRDF_Lambert( material.diffuseColor );'))
       // what is shut in gets less of the sky, and what it does get has come off more skin
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float o = clamp(vShade.x * 1.12, 0.0, 1.0); reflectedLight.indirectDiffuse *= pow(vec3(o), vec3(1.0, 1.35, 1.5)) * vec3(1.04, 0.96, 0.74); reflectedLight.directDiffuse *= pow(vec3(o), vec3(0.32, 0.5, 0.58)); float g = smoothstep(0.15, 0.9, o) * (1.0 - 0.5 * pore) * (1.0 - 0.6 * stubble); reflectedLight.indirectSpecular *= g * g * vec3(0.62, 0.56, 0.50); reflectedLight.directSpecular *= g; }');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float o = clamp(vShade.x * 1.12, 0.0, 1.0); reflectedLight.indirectDiffuse *= pow(vec3(o), vec3(1.0, 1.35, 1.5)) * vec3(1.04, 0.96, 0.74); reflectedLight.directDiffuse *= pow(vec3(o), vec3(0.32, 0.5, 0.58)); float g = smoothstep(0.15, 0.9, o) * (1.0 - 0.5 * pore) * (1.0 - 0.6 * stubble); reflectedLight.indirectSpecular *= g * g * vec3(0.62, 0.56, 0.50); float bridge = near(uNose + vec3(0.0, 1.6, -0.9), vec3(2.0, 3.4, 2.4)) * smoothstep(0.75, 0.35, abs(dot(normal, normalize(vViewPosition)))); reflectedLight.directSpecular *= g * (1.0 - 0.92 * bridge); reflectedLight.indirectSpecular *= 1.0 - 0.8 * bridge; }'); // (the lamp behind his head does not shine through it on to his nose)
   };
   m.customProgramCacheKey = () => 'skin'; return m;
 }
-/** An eye drawn on the ball itself: the iris with its fibres and dark rim, the white that is never quite white, the shade of the lid. */
+/**
+ * An eye drawn on the ball itself: the iris with its fibres and dark rim, and a white that is never white, but lies in the shade of the lids and reddens
+ * towards the corners. The shade stays where the lids are when the ball turns (uTurn), and there is always a window somewhere to shine in it.
+ */
 function eyeMaterial(kind) {
-  const [deep, pale] = IRIS[kind] || IRIS.brown, m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.22, specularIntensity: 0.3 }), u = { uDeep: { value: new THREE.Color(deep) }, uPale: { value: new THREE.Color(pale) } };
+  const [deep, pale] = IRIS[kind] || IRIS.brown, m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.18, specularIntensity: 0.25 }), u = { uDeep: { value: new THREE.Color(deep) }, uPale: { value: new THREE.Color(pale) }, uTurn: { value: new THREE.Matrix3() }, uLid: { value: 0 } };
+  m.userData.turn = u.uTurn.value; m.userData.lid = u.uLid;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall; uniform vec3 uDeep, uPale;').replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 b = normalize(vBall); float a = acos(clamp(b.z, -1.0, 1.0)), w = atan(b.y, b.x), px = min(fwidth(a), 0.10) + 0.01;
+    Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall, vSet; uniform mat3 uTurn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = position; vSet = uTurn * position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall, vSet; uniform vec3 uDeep, uPale; uniform float uLid; float shine;').replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 b = normalize(vBall), f = normalize(vSet); float a = acos(clamp(b.z, -1.0, 1.0)), w = atan(b.y, b.x), px = min(fwidth(a), 0.10) + 0.012;
       float fibre = 0.5 + 0.28 * sin(w * 23.0 + sin(w * 7.0) * 2.0 + a * 6.0) + 0.22 * sin(w * 41.0 + sin(w * 11.0) * 3.0);
-      vec3 iris = mix(uPale, uDeep, clamp(smoothstep(0.20, 0.47, a) * 0.75 + fibre * 0.5 - 0.25 + 0.35 * (1.0 - smoothstep(0.17, 0.27, a)), 0.0, 1.0)); iris *= mix(1.0, 0.25, smoothstep(0.40, 0.49, a)); iris *= 1.15 - 0.5 * smoothstep(-0.2, 0.42, b.y);
-      iris *= 0.62; vec3 white = mix(vec3(0.40, 0.35, 0.32), vec3(0.28, 0.16, 0.135), smoothstep(0.75, 1.25, a)); diffuseColor.rgb = mix(iris, white, smoothstep(0.475 - px, 0.50 + px, a)); diffuseColor.rgb = mix(vec3(0.004), diffuseColor.rgb, smoothstep(0.17 - px, 0.18 + px, a));
-      diffuseColor.rgb *= mix(1.0, 0.28, smoothstep(0.10, 0.46, b.y)) * mix(1.0, 0.75, smoothstep(0.2, 0.5, -b.y));`);
+      vec3 iris = mix(uPale, uDeep, clamp(smoothstep(0.22, 0.48, a) * 0.7 + fibre * 0.45 - 0.2 + 0.3 * (1.0 - smoothstep(0.19, 0.29, a)), 0.0, 1.0)); iris *= mix(1.0, 0.30, smoothstep(0.40, 0.52, a)); iris *= 1.05 - 0.40 * smoothstep(-0.25, 0.40, f.y);
+      float corner = smoothstep(0.30, 0.78, abs(f.x)); vec3 white = mix(vec3(0.62, 0.53, 0.46), vec3(0.34, 0.19, 0.15), corner); white *= 1.0 - 0.25 * smoothstep(0.44, 0.60, 1.10 - a) * smoothstep(0.62, 0.5, a);
+      diffuseColor.rgb = mix(iris, white, smoothstep(0.485 - px, 0.525 + px, a)); diffuseColor.rgb = mix(vec3(0.004), diffuseColor.rgb, smoothstep(0.185 - px, 0.20 + px, a));
+      float roof = smoothstep(-0.04, 0.30, f.y + uLid * 0.3); float shade = mix(1.0, 0.42, roof) * mix(1.0, 0.70, smoothstep(0.16, 0.42, -f.y)) * mix(1.0, 0.62, corner); diffuseColor.rgb *= shade; shine = shade * smoothstep(0.62, 0.45, a);`)
+      .replace('#include <opaque_fragment>', `{ vec3 r = reflect(-normalize(vViewPosition), normalize(vNormal)); float c = smoothstep(0.955, 0.985, dot(r, normalize(vec3(-0.34, 0.40, 0.85)))); outgoingLight = outgoingLight * (1.0 - 0.6 * c * shine) + vec3(0.62, 0.58, 0.50) * c * (0.25 + 0.75 * shine) * 0.8; }
+      #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'eye'; return m;
+  m.customProgramCacheKey = () => 'eye2'; return m;
 }
 let count = 0;
 /** How far the years have turned his hair (0 to 1), and how fast it leaves him: that runs in families. */
@@ -256,7 +263,7 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey0, chin] = CU
   const head = new THREE.Group(), H = bone('Head'), inv = rig.boneMat.Head.clone().invert(); head.applyMatrix4(inv); H.add(head);
   const cut = async (key, extra = {}) => new THREE.MeshStandardMaterial({ map: await K.tex(key), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, ...extra });
   const wear = (part, m) => { const o = new THREE.Mesh(skinGeometry(K, part, K.people.get(who.at[part === who.hair ? 'hair' : /^brow/.test(part) ? 'brow' : part]), scale), m); o.castShadow = part === who.hair; o.receiveShadow = true; head.add(o); if (o.geometry.morphAttributes.position) morphs.push(o); return o; };
-  const eyes = wear('eyes', eyeMaterial(who.eyes)), balls = splitEyes(eyes, head), lash = wear('lash', await cut('lash', { color: 0x1a120c, alphaTest: 0.3 })); { // only the upper lashes are ever seen
+  const eyes = wear('eyes', eyeMaterial(who.eyes)), balls = splitEyes(eyes, head, who.eyes), lash = wear('lash', await cut('lash', { color: 0x1a120c, alphaTest: 0.3 })); { // only the upper lashes are ever seen
     const g = lash.geometry, P = g.attributes.position, T = g.index.array, up = []; for (let i = 0; i < T.length; i += 3) if (P.getY(T[i]) + P.getY(T[i + 1]) + P.getY(T[i + 2]) > skull.eye[1] * 3 + 0.004) up.push(T[i], T[i + 1], T[i + 2]); g.setIndex(up); lash.visible = who.sex === 'f'; }
   // hair that goes under a veil lies flat beneath it
   const tuck = (o) => { const P = (o.geometry = o.geometry.clone()).attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i) - skull.c[2], y = P.getY(i) - skull.c[1]; if (z < -0.085) P.setZ(i, skull.c[2] - 0.05); else if (z < 0.045) { const t = Math.min(1, (0.045 - z) / 0.05); P.setXYZ(i, P.getX(i) * (1 - 0.14 * t), skull.c[1] + y * (1 - (y > 0 ? 0.26 : 0) * t), skull.c[2] + z * (1 - 0.14 * t)); } } };
@@ -296,7 +303,7 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey0, chin] = CU
   const size = opts.size ?? (id === 'boy' ? 0.68 : id === 'girl' ? 0.66 : who.sex === 'f' ? 0.93 : 1); root.scale.setScalar(size); const small = id === 'boy' || id === 'girl' ? { head: bone('Head'), at: bone('Head').position.clone().multiplyScalar(0.62) } : null; if (small) { root.scale.multiply(V(0.86, 1, 0.9)); small.head.scale.set(1.24 / 0.86, 1.24, 1.24 / 0.9); } // (a child: narrow, with a big head on a short neck)
 
   // ---------- life ----------
-  const mixer = new THREE.AnimationMixer(body), seed = (count++ * 0.6180339) % 1; let now = null, blink = 1 + seed * 4, talk = 0, t = seed * 60, gaze = null; const mood = {}, want = {}, turn = { y: 0, x: 0 }, qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qe = new THREE.Quaternion(), rootQ = new THREE.Quaternion(), e = new THREE.Euler(), legs = ['thigh_l', 'thigh_r'].map(bone);
+  const mixer = new THREE.AnimationMixer(body), seed = (count++ * 0.6180339) % 1; let now = null, blink = 1 + seed * 4, talk = 0, t = seed * 60, gaze = null; const dart = { left: 0, x: 0, y: 0 }, inQ = new THREE.Quaternion(), eyeP = V(0, 0, 0), aimed = V(0, 0, 0), mood = {}, want = {}, turn = { y: 0, x: 0 }, qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qe = new THREE.Quaternion(), rootQ = new THREE.Quaternion(), e = new THREE.Euler(), legs = ['thigh_l', 'thigh_r'].map(bone);
   const person = {
     id, root, head, mixer, skeleton, meshes, paint, sex: who.sex, size, bone,
     /** Moves him into one of the motions in civic.glb. */
@@ -315,10 +322,14 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey0, chin] = CU
       turn.y += (wy - turn.y) * k; turn.x += (wx - turn.x) * k; const hy = THREE.MathUtils.clamp(turn.y * 0.75, -0.95, 0.95), hx = THREE.MathUtils.clamp(turn.x * 0.7, -0.4, 0.45); body.updateWorldMatrix(true, false);
       root.getWorldQuaternion(rootQ); // his head is held level, whatever his back is doing, and turned to what he looks at
       for (const [n, s, own] of [['neck_01', 0.45, 0.6], ['Head', 1, 0.86]]) { const b = bone(n); b.parent.getWorldQuaternion(qp); qa.copy(rootQ).multiply(qe.setFromEuler(e.set(hx * s + (n === 'Head' ? -0.02 : 0.06), hy * s, 0, 'YXZ'))).multiply(rig.boneQuat[n]); qa.premultiply(qp.invert()); b.quaternion.slerp(qa, own); b.updateWorldMatrix(false, false); }
-      for (const b of balls) b.rotation.set(THREE.MathUtils.clamp(turn.x * 0.3, -0.25, 0.25), THREE.MathUtils.clamp(turn.y * 0.3, -0.35, 0.35) + Math.sin(t * 0.7 + seed * 20) * 0.03 * (gaze ? 0.3 : 1), 0, 'YXZ');
+      // his eyes meet on what he looks at, whatever his head is doing; they rest on it, flick a little way off, and come back
+      if ((dart.left -= dt) < 0) { const n = Math.sin(t * 91.7 + seed * 50), off = Math.sin(t * 37.3 + seed * 20) > 0.35; dart.left = off ? 0.35 + 0.4 * Math.abs(n) : 1.1 + 2.2 * Math.abs(n); dart.x = off ? n * (gaze ? 0.05 : 0.14) : 0; dart.y = off ? Math.cos(t * 53.1) * (gaze ? 0.025 : 0.05) : 0; }
+      head.updateWorldMatrix(true, false); head.getWorldQuaternion(qp); inQ.copy(qp).invert(); if (gaze) aimed.copy(gaze); else aimed.set(Math.sin(turn.y) * 3, 1.6 - Math.sin(turn.x) * 3, 3).applyMatrix4(root.matrixWorld);
+      for (const b of balls) { b.getWorldPosition(eyeP); eyeP.subVectors(aimed, eyeP).applyQuaternion(inQ); const y = Math.atan2(eyeP.x, eyeP.z), x = -Math.atan2(eyeP.y, Math.hypot(eyeP.x, eyeP.z)), ahead = Math.abs(y) < 1.3; b.rotation.set(THREE.MathUtils.clamp((ahead ? x : 0) + dart.y, -0.2, 0.26), THREE.MathUtils.clamp((ahead ? y : 0) + dart.x, -0.42, 0.42), 0, 'YXZ'); b.updateMatrix(); b.material.userData.turn.setFromMatrix4(b.matrix); }
       blink -= dt; if (blink < -0.16) blink = 1.6 + ((t * 7.13 + seed) % 1) * 4.2; if (talk > 0) talk -= dt;
       const shut = blink < 0 ? Math.sin(-blink / 0.16 * Math.PI) : 0, jaw = talk > 0 ? Math.max(0, Math.sin(t * 13 + seed) * 0.35 + Math.sin(t * 21.7) * 0.25 + Math.sin(t * 5.3) * 0.2 + 0.18) : 0;
-      for (const m of MOODS) mood[m] = (mood[m] || 0) + ((want[m] || 0) - (mood[m] || 0)) * (1 - Math.exp(-dt * 6)); for (const o of morphs) MOODS.forEach((m, i) => { o.morphTargetInfluences[i] = m === 'blink' ? Math.max(mood.blink, shut, who.sex === 'f' ? 0.13 : 0) : m === 'talk' ? Math.max(mood.talk, jaw) : mood[m]; });
+      const rest = Math.max(0, (who.sex === 'f' ? 0.10 : 0.02) + (balls[0]?.rotation.x || 0) * 0.45 - (mood.wonder || 0) * 0.15 - (mood.smile || 0) * 0.05);
+      for (const m of MOODS) mood[m] = (mood[m] || 0) + ((want[m] || 0) - (mood[m] || 0)) * (1 - Math.exp(-dt * 6)); for (const o of morphs) MOODS.forEach((m, i) => { o.morphTargetInfluences[i] = m === 'blink' ? Math.max(mood.blink, shut, rest) : m === 'talk' ? Math.max(mood.talk, jaw) : mood[m]; });
       person.onUpdate?.(dt);
     },
     /** Gives back what the graphics card holds of him: his shapes, and the textures his bones and expressions are kept in. (Materials are left: their programs are shared.) */
@@ -330,11 +341,11 @@ const tint = new THREE.Color(opts.hair || who.tint), [cutName, grey0, chin] = CU
   return person;
 }
 /** The two eyeballs apart, each on its own pivot, so that they can turn. */
-function splitEyes(mesh, head) {
+function splitEyes(mesh, head, kind) {
   const g = mesh.geometry, P = g.attributes.position, idx = g.index.array, out = []; head.remove(mesh);
   for (const s of [1, -1]) {
     const tri = []; let c = V(0, 0, 0), n = 0; for (let i = 0; i < idx.length; i += 3) if (P.getX(idx[i]) * s > 0) tri.push(idx[i], idx[i + 1], idx[i + 2]); const box = new THREE.Box3(); for (const i of tri) { box.expandByPoint(V(P.getX(i), P.getY(i), P.getZ(i))); n++; } box.getCenter(c); void n;
-    const h = new THREE.BufferGeometry(); for (const k of ['normal', 'uv']) h.setAttribute(k, g.attributes[k]); const p = P.clone(); for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) - c.x, p.getY(i) - c.y, p.getZ(i) - c.z); h.setAttribute('position', p); h.setIndex(tri); const o = new THREE.Mesh(h, mesh.material); o.position.copy(c); head.add(o); out.push(o);
+    const h = new THREE.BufferGeometry(); for (const k of ['normal', 'uv']) h.setAttribute(k, g.attributes[k]); const p = P.clone(); for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) - c.x, p.getY(i) - c.y, p.getZ(i) - c.z); h.setAttribute('position', p); h.setIndex(tri); const o = new THREE.Mesh(h, eyeMaterial(kind)); o.receiveShadow = true; o.position.copy(c); head.add(o); out.push(o);
   }
   return out;
 }

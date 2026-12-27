@@ -6,8 +6,10 @@ import { VAULT as LEAP, vaultWay } from '../soldier/vault.js';
 import { STOW, CARRY } from '../soldier/labour.js';
 import { WITH_LANCE, TAKE } from '../soldier/lancework.js';
 import { LANCE } from '../battle/lance.js';
+import { BOWMAN } from '../soldier/anim.js';
 import { DRAW, OUT } from '../battle/hands.js';
 
+const CHANGE = 0.5, BEHIND = 2.75; // seconds to change bow for sword; which way he faces to shoot over the tail
 const SHEATHE = 0.24; // seconds to put the sword up when he reaches for a javelin
 const FADE = 0.14, VAULT = 0.42; // seconds: blending between clips; getting into or out of the saddle
 const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3();
@@ -30,7 +32,7 @@ export class PlayerView {
       }
     }
     this.drawT = 9; this.takeT = 9; this.lance = false; this.glad = false; this.talk = null;
-    this.legT = 0; this.twist = 0; this.lean = 0;
+    this.legT = 0; this.twist = 0; this.lean = 0; this.bowed = null; this.bowT = 9; this.rise = 0; this.slope = 0; this.swing = 0;
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => figure.getObjectByName(n)).filter(Boolean);
     this.neck = figure.getObjectByName('neck_01');
     // the bones this view turns by hand, each with the pose the clips last gave it (see update)
@@ -132,7 +134,24 @@ export class PlayerView {
       if (this.takeT < TAKE.time && (p.state === 'idle' || p.state === 'guard')) { upper = 'x_take'; upperT = this.takeT; spear = this.takeT > TAKE.time * TAKE.has ? 32 : 0; this.takeT += dt; }
       else { spear = 32; this.takeT = 9; if (p.couched || driven) { upper = 'x_couch'; upperT = this.legT; } else upper = upper === 'cheer' ? upper : WITH_LANCE[upper] || upper; }
     }
-    const stow = p.dead ? 0 : p.lance ? spear + (upper === 'speak' ? 3 : 1) : drawing && this.drawT < DRAW * OUT ? 1 : upper === 'speak' ? 3 : STOW[upper] || (threw && !(this.sheathT > 0) ? 1 : 0);
+    // his bow: out in place of the rest, sword sheathed and shield on his back
+    let bowed = 0;
+    if (this.bowed === null) { this.bowed = !!p.bow; this.bowT = 9; }
+    if (this.bowed !== !!p.bow) { this.bowed = !!p.bow; this.bowT = 0; if (!p.bow && !p.lance) this.drawT = 9; }
+    this.bowT += dt; this.swing = 0;
+    const changing = this.bowT < CHANGE && !p.dead && !this.leap && p.state === 'idle';
+    if (changing) { upper = 'drawR'; upperT = p.bow ? DRAW * (1 - this.bowT / CHANGE) * 0.8 : DRAW * (0.2 + 0.8 * this.bowT / CHANGE); }
+    if ((p.bow ? this.bowT > CHANGE * 0.45 : this.bowT < CHANGE * 0.45) && !p.dead && !threw && upper !== 'speak') bowed = 67;
+    if (p.bow && !p.dead && !changing && !threw && upper !== 'speak' && !this.leap) {
+      const shot = p.kind === 'shoot' && (p.state === 'chamber' || p.state === 'attack');
+      if (shot) {
+        const side = seat ? Math.atan2(Math.sin(aim - p.yaw), Math.cos(aim - p.yaw)) : 0;
+        if (seat) { this.over = p.state === 'chamber' && p.stateT < dt * 1.5 || this.over === undefined ? (Math.abs(side) > 2.1 ? 'B' : side > 0.85 ? 'L' : 'F') : this.over === 'F' && side > 1.05 ? 'L' : this.over === 'L' && side < 0.65 ? 'F' : this.over !== 'B' && Math.abs(side) > 2.35 ? 'B' : this.over === 'B' && Math.abs(side) < 1.9 ? 'L' : this.over; }
+        const still = !seat && Math.abs(p.speed) < 0.35; upper = seat ? 'm_shoot' + this.over : still ? 'shoot' : 'm_shootF'; upperT = p.animT; if (still) { lower = 'shoot'; lowerT = p.animT; }
+        this.swing = seat ? (this.over === 'B' ? Math.atan2(Math.sin(side - BEHIND), Math.cos(side - BEHIND)) : side - (this.over === 'L' ? Math.PI / 2 : 0.2)) : still ? 0 : -0.2;
+      } else if (upper === 'cheer') upper = 'b_cheer'; else if (seat) upper = 'm_b_stand', upperT = this.legT; else if (BOWMAN[upper]) { upper = BOWMAN[upper]; if (lower === 'guard') lower = 'b_stand'; }
+    }
+    const stow = p.dead ? 0 : bowed ? bowed : p.lance ? spear + (upper === 'speak' ? 3 : 1) : drawing && this.drawT < DRAW * OUT ? 1 : upper === 'speak' ? 3 : STOW[upper] || (threw && !(this.sheathT > 0) ? 1 : 0);
     this.root.userData.mesh.material.userData.uniforms.stow.value = stow;
     if (this.held) [upper, upperT] = this.held; // test: one pose, held
     const cut = this.held ? 1 : this.leap && this.leap.first ? 1 : dt; // (the clip begins where he stands, so it is not faded into)
@@ -146,7 +165,8 @@ export class PlayerView {
     for (const t of this.turned) if (t.on) { t.bone.quaternion.copy(t.pose); t.on = false; }
     this.mixer.update(0);
     let want = 0;
-    if (seat && !p.dead && !this.leap && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = p.couched || driven ? Math.max(-LANCE.swing, Math.min(LANCE.across, d)) : Math.max(-1.5, Math.min(1.5, d)); }
+    if (bowed && p.kind === 'shoot' && (p.state === 'chamber' || p.state === 'attack')) want = Math.max(-1.1, Math.min(1.1, this.swing));
+    else if (seat && !p.dead && !this.leap && (p.state !== 'idle' || enemyNear)) { let d = aim - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = p.couched || driven ? Math.max(-LANCE.swing, Math.min(LANCE.across, d)) : Math.max(-1.5, Math.min(1.5, d)); }
     this.twist += (want - this.twist) * Math.min(1, dt * 9);
     // he leans into the gallop, less so with a blow in hand, and keeps his head up
     const fast = seat && !p.dead ? Math.max(0, Math.min(1, (Math.abs(p.speed) - 3.5) / 4.5)) : 0;
@@ -156,6 +176,9 @@ export class PlayerView {
       this.turn(this.spine[0], SIDE, this.lean);
       if (this.neck) this.turn(this.neck, SIDE, -this.lean * 0.65);
     }
+    // drawing on somebody above or below him, he leans back or bends to it
+    const steep = bowed && p.state === 'chamber' && p.kind === 'shoot' && this.slope ? Math.max(-0.6, Math.min(0.7, this.slope)) : 0; this.rise += (steep - this.rise) * Math.min(1, dt * 7);
+    if (Math.abs(this.rise) > 0.01 && this.spine.length) { const y = seat ? aim : this.root.rotation.y; SIDE.set(Math.cos(y), 0, -Math.sin(y)); for (const b of this.spine) this.turn(b, SIDE, -this.rise / this.spine.length); }
     if (Math.abs(this.twist) > 0.01 && this.spine.length) {
       // a turn about the vertical, shared between the spine bones
       for (const b of this.spine) this.turn(b, UP, this.twist / this.spine.length);

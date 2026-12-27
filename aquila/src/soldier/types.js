@@ -86,7 +86,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   const covered = (bone, x, y) => (/^(thigh|calf|pelvis)/.test(bone) && y > hem && y < (def.bare ? 1.0 : 9))
     || (!rome && y < 0.12)
     || (def.bare ? /^spine/.test(bone) && y < 1.0 : (/^(spine_0[123]|pelvis|neck_01)$/.test(bone) || (/^(clavicle|upperarm)/.test(bone) && Math.abs(x) < sleeve - 0.035)));
-  addBody(mb, covered, { bowHand: def.bow });
+  addBody(mb, covered, { bowHand: def.bow, both: !!def.ownBow });
   if (!opts.headless) addHead(mb, rig.head); // (the people of the career bring heads of their own)
 
   if (rome) {
@@ -134,6 +134,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
   if (def.spear) { kit.spear(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r'); mb.hold = HELD.second; } // (and the sword for when it breaks)
   kit.sword(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.sword, def.swordStyle);
   if (def.lance) { mb.hold = HELD.lance; kit.lance(mb, onBoneBasis(rig, 'hand_r', g.pos, g.x, g.y, g.z), 'hand_r', def.lance); }
+  if (def.ownBow) { mb.hold = 0; quiver(mb); mb.hold = HELD.bow; bow(mb, def.ownBow); mb.hold = HELD.back; slungBow(mb, def.ownBow); }
   mb.hold = 0;
   return mb.shade().toGeometry();
 }

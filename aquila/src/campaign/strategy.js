@@ -51,12 +51,20 @@ function spare(state, f, i, target = -1) {
   return t.units.filter((u) => !stay.includes(u) && u.mp > 0).sort((a, b) => (b.gen ? 1 : 0) - (a.gen ? 1 : 0) || R.unitStrength(b) - R.unitStrength(a));
 }
 
+/** Is an ally of this power sitting before this town, with which it is itself at war? */
+const friendAt = (state, f, n) => { const t = state.towns[n]; return !!t.siege && t.siege.by !== f && state.rel[f][t.siege.by] === 'ally' && R.atWar(state, f, t.owner); };
+/** The strength of everyone in the lines before a town. */
+const inLines = (state, n) => [R.besiegers(state, n), ...R.helpers(state, n)].filter(Boolean).reduce((s, a) => s + led(a.units), 0);
+/** Could an ally's siege do with more men, or is it well in hand? */
+const wanting = (state, n) => { const t = state.towns[n]; return inLines(state, n) < 1.5 * sum(t.units) * R.wallBonus(t.b.walls) + 0.5 * helpFor(state, t.owner, n); };
+
 // ---------- the council ----------
 /** A power's plans of campaign: [{ target, muster, army, since }]. `army` is the id of the army gathering for it or on its way. */
 export function plansOf(state, f) { state.plans ??= {}; return (state.plans[f] ??= []); }
 /** The strength an army needs to sit down before a town and stay there, or to lift the siege of one of its own. */
 function needFor(state, f, n) {
   const t = state.towns[n];
+  if (friendAt(state, f, n)) return Math.max(1, 1.3 * led(t.units) * R.wallBonus(t.b.walls) - inLines(state, n));
   if (state.rel[f][t.owner] === 'ally') { const lines = R.besiegers(state, n); return lines ? Math.max(1, led(lines.units) * R.CAMP_BONUS * 1.2 - sum(t.units)) : 1; }
   if (t.owner === f) { const lines = R.besiegers(state, n); return lines ? Math.max(1, led(lines.units) * R.CAMP_BONUS * 1.2 - sum(t.units)) : 1; }
   const inside = led(t.units), camp = state.armies.filter((a) => a.at === n && R.atWar(state, f, a.f)).reduce((s, a) => s + led(a.units), 0);
@@ -106,6 +114,11 @@ export function marchFor(state, a, b) {
  * The rival powers do not fall on every free town at once: each is left alone for a while, some for one year and some for seven, and
  * those on Rome's doorstep longest. (The player may take them whenever he likes.)
  */
+/**
+ * The place the player has been ordered to take. Nobody races them to it while the order runs, unless they were already at its walls when it was
+ * given; its last owner may of course try to have it back.
+ */
+const spokenFor = (state, f, n) => f !== PLAYER && R.orderedTown(state) === n && state.towns[n].origin !== f && state.towns[n].owner !== f && state.towns[n].siege?.by !== f;
 const overlooked = (state, n) => state.towns[n].owner === REBELS && state.towns[n].origin === REBELS && state.turn < (TOWNS[n].prov < 2 ? 30 : 4 + ((n * 11) % 26));
 
 /** What a place is worth going for, or 0. */
@@ -114,9 +127,10 @@ function worth(state, f, n) {
   let value;
   const ally = state.rel[f][t.owner] === 'ally', sworn = (state.treaties || []).some((x) => x.kind === 'march' && x.a === f && x.i === n);
   if (t.owner === f) { if (!t.siege) return 0; value = 260; }
+  else if (friendAt(state, f, n)) { if (!sworn && !wanting(state, n) && !R.armyOf(state, f, n)) return 0; value = 60; }
   else if (ally) { if (!t.siege || !R.atWar(state, f, t.siege.by)) return 0; value = 150; }
   else {
-    if (!R.atWar(state, f, t.owner) || (t.siege && t.siege.by !== f) || (f !== PLAYER && overlooked(state, n))) return 0;
+    if (!R.atWar(state, f, t.owner) || (t.siege && t.siege.by !== f) || (f !== PLAYER && overlooked(state, n)) || spokenFor(state, f, n)) return 0;
     value = TOWNS[n].income + (t.origin === f ? 40 : 0) + (FACTIONS[t.owner].capital === n ? 30 : 0) + (R.townsOf(state, t.owner).length === 1 ? 40 : 0)
       + 25 * TOWNS_OF[TOWNS[n].prov].filter((i) => i !== n && state.towns[i].owner === f).length; // (the rest of a province it has part of)
   }
@@ -184,8 +198,11 @@ function prospect(state, f, at, force, n, kind) {
   }
   if (!isTown(n)) return null;
   const b = state.towns[n];
+  // (what is left alone in planning is left alone by a passing army too)
+  if (kind !== 'relief' && kind !== 'join' && kind !== 'help' && ((f !== PLAYER && overlooked(state, n)) || spokenFor(state, f, n))) return null;
   if (kind === 'relief') return edgeOf(R.prepareRelief(state, body, n)) > 1.15 ? { weight: 7 } : null;
   if (kind === 'join') { const lines = R.besiegers(state, n); return lines && lines.units.length + force.length <= STACK_LIMIT && sum(lines.units) < 1.6 * sum(b.units) ? { weight: 2.5 } : null; }
+  if (kind === 'help') return (wanting(state, n) || (state.treaties || []).some((x) => x.kind === 'march' && x.a === f && x.i === n)) && mine * R.CAMP_BONUS > 0.35 * sum(b.units) ? { weight: 2.2 } : null;
   if (!fair(state, f, b.owner)) return null;
   if (kind === 'take') return { weight: 8 };
   if (kind !== 'assault' && kind !== 'invest') return null;
@@ -253,11 +270,16 @@ async function goHome(state, f, army, hooks) {
 async function besiege(state, f, army, hooks) {
   const i = army.at, t = state.towns[i], s = t.siege, walls = t.b.walls;
   const ctx = R.prepareStorm(state, i), edge = edgeOf(ctx), can = R.canStorm(state, i);
-  const relief = helpFor(state, t.owner, i), coming = relief ? (relief + sum(t.units)) / (sum(army.units) * R.CAMP_BONUS + 1) : 0;
+  const force = sum(army.units) + R.helpers(state, i).reduce((s, a) => s + sum(a.units), 0);
+  const relief = helpFor(state, t.owner, i), coming = relief ? (relief + sum(t.units)) / (force * R.CAMP_BONUS + 1) : 0;
   const left = R.siegeHold(state, i) - s.turns;
   // with friends of the town at hand there is no time to starve it out; otherwise a season or two of hunger is cheaper than a storm
-  if (can && edge > (coming > 0.9 ? 1.1 : 1.25) && (coming > 0.75 || edge > 2 || left > 2)) { await engage(state, ctx, hooks); return; }
-  if (sum(army.units) < 0.8 * sum(t.units) || coming > 1.35) { await goHome(state, f, army, hooks); return; }
+  if (can && edge > (coming > 0.9 ? 1.1 : 1.25) && (coming > 0.75 || edge > 2 || left > 2)) {
+    if (await engage(state, ctx, hooks)) return;
+    // (the player, asked to come over the walls with them, has kept his men back: they go alone if they still like the look of it)
+    const alone = R.prepareStorm(state, i, true); if (edgeOf(alone) > 1.25) { await engage(state, alone, hooks); return; }
+  }
+  if (force < 0.8 * sum(t.units) || coming > 1.35) { await goHome(state, f, army, hooks); return; }
   // engines for a wall whose garrison has nothing to burn them with, a mine for one that has; a palisade is quickest cut through
   if (walls && !s.next) { const w = R.worksOf(s, walls), g = R.guardsOf(s, walls); if (!w.mine && !g.countermine && (walls === 1 || (g.pitch && left > 2))) s.next = 'mine'; }
 }
@@ -339,6 +361,8 @@ async function lead(state, f, army, hooks) {
     else await goHome(state, f, army, hooks);
     return;
   }
+  // (in an ally's lines it stays till the thing is done)
+  if (R.helping(state, army) && R.stackStrength(army.units) > 0.2 * sum(state.towns[at].units)) return;
   const best = bestWithin(state, f, at, army.units);
   if (best) { await march(state, { army: army.id }, null, best.to, hooks, best.how); return; }
   // nothing to hand: carry on to where it was sent, if that still makes sense

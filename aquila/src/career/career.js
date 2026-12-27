@@ -172,7 +172,7 @@ function newTask(state) {
   const c = state.career, p = c.post; if (!p || c.split) return;
   const T = THEATRES[p.where], left = p.until - state.turn; if (left < 3) return;
   const mine = R.townsOf(state, PLAYER), near = new Set(mine.flatMap((i) => NEIGHBOURS[i].map((n) => n.to)));
-  const marks = [...near].filter((i) => R.atWar(state, PLAYER, state.towns[i].owner) && state.towns[i].owner !== PLAYER).sort((a, b) => (state.towns[b].owner === T.foe) - (state.towns[a].owner === T.foe) || R.stackStrength(state.towns[a].units) - R.stackStrength(state.towns[b].units));
+  const marks = [...near].filter((i) => R.atWar(state, PLAYER, state.towns[i].owner) && state.towns[i].owner !== PLAYER && !(state.towns[i].siege && state.towns[i].siege.by !== PLAYER)).sort((a, b) => (state.towns[b].owner === T.foe) - (state.towns[a].owner === T.foe) || R.stackStrength(state.towns[a].units) - R.stackStrength(state.towns[b].units));
   const big = { tribune: 1, quaestor: 1, legate: 1, praetor: 1.6, consul: 2.4 }[p.kind], due = Math.min(p.until, state.turn + (p.kind === 'tribune' ? 7 : 6)), killed = R.tally(state).killed;
   if (T.foe && marks.length && (p.tasks % 2 === 1 || p.kind !== 'tribune')) p.task = { kind: 'take', town: marks[0], due, auct: Math.round(4 * big), purse: Math.round(120 * big) };
   else if (T.foe) p.task = { kind: 'kill', n: Math.round((p.kind === 'tribune' ? 70 : 110) * big), was: killed, due, auct: Math.round(3 * big), purse: Math.round(90 * big) };
@@ -187,9 +187,11 @@ export function taskText(state, t = state.career.post?.task) {
 /** Has he done what he was sent to do, or run out of time? Returns 'done', 'failed' or null. */
 export function checkTask(state) {
   const c = state.career, p = c.post, t = p?.task; if (!t) return null;
-  const done = t.kind === 'take' ? state.towns[t.town].owner === PLAYER || state.towns[t.town].owner === REPUBLIC && !c.split : t.kind === 'kill' ? R.tally(state).killed - t.was >= t.n : state.turn >= t.due;
+  const word = t.kind === 'take' && state.towns[t.town].owner !== REPUBLIC ? R.orderCheck(state, t) : null; if (t.kind === 'take') t.due = Math.min(t.due, p.until);
+  if (word === 'void') { R.note(state, `${TOWNS[t.town].name} has gone to people Rome is at peace with. The Senate withdraws its order, and nobody blames you.`, '', t.town); p.task = null; newTask(state); return null; }
+  const done = t.kind === 'take' ? state.towns[t.town].owner === PLAYER || !!t.helped || state.towns[t.town].owner === REPUBLIC && !c.split : t.kind === 'kill' ? R.tally(state).killed - t.was >= t.n : state.turn >= t.due;
   if (done) {
-    const own = t.kind !== 'take' || state.towns[t.town].owner === PLAYER;
+    const own = t.kind !== 'take' || state.towns[t.town].owner === PLAYER || !!t.helped;
     fx(state, { auct: own ? t.auct : 1, purse: own ? t.purse : 0 }); p.tasks++;
     R.note(state, own ? `The Senate has your report: “${taskText(state, t).replace(/:.*/, '')}”, done. It votes you its thanks, and ${t.purse} in silver.` : `Others took ${TOWNS[t.town].name} before you did.`, own ? 'good' : '', t.town ?? -1);
     if (own) record(state, t.kind === 'take' ? `Takes ${TOWNS[t.town].name}, as the Senate asked.` : t.kind === 'kill' ? `Breaks the enemy in ${THEATRES[p.where].name}.` : `Governs ${THEATRES[p.where].name} quietly, and leaves it standing.`, 'good');

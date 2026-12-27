@@ -41,7 +41,7 @@ export async function createFitting() {
     canvas,
     wear(hero) {
       const o = outfit(hero), mesh = man.userData.mesh;
-      if (o.key.slice(0, 4) !== on.key.slice(0, 4)) { mesh.geometry.dispose(); mesh.geometry = buildSoldierGeometry(rig, 'centurion', { def: o.def }); mesh.material.userData.uniforms.tintAccent.value.set(o.accent); }
+      if (o.key.slice(0, 4) !== on.key.slice(0, 4) || o.key[6] !== on.key[6]) { mesh.geometry.dispose(); mesh.geometry = buildSoldierGeometry(rig, 'centurion', { def: o.def }); mesh.material.userData.uniforms.tintAccent.value.set(o.accent); }
       on = o;
       if (!going) { going = true; requestAnimationFrame(frame); }
     },

@@ -8,6 +8,7 @@
 
 import { Lance, LANCE, TILT, tilt } from './lance.js';
 import { harry, place } from './harry.js';
+import { Bow, ARCHER } from './bow.js';
 import { Ground, GROUND } from './ground.js';
 import { Challenge } from './challenge.js';
 import { Breather } from './breather.js';
@@ -1784,6 +1785,7 @@ export class Battle {
 
   /** The javelin leaves the hand: a lobbed flight to where the target will be, give or take. */
   release(a) {
+    if (a.isPlayer && a.kind === 'shoot') return this.archer.loose();
     const t = a.aim; a.aim = null;
     if (!t) return;
     const arrow = a.kind === 'shoot', lead = arrow && !!a.st.sling;
@@ -1862,18 +1864,20 @@ export class Battle {
         // so do the hides and planks of an engine (a stone breaks through a ram's roof often enough to be worth throwing)
         if (R.engines.length && !m.stone) {
           const E = R.engines.find((e) => Math.abs(m.x - e.x) < e.hw && Math.abs(d - e.d) < e.hl), under = !!E && m.y < this.heightAt(E.x, m.z) + (E.kind === 'ram' ? 2.5 : R.H + 1.1);
-          if (under && was !== undefined && !m.within) { list.splice(i, 1); if (m.pot) this.burst(m, E); else if (m.fire) this.scorch(E, FIRE.arrow); continue; }
+          if (under && was !== undefined && !m.within) { list.splice(i, 1); if (m.pot) this.burst(m, E); else if (m.mine) this.archer.burns(m, E); else if (m.fire) this.scorch(E, FIRE.arrow); continue; }
           m.within = under; // (thrown from inside a tower, it flies clear)
         }
         if (!m.stone && !m.pot && was !== undefined && (was - R.face) * (d - R.face) < 0 && !gapAt(R, m.x, 0) && m.y < this.heightAt(m.x, m.z) + R.top * wallTop(R, m.x)) {
           list.splice(i, 1); if (m.lead) continue;
+          if (m.mine && m.fire && Math.abs(m.x) < R.gate + 0.3) this.charGate();
           const f = (R.face - was) / (d - was), back = (1 - f) * dt;
           this.stuck.push({ x: m.x - m.vx * back, y: m.y - m.vy * back, z: m.z - m.vz * back, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow });
           if (this.stuck.length > 600) this.stuck.shift();
           continue;
         }
       }
-      if (m.bolt) {
+      if (m.mine) { if (this.archer.fly(m, dt)) { list.splice(i, 1); continue; } }
+      else if (m.bolt) {
         this.near(m.x, m.z, 0.85, (b) => {
           if (b.team === m.team || b.dead || b.yielded || m.struck.length >= 3 || m.struck.includes(b) || Math.abs(b.y + 1 - m.y) > 1.1 || ((b.crew || b.work?.E)?.kind === 'ram')) return;
           m.struck.push(b);
@@ -1903,6 +1907,12 @@ export class Battle {
     }
   }
 
+  /** A burning arrow of the player's in the leaves of the gate: they do not catch, but they are the weaker for it. */
+  charGate() {
+    const R = this.rampart, gate = R.gaps[0]; if (gate.open || this.player.team === this.home) return;
+    gate.hp -= ARCHER.gate * this.weather.fire; this.archer.say('gate', { left: Math.max(0, gate.hp / gate.full) });
+    if (gate.hp <= 0) { gate.open = gate.broken = true; this.shed(); this.events.push({ type: 'gate', team: this.home, broken: true, x: 0, z: this.town.front + this.town.side * R.gateAt }); }
+  }
   missileHit(m, b) {
     if (b.unit) b.unit.pelt = (b.unit.pelt || 0) + 1;
     if (m.stone) {
@@ -1922,7 +1932,7 @@ export class Battle {
       return;
     }
     // shot at from below, a man on the wall has its parapet for cover
-    if (this.rampart && m.out && b.in && b.y - this.heightAt(b.x, b.z) > 1.4 && this.rand() < (this.rampart.stone ? 0.5 : 0.35)) return;
+    if (this.rampart && m.out && b.in && !m.head && b.y - this.heightAt(b.x, b.z) > 1.4 && this.rand() < (this.rampart.stone ? 0.5 : 0.35) * (m.mine ? 0.7 : 1)) return;
     const by = m.by, from = Math.abs(wrap(Math.atan2(-m.vx, -m.vz) - this.look(b))), front = from < 1.3;
     let blocked;
     if (b.isPlayer) blocked = b.state === 'guard' && (front || b.roof);
@@ -1930,22 +1940,24 @@ export class Battle {
     else {
       let chance = front && !b.routing ? 0.5 + (b.st.guard - 0.5) * 0.5 + (b.unit && b.unit.order === 'wall' ? 0.36 : 0) : 0.04;
       if (b.st.bow || b.st.shoots) chance = 0; // no shield
+      if (m.mine) chance *= (m.head ? 0.45 : 0.85) * (1 - m.pierce); // (he picks his spot)
       if (b.state === 'attack') chance *= 0.5; else if (b.speed > 3.5 && !b.mounted) chance *= 0.65; // at a run the shield is anywhere
       blocked = this.rand() < chance;
     }
     if (blocked) {
       // a pilum in the shield drags the arm down
-      b.stamina = Math.max(5, b.stamina - (m.lead ? 5 : m.arrow ? 3 : m.heavy ? 18 : 9) * (b.isPlayer ? b.worth.guard : 1));
+      b.stamina = Math.max(5, b.stamina - (m.mine ? 10 : m.lead ? 5 : m.arrow ? 3 : m.heavy ? 18 : 9) * (b.isPlayer ? b.worth.guard : 1));
       if (!b.isPlayer && b.state === 'idle' && !b.roof) { b.state = 'block'; b.stateT = 0; this.setAnim(b, 'block', 0); }
       this.events.push({ type: 'block', a: by, b, missile: true, arrow: m.arrow, lead: m.lead });
       return;
     }
     let dmg = m.lead ? (27 + this.rand() * 14) * SLING.harm * (1 - b.st.armour * SLING.through) * TUNE.arrow : m.arrow ? (27 + this.rand() * 14) * (1 - b.st.armour * 0.9) * TUNE.arrow : (26 + this.rand() * 14) * (m.heavy ? 1.25 : 1) * (1 - b.st.armour * 0.75) * TUNE.missile;
-    if (by.isPlayer) dmg *= 2.4 * by.worth.cast; else if (by.st.skirmish || (by.st.harry && !m.arrow)) dmg *= LOOSE.arm; // (they do nothing else all day)
+    if (m.mine) { dmg = m.harm * (0.86 + this.rand() * 0.28) * (1 - b.st.armour * 0.85 * (1 - m.pierce)) * (m.head ? m.skull : 1) * (m.fire ? ARCHER.fire : 1); if (m.fire && b.unit) b.unit.shock += 0.7; }
+    else if (by.isPlayer) dmg *= 2.4 * by.worth.cast; else if (by.st.skirmish || (by.st.harry && !m.arrow)) dmg *= LOOSE.arm; // (they do nothing else all day)
     if (b.isPlayer && b.mounted && this.rand() < HORSE.share) return this.hurtHorse(b, dmg, by);
     b.hp -= dmg; b.lastHitBy = by;
     if (b.unit) b.unit.shock += m.arrow ? 0.22 : 0.3;
-    this.events.push({ type: 'wound', a: by, b, dmg, side: front ? 'front' : 'rear', kind: 'throw', missile: true, arrow: m.arrow, lead: m.lead });
+    this.events.push({ type: 'wound', a: by, b, dmg, side: front ? 'front' : 'rear', kind: 'throw', missile: true, arrow: m.arrow, lead: m.lead, head: m.head });
     if (b.hp <= 0) return this.kill(b, by, 'front', m.lead ? 'shot' : m.arrow ? 'arrow' : 'javelin');
     if (b.state !== 'attack' || b.isPlayer) { b.state = 'hit'; b.stateT = 0; this.setAnim(b, 'hit', 0); }
   }
@@ -2183,7 +2195,10 @@ export class Battle {
   // ---------- player ----------
   /** Gives the player a cavalry spear, in his hand or not. (Call it after equip.) */
   arm(inHand = true) { if (this.player) this.lance = new Lance(this, this.player, inHand); }
+  /** Gives him a bow and arrows. (After equip and arm.) */
+  armBow() { if (this.player) this.archer = new Bow(this, this.player); }
   playerTurn(p, dt) {
+    if (this.archer) { if (this.input.swap && p.bow) { this.archer.away(true); this.input.swap = false; } this.archer.step(dt); } this.input.bow = false;
     if (this.lance) { if (this.input.swap) this.lance.swap(); this.lance.step(dt); } this.input.swap = false;
     if (!(p.saddling > 0)) return this.updatePlayer(p, dt);
     // getting up or down he can do nothing else, unless a blow puts an end to it
@@ -2212,7 +2227,7 @@ export class Battle {
     if (p.state === 'attack' || p.state === 'hit' || p.state === 'stagger') {
       this.advanceState(p, dt);
       // once a blow has done its work the next can follow, or the shield come up, without waiting out the swing
-      if (p.state === 'attack' && p.struck && p.kind !== 'throw' && (p.stateT - T[p.kind].hit) * p.rate > (FOLLOW[p.landed] ?? 0.4) + (p.lance ? LANCE.after : 0)) {
+      if (p.state === 'attack' && p.struck && (p.kind !== 'throw') && (p.stateT - T[p.kind].hit) * p.rate > (FOLLOW[p.landed] ?? 0.4) + (p.lance ? LANCE.after : 0)) {
         if (I.block) this.playerGuard(p); else if ((I.attack || I.strike > 0) && p.stamina > 8) this.playerDraw(p); else if (p.stopped) p.state = 'idle';
       }
     } else if (p.state === 'chamber' && p.kind === 'throw') {
@@ -2225,7 +2240,8 @@ export class Battle {
         p.aim = p.cast.at; p.state = 'attack'; p.rate = 1; p.struck = p.stopped = false; p.victim = null; p.stateT = back; p.ammo--; p.stamina = Math.max(0, p.stamina - 10);
         this.events.push({ type: 'throw', a: p, lead: back });
       }
-    } else if (p.state === 'chamber') {
+    } else if (p.state === 'chamber' && p.kind === 'shoot') this.archer.drawn(dt);
+    else if (p.state === 'chamber') {
       // weapon drawn back; holding longer adds weight to the blow, up to a point
       const info = T[p.kind];
       p.animT = Math.min(p.stateT, info.chamber);
@@ -2242,8 +2258,10 @@ export class Battle {
       p.stamina = Math.min(100, p.stamina + (I.sprint && p.speed > 3 ? -9 * (this.ground ? this.ground.toil(p) : 1) : 11 * w.breath) * dt);
       if (bash && this.playerBash(p)) { /* (he is on his way) */ }
       else if (I.block) this.playerGuard(p);
+      else if (I.throw && p.bow && !this.potMark(p, I.aim) && p.worth.pitch) this.archer.light();
       else if (I.throw && this.potMark(p, I.aim)) this.throwPot(p, this.potMark(p, I.aim));
       else if (I.throw && p.ammo > 0) {
+        this.archer?.away();
         p.state = 'chamber'; p.kind = 'throw'; p.stateT = 0; p.charge = 1; p.cast = null;
       }
       else if ((I.attack || I.strike > 0) && p.stamina > 8) this.playerDraw(p);
@@ -2275,7 +2293,7 @@ export class Battle {
     const moving = Math.hypot(I.mx, I.mz) > 0.05;
     let max = I.sprint && p.stamina > 5 && p.state === 'idle' ? 5.0 : 3.1; if (this.heavy.deep && !p.in) max = this.going(max, false);
     if (this.rampart?.ditch && !p.in && !(p.climb > 0) && this.inDitch(p.x, p.z)) max *= DITCH.slow;
-    if (p.state === 'guard' || p.state === 'chamber') max = 1.8; else if (p.state === 'attack') max = p.kind === 'bash' && !p.struck ? 4.2 : 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5;
+    if (p.state === 'guard' || p.state === 'chamber') max = p.bow ? 1.5 * w.bowWalk : 1.8; else if (p.state === 'attack') max = p.kind === 'bash' && !p.struck ? 4.2 : 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5;
     const gx = p.x + I.mx * 4, gz = p.z + I.mz * 4;
     const fighting = p.state !== 'idle';
     const face = fighting || !moving ? I.aim : Math.atan2(I.mx, I.mz);
@@ -2307,8 +2325,8 @@ export class Battle {
     return { at: { x: p.x + Math.sin(I.aim) * d, z: p.z + Math.cos(I.aim) * d, vx: 0, vz: 0, y: null }, d, foe: null, far: past || reach > most };
   }
 
-  playerGuard(p) { p.state = 'guard'; p.stateT = 0; p.blockDir = this.input.blockDir; }
-  playerDraw(p) { if (this.lance?.swapT > 0) return; p.state = 'chamber'; p.stateT = 0; p.kind = p.lance ? (this.input.attackDir === 'overhead' ? 'overhead' : 'thrust') : this.input.attackDir; p.charge = 1; this.input.strike = 0; }
+  playerGuard(p) { if (p.bow) { if (this.archer.eased) return; this.archer.away(); } p.state = 'guard'; p.stateT = 0; p.blockDir = this.input.blockDir; }
+  playerDraw(p) { if (p.bow) return this.archer.nock(); if (this.lance?.swapT > 0 || this.archer?.swapT > 0) return; p.state = 'chamber'; p.stateT = 0; p.kind = p.lance ? (this.input.attackDir === 'overhead' ? 'overhead' : 'thrust') : this.input.attackDir; p.charge = 1; this.input.strike = 0; }
   /** The player drives his horse at the man in front, from a halt or a walk. */
   spurAt(p) {
     if (p.bashWait > 0 || p.stamina < BASH.cost * p.worth.bash || p.speed > SURGE.pace || p.speed < -0.2 || p.state === 'hit' || p.state === 'stagger') return;
@@ -2339,6 +2357,7 @@ export class Battle {
   /** The player puts his shoulder behind his shield and goes in. On foot only, and not from a ladder. */
   playerBash(p) {
     if (p.mounted || p.climb > 0 || p.bashWait > 0 || p.stamina < BASH.cost * p.worth.bash) return false;
+    this.archer?.away();
     p.state = 'attack'; p.kind = 'bash'; p.stateT = 0; p.rate = 1; p.struck = p.stopped = false; p.landed = null; p.victim = null;
     p.stamina -= BASH.cost * p.worth.bash; p.bashWait = BASH.again + this.T.bash.hit;
     p.vx += Math.sin(p.yaw) * 2.5; p.vz += Math.cos(p.yaw) * 2.5;

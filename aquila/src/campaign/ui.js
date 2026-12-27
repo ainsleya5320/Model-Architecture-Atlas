@@ -81,7 +81,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   /** The place on the map to look at so that a point of it stands in the middle of what can be seen. */
   const clear = (x, z, k) => { const g = gutter(); return [x + g.r / 2 / k, z + g.b / 2 / k]; };
   function tuck(on) { if (!PHONE) return; shut0 = on; fit(); }
-  function fit() { if (!PHONE) return; const g = gutter(); root.style.setProperty('--gr', `${g.r}px`); root.style.setProperty('--gb', `${g.b}px`); root.classList.toggle('shut', shut0); if (view) { view.foot = Math.max(240, g.b); if (state) layout(); } }
+  function fit() { if (!PHONE) return; const g = gutter(); const bar = root.querySelector('#topbar'); if (bar && !bar.classList.contains('open')) root.style.setProperty('--th', `${bar.offsetHeight}px`); root.style.setProperty('--gr', `${g.r}px`); root.style.setProperty('--gb', `${g.b}px`); root.classList.toggle('shut', shut0); if (view) { view.foot = Math.max(240, g.b); if (state) layout(); } }
   function dock(k) { if (PHONE) root.dataset.dock = k && root.dataset.dock !== k ? k : ''; }
 
   // ---------- map view ----------

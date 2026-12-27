@@ -529,7 +529,10 @@ export class Battle {
       if (a.gone) continue;
       if (a.dead) {
         a.stateT += dt; a.animT = a.stateT; if (a.mounted) a.hT = a.stateT; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.15);
-        if (a.drop > 0) { a.drop = Math.max(0, a.drop - (3 + 14 * a.stateT) * dt); a.y = this.heightAt(a.x, a.z) + a.drop; } // off the ladder
+        if (a.tips) { // on the edge of a wall: back over it, or in from it, so that nobody lies half in the air
+          a.z += this.town.side * a.tips * dt; const d = this.depth(a.z);
+          if (a.tips < 0) { if (d < -0.5) { a.tips = 0; a.stateT = Math.min(a.stateT, 0.3); a.drop = a.y - this.heightAt(a.x, a.z); } } else { a.y = this.surface(a.x, a.z); if (d > 1.1) a.tips = 0; }
+        } else if (a.drop > 0) { a.drop = Math.max(0, a.drop - (3 + 14 * a.stateT) * dt); a.y = this.heightAt(a.x, a.z) + a.drop; } // off the ladder
         else if (a.sx !== undefined && a.stateT < 1.2 && !this.town) { // a man ridden down is flung, and a horse killed at the gallop does not stop dead
           a.x += a.sx * dt; a.z += a.sz * dt; const f = Math.max(0, 1 - 3.4 * dt); a.sx *= f; a.sz *= f;
           const u = Math.min(1, a.stateT / 0.42); a.y = this.surface(a.x, a.z) + (a.hop || 0) * 4 * u * (1 - u);
@@ -1752,6 +1755,7 @@ export class Battle {
   kill(b, by, side, cause = by && by.mounted ? 'horseman' : 'blade') {
     b.dead = true; b.state = 'dead'; b.stateT = 0; b.hp = 0; b.target = null;
     if (b.climb > 0) { b.drop = b.climb; b.climb = 0; b.ladder = null; b.span = false; } // he falls from the ladder
+    else if (this.rampart && !b.mounted && !b.aloft && b.y - this.heightAt(b.x, b.z) > this.rampart.H * 0.8) { const d = this.depth(b.z); if (d < 1.1) b.tips = b.team !== this.home && d < 0.95 && !b.isPlayer ? -2.6 : 1.3; }
     b.deathClip = b.mounted || (side === 'front' && this.rand() < 0.4) ? 'deathBack' : 'death';
     if (b.isPlayer) { if (b.mounted) this.unhorse(b, 'fell'); } // his horse lives on
     else if (b.mounted) { b.sx = Math.sin(b.yaw) * b.speed * 0.55; b.sz = Math.cos(b.yaw) * b.speed * 0.55; b.hAnim = 'hDeath'; b.hT = 0; b.hBlend = 0; b.speed = 0; }

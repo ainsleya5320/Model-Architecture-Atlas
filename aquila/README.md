@@ -428,6 +428,11 @@ brings them back (`?tips` shows them in test runs).
 rain arrows stray and fire is slow to take. Wet ground and lying snow are heavy going: nobody loses anything at a walk, but a man running is up to a
 fifth slower in deep snow and a horse at the gallop more than a quarter (`setWeather` in `sim.js`). `src/world/weather.js` holds the numbers; `?weather=rain` picks one.
 
+**Night.** In the campaign about a third of the assaults on walls and camps that would have had a clear day come after dark instead, and one battle in twenty in the open; a quick battle can be set at night. Bows carry two thirds as far and spread wider.
+One man in six carries a torch, throws it down when he needs his sword and is handed another when it is quiet; torches stand along a wall and by the lines, braziers burn, and some houses have a lamp in the window. All the firelight on the
+field, by day too, is laid each frame into one map seen from above (`src/world/lamps.js`) that every surface looks itself up in, so a hundred torches cost no more to draw by than one. The moon stands where the sun would; `src/render/post.js` takes
+the colour out of what only the moon lights. `?weather=night` picks it.
+
 **Affairs of state** come up every few seasons: veterans who want their land, men for hire, a clerk with an
 enemy's plans to sell, a rival general who feels unappreciated. Each gives two or three ways out with the price
 stated, though not always the consequences. Only the player gets them.

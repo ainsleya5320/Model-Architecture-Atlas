@@ -299,7 +299,7 @@ export const PIECES = { Builder, box, house, temple, materials, mulberry };
  */
 export function makeTown(t) {
   const { side, front, half, depth, gate, culture, walls, heightAt } = t, R = t.rampart || null;
-  const rnd = mulberry(1000 + t.seed * 31), B = new Builder(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+  const rnd = mulberry(1000 + t.seed * 31), B = new Builder(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0); B.homes = true;
   const place = (x, d, yaw = 0, sink = 0.25) => { const z = front + side * d; return new THREE.Matrix4().compose(P.set(x, heightAt(x, z) - sink, z), Q.setFromAxisAngle(UP, yaw), S); };
   
   // houses, kept off the street that runs in from the gate

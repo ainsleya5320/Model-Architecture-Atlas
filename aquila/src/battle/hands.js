@@ -14,13 +14,15 @@ const SECOND = 5; // his spear is gone and the sword is in his hand
 
 export class Hands {
   /** clips: how long the gaits are, by name. lancer(a): whether this horseman goes in with a spear. */
-  clear(agents, clips, lancer = () => false) {
+  clear(agents, clips, lancer = () => false, torch = () => false) {
+    this.tor = new Uint8Array(agents.map((a) => +torch(a))); this.torT = new Float32Array(agents.length); // 1: he carries a torch; 2: he has thrown it down for his sword
+
     this.lan = new Uint8Array(agents.map((a) => (a.mounted && !a.bearer && !(a.ammo > 0) && lancer(a) ? 1 : 0))); // 1: he has his spear in his hand; 2: he has let it go for the sword
     this.clips = clips; this.from = new Float64Array(agents.length).fill(-1); // when a man on the move began (or will begin) to draw, by the clock of his stride
     this.jav = new Uint8Array(agents.map((a) => (a.ammo > 0 && !a.bearer && !a.st.bow ? 1 : 0)));
     this.t = new Float32Array(agents.length).fill(-1); this.low = new Float32Array(agents.length); this.calm = new Float32Array(agents.length).fill(9);
     this.hung = new Uint8Array(agents.length); // he is on a ladder, or was a moment ago, with his sword put up
-    this.out = { stow: 0, draw: -1, pitch: null, carry: false, low: 0, knife: false, gait: '', lance: false };
+    this.out = { stow: 0, draw: -1, pitch: null, carry: false, low: 0, knife: false, gait: '', lance: false, torch: false, dropped: false };
   }
   /** He begins to draw: at once if he is standing, and if he is on the move, with his next stride. */
   begin(a, i, still = 1.6) {
@@ -49,10 +51,21 @@ export class Hands {
     this.low[i] = Math.max(0, Math.min(1, this.low[i] + (down ? dt / (0.4 + 0.35 * a.seed) : -dt / 0.6)));
     o.stow = 33; o.lance = true; o.low = this.low[i]; return o;
   }
+  /** By night: a man with a torch holds it up until there is somebody at him, or he has a ladder to climb. Then it goes on the ground. */
+  torch(a, i, dt, o) {
+    const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.climb > 0 || a.raise != null || a.mounted, near = a.target && (a.target.x - a.x) ** 2 + (a.target.z - a.z) ** 2 < 10;
+    const quiet = !a.dead && a.state === 'idle' && !near && !a.routing && !busy;
+    if (this.tor[i] === 1) {
+      if (quiet) { o.stow = 1; o.pitch = -1.12 - 0.12 * Math.sin(i * 7.3); o.carry = o.torch = true; return true; }
+      this.tor[i] = 2; this.torT[i] = 0; o.dropped = true; if (!a.dead && !busy) this.begin(a, i); return false;
+    }
+    this.torT[i] = quiet && !a.target ? this.torT[i] + dt : 0; if (this.torT[i] > 7) this.tor[i] = 1; return false; // (somebody hands him another)
+  }
   /** Moves one man on by dt and says how to draw him: what is put away, how far through a draw he is, and the pitch of the javelin in his fist (null: none). */
   step(a, dt) {
-    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0; o.knife = false; o.gait = ''; o.lance = false;
+    const o = this.out, i = a.id; o.stow = 0; o.draw = -1; o.pitch = null; o.carry = false; o.low = 0; o.knife = false; o.gait = ''; o.lance = o.torch = o.dropped = false;
     if (a.bearer) return o;
+    if (this.tor[i] && this.torch(a, i, dt, o)) return o;
     if (this.lan[i] === 1) return this.spear(a, i, dt, o);
     if (a.st.bow || a.st.shoots) { // the bow, until somebody is close enough to be past arguing with: then it goes over his shoulder and out comes the knife
       if (a.dead) { o.stow = this.jav[i] ? 2 : 1; return o; }

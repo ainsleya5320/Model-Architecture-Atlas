@@ -24,6 +24,12 @@ export const EXPOSURE = 0.82;
  * only the first one's shadows farther off]. The last four are for the battlefield alone: whoever else sets the rest leaves them at 0.
  */
 export const ATMO = { value: new Float32Array(12) };
+/**
+ * Firelight (see world/lamps.js): a map of the field from above, and where it lies: [middle x, z, one over its width, how much firelight counts for].
+ * With the last at 0, by day, nothing is looked up.
+ */
+export const LAMPAT = { value: new Float32Array(4) }, LAMPS = { value: new THREE.DataTexture(new Uint16Array(160 * 160 * 4), 160, 160, THREE.RGBAFormat, THREE.HalfFloatType) };
+{ const t = LAMPS.value; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.clone = () => t; } // (one map for all: three.js would give every material a copy)
 /** The camera's unjittered view-projection now and a frame ago, and 0 when movement is to be ignored (a picture being left to settle). */
 export const MOTION = { now: { value: new THREE.Matrix4() }, was: { value: new THREE.Matrix4() }, on: { value: 1 } };
 
@@ -75,7 +81,7 @@ C.fog_pars_fragment = `
   ${AUX}
   vec4 auxOut = vec4(0.0);
   #ifdef USE_FOG
-    uniform vec3 fogColor; varying vec3 vFogPos; uniform vec4 uAtmo[3];
+    uniform vec3 fogColor; varying vec3 vFogPos; uniform vec4 uAtmo[3]; uniform sampler2D uLamps; uniform vec4 uLampAt;
     #ifdef FOG_EXP2
       uniform float fogDensity;
     #else
@@ -134,7 +140,21 @@ C.lights_fragment_maps += `
     ${call}`);
   if (!C.lights_fragment_begin.includes('cloudShade')) console.warn('the clouds throw no shadows: three.js has changed its lights');
 }
-for (const lib of Object.values(THREE.ShaderLib)) if (lib.fragmentShader?.includes('<fog_pars_fragment>')) lib.uniforms.uAtmo = ATMO;
+// Firelight: one lamp that stands wherever, on the whole, the fires about this place stand.
+C.lights_fragment_begin += `
+  #if defined( USE_FOG ) && defined( RE_Direct )
+    if (uLampAt.w > 0.0) {
+      vec3 lampOn = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition; vec4 lit = texture2D(uLamps, (lampOn.xz - uLampAt.xy) * uLampAt.z + 0.5);
+      if (lit.r > 0.003) {
+        vec3 to = vec3(lit.b / lit.r * 8.0, lit.g / lit.r - lampOn.y, lit.a / lit.r * 8.0); float up = max(0.0, abs(to.y) - 1.6) / 4.5;
+        IncidentLight lamp; lamp.visible = true; lamp.color = vec3(1.0, 0.47, 0.17) * lit.r * uLampAt.w / (1.0 + up * up);
+        lamp.direction = normalize((viewMatrix * vec4(normalize(to + vec3(0.0, 0.35, 0.0)), 0.0)).xyz);
+        RE_Direct( lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+        reflectedLight.indirectDiffuse += lamp.color * diffuseColor.rgb * 0.07; // (and what the ground and his neighbours throw back)
+      }
+    }
+  #endif`;
+for (const lib of Object.values(THREE.ShaderLib)) if (lib.fragmentShader?.includes('<fog_pars_fragment>')) { lib.uniforms.uAtmo = ATMO; lib.uniforms.uLamps = LAMPS; lib.uniforms.uLampAt = LAMPAT; }
 // how much of the light on this point is the sun's: shade from what is around it takes from the rest, contact shadows from this
 for (const k of ['physical', 'standard']) THREE.ShaderLib[k].fragmentShader = THREE.ShaderLib[k].fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
   { const vec3 W = vec3(0.21, 0.72, 0.07); auxOut.z = clamp(dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, W) / max(1e-4, dot(outgoingLight, W)), 0.0, 1.0); }`);

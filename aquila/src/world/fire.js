@@ -23,23 +23,23 @@ export class Pool {
     geo.setAttribute('position', this.pos); geo.setAttribute('dat', this.dat); geo.setDrawRange(0, 0);
     const flame = blending === THREE.AdditiveBlending;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: map }, scale: { value: 800 }, tone: { value: tone || new THREE.Color() } }, transparent: true, depthWrite: false,
+      uniforms: { map: { value: map }, scale: { value: 800 }, lit: { value: 1 }, tone: { value: tone || new THREE.Color() } }, transparent: true, depthWrite: false,
       // flames cover part of what is behind them as well as adding light, or they would turn green over grass
       ...(flame ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : { blending }),
-      vertexShader: 'attribute vec4 dat; varying vec3 vDat; uniform float scale; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vDat = dat.yzw; gl_Position = projectionMatrix * mv; gl_PointSize = dat.x * scale / max(0.3, -mv.z); }',
+      vertexShader: `attribute vec4 dat; varying vec3 vDat; uniform float scale; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); ${flame ? 'mv.xyz += (viewMatrix * vec4(0.0, dat.x * 0.42, 0.0, 0.0)).xyz; /* (a flame stands on its point, or the ground would cut its foot off) */ ' : ''}vDat = dat.yzw; gl_Position = projectionMatrix * mv; gl_PointSize = dat.x * scale / max(0.3, -mv.z); }`,
       fragmentShader: `${AUX}#include <display_pars_fragment>
-      uniform sampler2D map; uniform vec3 tone; varying vec3 vDat;
+      uniform sampler2D map; uniform vec3 tone; uniform float lit; varying vec3 vDat;
       ${flame ? `float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }` : ''}
       void main() {
         vec2 c = gl_PointCoord - 0.5; float s = sin(vDat.z), k = cos(vDat.z); float a = texture2D(map, vec2(c.x * k - c.y * s, c.x * s + c.y * k) + 0.5).a * vDat.x; float t = vDat.y;
         ${flame ? `// a tongue: broad near its foot, drawn out to a point, torn at the edges, hottest low down in the middle of it
         float v = 0.5 - c.y, k0 = vDat.z * 9.0, n = 0.65 * n2(vec2(c.x * 6.0 + k0, v * 5.0 - t * 5.0 + k0)) + 0.35 * n2(vec2(c.x * 15.0 - k0, v * 11.0 - t * 9.0));
-        float wide = 0.4 * pow(max(v, 0.0), 0.4) * pow(max(1.0 - v, 0.0), 0.75) * 1.5, off = abs(c.x + (n - 0.5) * 0.5 * v) / max(wide, 0.02);
-        a = smoothstep(1.0, 0.25, off) * smoothstep(0.0, 0.16, v) * smoothstep(0.25, 0.62, n + 0.45 * (1.0 - v)) * vDat.x;
-        float heat = clamp((1.0 - off) * (1.15 - 0.9 * v) * (1.0 - 0.6 * t) * (0.6 + 0.8 * n), 0.0, 1.0);
-        vec3 col = mix(vec3(0.75, 0.09, 0.012), vec3(1.0, 0.34, 0.05), smoothstep(0.02, 0.35, heat)); col = mix(col, vec3(1.0, 0.72, 0.3), smoothstep(0.35, 0.8, heat)) * 1.7;` : tone ? (hard ? 'if (a < 0.4) discard; a = 1.0; vec3 col = tone * (0.75 + 0.5 * fract(vDat.z * 3.7)) * (1.0 - 0.45 * c.y);' : 'vec3 col = tone;') : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
-        gl_FragColor = vec4(col, a);
+        float wide = 0.43 * pow(max(v, 0.0), 0.35) * pow(max(1.0 - v, 0.0), 0.9), off = abs(c.x + (n - 0.5) * 0.62 * v) / max(wide, 0.02);
+        a = smoothstep(1.0, 0.2, off) * smoothstep(0.0, 0.2, v) * smoothstep(0.34, 0.66, n + 0.4 * (1.0 - v)) * vDat.x;
+        float heat = clamp((1.0 - off) * (1.0 - 0.95 * v) * (1.0 - 0.65 * t) * (0.35 + 1.0 * n), 0.0, 1.0);
+        vec3 col = mix(vec3(0.5, 0.045, 0.006), vec3(1.0, 0.27, 0.03), smoothstep(0.0, 0.3, heat)); col = mix(col, vec3(1.0, 0.62, 0.2), smoothstep(0.34, 0.85, heat)) * 1.75;` : tone ? (hard ? 'if (a < 0.4) discard; a = 1.0; vec3 col = tone * (0.75 + 0.5 * fract(vDat.z * 3.7)) * (1.0 - 0.45 * c.y);' : 'vec3 col = tone;') : 'vec3 col = mix(vec3(0.05, 0.045, 0.04), vec3(0.24, 0.235, 0.23), t);'}
+        gl_FragColor = vec4(col${flame ? '' : ' * lit'}, a);
         #include <display_fragment>
         outAux = vec4(0.0);
         ${flame ? 'gl_FragColor = vec4(gl_FragColor.rgb * a, a * 0.6);' : ''}
@@ -72,22 +72,35 @@ export class Fire {
     const map = puff();
     this.smoke = new Pool(700, map, THREE.NormalBlending, 5, 1.6); this.flame = new Pool(1900, map, THREE.AdditiveBlending, 6, 0.5);
     this.group = new THREE.Group(); this.group.add(this.smoke.points, this.flame.points);
-    this.due = new Map();
+    this.due = new Map(); this.pools = [];
   }
-  clear() { this.flame.clear(); this.smoke.clear(); this.due.clear(); }
+  clear() { this.pools.length = 0; this.flame.clear(); this.smoke.clear(); this.due.clear(); }
   /** How many of something that comes `rate` times a second are due from this source by now. */
   count(key, rate, dt) { const v = (this.due.get(key) || 0) + rate * dt, n = Math.floor(v); this.due.set(key, v - n); return n; }
   /** A burning thing in flight. */
   trail(m) {
     const s = m.pot ? 1 : 0.55;
-    this.flame.add(m.x, m.y, m.z, R(0.2), 0.5, R(0.2), 0.18, 0.7 * s, 0.35 * s, 0.95);
+    this.flame.add(m.x, m.y - 0.22 * s, m.z, R(0.2), 0.5, R(0.2), 0.18, 0.7 * s, 0.35 * s, 0.95);
     if (Math.random() < 0.25) this.smoke.add(m.x, m.y, m.z, R(0.2), 0.6, R(0.2), 0.9, 0.2 * s, 0.8 * s, 0.25);
   }
   /** A fire pot bursting. */
   burst(x, y, z) {
+    this.pools.push({ x, y: y - 0.05, z, t: 0, life: 6 + Math.random() * 5, bits: Array.from({ length: 7 }, (_, i) => { const a = Math.random() * 6.28, r = i ? 0.25 + Math.random() * 0.95 : 0; return [Math.cos(a) * r, Math.sin(a) * r, 0.45 + Math.random() * 0.55]; }) }); if (this.pools.length > 60) this.pools.shift();
     for (let i = 0; i < 26; i++) this.flame.add(x + R(0.5), y + Math.random() * 0.4, z + R(0.5), R(1.6), 1 + Math.random() * 2.4, R(1.6), 0.4 + Math.random() * 0.6, 1.3, 0.5, 0.85);
     for (let i = 0; i < 7; i++) this.smoke.add(x + R(0.6), y + 0.5, z + R(0.6), R(0.5), 1.3 + Math.random(), R(0.5), 2 + Math.random() * 1.6, 0.7, 2.8, 0.35);
   }
+  /** Pitch burning where a pot broke: a dozen licks of flame that die down one by one, under a string of black smoke. */
+  spilt(dt) {
+    for (let j = this.pools.length - 1; j >= 0; j--) {
+      const P = this.pools[j]; P.t += dt; const left = 1 - P.t / P.life; if (left <= 0) { this.pools.splice(j, 1); continue; }
+      P.due = (P.due || 0) + (P.rate || 62) * Math.min(1, left * 1.6) * dt; P.reek = (P.reek || 0) + (P.rate ? 0.5 : 3.2) * dt;
+      for (; P.due >= 1; P.due--) { const [bx, bz, k] = P.bits[Math.floor(Math.random() * P.bits.length)], big = k * Math.min(1, left * 2.2 - (1 - k) * 0.5); if (big > 0.08) this.flame.add(P.x + bx + R(0.13), P.y, P.z + bz + R(0.13), R(0.1), 0.35 + Math.random() * 0.9 * big, R(0.1), 0.35 + Math.random() * 0.4, 1.25 * big, 0.4 * big, 0.85); }
+      for (; P.reek >= 1; P.reek--) this.smoke.add(P.x + R(0.6), P.y + 0.7, P.z + R(0.6), R(0.2), 1.1 + Math.random() * 0.7, R(0.2), 2.6 + Math.random() * 1.6, 0.4, 2.3, 0.3 * Math.min(1, left * 2));
+    }
+  }
+  /** A torch, at its head; and one that has been dropped, which gutters out where it lies. */
+  torch(key, x, y, z, dt, far) { for (let n = this.count(key, far ? 7 : 20, dt); n > 0; n--) this.flame.add(x + R(0.025), y - 0.03, z + R(0.025), R(0.06), 0.35 + Math.random() * 0.75, R(0.06), far ? 0.5 : 0.22 + Math.random() * 0.24, far ? 0.5 : 0.36, far ? 0.4 : 0.1, 0.85); if (!far && Math.random() < dt * 1.6) this.flame.add(x, y + 0.2, z, R(0.4), 0.9 + Math.random(), R(0.4), 0.7, 0.035, 0.02, 1); }
+  drop(x, y, z) { this.pools.push({ x, y: y + 0.02, z, t: 0, life: 45 + Math.random() * 50, rate: 13, yaw: Math.random() * 6.28, bits: [[0, 0, 0.34], [0.07, 0.03, 0.24]] }); if (this.pools.length > 60) this.pools.shift(); }
   /** The men's cooking fires in a camp, and the braziers behind a wall: a small flame each, and smoke that shows where they are from across the field. */
   hearths(list, dt) {
     list.forEach((f, i) => {

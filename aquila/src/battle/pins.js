@@ -15,12 +15,12 @@ export class Pins {
     this.rig = rig; this.bake = bake; this.by = new Map();
     this.shields = {};
     this.bone = Object.fromEntries(rig.skeleton.bones.map((b, i) => [b.name, i]));
-    this.out = { arrow: [], javelin: [] }; this.used = { arrow: 0, javelin: 0 };
+    this.out = { arrow: [], javelin: [], torch: [] }; this.used = { arrow: 0, javelin: 0, torch: 0 }; this.heads = []; // (heads: where the torches burn, as x, y, z, whose)
     this.e = new THREE.Euler(); this.inst = new THREE.Matrix4(); this.pose = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = V().set(0, 1, 0); this.p = V(); this.s = V();
     this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.fist = V().setFromMatrixPosition(gripMatrix(rig));
   }
   clear() { this.by.clear(); }
-  begin() { this.used.arrow = this.used.javelin = 0; }
+  begin() { this.used.arrow = this.used.javelin = this.used.torch = this.heads.length = 0; }
 
   /** Something has struck a man. where: 'shield', 'front' or 'rear'. */
   add(id, type, kind, where) {
@@ -54,6 +54,16 @@ export class Pins {
     const slide = 0.34 * Math.max(0, Math.min(1, (-pitch - 0.5) * 2)); if (slide) this.p.add(this.s.set(0, 0, slide).applyQuaternion(this.q));
     o.compose(this.p, this.q, this.s.setScalar(1)); this.used.javelin++;
   }
+  /** A torch in his fist, held up and away from his face. */
+  light(m, yaw, pitch, id) {
+    this.p.copy(this.fist).applyMatrix4(m); this.stick(this.p.x, this.p.y, this.p.z, yaw + 0.12, pitch);
+    this.s.set(0, 0, 0.5).applyQuaternion(this.q); this.heads.push(this.p.x + this.s.x, this.p.y + this.s.y, this.p.z + this.s.z, id);
+  }
+  /** A torch wherever it is: gripped, stuck on a pole (long: how many times its own length) or lying in the grass. */
+  stick(x, y, z, yaw, pitch, long = 1) {
+    const list = this.out.torch, o = list[this.used.torch] ||= new THREE.Matrix4();
+    o.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(pitch, yaw, 0)), this.s.set(1, 1, long)); this.used.torch++;
+  }
   has(id) { return this.by.has(id); }
 
   put(pin, m, floor) {
@@ -65,10 +75,10 @@ export class Pins {
     this.used[k]++;
   }
   /** One of the crowd, posed as crowd.js poses him. */
-  crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, pitch = null, roll = 0, slope = 0) {
+  crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, pitch = null, torch = false) {
     if ((x - camera.x) ** 2 + (z - camera.z) ** 2 > (pitch === null ? FAR : FAR * 4)) return;
     const { image: { data } } = this.bake.texture, w = this.bake.width * 4;
-    this.inst.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(slope, yaw, roll, 'YXZ')), this.s.setScalar(scale));
+    this.inst.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, yaw, 0, 'YXZ')), this.s.setScalar(scale));
     const pose = (bone) => {
       const a = rowA * w + bone * 12, b = rowB * w + bone * 12, e = this.pose.elements;
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = data[a + r * 4 + c] * (1 - blend) + data[b + r * 4 + c] * blend;
@@ -76,7 +86,7 @@ export class Pins {
       return this.pose.premultiply(this.inst);
     };
     for (const pin of this.by.get(id) || []) if (!(pin.shield && stow & 2)) this.put(pin, pose(pin.bone), y);
-    if (pitch !== null) this.hold(pose(this.bone.hand_r), yaw, pitch, y);
+    if (pitch !== null) { const m = pose(this.bone.hand_r); if (torch) this.light(m, yaw, pitch, id); else this.hold(m, yaw, pitch, y); }
   }
   /** The player, whose figure has a skeleton of its own. */
   figure(id, figure, y, stow, yaw = null) {

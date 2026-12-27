@@ -1,6 +1,6 @@
 // App shell: main menu, the campaign, and the hand-off to the 3D battlefield and back.
 import { starsIn } from './campaign/traits.js';
-import { WEATHER, weatherFor, snowAt, winterDay } from './world/weather.js';
+import { WEATHER, weatherFor, snowAt, winterDay, byNight } from './world/weather.js';
 import { NAMES, FACTIONS, UNITS, LOOKS, hiredLook, QUIRKS, TOWNS, BUILDINGS, PLAYER, REBELS, the, isTown, nearestTown, nodeName, nodeXY } from './campaign/data.js';
 import { RIVERS } from './campaign/rivers.js';
 import * as R from './campaign/rules.js';
@@ -106,7 +106,7 @@ async function fight(ctx) {
       field: camp ? (attacking ? [`The camp ${where}`, `${foe} will not come out. ${CAMP_OUT}`] : [`The camp ${where}`, `${foe} came up the road this morning, and is coming for your camp. ${CAMP_IN}`]) : attacking ? [`The battle ${where}`, `${foe} ${here ? 'is drawn up in the open' : 'bars the road'}, and will hold that ground until you close.`] : [`The battle ${where}`, `${foe} ${here ? 'has come up' : 'came up the road this morning'}, and is coming on. Your men are drawn up to receive them.`],
     }[ctx.kind || 'assault'];
     battle = await s.run({
-      field: { terrain, snow: lying, weather: params.get('weather') || winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), seed: ctx.to + 1, defender: (camp ? !attacking : mineBehind ?? !attacking) ? -1 : 1, town: lines || (here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null), storm: walled ? { breach, works: kit, defences: ctx.guards || null } : camp ? { breach: 0 } : null },
+      field: { terrain, snow: lying, weather: params.get('weather') || byNight(winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), walled || camp, chance(turn * 23 + ctx.to * 5)), seed: ctx.to + 1, defender: (camp ? !attacking : mineBehind ?? !attacking) ? -1 : 1, town: lines || (here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null), storm: walled ? { breach, works: kit, defences: ctx.guards || null } : camp ? { breach: 0 } : null },
       hero: campaign.state.hero, face: campaign.state.career?.me.face, mates: general?.me ? withYou(campaign.state.career) : [],
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
       intro: { sub: intro[0], when: R.dateOf(turn), fine: `${intro[1]} ${storming || !LIE[terrain] ? '' : LIE[terrain][(mineBehind ?? !attacking) ? 1 : 0] + ' '}${general ? `You ${(walled || camp) && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${(walled || camp) && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },

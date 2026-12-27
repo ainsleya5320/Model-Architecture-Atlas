@@ -181,7 +181,7 @@ export function cloak(mb, { color = [0.42, 0.07, 0.05], tile = 'cloth', long = 0
     const s = (v - LAP) / (1 - LAP), fall = lerp(0.1, 1.42 - long, smooth(back, 0.56, 0.86)) * (1 + 0.03 * Math.sin(th * 5)), down = s * fall, Y = y - down, behind = smooth(back, 0.5, 0.8);
     const body = Math.max(torso(Math.max(0.95, Y), th), torso(1.3, th) * 0.96) + over + 0.035, girth = lerp(edge + 0.012 * smooth(down, 0, 0.06) * (1 - behind), Math.max(body, edge * 0.94), smooth(down, 0, 0.2) * behind) + 0.1 * behind * smooth(down, 0.1, 0.9) + fold(th, 1 + 2.2 * s);
     out.set(sx * girth * lerp(1, 0.92, behind * smooth(down, 0, 0.3)), Y, cz * girth - 0.022);
-    if (seated && Y < 1.05) { const over2 = 1.05 - Y; out.y = 1.05 - over2 * 0.12; out.z -= over2 * 0.9; } return out;
+    if (seated && Y < 1.05) { const over2 = 1.05 - Y; out.y = 1.05 - over2 * 0.12 - Math.max(0, Math.abs(out.x) - 0.07) * 1.15 * smooth(over2, 0, 0.14); out.z -= over2 * 0.9; } return out;
   };
   mb.hold = HELD.cloak;
   surface(mb, { rows: pelt ? 12 : 16, segs: 40, tile, color, uv: tile === 'hair' ? [6, 3] : [10, 6], point: at,
@@ -571,8 +571,8 @@ export function standard(mb, matrix, bone, kind = 'eagle') {
     addProp(mb, new THREE.ConeGeometry(0.012, 0.045, 5).rotateX(Math.PI / 2 + 0.5), M([0, top + 0.155, z + 0.07]), bone, 'bronze', { uvScale: [0.1, 0.1] });
     for (const sx of [1, -1]) surface(mb, { rows: 2, segs: 4, weights: bone, tile: 'bronze', uv: [0.6, 0.4], flip: sx < 0, point: (u, v, out) => out.set(sx * (0.03 + u * 0.24), top + 0.06 + u * 0.15 + (0.5 - v) * 0.13 * (1 - 0.55 * u), z - 0.01 - 0.05 * u * u).applyMatrix4(matrix) });
   } else if (kind === 'boar') {
-    for (let i = 0; i < 3; i++) surface(mb, { rows: 4, segs: 2, weights: bone, tile: 'cloth', tint: TINT.accent, uv: [0.3, 1.2], loose: (u, v) => 0.95 * v ** 1.3, point: (u, v, out) => out.set((i - 1) * 0.07 + (u - 0.5) * 0.055, top - 0.1 - v * (0.42 + i * 0.07), z + 0.03 + 0.03 * Math.sin(v * 3 + i)).applyMatrix4(matrix) });
-    addProp(mb, new THREE.BoxGeometry(0.2, 0.02, 0.05), M([0, top - 0.09, z]), bone, 'bronze', { uvScale: [0.3, 0.05] });
+    for (let i = 0; i < 3; i++) surface(mb, { rows: 4, segs: 2, weights: bone, tile: 'cloth', ...(i === 1 ? { tint: TINT.accent, color: [1.9, 1.8, 1.65] } : { color: [1.35, 0.98, 0.42] }), uv: [0.3, 1.2], loose: (u, v) => 0.95 * v ** 1.3, point: (u, v, out) => out.set((i - 1) * 0.085 + (u - 0.5) * 0.08 * (1 - 0.35 * v), top - 0.1 - v * (0.42 + i * 0.07), z + 0.03 + 0.03 * Math.sin(v * 3 + i)).applyMatrix4(matrix) });
+    addProp(mb, new THREE.BoxGeometry(0.27, 0.02, 0.05), M([0, top - 0.09, z]), bone, 'bronze', { uvScale: [0.3, 0.05] });
     ball([0, top + 0.07, z], [0.085, 0.1, 0.25]); // body, snout to the front
     ball([0, top + 0.06, z + 0.14], [0.06, 0.07, 0.12]);
     surface(mb, { rows: 1, segs: 8, weights: bone, tile: 'bronze', uv: [1, 0.2], point: (u, v, out) => out.set(0, top + 0.11 + v * 0.045 * Math.sin(u * Math.PI) * (1 + 0.3 * Math.sin(u * 40)), z - 0.1 + u * 0.22).applyMatrix4(matrix) });

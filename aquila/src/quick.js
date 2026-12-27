@@ -4,7 +4,7 @@ import { FACTIONS } from './campaign/data.js';
 import { KINDS, FOES, WORKS, GUARDS, LEAST, MOST, settle, odds } from './battle/muster.js';
 
 const KEPT = 'aquila.quick.v1';
-const SKIES = [['any', 'Any'], ['fair', 'Fair'], ['evening', 'Evening'], ['overcast', 'Grey'], ['mist', 'Mist'], ['rain', 'Rain'], ['snow', 'Snow']];
+const SKIES = [['any', 'Any'], ['fair', 'Fair'], ['evening', 'Evening'], ['night', 'Night'], ['overcast', 'Grey'], ['mist', 'Mist'], ['rain', 'Rain'], ['snow', 'Snow']];
 const LANDS = [['any', 'Any'], ['meadow', 'Meadow'], ['downs', 'Downs'], ['hillside', 'Hillside'], ['woodland', 'Woodland'], ['heath', 'Heath'], ['ridge', 'Ridge'], ['stream', 'Stream']];
 const SAY = {
   hold: 'You are on the wall beside the gate when they come. Kill the men carrying ladders, shove ladders off, and do not let the gate fall.',

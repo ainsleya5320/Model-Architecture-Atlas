@@ -9,6 +9,7 @@ const rod = (r0, r1, h, n = 6, x = 0, y = 0, z = 0) => new THREE.CylinderGeometr
 const pole = (a, b, r, n = 5) => { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), L = D.length(); return new THREE.CylinderGeometry(r, r, L, n).translate(0, L / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize())).translate(...a); };
 const lathe = (points, n = 9) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), n);
 const FLAT = () => 0, lifted = (m, y, x = 0, z = 0) => new THREE.Matrix4().makeTranslation(x, y, z).premultiply(m); // (G(x, z): how the ground lies about a house, from its own floor)
+const rnd2 = (u) => (u * 57.31) % 1;
 const mixed = (list, u) => list[Math.min(list.length - 1, Math.floor(u * list.length))];
 
 /** A gable roof with its ridge along x: two slopes (returned first) and the two gable-end triangles. */
@@ -28,6 +29,11 @@ function walls(w, h, d) {
 }
 
 const WOOD = [0.62, 0.52, 0.42], DARK = [0.07, 0.06, 0.052], PALE = [1.08, 1.05, 0.98], CLAY = [0.86, 0.46, 0.3];
+/**
+ * The colour of an opening. Where somebody is at home by night its blue is less than nothing, which is how world.js knows to light it:
+ * by more than 1 for a window that stands open, by less for light that comes through the slats of a shutter.
+ */
+const lamp = (B, c, key, some, wide) => (B.homes && ((Math.sin(key * 12.9898) * 43758.5453) % 1 + 1) % 1 < some ? [c[0], c[1], -c[2] - (wide ? 1 : 0)] : c);
 const LIME = [[1.06, 1.02, 0.94], [1.02, 0.92, 0.76], [0.98, 0.84, 0.68], [1.08, 1.05, 1.0], [0.94, 0.78, 0.62]];
 const DADO = { roman: [[0.5, 0.15, 0.1], [0.46, 0.12, 0.09], [0.62, 0.4, 0.16], [0.3, 0.27, 0.25]], civilised: [[0.2, 0.3, 0.44], [0.62, 0.42, 0.2], [0.46, 0.17, 0.13], [0.85, 0.8, 0.7]] };
 const SHUTTER = [[0.42, 0.33, 0.25], [0.3, 0.38, 0.36], [0.44, 0.17, 0.12], [0.27, 0.33, 0.42], [0.55, 0.46, 0.36]];
@@ -85,10 +91,11 @@ export function cityHouse(B, rnd, m, lot, culture, plain = false, G = FLAT) {
     if (painted) { B.add('plaster', box(w + 0.045, top, d + 0.045), { matrix: m, tint: dado, grime: 0.7 }); B.add('plaster', box(w + 0.06, 0.055, d + 0.06, 0, top, 0), { matrix: m, tint: PALE, grime: 0 }); }
   }
   const open = [], free = (f, u, r) => open.every(([g, v, q]) => g !== f || Math.abs(v - u) > r + q);
-  const hole = (f, u, y, W, h) => { on(f, 'timber', u, y, W, h, 0.03, DARK); on(f, 'timber', u, y + h, W + 0.34, 0.13, 0.07, WOOD); };
+  const up = rnd2(lot.look) < 0.82 ? 0.6 : 0.12, own = (f, u, y) => lot.look * 91 + u * 3.7 + y * 1.3 + f.charCodeAt(0); // (up: whether they are awake in there)
+  const hole = (f, u, y, W, h) => { on(f, 'timber', u, y, W, h, 0.03, lamp(B, DARK, own(f, u, y), up, true)); on(f, 'timber', u, y + h, W + 0.34, 0.13, 0.07, WOOD); };
   const window = (f, u, y, W = 0.62, h = 0.84) => {
     if (!free(f, u, W)) return; hole(f, u, y, W, h); if (plain) return; on(f, 'stone', u, y - 0.09, W + 0.24, 0.09, 0.1, PALE);
-    const q = rnd(); if (q < 0.42) for (const s of [-1, 1]) on(f, 'timber', u + s * W * 0.25, y + 0.02, W * 0.47, h - 0.03, 0.065, shut, 0.05); // shut
+    const q = rnd(); if (q < 0.42) for (const s of [-1, 1]) on(f, 'timber', u + s * W * 0.25, y + 0.02, W * 0.47, h - 0.03, 0.065, lamp(B, shut, own(f, u, y), up, false), 0.05); // shut
     else for (const s of [-1, 1]) if (rnd() < 0.86) on(f, 'timber', u + s * W * 0.78, y - 0.01, W * 0.5, h + 0.02, 0.085, shut, 0.05); // folded back against the wall
   };
   // the front: a shop open to the street under its awning, or a door with a step
@@ -199,7 +206,7 @@ export function roundHouse(B, rnd, m, lot, plain = false, G = FLAT) {
   if (lot.look > 0.3 && lot.look < 0.72) for (let i = 0; i < 26; i++) { const a = gap + 0.1 + (i / 26) * (6.2832 - gap * 2 - 0.2); B.add('plaster', new THREE.BoxGeometry(0.34, 0.34, 0.03).rotateZ(Math.PI / 4).translate(0, 0.72, r + 0.035).rotateY(a), { matrix: m, tint: i % 2 ? [0.5, 0.16, 0.1] : [0.2, 0.16, 0.13], grime: 0 }); } // painted
   cone(B, m, r + 0.78, wall - 0.12, 2.6 + r * 0.62, thatch);
   // the way in: a porch of two posts with its own bit of thatch, a hide or a hurdle for a door, and the dark inside
-  B.add('timber', box(1.2, 1.72, 0.1, 0, 0, r - 0.2), { matrix: m, tint: [0.035, 0.03, 0.027], grime: 0 });
+  B.add('timber', box(1.2, 1.72, 0.1, 0, 0, r - 0.2), { matrix: m, tint: lamp(B, [0.035, 0.03, 0.027], lot.look * 77 + r, 0.5, true), grime: 0 });
   for (const s of [-1, 1]) { B.add('timber', rod(0.1, 0.12, 1.95, 6, s * 0.66, 0, r + 0.62), { matrix: m, mapping: 'round', su: 0.6, sv: 2, tint: POST }); B.add('timber', rod(0.09, 0.1, 1.8, 6, s * 0.64, 0, r), { matrix: m, mapping: 'round', su: 0.6, sv: 2, tint: POST }); }
   B.add('timber', box(1.7, 0.16, 0.18, 0, 1.9, r + 0.62), { matrix: m, tint: POST, grime: 0 });
   const [hood] = gable(1.5, 1.8, 0.55, 0.12); B.add('thatch', hood.rotateY(Math.PI / 2).translate(0, 2.02, r + 0.25), { matrix: m, mapping: 'roof', tint: thatch.map((c) => c * 0.94), grime: 0 });

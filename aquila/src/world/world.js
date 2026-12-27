@@ -226,11 +226,11 @@ function makeTerrain(tex) {
 
 function makeSky(tex) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, uAtmo: ATMO, gain: { value: new THREE.Vector3(1, 1, 1) }, grey: { value: 0 }, veil: { value: 0 }, uTurn: { value: 0 }, uRange: { value: 0 } },
+    uniforms: { map: { value: tex.sky }, haze: { value: HAZE.clone() }, uAtmo: ATMO, gain: { value: new THREE.Vector3(1, 1, 1) }, grey: { value: 0 }, veil: { value: 0 }, uTurn: { value: 0 }, uRange: { value: 0 }, night: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: `${AUX}#include <display_pars_fragment>
       ${SUNGLOW}
-      uniform sampler2D map; uniform vec3 haze, gain; uniform vec4 uAtmo[3]; uniform float uTurn; uniform float grey, veil; varying vec3 vDir;
+      uniform sampler2D map; uniform vec3 haze, gain; uniform vec4 uAtmo[3]; uniform float uTurn; uniform float grey, veil, night; varying vec3 vDir;
       ${CLOUDS}${MOUNTAINS}
       void main(){
         vec3 d = normalize(vDir);
@@ -239,7 +239,14 @@ function makeSky(tex) {
         float v = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963;
         vec3 c = texture2D(map, vec2(u, clamp(v, 0.004, 0.999))).rgb;
         c = mix(c, vec3(mix(dot(c, vec3(0.3, 0.55, 0.15)), 0.42, 0.55)), grey) * gain;
-        if (d.y < 0.24 && d.y > -0.05 && veil < 0.55) { vec4 m = mountains(d, haze, uAtmo[0].xyz); c = c * (1.0 - m.a) + m.rgb * mix(vec3(1.0), gain, 0.7); }
+        if (d.y < 0.24 && d.y > -0.05 && veil < 0.55) { vec4 m = mountains(d, haze, uAtmo[0].xyz); c = c * (1.0 - m.a) + m.rgb * mix(mix(vec3(1.0), gain, 0.7), gain * 1.6, night); }
+        if (night > 0.0) { // the photograph's clouds by moonlight, with stars where it is clear, and the moon
+          float cloud = smoothstep(0.24, 0.62, dot(texture2D(map, vec2(u, clamp(v, 0.004, 0.999))).rgb, vec3(0.6, 0.3, 0.1))), toMoon = max(0.0, dot(d, uAtmo[0].xyz)), high = smoothstep(0.02, 0.35, d.y);
+          vec3 q = d * 210.0, cell = floor(q); float s = skyH(cell.xy + cell.z * 37.7), t = skyH(cell.yz + cell.x * 13.1); vec3 off = fract(q) - 0.3 - 0.4 * vec3(t, fract(t * 7.3), fract(t * 53.1));
+          vec3 star = mix(vec3(1.0, 0.86, 0.7), vec3(0.75, 0.86, 1.0), fract(t * 91.0)) * smoothstep(0.975, 1.0, s) * smoothstep(0.24, 0.05, length(off)) * (0.35 + 0.65 * fract(s * 811.0)) * 0.9;
+          c += (star * high) * (1.0 - cloud) + vec3(0.05, 0.065, 0.1) * pow(toMoon, 14.0) * (0.35 + cloud) + vec3(0.32, 0.37, 0.46) * pow(toMoon, 420.0) * 0.5;
+          float disc = smoothstep(0.99978, 0.99986, toMoon); c = mix(c, vec3(0.9, 0.92, 0.88) * (0.84 + 0.16 * skyN(d.xy * 260.0)), disc * (1.0 - 0.6 * cloud));
+        }
         float lost = max(smoothstep(0.1 + veil * 0.5, -0.02, d.y) * mix(0.9, 1.0, veil), veil * veil * 0.8);
         gl_FragColor = vec4(mix(c, haze, lost), 1.0);
         #include <display_fragment>
@@ -386,13 +393,19 @@ function weathered(m) {
       vOnField = (modelMatrix * onField).xyz;`);
     // no two stretches of it have weathered alike: broad patches of light and dark, and long stains where the water runs down
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float homely = 0.0, ajar = 0.0;
+        #ifdef USE_COLOR
+        if (vColor.b < 0.0) { homely = smoothstep(3.0, 5.0, uLampAt.w); ajar = step(vColor.b, -1.0); diffuseColor.b *= ajar > 0.5 ? -(vColor.b + 1.0) / vColor.b : -1.0; } // (a door or a shutter with somebody behind it: see lamp() in dwellings.js)
+        #endif
         float alongIt = vOnField.x + vOnField.z, patchy = texture2D(tNoise, vec2(alongIt, vOnField.y * 1.6) * 0.021).r * 0.6 + texture2D(tNoise, vec2(alongIt, vOnField.y) * 0.09 + 0.4).g * 0.4;
         float runs = smoothstep(0.5, 0.85, texture2D(tNoise, vec2(alongIt * 0.23, vOnField.y * 0.018)).b);
         diffuseColor.rgb *= (0.7 + 0.6 * patchy) * mix(vec3(1.0), vec3(0.74, 0.72, 0.68), runs * 0.8);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOnField; uniform sampler2D tNoise; uniform float uSnow, uWet;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * (1.06 - 0.32 * dot(diffuseColor.rgb, vec3(0.33))) * (1.0 - 0.45 * uWet), 0.0, 1.0); diffuseColor.rgb *= 1.0 - 0.25 * uWet;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * (1.06 - 0.32 * dot(diffuseColor.rgb, vec3(0.33))) * (1.0 - 0.45 * uWet), 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(1.25)) * 0.62, uWet);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (homely > 0.0) { float slat = fract(vOnField.y * 8.5), hearth = 0.8 + 0.2 * texture2D(tNoise, vOnField.xz * 0.013).g; totalEmissiveRadiance += vec3(1.0, 0.36, 0.075) * homely * hearth * mix(0.05 + 0.75 * smoothstep(0.62, 0.74, slat) * smoothstep(1.0, 0.88, slat), 0.18 + 0.5 * texture2D(tNoise, vec2(vOnField.x + vOnField.z, vOnField.y) * 0.16).r, ajar); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        float up = (vec4(normal, 0.0) * viewMatrix).y;
+        float flatUp = (vec4(nonPerturbedNormal, 0.0) * viewMatrix).y, up = mix(flatUp, (vec4(normal, 0.0) * viewMatrix).y, 0.42) + 0.16 * (texture2D(tNoise, vOnField.xz * 0.11 + vOnField.y * 0.07).r - 0.5); // it lies on what the builder made level, and only catches on the roughest of a wall
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.56, 0.62), smoothstep(0.25, 0.6, up) * smoothstep(0.1, 0.6, uSnow) * 0.92);`);
   };
   m.needsUpdate = true;
@@ -445,7 +458,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     if (town) { scene.remove(town); town.dispose(); town = null; }
     if (settlement) { town = makeTown({ ...F.town, culture: settlement.culture, walls: settlement.walls, camp: settlement.camp, seed, heightAt, rampart, plain: grass < 40000 }); scene.add(town);
       // walls and houses get more of the sky's light than the ground does, so that their shaded sides are not black
-      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9; weathered(m); } }); turnTown();
+      town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9 * Math.min(1, scene.environmentIntensity / 1.05); weathered(m); } }); turnTown();
       if (town.grove.length) { const g = plantTrees(treeMaps, town.grove.map((o, i) => ({ ...o, kind: o.tall ? 1 : 1 + (i % 2), height: o.tall ? 8 + (i % 3) : 5 + (i % 4) * 0.7, tint: 1.3 })), WIND); g.children.forEach((c) => { c.userData.grove = true; }); town.add(g); }
     }
     return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses, fires: town.fires, blazes: town.blazes };
@@ -487,7 +500,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     scene.environmentIntensity = w.sky; BOUNCE.value = w.bounce * (1 + 0.35 * SNOW.value);
     scene.fog.color.set(w.haze); if (HDR) unfilmic(scene.fog.color); scene.fog.density = F.fog * w.fog; WET.value = w.rain;
     const glow = HDR ? w.glow || 0.05 : 0, A = ATMO.value; tint.set(w.sunCol); A.set([sunDir.x, sunDir.y, sunDir.z, w.low_lying || 0.012, tint.r * glow, tint.g * glow, tint.b * glow, w.grey, w.clouds || 0, 0, 0, far ? 1 : 0]);
-    u.haze.value.set(w.haze); u.gain.value.set(...w.tint); u.grey.value = w.grey; u.veil.value = w.veil;
+    u.haze.value.set(w.haze); u.gain.value.set(...w.tint); u.grey.value = w.grey; u.veil.value = w.veil; u.night.value = w.night ? 1 : 0;
     rain.visible = w.rain > 0; flakes.visible = !!w.snow;
     // wet earth and grass are darker
     for (const m of [terrain.material, grassMesh.material]) m.color.setScalar(1 - 0.3 * w.rain);

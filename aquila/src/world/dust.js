@@ -128,8 +128,10 @@ export class Dust {
     this.earth.setRGB(0.66 * tint[0], 0.555 * tint[1], 0.415 * tint[2]).lerp(new THREE.Color(1.0, 1.04, 1.1), snow * 0.96); if (rain) this.earth.multiplyScalar(0.7);
     this.clods.mat.uniforms.tone.value.setRGB(0.12 * tint[0], 0.092 * tint[1], 0.05 * tint[2]).lerp(new THREE.Color(0.7, 0.74, 0.8), snow * 0.8);
   }
+  /** How much light there is for what flies about to be seen by (1: day). */
+  shade(k) { for (const p of this.pools) if (p !== this.sparks) p.mat.uniforms.lit.value = k; }
   /** How readily this ground gives up dust (0 to 1). cover: see coverAt. */
-  yields(cover) { return this.snow > 0.2 ? 0.75 : Math.min(1, 0.46 + 0.5 * cover.dirt + 0.34 * cover.dry) * (1 - 0.88 * this.rain); }
+  yields(cover) { return this.snow > 0.2 ? 0.75 : Math.min(1, 0.3 + 0.62 * cover.dirt + 0.45 * cover.dry) * (1 - 0.88 * this.rain); }
   /**
    * The feet of a horse, by its stride. key: its own; gait, u: which, and how far through the stride it is (0 to 1); (sx, sz) which
    * way it goes, v how fast; give: how readily the ground there makes dust; far: how far off it is.
@@ -143,7 +145,7 @@ export class Dust {
       const px = x + sx * end * 0.62 + sz * side * 0.2, pz = z + sz * end * 0.62 - sx * side * 0.2, k = Math.min(1.15, v / 8.5), c = this.cloud;
       // a jet out from under the hoof, low and backwards, and the slower cloud it feeds
       if (far < 40 && give > 0.12) c.add(px, y + 0.05, pz, -sx * v * 0.24 + R(0.7), U(0.3, 0.95) * k, -sz * v * 0.24 + R(0.7), U(0.4, 0.75), 0.1, U(0.55, 0.85) * k + 0.1, Math.min(0.62, 0.28 + 0.42 * give) * k, this.earth, y, 3.4);
-      for (let i = far > 40 ? 1 : 2; i > 0; i--) if (Math.random() < 0.35 + 0.65 * give) c.add(px - sx * U(0, 1.7) + R(0.2), y + 0.1, pz - sz * U(0, 1.7) + R(0.2), sx * v * 0.1 + R(0.55), U(0.3, 0.75) * k, sz * v * 0.1 + R(0.55), U(1.6, 3.4) * (0.7 + 0.5 * give), 0.3, (U(1.0, 2.0) + (far > 55 ? 0.6 : 0)) * k, (0.2 + 0.4 * give) * k, this.earth, y, 1.5);
+      for (let i = far > 40 ? 1 : 2; i > 0; i--) if (Math.random() < 0.35 + 0.65 * give) c.add(px - sx * U(0, 1.7) + R(0.2), y + 0.1, pz - sz * U(0, 1.7) + R(0.2), sx * v * 0.1 + R(0.55), U(0.3, 0.75) * k, sz * v * 0.1 + R(0.55), U(1.6, 3.4) * (0.7 + 0.5 * give), 0.3, (U(1.0, 2.0) + (far > 55 ? 0.6 : 0)) * k, (0.1 + 0.5 * give) * k * (far > 40 ? 0.62 : 1), this.earth, y, 1.5);
       // and turf, thrown up behind
       if (far < 32 && v > 5.5) for (let i = Math.random() < 0.55 ? U(1, 4) | 0 : 0; i > 0; i--) this.clods.add(px, y + 0.08, pz, -sx * v * U(0.05, 0.3) + R(0.9), U(1.4, 3.6) * k, -sz * v * U(0.05, 0.3) + R(0.9), U(0.45, 0.75), U(0.035, 0.085), 0.035, 1);
     }
@@ -174,7 +176,7 @@ export class Dust {
     let due = (this.due[key] || 0) + dt * rate * (0.4 + 0.6 * k); for (; due >= 1; due--) { const g = U(0.055, 0.13) + 0.08 * (1 - k); this.reek.add(x + R(wide), y + U(0, 1), z + R(wide), R(0.4), U(2.6, 3.9) * (0.6 + 0.4 * k), R(0.4), U(12, 18), 1.3 + 0.7 * k, U(6, 9) * (0.6 + 0.4 * k), 0.4 + 0.42 * k, { r: g, g: g * 0.96, b: g * 0.92 }, y - 4, 0.05); } this.due[key] = due;
   }
   /** What hangs over men who have been fighting on one spot: low, thin and slow to clear. */
-  pall(x, y, z, give) { this.cloud.add(x + R(1.2), y + 0.1, z + R(1.2), R(0.25), U(0.08, 0.26), R(0.25), U(4.5, 8), 0.8, U(2.0, 3.6), (0.04 + 0.12 * give) * (1 - 0.7 * this.snow), this.earth, y, 1.2); }
+  pall(x, y, z, give) { this.cloud.add(x + R(1.2), y + 0.1, z + R(1.2), R(0.25), U(0.08, 0.26), R(0.25), U(4.5, 8), 0.8, U(2.0, 3.6), (0.02 + 0.13 * give) * (1 - 0.7 * this.snow), this.earth, y, 1.2); }
   /** The light it is seen by. */
   light(world) {
     for (const u of [this.cloud.u, this.reek.u]) { const s = world.scene; u.sunDir.value.copy(world.sunDir); u.sunCol.value.copy(world.sun.color).lerp(new THREE.Color(1, 1, 1), 0.25).multiplyScalar(world.sun.intensity / Math.PI);

@@ -161,3 +161,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110e; col
 #chase small { display: block; font-size: 13.5px; color: #c0b190; }
 #chase[hidden] { display: none; }
 .card.report #helpbox { display: none; }
+
+/* a narrow window, such as a pane beside something else: the plan shrinks, the tally of the two sides moves to its right, and notes go beneath */
+@media (max-width: 960px) {
+  #radar { width: 128px; height: 128px; left: 10px; top: 10px; }
+  #balance { left: 148px; right: 10px; top: 10px; transform: none; padding: 5px 10px; gap: 8px; } #balance .side { min-width: 0; } #balance .bar { width: auto; flex: 1; min-width: 40px; } #balance .name { white-space: nowrap; }
+  #feed { left: 148px; right: 10px; top: 50px; width: auto; transform: none; } #tip { width: 240px; font-size: 14px; }
+  #self { left: 10px; top: 144px; bottom: auto; width: 128px; transform: none; } #orders { flex-wrap: wrap; justify-content: center; width: calc(100vw - 16px); row-gap: 4px; } #units { bottom: 78px; }
+  #command .time { top: 50px !important; right: 10px !important; } #command .tip { max-width: calc(100vw - 40px); }
+}

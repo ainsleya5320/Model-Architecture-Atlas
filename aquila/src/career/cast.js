@@ -3,6 +3,7 @@
 import { AGE, ALSO } from './ages.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { bytes, load } from '../bytes.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { gunzipSync } from 'three/addons/libs/fflate.module.js';
 import { ASSETS } from '../assets.js';
@@ -16,11 +17,11 @@ import { CUTS, lineAt, readHead, grows, beardAt, growHair, growBrows, hairMateri
 import { loadSoldierMaps, makeSoldierMaterial } from '../soldier/material.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const pack = async (url) => unpack(gunzipSync(new Uint8Array(await (await fetch(url)).arrayBuffer())));
+const pack = async (url) => { const b = await bytes(url); return unpack(b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b); };
 let ready = null;
 /** Everything the people are made of, fetched once. */
 export const loadCast = () => (ready ??= (async () => {
-  const [people, clothes, rig, civic, maps] = await Promise.all([pack(ASSETS.cast), pack(ASSETS.clothes), loadRig(), new GLTFLoader().loadAsync(ASSETS.civic), loadSoldierMaps()]);
+  const [people, clothes, rig, civic, maps] = await Promise.all([pack(ASSETS.cast), pack(ASSETS.clothes), loadRig(), load(new GLTFLoader(), ASSETS.civic), loadSoldierMaps()]);
   for (const c of civic.animations) c.tracks = c.tracks.filter((t) => !/(index|middle|pinky|ring|thumb)_/.test(t.name));
   const textures = new Map(), tex = (key, colour = true) => {
     if (!textures.has(key)) textures.set(key, createImageBitmap(new Blob([people.get(people.meta.textures[key])], { type: 'image/webp' }), { premultiplyAlpha: 'none', imageOrientation: 'flipY', colorSpaceConversion: 'none' }).then((img) => { const t = new THREE.Texture(img); t.flipY = false; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; }));

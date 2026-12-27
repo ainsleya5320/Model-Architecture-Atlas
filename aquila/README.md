@@ -262,6 +262,7 @@ Then open the printed address. Other commands:
 | --- | --- |
 | `npm run build` | Static site in `dist/` |
 | `npm run build:single` | One self-contained `dist-single/index.html` (about 118 MB) that runs when double-clicked |
+| `npm run build:artifact` | `dist-artifact/`: the same game as many small files, for publishing as a claude.ai artifact. Models go as text and the voices as `.webm`, because only text, pictures, sound and film are served there (`src/bytes.js` reads both forms) |
 | `npm run sim` | Runs the battle headless and prints the outcome (used to balance it) |
 | `npm run general` | Runs battles against the enemy general, by plan and by difficulty (`LEVEL=0`, `1` or `2`) |
 | `npm run ground` | Checks what slopes and water do, and fights matched armies on the flat, for a ridge and across a stream |
@@ -689,7 +690,9 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   start of each and its words have been checked, by machine. The reader says “your son” or “a great deal of silver” where the page has a name or a sum,
   and the people in a scene do not move their lips to it. One narrator does most of it.
 - The films were made by a video model, each on its own: a building or a uniform is not the same from one to the next, and the men in them are nobody in the cast.
-- The file is large, and is read whole before the menu comes up.
+- The single file is large, and is read whole before the menu comes up.
+- Played as an artifact, saves are also kept in the artifact's own store, private to the player, and the newer copy wins (`src/keep.js`). Settings → “Carry a save across” moves a save
+  between that and the downloaded file by copying text; nothing carries itself over.
 - Trees and bushes are flat pictures of scanned models, taken from eight sides: they turn to face you and
   look thin if you ride right up to one.
 - Ground is churned and stained only on the field itself, not on a wall or its bank; stains do not dry, and men do not leave footprints.

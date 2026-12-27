@@ -7,6 +7,7 @@ import { makeRain, makeSnow } from './rain.js';
 import { loadTreeMaps, makeTrees } from './trees.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { load } from '../bytes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS } from '../assets.js';
 import { loadTownTextures, makeTown } from './town.js';
@@ -360,7 +361,7 @@ function weathered(m) {
 const LOWTREES = (grass) => (grass < 50000 ? 320 : 460);
 
 export async function createWorld(renderer, { assets = ASSETS, grass = 70000, shadowSize = 2048 } = {}) {
-  const [tex, treeMaps, hdr] = await Promise.all([loadTextures(assets), loadTreeMaps(), new RGBELoader().setDataType(THREE.FloatType).loadAsync(assets.skyHdr), loadTownTextures(assets)]);
+  const [tex, treeMaps, hdr] = await Promise.all([loadTextures(assets), loadTreeMaps(), load(new RGBELoader().setDataType(THREE.FloatType), assets.skyHdr), loadTownTextures(assets)]);
   const scene = new THREE.Scene();
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer);

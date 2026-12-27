@@ -10,7 +10,7 @@ import atlasNor from './assets/atlas_nor.jpg?url';
 import facesCol from './assets/faces_col.jpg?url';
 import atlasOrm from './assets/atlas_orm.jpg?url';
 import sky from './assets/sky.jpg?url';
-import skyHdr from './assets/sky_1k.hdr?url';
+import skyHdr from './assets/sky_1k.bin?url';
 import grassCol from './assets/terrain_grass_col.jpg?url';
 import grassNor from './assets/terrain_grass_nor.jpg?url';
 import dirtCol from './assets/terrain_dirt_col.jpg?url';

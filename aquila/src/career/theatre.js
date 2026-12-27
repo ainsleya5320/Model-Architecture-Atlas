@@ -2,6 +2,7 @@
 // and lets him walk about his own house.
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { load } from '../bytes.js';
 import { ASSETS } from '../assets.js';
 import { HDR, EXPOSURE, ATMO, AUX, unfilmic } from '../render/chunks.js';
 import { Post } from '../render/post.js';
@@ -76,7 +77,7 @@ export async function createTheatre(canvas) {
   const LOW = !HDR, renderer = new THREE.WebGLRenderer({ canvas, antialias: LOW, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = EXPOSURE; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.localClippingEnabled = true;
   const camera = new THREE.PerspectiveCamera(42, 1, 0.08, 900), scene = new THREE.Scene(), sunDir = V(0, 1, 0), clock = { t: 0, last: 0 }, loader = new THREE.TextureLoader();
-  const [hdr, skyTex, treeMaps] = await Promise.all([new RGBELoader().setDataType(THREE.FloatType).loadAsync(ASSETS.skyHdr), loader.loadAsync(ASSETS.sky), loadTreeMaps(), loadCast()]); skyTex.colorSpace = THREE.SRGBColorSpace; skyTex.wrapS = THREE.RepeatWrapping;
+  const [hdr, skyTex, treeMaps] = await Promise.all([load(new RGBELoader().setDataType(THREE.FloatType), ASSETS.skyHdr), loader.loadAsync(ASSETS.sky), loadTreeMaps(), loadCast()]); skyTex.colorSpace = THREE.SRGBColorSpace; skyTex.wrapS = THREE.RepeatWrapping;
   hdr.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(hdr).texture; pm.dispose(); hdr.dispose(); scene.fog = new THREE.FogExp2(0x999999, 0.004);
   const sky = dome(skyTex), sun = new THREE.DirectionalLight(0xffffff, 3), post = HDR ? new Post(renderer, { sun: sunDir }) : null, wave = ripples(), wind = { value: 0 }; scene.add(sky, sun, sun.target); sun.castShadow = true; sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; if (post) post.blur = false;
   const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffa050, 0, 10, 1.7); scene.add(l); return l; });

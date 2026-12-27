@@ -179,6 +179,8 @@ button { font: inherit; color: var(--ink); }
 #settings .row > div { display: flex; gap: 6px; align-items: center; } #settings .row p { grid-column: 2; margin: 6px 0 0; font-size: 13px; line-height: 1.4; font-style: italic; color: var(--dim); }
 #settings .row button, #settings .done { padding: 6px 16px; background: rgba(40, 32, 22, 0.9); border: 1px solid var(--line); color: var(--dim); cursor: pointer; }
 #settings .row button.on { color: var(--ink); border-color: var(--gold); background: rgba(70, 50, 28, 0.95); } #settings button:hover { border-color: var(--gold); }
+#settings details { text-align: left; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); font-size: 13px; line-height: 1.45; color: var(--dim); } #settings summary { cursor: pointer; font-size: 15px; color: var(--ink); } #settings details p { margin: 8px 0 0; }
+#settings [hidden] { display: none !important; } #settings textarea { grid-column: 2; margin-top: 8px; box-sizing: border-box; width: 100%; resize: vertical; background: #0d0b08; color: var(--ink); border: 1px solid var(--line); font: 12px/1.4 monospace; word-break: break-all; } #settings .row .sure { grid-column: 2; margin-top: 8px; }
 #settings input { flex: 1; accent-color: #c9a45c; } #settings output { width: 48px; text-align: right; } #settings .done { margin-top: 14px; padding: 8px 34px; color: var(--ink); }
 .honour { color: var(--gold); font-style: normal; cursor: help; }
 

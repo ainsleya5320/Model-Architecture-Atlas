@@ -3,6 +3,7 @@
 // given a combed mane and tail, a bridle, a harness and a saddle. It shares the soldiers' animation texture.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { load } from '../bytes.js';
 import { ASSETS } from '../assets.js';
 import { MeshBuilder, TINT, HELD } from './meshbuilder.js';
 import { tileUV } from './atlas.js';
@@ -39,7 +40,7 @@ const PARTS = {
 };
 
 export async function loadHorse(url = ASSETS.horse) {
-  const gltf = await new GLTFLoader().loadAsync(url);
+  const gltf = await load(new GLTFLoader(), url);
   gltf.scene.updateMatrixWorld(true);
   const meshes = [];
   gltf.scene.traverse((o) => o.isSkinnedMesh && meshes.push(o));

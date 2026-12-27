@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:single": "vite build --mode single",
+    "build:artifact": "vite build --mode artifact",
     "preview": "vite preview",
     "assets": "node tools/build-assets.mjs && node tools/build-head.mjs && node tools/build-textures.mjs",
     "audio": "node tools/build-audio.mjs",

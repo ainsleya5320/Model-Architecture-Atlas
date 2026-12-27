@@ -2,12 +2,13 @@
 // (see Site.piece); once it is built they are brought in here, every chair of a kind drawn at one go.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { load } from '../bytes.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const FILES = import.meta.glob('../assets/pieces/*.glb', { query: '?url', import: 'default', eager: true }), held = new Map(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /** One of them, as parts [{ geometry, material, matrix }] standing on the ground with its middle at 0, and how big it is. */
 function piece(name) {
-  if (!held.has(name)) held.set(name, loader.loadAsync(FILES[`../assets/pieces/${name}.glb`]).then(({ scene }) => {
+  if (!held.has(name)) held.set(name, load(loader, FILES[`../assets/pieces/${name}.glb`]).then(({ scene }) => {
     scene.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(scene, true), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), down = new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z), parts = [];
     scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; m.name = 'piece:' + name; m.envMapIntensity = 1; for (const t of [m.map, m.normalMap, m.metalnessMap]) if (t) t.anisotropy = 4; parts.push({ geometry: o.geometry, material: m, matrix: down.clone().multiply(o.matrixWorld) }); }); return { parts, size };
   }));

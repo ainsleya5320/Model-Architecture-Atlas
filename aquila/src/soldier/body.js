@@ -1,12 +1,13 @@
 // Body mesh + skeleton extracted from the rig GLB, in bind (T-pose) space.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { load } from '../bytes.js';
 import { ASSETS } from '../assets.js';
 import { prepareArchery } from './archery.js';
 
 export async function loadRig(url = ASSETS.soldier, headUrl = ASSETS.head, bodyUrl = ASSETS.body) {
   const loader = new GLTFLoader();
-  const [gltf, headGltf, bodyGltf] = await Promise.all([loader.loadAsync(url), headUrl ? loader.loadAsync(headUrl) : null, bodyUrl ? loader.loadAsync(bodyUrl) : null]);
+  const [gltf, headGltf, bodyGltf] = await Promise.all([load(loader, url), headUrl ? load(loader, headUrl) : null, bodyUrl ? load(loader, bodyUrl) : null]);
   const rig = prepareRig(gltf);
   if (bodyGltf) wearBody(rig, bodyGltf);
   prepareArchery(rig);

@@ -11,6 +11,7 @@ import { COMPANIONS } from './career/people.js';
 import { march, attackHere, engage } from './campaign/ai.js';
 import { createCampaignUI } from './campaign/ui.js';
 import { openSettings, LEVELS } from './settings.js';
+import { SAVE, LIFE, changed, open as openStore, wrap, unwrap, take } from './keep.js';
 import { music } from './game/music.js';
 import { voice } from './game/voice.js';
 import { films } from './game/films.js';
@@ -19,13 +20,12 @@ import mapUrl from './assets/menu_map.webp?url';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
-const SAVE = 'aquila.campaign.v1', LIFE = 'aquila.career.v1'; // (a career and a campaign are saved side by side)
 const NUMERAL = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
 const store = {
   load(key = SAVE) { try { const raw = JSON.parse(localStorage.getItem(key)); if (!raw) return null; setAge(raw.career ? 'career' : 'campaign'); return R.migrate(raw); } catch { return null; } },
-  save(state) { try { localStorage.setItem(state.career ? LIFE : SAVE, JSON.stringify(state)); } catch { /* private mode: play on without saving */ } },
-  clear(key = SAVE) { try { localStorage.removeItem(key); } catch { /* nothing to clear */ } },
+  save(state) { try { const key = state.career ? LIFE : SAVE; localStorage.setItem(key, JSON.stringify(state)); changed(key); } catch { /* private mode: play on without saving */ } },
+  clear(key = SAVE) { try { localStorage.removeItem(key); changed(key); } catch { /* nothing to clear */ } },
 };
 
 // ---------- the battlefield, loaded the first time it is needed ----------
@@ -172,7 +172,9 @@ $('newlife').addEventListener('click', async () => {
   delete $('newlife').dataset.sure; menu.hidden = true; const me = await life.create(+(params.get('seed') || 0) || (Date.now() % 1e9)); if (!me) return showMenu(); $('career').hidden = true; life.theatre?.stop(); await films.play('film:life'); startCampaign(C.newCareer(me));
 });
 $('life').addEventListener('click', () => { const s = store.load(LIFE); if (s) startCampaign(s); });
-$('setup').addEventListener('click', openSettings);
+/** Carrying the saves from one copy of the game to another: only from the menu, where no game is under way. */
+const carry = { wrap, unwrap, say: (saves) => [saves[LIFE] && 'a life', saves[SAVE] && 'a campaign'].filter(Boolean).join(' and '), clash: (saves) => [LIFE, SAVE].some((k) => saves[k] && store.load(k)), take: (saves) => { take(saves); showMenu(); } };
+$('setup').addEventListener('click', () => openSettings({ carry }));
 $('continue').addEventListener('click', () => { const s = store.load(); if (s) startCampaign(s); });
 $('quick').addEventListener('click', quickBattle);
 
@@ -217,4 +219,13 @@ else if (params.get('career') === 'new') startCampaign(C.newCareer({ seed: +(par
 else if (params.get('career') === 'continue' && store.load(LIFE)) startCampaign(store.load(LIFE));
 else if (params.get('campaign') === 'new') startCampaign(R.newCampaign(+(params.get('seed') || 1), +(params.get('level') ?? 1)));
 else if (params.get('campaign') === 'continue' && store.load()) startCampaign(store.load());
-else showMenu();
+else {
+  showMenu();
+  // played as an artifact: the saves are kept there too, and may be newer than this browser's
+  const note = $('menuNote'), said = note.textContent;
+  if (window.claude?.use) note.textContent = 'Looking for your saved games…';
+  openStore(() => !menu.hidden && !menu.classList.contains('choosing')).then((kept) => {
+    note.textContent = kept ? 'Plays best on a computer with a mouse. Your games are saved here at the end of every season, whichever computer you play on.' : said;
+    if (kept && !menu.hidden && !menu.classList.contains('choosing')) showMenu();
+  });
+}

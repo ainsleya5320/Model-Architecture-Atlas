@@ -1,6 +1,7 @@
 // The player's own figure, turned about by hand, for the page about himself: the same man the battle draws. Loaded when the page is first opened.
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { load } from '../bytes.js';
 import { ASSETS } from '../assets.js';
 import { loadRig } from '../soldier/body.js';
 import { buildActionClips } from '../soldier/anim.js';
@@ -17,7 +18,7 @@ export async function createFitting() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, W / H, 0.1, 20);
   camera.position.set(0, 1.35, 5.4); camera.lookAt(0, 1.03, 0);
-  const [rig, hdr] = await Promise.all([loadRig(), new RGBELoader().setDataType(THREE.FloatType).loadAsync(ASSETS.skyHdr)]);
+  const [rig, hdr] = await Promise.all([loadRig(), load(new RGBELoader().setDataType(THREE.FloatType), ASSETS.skyHdr)]);
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = new THREE.PMREMGenerator(renderer).fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.75; hdr.dispose();
   const sun = new THREE.DirectionalLight(0xfff0d8, 3); sun.position.set(-2.6, 4.6, 4.2); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.02;

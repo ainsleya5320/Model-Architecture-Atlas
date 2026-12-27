@@ -32,12 +32,38 @@ const ROWS = [
   { key: 'blur', name: 'Motion blur', options: [[true, 'On'], [false, 'Off']], say: () => 'Fast blades and horses blur a little. Only with Full graphics.' },
 ];
 
+const CARRY = `<div class="row carry"><span>Carry a save across</span><div><button data-do="copy">Copy my saves</button><button data-do="paste">Paste them in</button></div><p role="status">To go on with your game in another copy of this one: copy here, then paste there.</p>
+  <textarea hidden rows="4" spellcheck="false" aria-label="Your saves, as text"></textarea><div class="sure" hidden><button data-do="take">Use these saves</button></div></div>`;
+const CREDITS = `<details><summary>Credits</summary><p>Head scan: “Infinite, 3D Head Scan” by Lee Perry-Smith (ir-ltd.net), CC BY 3.0, reshaped, retextured and varied for the soldiers’ faces. Galloping hooves: “Horse Gallop Loop” by Alan McKinney, CC BY 3.0, levelled.</p>
+  <p>Bodies, animations and the horse: Quaternius and the MakeHuman community. Sky, ground, trees and building materials: Poly Haven. Sounds: artisticdude, rubberduck, Insaniscape_Micah, starninjas, TinyWorlds, megaboots and Pompei2, by way of OpenGameArt. All CC0. Map: NOAA ETOPO1 and Natural Earth, public domain.</p>
+  <p>Drawn with three.js. Voices, music, films, paintings and furniture were made for this game with AI models; the voices are nobody’s, and the people are invented.</p></details>`;
+/** The part of the panel that turns the saves into a line of text and back. */
+function carrying(el, carry) {
+  const row = el.querySelector('.carry'), say = row.querySelector('p'), box = row.querySelector('textarea'), sure = row.querySelector('.sure'); let found = null;
+  const read = async () => {
+    found = null; sure.hidden = true; if (!box.value.trim()) return;
+    found = await carry.unwrap(box.value); sure.hidden = !found;
+    say.textContent = found ? `There is ${carry.say(found)} in this.${carry.clash(found) ? ' It will take the place of the one saved here.' : ''}` : 'That is not a save from this game, or some of it is missing.';
+  };
+  box.addEventListener('input', () => { if (!box.readOnly) read(); });
+  row.addEventListener('click', async (e) => {
+    const what = e.target.dataset.do;
+    if (what === 'copy') {
+      const line = await carry.wrap(); sure.hidden = true;
+      if (!line) { box.hidden = true; say.textContent = 'There is nothing saved here yet.'; return; }
+      box.hidden = false; box.readOnly = true; box.value = line; box.select();
+      try { await navigator.clipboard.writeText(line); say.textContent = 'Copied. Open the other copy of the game, and choose Settings, then “Paste them in”.'; } catch { say.textContent = 'Copy all of the text below, then paste it into the other copy of the game.'; }
+    } else if (what === 'paste') { box.hidden = false; box.readOnly = false; box.value = ''; sure.hidden = true; say.textContent = 'Paste the text you copied into the box.'; box.focus(); }
+    else if (what === 'take' && found) { carry.take(found); found = null; box.hidden = true; box.value = ''; sure.hidden = true; say.textContent = 'Done. Your game is on the menu.'; }
+  });
+}
+
 /** Open the panel over whatever is on screen. */
-export function openSettings() {
+export function openSettings({ carry = null } = {}) {
   if (document.getElementById('settings')) return;
   const el = document.createElement('div'); el.id = 'settings';
   el.innerHTML = `<div class="card" role="dialog" aria-label="Settings"><h2>Settings</h2>${ROWS.map((r) => `<div class="row" data-key="${r.key}"><span>${r.name}</span><div>${r.range
-    ? `<input type="range" aria-label="${r.name}" min="${r.range[0]}" max="${r.range[1]}" step="${r.range[2]}"><output></output>` : r.options.map((o, i) => `<button data-i="${i}">${o[1]}</button>`).join('')}</div>${r.say ? '<p></p>' : ''}</div>`).join('')}<button class="done">Done</button></div>`;
+    ? `<input type="range" aria-label="${r.name}" min="${r.range[0]}" max="${r.range[1]}" step="${r.range[2]}"><output></output>` : r.options.map((o, i) => `<button data-i="${i}">${o[1]}</button>`).join('')}</div>${r.say ? '<p></p>' : ''}</div>`).join('')}${carry ? CARRY + CREDITS : ''}<button class="done">Done</button></div>`;
   const draw = () => { for (const r of ROWS) {
     const row = el.querySelector(`[data-key="${r.key}"]`), v = settings[r.key];
     if (r.range) { row.querySelector('input').value = v; row.querySelector('output').textContent = r.show(v); } else row.querySelectorAll('button').forEach((b, i) => { b.classList.toggle('on', r.options[i][0] === v); b.setAttribute('aria-pressed', r.options[i][0] === v); });
@@ -51,5 +77,5 @@ export function openSettings() {
     if (r && i !== undefined) { change({ [r.key]: r.options[i][0], ...(r.key === 'tips' ? { tipsSeen: '' } : {}) }); draw(); }
   });
   document.addEventListener('keydown', key, true);
-  document.body.append(el); draw(); el.querySelector('.done').focus();
+  document.body.append(el); draw(); if (carry) carrying(el, carry); el.querySelector('.done').focus();
 }

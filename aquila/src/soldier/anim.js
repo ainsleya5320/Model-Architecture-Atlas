@@ -6,6 +6,7 @@ import { slingClip } from './sling.js';
 import { mirrored } from './mirror.js';
 import { climbClip } from './climb.js';
 import { labourClips } from './labour.js';
+import { fallClips } from './falls.js';
 
 const SHIELD_ARM = ['clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l'];
 const LOWER = /^(root|pelvis|thigh_|calf_|foot_|ball_)/;
@@ -153,6 +154,7 @@ export function buildActionClips(rig) {
   out.sling = slingClip(rig, out.b_stand);
   out.climb = climbClip(rig, out.stand);
   Object.assign(out, labourClips(rig, out));
+  { const more = fallClips(rig, out); Object.assign(out, more); for (const n in more) if (!n.startsWith('l_')) out[n + 'L'] = mirrored(rig, more[n], n + 'L'); }
   out.deathL = mirrored(rig, out.death, 'deathL'); out.deathBackL = mirrored(rig, out.deathBack, 'deathBackL');
   out.l_deathL = mirrored(rig, out.l_death, 'l_deathL'); out.l_deathBackL = mirrored(rig, out.l_deathBack, 'l_deathBackL');
   // the same again for men on horseback

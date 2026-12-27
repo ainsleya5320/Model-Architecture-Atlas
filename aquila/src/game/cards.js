@@ -5,7 +5,7 @@ import { cardOf } from '../campaign/thumbs.js';
 import { pic, loadPics } from '../campaign/pics.js';
 
 const svg = (d) => `<svg viewBox="0 0 16 16"><path d="${d}"/></svg>`;
-const DOING = {
+export const DOING = {
   hold: svg('M3 2h10v6c0 3-2 5-5 6.500C5 13 3 11 3 8z'),
   wall: svg('M1 3h4v10H1zM6 3h4v10H6zM11 3h4v10h-4z'),
   follow: svg('M8 1a2.600 2.600 0 1 1 0 5.200A2.600 2.600 0 0 1 8 1zM3 15c0-5 2-7.500 5-7.500s5 2.500 5 7.500z'),
@@ -14,7 +14,7 @@ const DOING = {
   go: svg('M3 1h1.500v14H3zM5 2h9l-3 3.500L14 9H5z'),
 };
 const SWORDS = svg('M2 1l8 8 1.500-1.500 1 1L11 10l3 3-1.200 1.200-3-3-1.500 1.500-1-1L8.800 10 1 2zM14 1l1 1-5.200 5.200-1-1zM5.500 8.500l1.800 1.800-1.100 1.100 1 1-1 1L4.700 12l-2.500 2.500L1 13.300l2.500-2.500L2.200 9.300l1-1 1.200 1.300z');
-const KEPT = svg('M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8zm1.600 0a4.400 4.400 0 0 0 7.100 3.500L4.500 5.300A4.400 4.400 0 0 0 3.600 8zm8.800 0a4.400 4.400 0 0 0-7.100-3.500l6.200 6.200a4.400 4.400 0 0 0 .9-2.700z'); // told to keep their shafts
+export const KEPT = svg('M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8zm1.600 0a4.400 4.400 0 0 0 7.100 3.500L4.500 5.300A4.400 4.400 0 0 0 3.600 8zm8.800 0a4.400 4.400 0 0 0-7.100-3.500l6.200 6.200a4.400 4.400 0 0 0 .9-2.700z'); // told to keep their shafts
 const WIND = svg('M1 5h8.500a1.700 1.700 0 1 0-1.700-1.700H6.300A3.200 3.200 0 1 1 9.500 6.500H1zM1 8h11.500a2.500 2.500 0 1 1-2.500 2.500h1.500a1 1 0 1 0 1-1H1zM1 11h6.500a2 2 0 1 1-2 2H7a.5.5 0 1 0 .5-.5H1z'); // getting their breath
 const FLAG = svg('M3 1h1.500v14H3zM5 2c3-1.500 5 1.500 9 0v7c-4 1.500-6-1.500-9 0z');
 const clamp = (v) => Math.max(0, Math.min(1, v));

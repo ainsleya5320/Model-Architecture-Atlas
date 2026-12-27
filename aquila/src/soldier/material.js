@@ -115,6 +115,8 @@ float lids(inout vec3 col, float c) {
   col = mix(mix(col, skin, on), vec3(0.035, 0.02, 0.014), lash * 0.8); return on;
 }`;
 /** The number of a face with its lids so far down (0 to 1), as the shader wants it. */
+/** Between the camera (which every man knows) and `at`, whoever stands in the way is seen through. at.w: how far; tick: a number that changes with each frame, if frames are added up. */
+export const CLEAR = { at: { value: new THREE.Vector4(0, 0, 0, 0) }, tick: { value: 0 } };
 export const lidded = (face, lid) => face + 0.9 * Math.max(0, Math.min(1, lid));
 
 /**
@@ -143,13 +145,13 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
   // where a single figure's body was a frame ago (see figure.js); a crowd's men each carry their own (see crowd.js)
   if (!instanced) Object.assign(u, { wasBones: { value: null } });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u); sh.uniforms.uNowVP = MOTION.now; sh.uniforms.uWasVP = MOTION.was; sh.uniforms.uMoving = MOTION.on; sh.uniforms.uWet = WET; sh.uniforms.uBreeze = BREEZE;
+    Object.assign(sh.uniforms, u); sh.uniforms.uNowVP = MOTION.now; sh.uniforms.uWasVP = MOTION.was; sh.uniforms.uMoving = MOTION.on; sh.uniforms.uWet = WET; sh.uniforms.uClear = CLEAR.at; sh.uniforms.uTick = CLEAR.tick; sh.uniforms.uBreeze = BREEZE;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 tintMask;
         ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held; uniform float pace, uSeat; uniform vec3 uBreeze;' + LOOSE_CLOTH}
         varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying float vOwn;
-        uniform mat4 uNowVP, uWasVP; varying vec3 vNowAt, vWasAt; vec4 wasAt;
+        uniform mat4 uNowVP, uWasVP; varying vec3 vNowAt, vWasAt; vec4 wasAt;${instanced ? ' uniform vec4 uClear; varying float vFade;' : ''}
         ${instanced ? '' : 'uniform highp sampler2D wasBones; mat4 wasBone(float i) { int w = textureSize(wasBones, 0).x, j = int(i) * 4, x = j % w, y = j / w; return mat4(texelFetch(wasBones, ivec2(x, y), 0), texelFetch(wasBones, ivec2(x + 1, y), 0), texelFetch(wasBones, ivec2(x + 2, y), 0), texelFetch(wasBones, ivec2(x + 3, y), 0)); }'}
         ${hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : ''}
         ${instanced ? '' : 'uniform vec2 wear;'}`)
@@ -157,6 +159,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
         vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, tintMask.y) * mix(vec3(1.0), ${instanced ? 'iTintSkin.rgb' : 'tintSkin'}, tintMask.z);
         ${hide ? 'vHide = tintMask.z; vMark = iTintSkin.w; vHideC = iTintSkin.rgb; vManeC = iTintAccent;' : ''}
         vOwn = ${instanced ? 'fract(dot(iTintCloth, vec3(91.7, 37.1, 53.3)) + dot(iTintSkin.rgb, vec3(17.3, 71.9, 29.7)) + floor(mod(iAnim.w, 4.0) * 400.0 + 0.5) * 0.618)' : '0.31'};
+        ${instanced ? 'vFade = 0.0; if (uClear.w > 0.0) { vec3 line = uClear.xyz - cameraPosition, man = iPosYaw.xyz + vec3(0.0, 1.2, 0.0) - cameraPosition; float t = dot(man, line) / dot(line, line); vFade = uClear.w * (1.0 - smoothstep(0.5, 1.0, length(man - line * t))) * (1.0 - smoothstep(0.7, 0.9, t)) * step(-0.35, t); }' : ''}
         vRest = position; vWear = vec3(${instanced ? 'mod(iWear.xy, 2.0)' : 'wear'}, step(9.5, held));
         float faceLid = ${instanced ? 'iTintSkin.w' : 'faceIndex'}, faceN = floor(faceLid + 0.001), faceRow = floor(faceN / 4.0 + 0.01);
         vFace = uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0 + max(0.0, faceLid - faceN) / 0.9) : vec3(0.5, 0.5, 0.0);
@@ -172,9 +175,10 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     // how far this point has moved on the screen since the last frame
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNowAt = (uNowVP * modelMatrix * vec4(transformed, 1.0)).xyw; vWasAt = (uWasVP * wasAt).xyw;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn; uniform sampler2D faceMap, skinMap;' + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn; uniform sampler2D faceMap, skinMap;' + (instanced ? 'varying float vFade; uniform float uTick;' : '') + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, shut);')
-      .replace('#include <map_fragment>', `vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
+      .replace('#include <map_fragment>', `${instanced ? 'if (vFade > 0.02 && fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTick * 5.588238, vec2(0.06711056, 0.00583715)))) < vFade * 0.76) discard;' : ''}
+vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
 float shut = vFace.z > 1.02 && vFace.z < 2.1 ? lids(atlasColor.rgb, vFace.z - 1.0) : 0.0;
 if (vSkin.z > 0.5) atlasColor = texture2D(skinMap, vSkin.xy);
 diffuseColor *= atlasColor;

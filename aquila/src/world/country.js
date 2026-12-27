@@ -36,14 +36,14 @@ export const MOUNTAINS = `
     vec2 way = normalize(d.xz); vec4 c = vec4(0.0); float el = d.y / max(0.2, length(d.xz)), aa = max(0.0007, fwidth(el));
     for (int i = 0; i < 2; i++) { // the farther range first, high and pale; then the foothills
       float far = i == 0 ? 1.0 : 0.0; vec2 at = way * (i == 0 ? 3.1 : 4.7) + uRange * 0.37 + float(i) * 50.0;
-      float crest = i == 0 ? 0.036 + 0.075 * smoothstep(0.22, 0.95, peaks(at, 2.13)) * (0.45 + skyN(way * 1.3 + uRange) * 0.8) : 0.032 + 0.05 * smoothstep(0.3, 0.95, peaks(at, 2.05));
+      float crest = i == 0 ? 0.03 + 0.105 * pow(peaks(at, 2.13), 1.9) * (0.35 + skyN(way * 1.3 + uRange) * 0.95) : 0.032 + 0.05 * smoothstep(0.3, 0.95, peaks(at, 2.05));
       float in01 = clamp(el / crest, 0.0, 1.0); vec2 side = vec2(-way.y, way.x);
       // spurs and gullies run down from the crest, one flank of each in the sun
-      float turn = dot(way, vec2(0.6, 0.8)), wind = skyN(at * 9.0 + el * 14.0) * 0.07; vec2 q = at + side * wind; float s1 = peaks(q * 3.4 + way * el * 5.0, 2.2), s2 = peaks((q + side * 0.02) * 3.4 + way * el * 5.0, 2.2);
+      float turn = dot(way, vec2(0.6, 0.8)), wind = skyN(at * 9.0 + el * 14.0) * 0.07; float slant = (skyN(at * 2.6 + 9.0) - 0.5) * 9.0; vec2 q = at + side * (wind + el * slant); float s1 = peaks(q * 3.4 + way * el * 24.0, 2.2), s2 = peaks((q + side * 0.02) * 3.4 + way * (el + 0.0012) * 24.0, 2.2);
       float lit = clamp(0.5 + (s1 - s2) * 6.0 * sign(dot(side, sun.xz) + 1e-3), 0.0, 1.0);
-      vec3 rock = mix(vec3(0.13, 0.19, 0.17), vec3(0.3, 0.33, 0.38), far * 0.8) * (0.75 + 0.55 * lit);
-      rock = mix(rock, vec3(0.78, 0.82, 0.9) * (0.66 + 0.36 * lit), far * smoothstep(0.076, 0.1, el + (s1 - 0.5) * 0.06) * 0.6);
-      vec3 seen = mix(rock, fair, mix(0.4, 0.62, far) + 0.22 * smoothstep(0.7, 0.0, in01)); float m = smoothstep(crest + aa, crest - aa, el); c = mix(c, vec4(seen, 1.0), m);
+      vec3 rock = mix(vec3(0.13, 0.19, 0.17) * (0.75 + 0.55 * lit), vec3(0.25, 0.3, 0.36) * (0.88 + 0.22 * lit), far);
+      rock = mix(rock, vec3(0.78, 0.82, 0.9) * (0.66 + 0.36 * lit), far * smoothstep(0.082, 0.1, el + (s1 - 0.5) * 0.05) * 0.5);
+      vec3 seen = mix(rock, fair, mix(0.4, 0.7, far) + 0.2 * smoothstep(0.7, 0.0, in01)); float m = smoothstep(crest + aa, crest - aa, el); c = mix(c, vec4(seen, 1.0), m);
     }
     return c;
   }`;

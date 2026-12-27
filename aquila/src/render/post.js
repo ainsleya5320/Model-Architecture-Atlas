@@ -124,7 +124,7 @@ const TILE = HEAD + BLURRED + `uniform sampler2D tDepth; uniform vec2 uCell, uPx
 const SPREAD = HEAD + `uniform sampler2D tNow; uniform vec2 uCell, uPx;
   void main() { vec2 best = vec2(0.0); float l = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 m = textureLod(tNow, vUv + vec2(x, y) * uCell, 0.0).xy; float k = dot(m / uPx, m / uPx); if (k > l) { l = k; best = m; } } o = vec4(best, 0.0, 1.0); }`;
 const FINISH = HEAD + NOISE + FILMIC + BLURRED + `
-  uniform sampler2D tNow, tDepth, tBloom, tTile; uniform vec2 uPx, uRange, uCell; uniform float uTick, uBloom, uBlur; uniform vec2 uFocus;
+  uniform sampler2D tNow, tDepth, tBloom, tTile; uniform vec2 uPx, uRange, uCell; uniform float uTick, uBloom, uBlur, uWound; uniform vec2 uFocus;
   float zOf(float d) { return uRange.x * uRange.y / (uRange.y - d * (uRange.y - uRange.x)); }
   float out1(float z) { return uFocus.y * clamp(abs(1.0 - uFocus.x / z) * 1.15 - 0.06, 0.0, 1.0); } // how far from sharp, in heights of the picture
   vec3 soft(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
@@ -156,6 +156,7 @@ const FINISH = HEAD + NOISE + FILMIC + BLURRED + `
     }
     c += textureLod(tBloom, vUv, 0.0).rgb * uBloom;
     vec2 q = vUv - 0.5; c *= 1.0 - 0.34 * smoothstep(0.12, 0.62, dot(q, q));
+    if (uWound > 0.0) { float far = smoothstep(0.03, 0.42, dot(q, q)), k = uWound * (0.4 + 0.6 * far); c = mix(c, vec3(1.06, 0.96, 0.9) * dot(c, vec3(0.3, 0.6, 0.1)), k * 0.8) * (1.0 - 0.62 * uWound * far); } // (badly hurt: the colour goes, from the edges inwards)
     c = filmic(c);
     c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
     o = vec4(c + (n - 0.5) * (1.6 / 255.0 + 0.012 * (1.0 - c)), 1.0);
@@ -182,7 +183,7 @@ export class Post {
       steady: pass(STEADY, { tNow: { value: this.lit.texture }, tOld: { value: null }, uKeep: { value: 0.9 } }),
       down: pass(DOWN, { tNow: { value: null }, uPx: v2(), uFirst: { value: 0 } }), up: pass(UP, { tNow: { value: null }, uPx: v2(), uGain: { value: 1 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true }),
       tile: pass(TILE), wide: pass(SPREAD, { tNow: { value: this.tile.texture } }),
-      finish: pass(FINISH, { tNow: { value: null }, tBloom: { value: this.down[0].texture }, tTile: { value: this.wide.texture }, uBloom: { value: 0.09 }, uBlur: { value: 1 }, uFocus: { value: new THREE.Vector2() } }),
+      finish: pass(FINISH, { tNow: { value: null }, tBloom: { value: this.down[0].texture }, tTile: { value: this.wide.texture }, uBloom: { value: 0.09 }, uBlur: { value: 1 }, uWound: { value: 0 }, uFocus: { value: new THREE.Vector2() } }),
     };
     this.depth = depth; this.last = new THREE.Matrix4(); this.lastEye = new THREE.Vector3(); this.lastWay = new THREE.Vector3();
   }
@@ -195,6 +196,8 @@ export class Post {
     this.u.uPx.value.set(1 / w, 1 / h); this.u.uCell.value.set(1 / tw, 1 / th);
   }
   /** A lens focused at this distance, its blur in heights of the picture (none: all is sharp). */
+  /** How badly hurt the one who sees this is, 0 to 1. */
+  wound(k) { this.m.finish.uniforms.uWound.value = k; }
   focus(at = 0, much = 0) { this.m.finish.uniforms.uFocus.value.set(at, this.level ? 0 : much); }
   /** Start again: the view has jumped, and the pictures before this one are no help. */
   cut() { this.fresh = true; }

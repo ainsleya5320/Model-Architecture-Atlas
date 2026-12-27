@@ -102,7 +102,7 @@ async function fight(ctx) {
       field: { terrain, snow: lying, weather: params.get('weather') || winterDay(weatherFor(season, chance(turn * 31 + ctx.to)), lying, chance(turn * 17 + ctx.to)), seed: ctx.to + 1, defender: (camp ? !attacking : mineBehind ?? !attacking) ? -1 : 1, town: lines || (here && mineBehind !== null ? { culture: FACTIONS[TOWNS[near].owner].culture, walls: built } : null), storm: walled ? { breach, works: kit, defences: ctx.guards || null } : camp ? { breach: 0 } : null },
       hero: campaign.state.hero, face: campaign.state.career?.me.face, mates: general?.me ? withYou(campaign.state.career) : [],
       build: (o) => battleFromArmies({ ...o, mine, theirs, enemyAttacks: !attacking, moraleBonus: nerve }),
-      intro: { sub: intro[0], fine: `${intro[1]} ${storming || !LIE[terrain] ? '' : LIE[terrain][(mineBehind ?? !attacking) ? 1 : 0] + ' '}${general ? `You ${(walled || camp) && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${(walled || camp) && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
+      intro: { sub: intro[0], when: R.dateOf(turn), fine: `${intro[1]} ${storming || !LIE[terrain] ? '' : LIE[terrain][(mineBehind ?? !attacking) ? 1 : 0] + ' '}${general ? `You ${(walled || camp) && !attacking ? 'command' : 'ride'} as ${general.name}.` : `No general is with this army; you ${(walled || camp) && !attacking ? 'command' : 'ride'} as its senior centurion.`}${theirGeneral ? ` ${theirGeneral.name} leads the enemy: look for the crest.` : ''}` },
       exit: 'Return to the campaign', withdraw: attacking ? 'Sound the retreat' : 'Abandon the field',
     });
     campaign.show(true);

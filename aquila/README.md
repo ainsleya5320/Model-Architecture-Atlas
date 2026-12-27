@@ -350,6 +350,12 @@ protection. They carry no javelins. Shafts break, often when a horse runs on to 
 the man draws his sword: he is then as good as anyone at close quarters, but no longer stops horse, so a second charge
 at the same unit meets fewer points. Spears are left at the foot of a ladder too. (`SPEAR` in `src/battle/sim.js` has the numbers.)
 
+**How a battle opens and ends.** First a short look at the field, along the enemy's front rank and along your own, with the names of the
+place and the two armies; any key, click or tap cuts it short, and Settings can leave it out. When it is over the view comes round to you among your men before the table of who fell.
+
+**The screen** keeps out of the way. The orders are a row of signs with their keys, and their names come up for a few seconds whenever you use one.
+Your own state is at the lower left and stands back while you are whole and nobody is near; what is in your hands is at the lower right; anything E can do just now is offered in the middle.
+
 **The unit cards** along the foot of the screen show each unit's picture, the men left, its nerve (the bar), its order,
 its missiles (the upright bar), and whether it is fighting or running. **The plan** in the top corner shows every man in the fight, with
 the way you are looking always up. From the commander's view both can be clicked: a card picks its unit; on the plan, left-click
@@ -380,6 +386,9 @@ blood and graphics, kept in this browser. Easy battles have no enemy general, we
 tougher you; Hard ones steadier enemies and a frailer you. Campaign difficulty is chosen when a campaign
 starts and kept in its save: Easy gives Rome 600 more to start with, rivals 12% less income and a longer peace;
 Hard gives rivals 18% more income and has them turn on Rome sooner. The rules and dice are the same at every level.
+
+*Camera movement* there can be set to Steady if the lag, sway and jolts of the lively camera make you queasy, and *Slow moments* turns off the moment's drag when you
+kill a man, fall, or bring down their general.
 
 **After a battle** you get a table of both sides, unit by unit: who went in, fell, killed and broke. Win a
 campaign battle you led yourself, and the unit that killed most for its size takes the place's name as an
@@ -510,6 +519,7 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/battle/formation.js`, `src/game/command.js` | The commander's view: where units stand when sent somewhere or drawn up along a line, and the overhead camera, pointer, flags and markers. |
 | `src/battle/pins.js` | Arrows and javelins that stay in the men and shields they hit, and the javelin in a thrower's hand. |
 | `src/battle/marks.js` | What a battle leaves behind: churned ground and trampled grass, stains where men fell, dirt and blood on the men. Only for show (`B` hides the blood). |
+| `src/game/opening.js` | The looks at the field before a battle and the one after it, and the words across them. |
 | `src/game/cards.js`, `src/game/radar.js` | The unit cards and the small plan of the field. |
 | `src/battle/hands.js` | What a man has in his right hand: a javelin carried upright until he throws or meets the enemy, then the sword, drawn. Only for show. |
 | `src/world/town.js` | The town behind the defenders: houses, temple, and an open edge, log palisade or stone wall with a gate; for a storm, the bank and walkway behind the wall, ladders, gate leaves and breaches. |
@@ -586,6 +596,10 @@ a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or th
 - **The country** (`src/world/country.js`) round the field is worked land with hedges and plots, wooded hills, and mountains painted into the sky.
 - **The men** each carry marks of their own, worked out in `material.js` from one number per man: faded or checked cloth, chipped shields, tarnished helmets, chest hair, war paint.
   Cloaks (`kit.cloak`) hang from the shoulders of leaders, horsemen and some warriors, and stream behind them. On his guard each man moves between two stances in his own time.
+
+- **Blows** (`src/battle/jolt.js`, `src/soldier/falls.js`, `src/game/lens.js`). A man struck gives with the blow in the direction it came from; there are four more ways to fall than were
+  recorded, made by layering recorded motions; splinters fly from shields and sparks from blades. The camera has weight: it lags, sways with the stride, and is knocked the way you are.
+  Your own men standing between it and you fade. Badly hurt, the colour drains from the picture.
 
 On a slow machine the game steps down by itself: thinner grass and coarser shadows, cheaper shade, then lower resolution, then no shade or blur. `?settle=0` (with
 `auto` and `freeze`) shows a test frame as it was in motion; otherwise a still picture is left to settle first.

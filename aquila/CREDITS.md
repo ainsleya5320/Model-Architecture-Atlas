@@ -34,6 +34,7 @@ The code in this folder was written for this project. It uses the following thir
 | Garden, street, camp fires, cheering (`src/assets/room_*.mp3`, `cheer.mp3`) | Made for this project with a sound model, through Higgsfield | As above | Under the music |
 | Horses' voices and the murmur of a crowd (part of `sounds.mp3`, `murmur.mp3`) | Made for this project with Mirelo, through Higgsfield | As above | Horses; the Senate and the Forum |
 | MediaPipe Face Landmarker | Google | Apache 2.0 | A tool only: finds the points of a face in the portraits. Not part of the game |
+| Cinzel (`src/assets/cinzel.woff2`) | The Cinzel Project Authors (github.com/NDISCOVER/Cinzel) | SIL Open Font License 1.1 | Names and titles |
 | three.js | three.js authors | MIT | Rendering |
 | meshoptimizer | Arseny Kapoulkine | MIT | Mesh simplification |
 

@@ -15,11 +15,15 @@ import { Post } from '../render/post.js';
 import { FRONT } from '../world/rain.js';
 import { createWorld, heightAt, coverAt, TERRAINS } from '../world/world.js';
 import { loadRig } from '../soldier/body.js';
-import { loadSoldierMaps, lidded } from '../soldier/material.js';
+import { loadSoldierMaps, lidded, CLEAR } from '../soldier/material.js';
 import { FACES } from '../soldier/atlas.js';
 import { gapAt } from './rampart.js';
 import { outOf } from './houses.js';
 import { Marks } from './marks.js';
+import { Jolts } from './jolt.js';
+import { fallOf } from '../soldier/falls.js';
+import { Lens } from '../game/lens.js';
+import { Opening, Staging, closing, clearest } from '../game/opening.js';
 import { Hands, UPRIGHT } from './hands.js';
 import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN } from '../soldier/anim.js';
 import { CARRY, STOW, LEVEL } from '../soldier/labour.js';
@@ -201,7 +205,7 @@ export async function createStage() {
       if (t.fires?.length) fire.hearths(t.fires, dt);
       battle.rampart.engines.forEach((E, i) => { const z = t.front + t.side * E.d; fire.engine(E, i, E.x, heightAt(E.x, z), z, E.kind === 'ram' ? 2.8 : battle.rampart.H + 1.2, dt); });
     }
-    fire.tick(dt, camera, renderer.domElement.height);
+    fire.tick(dt * calm, camera, renderer.domElement.height);
   }
   /** Dust behind whoever is running or riding near enough to see, thicker where the ground is bare. */
   function drawDust(dt) {
@@ -218,15 +222,29 @@ export async function createStage() {
       }
       const h = battle.player.horse; if (h && !battle.player.mounted && !h.dead && h.speed > 2.4) hoofDust(-1, h, h.hAnim, h.hT, Math.sin(h.yaw), Math.cos(h.yaw), h.speed, Math.hypot(h.x - camera.position.x, h.z - camera.position.z));
     }
-    dust.tick(dt, camera, renderer.domElement.height, 0.6 * (battle.weather.wind || 1));
+    dust.tick(dt * calm, camera, renderer.domElement.height, 0.6 * (battle.weather.wind || 1));
   }
   function hoofDust(key, a, gait, t, sx, sz, v, far) {
     const c = bake.clips[gait]; if (!c) return; const u = t / c.duration; dust.hooves(key, gait, u - Math.floor(u), a.x, a.y ?? heightAt(a.x, a.z), a.z, sx, sz, v, dust.yields(coverAt(a.x, a.z)), far);
   }
   /** What a blow or a missile leaves behind it. */
+  /** The body goes the way it is struck: a cut from the right takes him to the left of the man who made it, a thrust drives him straight back. */
+  const LEFTWARD = { slash: 0.95, backhand: -0.95 };
+  function jolt(e) {
+    const { a, b } = e; if (!a || !b) return; let dx = b.x - a.x, dz = b.z - a.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    const hand = !e.missile && !e.arrow && e.type !== 'impact' && e.type !== 'bash' ? LEFTWARD[e.kind || a.kind] || 0 : 0, ox = dx * (1 - 0.45 * Math.abs(hand)) + dz * hand, oz = dz * (1 - 0.45 * Math.abs(hand)) - dx * hand; // (across, as seen by whoever struck)
+    const y = b.y + (b.mounted ? 1.9 : 1.2);
+    if (e.type === 'wound') { const k = e.arrow ? 0.4 : Math.min(1.15, 0.45 + e.dmg / 55); jolts.hit(b, ox, oz, k, hand * 0.5); if (b === battle.player) lens.knock(input.yaw, ox, oz, 0.5 + k * 0.6); else if (a === battle.player && !e.missile) lens.knock(input.yaw, ox, oz, 0.22); }
+    else if (e.type === 'block' || e.type === 'guardbreak') { const k = e.type === 'block' ? 0.34 : 0.85; jolts.hit(b, dx, dz, k); if (!e.missile) { jolts.hit(a, -dx, -dz, 0.26); dust.chips(b.x - dx * 0.42, y, b.z - dz * 0.42, -dx, -dz, e.type === 'block' ? 4 : 9, false); } if (b === battle.player) lens.knock(input.yaw, ox, oz, 0.3 + k * 0.4); else if (a === battle.player && !e.missile) lens.knock(input.yaw, -ox, -oz, 0.3); }
+    else if (e.type === 'parry') { jolts.hit(a, -dx * 0.5 + dz * 0.9, -dz * 0.5 - dx * 0.9, 0.7, 0.6); dust.chips(b.x - dx * 0.5, y + 0.15, b.z - dz * 0.5, -dx, -dz, 9, true); if (b === battle.player) lens.knock(input.yaw, -ox, -oz, 0.35); }
+    else if (e.type === 'bash') { jolts.hit(b, dx, dz, e.held ? 0.5 : 1.1); dust.chips(b.x - dx * 0.4, y, b.z - dz * 0.4, -dx, -dz, 4, false); if (a === battle.player) lens.knock(input.yaw, -dx, -dz, 0.6); }
+    else if (e.type === 'impact' && b.hp > 0) { jolts.hit(b, Math.sin(a.yaw), Math.cos(a.yaw), 1.2 * (e.power || 0.5)); if (b === battle.player) lens.knock(input.yaw, Math.sin(a.yaw), Math.cos(a.yaw), 1.4); }
+    else if (e.type === 'death' && b.sx === undefined && !b.mounted) jolts.fell(b, ox, oz, (e.cause === 'arrow' ? 0.12 : 0.22 + 0.3 * own(b.id, 34)) * (a === battle.player ? 1.5 : 1));
+  }
   function mark(e) {
     const b = e.b, near = !skipping && (b.x - camera.position.x) ** 2 + (b.z - camera.position.z) ** 2 < 900;
     if (e.missile && !e.lead && e.kind !== 'overhead' && !(e.type === 'wound' && !e.arrow && b.hp > 0)) pins.add(b.id, b === battle.player ? 'centurion' : models[b.id], e.arrow ? 'arrow' : 'javelin', e.type === 'block' ? 'shield' : e.side === 'front' ? 'front' : 'rear'); // (a javelin that does not kill is pulled out)
+    if (near) jolt(e);
     if (e.type === 'wound' && near) { const dx = b.x - e.a.x, dz = b.z - e.a.z, d = Math.hypot(dx, dz) || 1; dust.wound(b.x - dx / d * 0.15, b.y + (b.mounted ? 1.9 : 1.2), b.z - dz / d * 0.15, dx / d, dz / d, Math.min(1, e.dmg / 50)); }
   }
   const timing = Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { duration: c.duration, ...(c.userData.hit ? { hit: c.userData.hit, chamber: c.userData.chamber } : {}), ...(c.userData.speed ? { speed: c.userData.speed } : {}) }]));
@@ -270,7 +288,7 @@ export async function createStage() {
     overlay.hidden = false;
     $('progress').style.display = 'none'; $('status').style.display = 'none';
     const sub = $('overlaySub'), btn = $('begin'), fine = $('fine'), help = $('help'), leave = $('leave');
-    $('tally')?.remove(); $('words')?.remove(); overlay.firstElementChild.classList.remove('report');
+    $('tally')?.remove(); $('words')?.remove(); overlay.firstElementChild.classList.remove('report'); overlay.classList.remove('after'); const head = overlay.querySelector('h1'); head.textContent = 'AQUILA'; head.className = '';
     if (kind === 'start') offerWords(btn);
     btn.style.display = ''; leave.style.display = 'none'; $('options').style.display = kind === 'start' || kind === 'pause' ? '' : 'none';
     if (kind === 'start') { sub.textContent = opts.intro?.sub || 'A field battle'; fine.textContent = [opts.intro?.fine, battle.weather.says || (battle.heavy.deep > 0.25 ? 'Snow lies on the field: nobody runs far in it, and a horse least of all.' : '')].filter(Boolean).join(' '); btn.textContent = 'Take the field'; help.style.display = ''; }
@@ -279,7 +297,8 @@ export async function createStage() {
       leave.style.display = ''; leave.textContent = opts.withdraw || 'Quit the field';
     } else {
       const p = battle.player, scale = battle.scale || 1, dead = (t) => Math.round(battle.agents.filter((a) => a.team === t && a.dead && a !== p).length * scale);
-      sub.textContent = kind === 'victory' ? 'Victory — the enemy is broken' : battle.withdrawn ? 'You quit the field' : 'Defeat — your line has broken';
+      head.textContent = kind === 'victory' ? 'Victory' : battle.withdrawn ? 'Withdrawn' : 'Defeat'; head.className = kind === 'victory' ? 'won' : 'lost'; overlay.classList.add('after');
+      sub.textContent = `${opts.intro?.sub || 'A field battle'} · ${kind === 'victory' ? 'the enemy is broken' : battle.withdrawn ? 'you quit the field' : 'your line has broken'}`;
       help.style.display = 'none';
       const tally = document.createElement('div'); tally.id = 'tally'; tally.className = 'tally';
       const best = bestUnit(battle), of = (n) => Math.round(n * scale), side = (t) => `<table><caption>${battle.sides[t]}<b>${dead(t)} dead</b></caption><tr><th></th><th>Went in</th><th>Fell</th><th>Killed</th></tr>${battle.units.filter((u) => u.team === t && !u.mates).map((u) => `<tr${u === best ? ' class="best"' : ''}><td>${u.name}${u.routed ? ' <i>broke</i>' : ''}</td><td>${of(u.start)}</td><td>${of(u.agents.filter((a) => a.dead).length)}</td><td>${of(u.kills || 0)}</td></tr>`).join('')}</table>`;
@@ -312,7 +331,7 @@ export async function createStage() {
     if (i >= talk.lines.length || (talk.t > 0.5 && input.strike)) hush();
   }
   function finish() {
-    running = false; mode = 'idle'; world.calm();
+    running = false; mode = 'idle'; world.calm(); staging.clear();
     audio.quiet();
     input.unlock();
     overlay.hidden = true; hud.show(false); canvas.hidden = true;
@@ -325,9 +344,9 @@ export async function createStage() {
     const first = mode === 'ready';
     mode = 'play'; overlay.hidden = true; hud.show(true);
     input.lock();
-    const begun = () => { audio.begin(battle); if (words) { speak(words); words = null; } if (battle.player.mounted) hud.say(say('You are mounted. Hold W to let the horse out, S to rein in. E to get down.', 'You are mounted. Push the stick up to let the horse out, down to rein in, and to the side to turn.')); };
-    const drawnUp = first && !command.deploy(begun); // (men on a wall have their places already)
-    audio.unlock().then(() => { if (drawnUp) begun(); });
+    const ready = audio.unlock(), begun = () => { audio.begin(battle); if (words) { speak(words); words = null; } if (battle.player.mounted) hud.say(say('You are mounted. Hold W to let the horse out, S to rein in. E to get down.', 'You are mounted. Push the stick up to let the horse out, down to rein in, and to the side to turn.')); };
+    const drawUp = () => { if (!command.deploy(begun)) ready.then(begun); }; // (men on a wall have their places already)
+    if (first && settings.openings) open(drawUp); else if (first) drawUp();
   });
   $('options').addEventListener('click', openSettings);
   $('leave').addEventListener('click', () => {
@@ -336,6 +355,22 @@ export async function createStage() {
     mode = 'result'; showOverlay('defeat');
   });
   input.onLockChange = (locked) => { if (!locked && mode === 'play' && !AUTO) { mode = 'pause'; showOverlay('pause'); } };
+
+  /** The looks at the field before a battle, and the one after it. */
+  const staging = new Staging(); let opening = null, ending = null, still = 0;
+  function open(then) {
+    const css = getComputedStyle(hud.el), of = (k) => css.getPropertyValue(k).trim(), title = (opts.intro?.sub || 'A field battle');
+    hud.el.classList.add('talk'); input.strike = false;
+    opening = new Opening({ battle, name: title, line: [opts.intro?.when, WEATHER[world.field.weather]?.label].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()), colours: [of('--rome'), of('--gaul')], ground: (x, z) => Math.max(heightAt(x, z), battle.ground?.w ? battle.ground.depth(x, z) + heightAt(x, z) : -99), staging, then: () => { opening = null; hud.el.classList.remove('talk'); post?.focus(); post?.cut?.(); input.strike = false; input.pressed.length = 0; then(); } });
+  }
+  function close() {
+    const won = battle.result === 'victory', p = battle.player, n = Math.round(p.kills);
+    ending = { t: 0, won, swing: clearest(battle, p, input.yaw, p.mounted ? 5.4 : 3.3) }; resultTimer = 6.4; if (p.mounted) p.rein = 0; input.strike = false; hud.el.classList.add('talk'); chaseEl.hidden = true;
+    staging.bars(true); staging.say(won ? 'Victory' : 'Defeat', won ? (p.dead ? 'Your men have won the field without you.' : n > 11 ? 'They will be talking about you for years.' : 'The field is yours.') : p.dead ? 'You did not see the end of it.' : 'The line is gone, and the day with it.', 'end', won ? 'var(--gold)' : '#c2604c');
+    if (settings.slow) { calmTo = 0.45; calmT = 2.2; }
+  }
+  /** While nothing has begun yet, men and horses still shift and breathe. */
+  function breathe(dt) { still += dt; for (const a of battle.agents) if (!a.dead && !a.gone) { a.animT += dt; if (a.mounted) a.hT += dt; } const h = battle.player.horse; if (h && !battle.player.mounted && !h.dead) h.hT += dt; }
 
   /** What has become of his spear. */
   let tiltSaid = false; const ridden = new Set();
@@ -439,7 +474,7 @@ export async function createStage() {
           if (e.team === TEAM.GAUL) hud.say(e.target.mounted ? 'Their horse rides at ours.' : `Enemy horse is riding down on ${e.target.name}!`, 'bad');
           else hud.say(`${e.unit.name} goes in at the gallop.`, 'good');
           break;
-        case 'impact': if (e.b === p) shake = Math.min(1, shake + 0.6); else if (e.a === p) shake = Math.min(1, shake + 0.2); break;
+        case 'impact': mark(e); if (e.b === p) shake = Math.min(1, shake + 0.6); else if (e.a === p) shake = Math.min(1, shake + 0.2); break;
         case 'horsehit': shake = Math.min(1, shake + 0.2); if (p.horse.hp > 0 && p.horse.hp < p.horse.maxHp * 0.35 && !horseWarned) { horseWarned = true; hud.say('Your horse is badly hurt.', 'bad'); } break;
         case 'unhorsed': shake = 1; hud.say('Your horse is killed under you.', 'bad'); break;
         case 'mount': if (e.reining) hud.say('You rein in to get down.'); else if (e.refused === 'far') hud.say(`Your horse is too far off.${say(' Q to call it.', '')}`); break;
@@ -450,7 +485,7 @@ export async function createStage() {
         case 'spent': hud.say(`${e.unit.name} ${e.unit.agents[0].st.shoots ? 'have shot the last of their arrows' : 'have thrown the last of their javelins'}.`); break;
         case 'mate': hud.say(`${e.a.name} is down!`, 'bad'); break;
         case 'duel': duelling(e); break;
-        case 'chief': if (battle.duel.phase || battle.duel.outcome === 'won') break; gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
+        case 'chief': if (e.by === p) linger(1.5, 0.24); if (battle.duel.phase || battle.duel.outcome === 'won') break; gladden(TEAM.ROME, e.a.x, e.a.z, 40, 4); hud.say(e.by === p ? `${e.a.name} falls to your own hand! His whole army feels it.` : `${e.a.name} is down! His whole army feels it.`, 'good'); break;
         case 'standard': hud.say(e.team === TEAM.GAUL ? `The enemy ${e.unit.name.toLowerCase()} has lost its standard!` : `${e.unit.name} has lost its standard!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'speech': {
           gladden(TEAM.ROME, 0, 0, 1e9, e.mean > 4 ? 4 : e.mean > 1.5 ? 2.6 : 1.2);
@@ -476,11 +511,11 @@ export async function createStage() {
         case 'charge': if (!chargeAnnounced) { chargeAnnounced = true; hud.say('The enemy breaks into a charge.'); } break;
         case 'rally': hud.say('The men take heart at your call.', 'good'); break;
         case 'wound': if (battle.duel.on) for (const a of battle.agents) if (a.team === e.a.team && !a.dead && own(a.id + Math.floor(battle.time) * 3.1, 12) < 0.4) joyT[a.id] = Math.max(joyT[a.id], battle.time + 0.7 + own(a.id, 13)); mark(e); if (e.b === p) { shake = Math.min(1, shake + 0.25 + e.dmg / 60); hurtFrom(e); } break;
-        case 'bash': if (e.b === p) { shake = 1; hud.say('He has barged you off your guard. Keep moving, or strike first.', 'bad'); } break;
+        case 'bash': mark(e); if (e.b === p) { shake = 1; hud.say('He has barged you off your guard. Keep moving, or strike first.', 'bad'); } break;
         case 'block': mark(e); if (e.b === p) shake = Math.min(1, shake + 0.08); break;
-        case 'parry': if (e.b === p) hud.say('Turned aside — strike now.', 'good'); break;
-        case 'guardbreak': if (e.b === p) hud.say('Your guard is beaten down.', 'bad'); break;
-        case 'death': if (!skipping) dust.thud(e.b.x, e.b.y, e.b.z, e.b.mounted ? 2 : 1); if (e.b === p) hud.say('You have fallen. The line fights on without you.', 'bad'); break;
+        case 'parry': mark(e); if (e.b === p) hud.say('Turned aside — strike now.', 'good'); break;
+        case 'guardbreak': mark(e); if (e.b === p) hud.say('Your guard is beaten down.', 'bad'); break;
+        case 'death': mark(e); if (!skipping && e.a === p && !e.missile && e.cause !== 'arrow') linger(0.16, 0.35); if (e.b === p) linger(1.3, 0.3); if (!skipping) dust.thud(e.b.x, e.b.y, e.b.z, e.b.mounted ? 2 : 1); if (e.b === p) hud.say('You have fallen. The line fights on without you.', 'bad'); break;
         case 'ladder': if (!ladderSaid) { ladderSaid = true; hud.say(e.team === TEAM.ROME ? 'The ladders are going up.' : battle.rampart?.camp ? 'They have ladders against the palisade!' : 'They have ladders against the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); } break;
         case 'overwall': hud.say(battle.rampart?.camp ? (e.team === TEAM.GAUL ? 'Our men are into the camp!' : 'The enemy is into the camp!') : e.team === TEAM.GAUL ? 'Our men are on the wall!' : 'The enemy is over the wall!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
         case 'engine': if (!engineSaid) { engineSaid = true; hud.say(e.team === TEAM.ROME ? 'The engines are moving up.' : battle.rampart.engines.length > 1 ? 'Their engines are coming on.' : 'They are bringing up a ram.', e.team === TEAM.ROME ? '' : 'bad'); } break;
@@ -542,7 +577,9 @@ export async function createStage() {
   const JOLT = 0.045;
   /** Where a horse's saddle is just now (into `seat`), carried smoothly through a change of gait. */
   // Horses lean into a turn, the more the faster they go, and stand to the slope of the ground.
-  const tilt = { roll: 0, pitch: 0 };
+  const tilt = { roll: 0, pitch: 0 }, lens = new Lens(); let jolts = new Jolts(1), tremble = 0, faint = 0, calm = 1, calmT = 0, calmTo = 1;
+  /** Time drags for a moment: for so many seconds, at such a pace. */
+  function linger(secs, pace) { if (skipping || !settings.slow || command.on) return; if (calmT > 0 && calmTo < pace) return; calmT = secs; calmTo = pace; }
   function lie(h, t, dt, most) {
     if (dt > 0) {
       const w = t.yaw === undefined ? 0 : Math.atan2(Math.sin(h.yaw - t.yaw), Math.cos(h.yaw - t.yaw)) / dt; t.yaw = h.yaw;
@@ -570,6 +607,7 @@ export async function createStage() {
   const seat0 = seatOffset(bake.clips, 'hIdle', 0, 0, 1, 0, {}).y; // height of the saddle, in the horse's own units
   let last = performance.now(), slow = 0, frames = 0;
   const FREEZE = AUTO && params.has('freeze') ? +params.get('freeze') || 3 : 0; // test mode: stop after this many frames
+  const mix3 = (a, b) => a + (b - a) * 0.6;
   function frame() {
     if (!running) return;
     if (!FREEZE || frames < FREEZE - 1) requestAnimationFrame(frame);
@@ -579,9 +617,11 @@ export async function createStage() {
 
     if (mode === 'play') {
       const pressed = input.poll(dt);
+      if (opening) { opening.step(dt, pressed.length > 0 || input.strike); pressed.length = 0; input.strike = false; }
       if (talk) { talking(dt); if (talk) { pressed.length = 0; } input.strike = false; }
+      if (ending) { ending.t += dt; if (ending.t > 1 && (input.strike || pressed.length)) resultTimer = Math.min(resultTimer, 0.01); pressed.length = 0; input.strike = false; }
       for (const code of pressed) {
-        const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(code);
+        const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(code); if (n >= 0 || ['Digit6', 'Tab', 'KeyT', 'KeyR', 'KeyV'].includes(code)) hud.wake();
         if (code === 'KeyV' && !battle.result) command.toggle();
         if (command.deploying && (code === 'Enter' || code === 'NumpadEnter')) command.start();
         if (command.on && ['Space', 'KeyF', 'KeyE', 'KeyQ'].includes(code)) { if (code === 'Space' && !command.deploying) command.paused = !command.paused; continue; } // (E and Q turn the view up there)
@@ -605,7 +645,7 @@ export async function createStage() {
         if (code === 'KeyB') hud.say(marks.toggle() ? 'Blood shown.' : 'Blood hidden.');
         if (code === 'KeyM') hud.say(audio.toggleMute() ? 'Sound off.' : 'Sound on.');
       }
-      if (talk) Object.assign(battle.input, { mx: 0, mz: 0, attack: false, block: false, run: false });
+      if (talk || opening || ending) Object.assign(battle.input, { fwd: 0, turn: 0, mx: 0, mz: 0, attack: false, block: false, run: false });
       else if (params.has('bot')) bot();
       else if (command.on) command.mind(battle.input, p);
       else {
@@ -619,16 +659,18 @@ export async function createStage() {
       hud.watching = p.dead && downT > 1.5 ? `${watch ? `with ${watch.u.name}` : 'you have fallen'}${say(` · click for another unit · Space ${hurry ? 'for the usual pace' : 'to hurry on'} · V to see the field`, ' · tap for another unit')}` : null;
       { const P = battle.pursuit; if (P.on && !P.over) { const n = (x) => Math.round(x * (battle.scale || 1)), text = P.lost ? `<b>${n(P.runners.length)}</b> of yours running, <b>${n(P.taken[0])}</b> taken<small>${P.stopped ? `You have stopped ${P.stopped}` : 'Stop their riders'} · ${say('Enter saves yourself', 'tap here to save yourself')}</small>` : `<b>${n(P.taken[1])}</b> taken, <b>${n(P.runners.length)}</b> still running<small>${say('4 after them · 1 let them go · Enter ends the day', 'Orders: Charge after them, or Hold to let them go · tap here to end the day')}</small>`; if (chaseEl.hidden || chaseText !== text) { chaseEl.innerHTML = chaseText = text; chaseEl.hidden = false; } } else chaseEl.hidden = true; }
       if (battle.result && command.on) command.close();
-      const pace = command.on ? command.pace : p.dead && hurry && !battle.result ? 3 : 1;
-      acc += dt * pace;
+      if (calmT > 0) calmT -= dt; calm += ((calmT > 0 && !command.on && !hurry ? calmTo : 1) - calm) * Math.min(1, dt * (calmT > 0 ? 22 : 6));
+      const pace = opening ? 0 : (command.on ? command.pace : p.dead && hurry && !battle.result ? 3 : 1) * calm;
+      acc += dt * pace; if (opening || command.deploying) breathe(dt);
       const rode = p.mounted, yaw0 = p.yaw;
       for (let i = 0; i < Math.ceil(4 * pace) && acc >= STEP; i++) { battle.step(STEP); marks.update(battle, STEP, onGround); acc -= STEP; }
       if (acc > STEP) acc = 0;
       // the view turns with the horse, so the rider keeps looking the same way over its ears
       if (rode && p.mounted && !params.has('bot')) input.yaw += Math.atan2(Math.sin(p.yaw - yaw0), Math.cos(p.yaw - yaw0));
       handleEvents();
+      if (battle.result && !ending && !battle.withdrawn && resultTimer > 0 && resultTimer < 5.6 && (!battle.pursuit.on || battle.pursuit.over) && (!AUTO || params.has('ending'))) close();
       if (resultTimer > 0 && (resultTimer -= dt) <= 0) {
-        if (!AUTO) { mode = 'result'; document.exitPointerLock?.(); showOverlay(battle.result); }
+        if (!AUTO) { mode = 'result'; staging.clear(); hud.el.classList.add('talk'); document.exitPointerLock?.(); showOverlay(battle.result); }
         else if (params.has('finish')) return finish(); // test: hand the result straight back
       }
     }
@@ -647,16 +689,17 @@ export async function createStage() {
       dist = 13; side = 0; pitch = Math.max(0.12, pitch);
     }
     if (talk) { yaw = p.yaw + Math.PI - 0.5 + talk.t * 0.04; pitch = p.mounted ? -0.05 : battle.rampart && p.team === battle.home ? 0.24 : 0.02; dist = (p.mounted ? 2.9 : 1.9) + talk.t * 0.06; side = -0.5; }
+    if (ending) { const V = closing(ending, { yaw, pitch, dist, side }, p, ending.won); ({ yaw, pitch, dist, side } = V); }
     const testCam = AUTO && window.__cam ? window.__cam : params.get('cam') ? params.get('cam').split(',').map(Number) : null;
     if (testCam) { yaw = testCam[0]; pitch = testCam[1]; dist = testCam[2]; side = testCam[3] ?? side; }
     const sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    shake = Math.max(0, shake - dt * 2.5);
-    const jx = (Math.random() - 0.5) * shake * 0.12, jy = (Math.random() - 0.5) * shake * 0.12;
+    shake = Math.max(Math.min(0.5, tremble), shake - dt * 2.2);
     let fx = watch ? watch.x : p.x, fy = watch ? watch.y : p.y, fz = watch ? watch.z : p.z;
     if (testCam && testCam.length > 5) { fx = testCam[4]; fz = testCam[5]; fy = heightAt(fx, fz); } // test: look from somewhere other than the player
     if (testCam && params.get('follow')) { const u = battle.units.find((v) => v.name.toLowerCase().includes(params.get('follow'))), m = u?.agents.filter((x) => !x.gone); if (m?.length) { fx = m.reduce((t, x) => t + x.x, 0) / m.length; fz = m.reduce((t, x) => t + x.z, 0) / m.length; fy = heightAt(fx, fz); } } // test: look at a unit
     if (!testCam || testCam.length < 6) fy += camLift * 0.9 - camLance * 0.22;
-    camera.position.set(fx - sy * cp * dist - cy * side + jx, fy + 1.95 + sp * dist + jy, fz - cy * cp * dist + sy * side);
+    const sways = !testCam || params.has('lens'), o = sways ? lens.move(watch ? { speed: 0 } : p, fx, fy, fz, yaw, shake, p.dead || watch ? undefined : p.mounted && p.horse ? p.horse.hT / (bake.clips[p.horse.hAnim]?.duration || 1) : null, mode === 'play' ? dt : 0) : null; if (o) { fx += o.x; fy += o.y; fz += o.z; }
+    camera.position.set(fx - sy * cp * dist - cy * side, fy + 1.95 + sp * dist, fz - cy * cp * dist + sy * side);
     if (battle && battle.rampart && !testCam) {
       // under a wall the camera stays on his side of it (it would otherwise be carried through the stonework and up onto the top)
       const R = battle.rampart, lim = R.face - 0.5, dp = battle.depth(fz), dc = battle.depth(camera.position.z);
@@ -673,16 +716,18 @@ export async function createStage() {
     }
     camera.position.y = Math.max(camera.position.y, (battle ? battle.surface(camera.position.x, camera.position.z) : heightAt(camera.position.x, camera.position.z)) + 0.35);
     look.set(fx - cy * side + sy * 12, fy + 1.75 - sp * 12 * 0.9, fz + sy * side + cy * 12);
-    camera.lookAt(look);
+    camera.lookAt(look); CLEAR.at.value.set(p.x, p.y + (p.mounted ? 1.9 : 1.25), p.z, sways && !p.dead && !watch && !talk && !opening && !ending && !(command.k > 0.02) ? 1 : 0); CLEAR.tick.value = post && post.level > 0 ? (CLEAR.tick.value + 1) % 8 : 0; if (o) { camera.rotateY(o.yaw); camera.rotateX(o.pitch); camera.rotateZ(o.roll); }
     // the field of view opens a little at the gallop
     fovNow += (58 - (p.state === 'chamber' && p.kind === 'throw' ? 13 : 0) - camBow * (15 + 12 * (p.worth?.zoom || 0)) + (p.mounted ? 7 * Math.max(0, Math.min(1, (Math.abs(p.speed) - 4) / 5)) : 0) - fovNow) * Math.min(1, (dt || 0.016) * 3);
-    const fov = fovNow + (camera.aspect < 1 ? (1 - camera.aspect) * 30 : 0); // (a screen held upright sees taller, or it would see next to nothing)
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const fov = fovNow + (o ? o.fov : 0) + (camera.aspect < 1 ? (1 - camera.aspect) * 30 : 0); // (a screen held upright sees taller, or it would see next to nothing)
+    const V = opening?.view(); // (or none of that: the looks at the field before it begins)
+    if (V) { camera.position.set(V.x, Math.max(V.y, heightAt(V.x, V.z) + 0.4), V.z); camera.up.set(0, 1, 0); camera.lookAt(look.set(V.lx, V.ly, V.lz)); post?.focus(V.near, V.blur); if (opening.cut) { opening.cut = false; post?.cut?.(); } }
+    { const to = V ? V.fov + (camera.aspect < 1 ? (1 - camera.aspect) * 30 : 0) : fov; if (Math.abs(camera.fov - to) > 0.05) { camera.fov = to; camera.updateProjectionMatrix(); } }
 
-    if (mode === 'play') { if (pad) { pad.hurry = hurry; pad.update(battle, dt, !!talk); } command.update(dt || 0.016); }
+    if (mode === 'play') { if (pad) { pad.hurry = hurry; pad.update(battle, dt, !!(talk || opening || ending)); } command.update(dt || 0.016); }
 
-    let enemyNear = false, hand = null, rider = false;
-    crowd.begin(camera, battle.time); pins.begin();
+    let enemyNear = false, hand = null, rider = false; tremble = 0;
+    crowd.begin(camera, battle.time + still); pins.begin(); jolts.step(mode === 'play' ? dt * calm : 0);
     /** Which way his eyes are: on the man he is fighting, or about him while he waits. The dead lie with their heads as they fell. */
     const glance = (a) => {
       let to = 0, quick = 3;
@@ -703,7 +748,7 @@ export async function createStage() {
       const every = 2.2 + 3.4 * own(a.id, 13), t = ((battle.time / every + own(a.id, 14)) % 1) * every, wink = Math.max(0, 1 - Math.abs(t - 0.09) / 0.09);
       return Math.max(wink, a.state === 'attack' ? 0.3 : 0);
     };
-    const show = (a, x, y, z, rowA, rowB, blend, stow) => { crowd.look = glance(a); crowd.lid = lid(a); const yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw; crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : 0, rider ? tilt.pitch : 0); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
+    const show = (a, x, y, z, rowA, rowB, blend, stow) => { crowd.look = glance(a); crowd.lid = lid(a); const J = jolts.read(a), yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw + J.twist; if (!rider) { x += J.dx; z += J.dz; if (a.dead && !a.aloft && !battle.town) y += heightAt(x, z) - heightAt(x - J.dx, z - J.dz); } crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : J.roll, rider ? tilt.pitch : J.pitch); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch); };
     const C = bake.clips, STANCES = { guard: ['ready', 'crouch', 'ready', '', 'crouch'], stand: ['ready', '', '', ''] };
     // foot who see horse coming at them set their shields and get down behind them (only to look at: what it is worth is in rideDown)
     ridden.clear();
@@ -713,7 +758,8 @@ export async function createStage() {
     for (const a of battle.agents) {
       if (a.gone || a === p) continue;
       if (!enemyNear && a.team !== p.team && !a.dead && (a.x - p.x) ** 2 + (a.z - p.z) ** 2 < 144) enemyNear = true;
-      hand = hands.step(a, mode === 'play' ? dt : 0); rider = a.mounted && !a.dead;
+      hand = hands.step(a, mode === 'play' ? dt * calm : 0); rider = a.mounted && !a.dead;
+      if (rider && a.speed > 5) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 11) tremble = Math.max(tremble, 0.5 * (1 - d / 11) * Math.min(1, a.speed / 9)); }
       let x = a.x, y = a.y, z = a.z, now = C[a.anim], was = C[a.prevAnim];
       if (a.mounted) {
         // the horse, and the man on its back (or coming off it)
@@ -755,7 +801,7 @@ export async function createStage() {
       if (hand.carry) { const m = a.mounted ? 'm_' : ''; if (a.mounted ? UPRIGHT[a.anim] || !C['m_' + a.anim] : UPRIGHT[a.anim]) now = C[m + (a.mounted ? 'j_stand' : UPRIGHT[a.anim])]; if (!a.mounted && UPRIGHT[a.prevAnim]) was = C[UPRIGHT[a.prevAnim]]; }
       if (a.carry && !a.dead && CARRY[a.anim]) { now = C[CARRY[a.anim]]; was = C[CARRY[a.prevAnim] || a.prevAnim]; stow = 1; }
       if (a.dead) { // no two fall quite alike: half of them the other way about, some slower than others
-        const fall = (a.st.spear && !a.bearer && !a.sword ? 'l_' : '') + a.anim; if (own(a.id, 2) < 0.5 && C[fall + 'L']) now = C[fall + 'L'];
+        const way = fallOf(a.anim, own(a.id, 33), a.sx !== undefined || a.mounted || a.drop > 0 || a.aloft), fall = (a.st.spear && !a.bearer && !a.sword ? 'l_' : '') + way; now = C[fall] || now; if (own(a.id, 2) < 0.5 && C[fall + 'L']) now = C[fall + 'L'];
         const rowA = clipRow(now, a.animT * (0.82 + 0.36 * own(a.id, 4)));
         show(a, x, y, z, rowA, a.blend > 0 ? clipRow(was, a.prevT) : rowA, a.blend, stow); continue;
       }
@@ -790,8 +836,8 @@ export async function createStage() {
       saddle(ph, ph.yaw, k, 1); sway(ph.yaw); perch.x = ph.x + seat.x; perch.y = (ph.y ?? heightAt(ph.x, ph.z)) + seat.y; perch.z = ph.z + seat.z; perch.yaw = ph.yaw;
     }
     if (AUTO && params.get('lineup')) { // test: one man with each face, shoulder to shoulder, turned to face along -z
-      const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const row = clipRow(/^archer|^slinger/.test(type) ? C.b_stand : C.stand, 0.5);
-      for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * 0.62; if (params.has('lids')) crowd.lid = f / (FACES - 1); crowd.add(type, x, heightAt(x, +lz), +lz, Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
+      const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const film = C[params.get('clip')]; let row = clipRow(/^archer|^slinger/.test(type) ? C.b_stand : C.stand, 0.5);
+      for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * (film ? 1.5 : 0.62); if (film) row = clipRow(film, (film.duration * f) / (FACES - 1)); /* (clip=name: one motion, from its beginning to its end) */ if (params.has('lids')) crowd.lid = f / (FACES - 1); crowd.add(type, x, heightAt(x, +lz), +lz, film ? Math.PI / 2 : Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
     }
     crowd.end(); { const U = figure.userData.mesh.material.userData.uniforms, u = U.pace, go = Math.min(1, Math.abs(p.speed) / 9); U.uSeat.value = p.mounted && !p.dead ? 1 : 0; u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
     marks.send(performance.now() / 1000);
@@ -802,7 +848,7 @@ export async function createStage() {
     if (AUTO && params.get('pose')) { const [n, t = 0] = params.get('pose').split(','); view.held = [n, +t]; } // test: pose=x_thrust,0.2
     view.talk = talk ? talk.t : null; view.glad = joyT[p.id] > battle.time;
     { const A = battle.archer; view.slope = A?.drawing && A.at ? loft(A.at.d, A.at.y - p.y - (p.mounted ? 2.3 : 1.5), A.v || 50, 9.8).slope : 0; }
-    view.update(p, mode === 'play' ? dt : 0, enemyNear, p.mounted ? seat : null, yaw, tilt, ph && !ph.dead ? perch : null);
+    view.update(p, mode === 'play' ? dt * calm : 0, enemyNear, p.mounted ? seat : null, yaw, tilt, ph && !ph.dead ? perch : null);
     const up = poised(p) && !(view.sheathT > 0); if (up || pins.has(p.id)) pins.figure(p.id, figure, p.y, figure.userData.mesh.material.userData.uniforms.stow.value, up ? p.yaw : null);
     slung.visible = !!ph && !ph.dead && !!battle.lance && battle.lance.left > 0 && figure.userData.mesh.material.userData.uniforms.stow.value < 32;
     if (slung.visible) { slung.position.set(-0.45, 0.5, -0.35).applyEuler(slung.rotation.set(tilt.pitch, ph.yaw, tilt.roll, 'YXZ')).add(perch); slung.rotation.set(-tilt.pitch - 0.72, ph.yaw + Math.PI - 0.05, -tilt.roll, 'YXZ'); }
@@ -810,11 +856,12 @@ export async function createStage() {
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
 
     command.draw();
-    if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((testCam ? fx : watch ? watch.x : p.x) + sy * 16, 0, (testCam ? fz : watch ? watch.z : p.z) + cy * 16);
+    if (V) focus.set(mix3(camera.position.x, look.x), 0, mix3(camera.position.z, look.z)); else if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((testCam ? fx : watch ? watch.x : p.x) + sy * 16, 0, (testCam ? fz : watch ? watch.z : p.z) + cy * 16);
     world.update(camera, focus, !!FREEZE);
-    if (mode === 'play') { hud.radar.draw(battle, command.k > 0.5 ? command : { x: (watch || p).x, z: (watch || p).z, yaw }, command.on ? command.selected : null, dt || 0.016); hud.fov = fovNow; hud.update(battle, input, dt); if (!AUTO || params.has('tips')) tips.update(battle, dt, command.on); }
-    hud.chief(mode === 'play' && !testCam ? battle.chief : null, camera, p, command.on);
-    if (!params.has('norender')) { // test: run the battle at full speed without drawing it
+    if (mode === 'play') { hud.radar.draw(battle, command.k > 0.5 ? command : { x: (watch || p).x, z: (watch || p).z, yaw }, command.on ? command.selected : null, dt || 0.016); hud.fov = fovNow; hud.update(battle, input, dt); if (!AUTO || params.has('tips')) tips.update(battle, dt, command.on || !!opening || !!ending); }
+    hud.chief(mode === 'play' && !testCam && !opening && !ending ? battle.chief : null, camera, p, command.on);
+    if (!params.has('norender') || window.__draw) { // test: run the battle at full speed without drawing it
+      if (post) { const low = p.dead ? (watch ? 0 : 0.8) : Math.max(0, 0.38 - p.hp / p.maxHp) / 0.38; faint += (low * (1 + (p.dead ? 0 : 0.16 * Math.sin(battle.time * 7.5) * low)) - faint) * (AUTO && !dt ? 1 : Math.min(1, dt * (p.dead ? 1.5 : 3))); post.wound(command.k > 0.5 || battle.result ? 0 : Math.min(1, faint)); }
       if (post) post.render(world.scene, camera, world.front, dt, mode !== 'play'); else renderer.render(world.scene, camera);
       if (post && AUTO && frames + 1 === (FREEZE || 3) && params.get('settle') !== '0') for (let i = 0; i < +(params.get('settle') || 9); i++) post.render(world.scene, camera, world.front, 0, true); // test: let a still picture settle
       figure.userData.keep();
@@ -879,7 +926,7 @@ export async function createStage() {
     hud.reset(battle); tips.reset(); command.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
     watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; chargeAnnounced = false; talk = null; caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = harrySaid = false; fire.clear(); rubble.length = 0; pins.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance);
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; tremble = 0; faint = 0; calm = 1; calmT = 0; lens.reset(); jolts = new Jolts(battle.agents.length); chargeAnnounced = false; opening?.drop(); talk = opening = ending = null; still = 0; staging.clear(); caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = harrySaid = false; fire.clear(); rubble.length = 0; pins.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance);
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); if (o === 'open') battle.openRanks(null, g || 'all'); else battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge
@@ -891,7 +938,7 @@ export async function createStage() {
     if (skip || until) for (let k = 0; k < 30; k++) for (const a of battle.agents) if (!a.gone) hands.step(a, 1 / 30); // (their hands as they would be by now)
     skipping = false;
     canvas.hidden = false; resize();
-    window.__game = { redraw: (cam, settle = 5) => { window.__cam = cam; frames = Math.max(0, FREEZE - 1); last = performance.now(); acc = 0; params.set('settle', settle); frame(); }, post, pad, command, hud, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
+    window.__game = { stage(kind, t = 0) { opening = ending = null; if (kind === 'opening') { open(() => {}); for (; t > 0; t -= 0.1) { opening?.step(0.1, false); breathe(0.1); } } else { battle.result = kind; battle.endedAt ??= battle.time; close(); ending.t = t; } }, redraw: (cam, settle = 5) => { window.__cam = cam; frames = Math.max(0, FREEZE - 1); last = performance.now(); acc = 0; params.set('settle', settle); frame(); }, post, pad, command, hud, get dust() { return dust; }, get pins() { return pins; }, get marks() { return marks; }, battle, crowd, world, renderer, camera, input, view, audio, command };
     if (AUTO && params.get('say')) { const [id, t = 0] = params.get('say').split(','); speak(id); talk.t = +t; } // test: say=front,3 has him three seconds into it
     if (AUTO) { mode = 'play'; overlay.hidden = true; hud.show(!params.has('nohud')); if (params.has('sound')) audio.unlock().then(() => audio.begin(battle)); }
     else { mode = 'ready'; showOverlay('start'); }

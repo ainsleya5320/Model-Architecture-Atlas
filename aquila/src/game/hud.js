@@ -1,7 +1,7 @@
 // On-screen battle interface (plain DOM over the canvas).
 import { say } from '../phone.js';
 import { TEAM, ORDERS, BLOCK_FOR } from '../battle/sim.js';
-import { Cards } from './cards.js';
+import { Cards, DOING, KEPT } from './cards.js';
 import { Radar } from './radar.js';
 import { faceStyle } from '../career/pictures.js';
 
@@ -11,45 +11,38 @@ const ROTATE = { up: 0, right: 90, down: 180, left: 270 };
 const ATTACK_ARROW = { overhead: 'up', slash: 'right', backhand: 'left', thrust: 'down' };
 const ATTACK_NAME = { bash: 'shoulder to the shield', throw: 'casting', overhead: 'overhead blow', slash: 'cut from the right', backhand: 'cut from the left', thrust: 'thrust' };
 
+const svg = (d) => `<svg viewBox="0 0 16 16"><path d="${d}"/></svg>`;
+const GLYPH = { // what each key does, small enough to leave on the screen when its name is not
+  ...DOING, rally: svg('M3 1h1.500v14H3zM5.500 2c3-1.200 5 1.200 8.500 0v6.500c-3.500 1.200-5.500-1.200-8.500 0z'), open: svg('M2 3h2v2H2zM7 3h2v2H7zM12 3h2v2h-2zM4.500 7.500h2v2h-2zM9.500 7.500h2v2h-2zM2 12h2v2H2zM7 12h2v2H7zM12 12h2v2h-2z'), fire: KEPT,
+  defy: svg('M2 1l5 5.800L5.700 8 1 2.500zM14 1l1 1.500-9 10L7 14l-1 1-1.600-1.700L2.300 15 1 13.700l1.800-2L1.200 10l1-1 1.500 1zM9.500 9.300l1.300-1.200 1.500 1.700L14 9l.9 1-1.600 1.600 1.800 2L13.700 15l-2-1.800L10 15l-1-1 1.500-1.500z'),
+  pilum: svg('M15 1l-2.200 4.700-1.200-.2L2 15l-1-1 9.500-9.600-.2-1.200z'), arms: svg('M14.500 1.500 7 9l1.200 1.200-1 1-1.500-1.400L2.500 13 3 14l-1 1-1-1 1-1 3-3.300L3.600 8.200l1-1L6 8.300l7-7.300z'), bow: svg('M4 1c6 2 9 5 9 7s-3 5-9 7l-.5-1C8 12 11 9.800 11 8S8 4 3.500 2zM3.600 2h.8v12h-.8zM1 7.500h12v1H1z'),
+  horse: svg('M4 15c0-4 2-5 2-7-1 .5-2.500 1-3.500.8L1.500 7.500 4 4l1-2.500 1.200 1C10 2.500 13 5.500 13 10v5z'), who: svg('M8 1.500a2.300 2.300 0 1 1 0 4.600 2.300 2.300 0 0 1 0-4.600zM3 5a1.800 1.800 0 1 1 0 3.600A1.800 1.800 0 0 1 3 5zm10 0a1.800 1.800 0 1 1 0 3.600A1.800 1.800 0 0 1 13 5zM4 14c0-4.500 1.500-6.800 4-6.800s4 2.300 4 6.800zM0 14c0-3 1-4.600 2.900-4.600.3 0 .5 0 .7.1C3 10.800 2.800 12.300 2.800 14zM13.200 14c0-1.700-.2-3.200-.8-4.500.2-.1.400-.1.700-.1 1.900 0 2.900 1.600 2.900 4.600z'),
+};
+const chip = (key, glyph, text, own = '') => { const d = document.createElement('div'); d.className = `order${own}`; d.innerHTML = `<kbd>${key}</kbd><i>${GLYPH[glyph]}</i><span>${text}</span>`; return d; };
+
 export class Hud {
   constructor() {
     this.el = $('hud');
     this.orders = {};
-    $('orders').innerHTML = '';
-    ORDERS.forEach((o, i) => {
-      const d = document.createElement('div');
-      d.className = 'order'; d.innerHTML = `<kbd>${i + 1}</kbd>${ORDER_LABEL[o]}`;
-      $('orders').appendChild(d); this.orders[o] = d;
-    });
-    this.rally = document.createElement('div');
-    this.rally.className = 'order'; this.rally.innerHTML = '<kbd>R</kbd>Rally';
-    $('orders').appendChild(this.rally);
-    this.defy = document.createElement('div');
-    this.defy.className = 'order'; this.defy.innerHTML = '<kbd>G</kbd>Challenge'; this.defy.style.display = 'none';
-    $('orders').appendChild(this.defy);
+    $('orders').innerHTML = ''; const own = this.kit = $('kit') || $('orders').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'kit' })); own.innerHTML = '';
+    ORDERS.forEach((o, i) => $('orders').appendChild(this.orders[o] = chip(i + 1, o, ORDER_LABEL[o])));
+    this.ranks = chip(6, 'open', 'Open order'); this.fire = chip('T', 'fire', 'Hold fire'); this.rally = chip('R', 'rally', 'Rally'); this.defy = chip('G', 'defy', 'Challenge'); this.defy.style.display = 'none';
+    $('orders').append(this.ranks, this.fire, this.rally, this.defy);
     this.foe = $('foe') || $('chief').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'foe', hidden: true, innerHTML: '<b></b><div class="bar"><i></i></div>' }));
-    this.fire = document.createElement('div');
-    this.fire.className = 'order'; this.fire.innerHTML = '<kbd>T</kbd>Hold fire';
-    $('orders').appendChild(this.fire);
-    this.ranks = document.createElement('div'); this.ranks.className = 'order'; this.ranks.innerHTML = '<kbd>6</kbd>Open order'; $('orders').insertBefore(this.ranks, this.fire);
-    this.pila = document.createElement('div');
-    this.pila.className = 'order own'; this.pila.innerHTML = '<kbd>F</kbd>Pilum';
-    $('orders').appendChild(this.pila);
-    this.arms = document.createElement('div');
-    this.arms.className = 'order own'; this.arms.innerHTML = '<kbd>X</kbd><span></span>'; this.arms.style.display = 'none';
-    $('orders').appendChild(this.arms);
-    this.bow = document.createElement('div'); this.bow.className = 'order own'; this.bow.innerHTML = '<kbd>C</kbd><span></span>'; this.bow.style.display = 'none'; $('orders').appendChild(this.bow);
-    this.mount = document.createElement('div');
-    this.mount.className = 'order own'; this.mount.innerHTML = '<kbd>E</kbd>Dismount';
-    $('orders').appendChild(this.mount);
+    // what he does himself: what is in his hands, and his horse
+    this.pila = chip('F', 'pilum', 'Pilum', ' own'); this.arms = chip('X', 'arms', '', ' own'); this.bow = chip('C', 'bow', '', ' own'); this.mount = chip('E', 'horse', 'Dismount', ' own'); this.arms.style.display = this.bow.style.display = 'none';
+    own.append(this.mount, this.pila, this.arms, this.bow);
+    this.awake = 0; // seconds for which the names of the orders stay up
     this.group = 'all';
-    this.groupEl = document.createElement('div');
-    this.groupEl.className = 'order group'; this.groupEl.innerHTML = '<kbd>Tab</kbd><span></span>';
+    this.groupEl = chip('Tab', 'who', '', ' group');
     $('orders').prepend(this.groupEl);
     this.cards = new Cards($('units')); this.unitRows = this.cards.rows;
     this.radar = new Radar($('radar'));
     this.feed = [];
   }
+
+  /** The names of the orders come up beside their signs for a while. */
+  wake(secs = 5) { this.awake = Math.max(this.awake, secs); }
 
   /** Which of the player's troops the order keys now speak to. A null label hides the chooser (one kind of troops only). */
   setGroup(group, label) {
@@ -83,7 +76,7 @@ export class Hud {
   reset(battle) {
     this.cards.reset(battle.units.filter((u) => u.team === TEAM.ROME && !u.mates));
     this.mates = battle.units.find((u) => u.mates)?.agents || []; this.matesEl ??= $('self').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'mates' })); this.matesEl.innerHTML = this.mates.map((a) => `<div title="${a.name}"><span style="${faceStyle(a.mate)}"></span><i><b></b></i></div>`).join('');
-    $('feed').innerHTML = ''; this.feed = [];
+    $('feed').innerHTML = ''; this.feed = []; this.awake = 16; this.busyT = 0;
     this.markT = this.blowT = this.hurtT = 0; this.watching = null; $('hurt').style.opacity = $('hitmark').style.opacity = $('blow').style.opacity = 0;
     $('nameA').textContent = battle.sides?.[0] || 'Rome'; $('nameB').textContent = battle.sides?.[1] || 'Gauls';
   }
@@ -95,7 +88,8 @@ export class Hud {
     requestAnimationFrame(() => p.classList.add('on'));
     const item = { p, t: 5.5 };
     this.feed.push(item);
-    while (this.feed.length > 4) this.feed.shift().p.remove();
+    while (this.feed.length > 3) this.feed.shift().p.remove();
+    this.feed.forEach((f, i) => f.p.classList.toggle('old', i < this.feed.length - 1));
   }
 
   /** What the player's own blow has just done: '' (a wound), 'stopped' (on a shield) or 'felled'. */
@@ -125,6 +119,9 @@ export class Hud {
 
   update(battle, input, dt) {
     const r = battle.count(TEAM.ROME), g = battle.count(TEAM.GAUL);
+    // what is not needed just now stands back: the names of the orders, his own state while he is whole and nobody is near, the kit he is not using
+    this.awake = Math.max(0, this.awake - dt); if ((this.lookT = (this.lookT || 0) - dt) <= 0) { this.lookT = 0.4; const p = battle.player; let foes = false; battle.near(p.x, p.z, 14, (a) => { if (a.team !== p.team && !a.dead) foes = true; }); this.busy = foes || p.hp < p.maxHp * 0.97 || p.stamina < 90 || p.state !== 'idle'; if (this.busy) this.busyT = 4; }
+    this.busyT = Math.max(0, (this.busyT || 0) - dt); this.el.classList.toggle('quiet', !(this.awake > 0)); this.el.classList.toggle('easy', !(this.busyT > 0));
     this.mates.forEach((m, i) => { const d = this.matesEl.children[i]; d.classList.toggle('down', !!m.dead); d.querySelector('b').style.width = Math.max(0, (m.hp / m.maxHp) * 100) + '%'; });
     $('romeCount').textContent = r.alive; $('gaulCount').textContent = g.alive;
     const total = r.alive + g.alive || 1;
@@ -161,7 +158,7 @@ export class Hud {
     // the horse: how it is, and what E would do just now
     const h = p.horse;
     $('horseMeter').style.display = h && !h.dead ? '' : 'none';
-    this.mount.style.display = (h || lad || gun || task) && !p.dead ? '' : 'none';
+    this.mount.style.display = (h || lad || gun || task) && !p.dead ? '' : 'none'; this.mount.classList.toggle('now', !!(lad || gun || task) || (!!h && !h.dead && !p.mounted && Math.hypot(h.x - p.x, h.z - p.z) < 3));
     if (lad) {
       const text = p.shove ? 'Heaving…' : 'Throw down ladder';
       if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';

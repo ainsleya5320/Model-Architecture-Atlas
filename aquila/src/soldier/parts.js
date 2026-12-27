@@ -57,8 +57,13 @@ export function addHead(mb, head, { scale = 0.052, offset = new V3(0, 1.625, 0.0
     if (map[i] < 0) {
       p.fromBufferAttribute(P, i).multiplyScalar(scale).add(offset);
       n.fromBufferAttribute(N, i);
-      const r = reach(i);
-      if (r > COLUMN) { p.x *= COLUMN / r; p.z = (p.z + 0.012) * (COLUMN / r) - 0.012; n.set(p.x, 0, p.z + 0.012).normalize(); p.y -= (r - COLUMN) * 0.8; }
+      // drawn in gently as it nears the column's edge, so that the slope of the shoulder leaves no ledge
+      const soft = 0.02, r = Math.hypot(p.x * 1.13, p.z + 0.012), on = 1 - THREE.MathUtils.smoothstep(p.y, 1.55, 1.605), past = (r - COLUMN + soft) / soft;
+      if (past > 0 && on > 0) {
+        const to = COLUMN - soft * Math.exp(-past), k = 1 + (to / r - 1) * on, turn = on * (1 - Math.exp(-past * 0.8)), l = Math.hypot(p.x, p.z + 0.012) || 1;
+        n.set(n.x + (p.x / l - n.x) * turn, n.y * (1 - turn), n.z + ((p.z + 0.012) / l - n.z) * turn).normalize();
+        p.x *= k; p.z = (p.z + 0.012) * k - 0.012; p.y -= Math.max(0, r - to) * 0.8 * on;
+      }
       { const up = above(p.y, p.z); if (up < 0) drawIn(p, Math.min(0.045, -up * 1.6)); }
       // lower neck follows the neck bone so the collar doesn't tear when the head turns
       const k = THREE.MathUtils.clamp((p.y - cutY) / neckBlend, 0, 1);

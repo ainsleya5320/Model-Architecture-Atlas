@@ -106,7 +106,7 @@ export class MeshBuilder {
     }
     const fan = []; for (let i = 0; i < 22; i++) { const y = 1 - (2 * i + 1) / 22, r = Math.sqrt(1 - y * y), a = i * 2.39996; fan.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
     for (let i = 0; i < n; i++) {
-      if (this.held[i]) continue;
+      if (this.held[i] || this.uv[i * 2] < -0.5) continue; // (hair is shaded by its own shader)
       const nx = this.nor[i * 3], ny = this.nor[i * 3 + 1], nz = this.nor[i * 3 + 2], px = P[i * 3] / cell + nx * 1.6, py = P[i * 3 + 1] / cell + ny * 1.6, pz = P[i * 3 + 2] / cell + nz * 1.6; let open = 0, all = 0;
       for (const [x, y, z] of fan) {
         const w = x * nx + y * ny + z * nz; if (w < 0.12) continue; all += w; let see = 1;

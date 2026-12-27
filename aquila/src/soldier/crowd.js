@@ -86,11 +86,11 @@ function patchSkinning(mat, uniforms, far, depth = false) {
   return mat;
 }
 
-function simplified(geometry, ratio, w = 0.6) {
+export function simplified(geometry, ratio, w = 0.6) {
   if (ratio >= 1) return geometry.index;
   const src = geometry.index.array, pos = geometry.attributes.position.array;
   const target = Math.floor((src.length * ratio) / 3) * 3;
-  const index = src instanceof Uint32Array ? src : new Uint32Array(src), uv = geometry.attributes.uv.array;
+  const index = src instanceof Uint32Array ? src : new Uint32Array(src), uv = geometry.attributes.uv.array.map((x, i, a) => (a[i - (i % 2)] < -0.5 ? 0 : x)); // (what hair keeps there, see locks.js, is no place on the texture)
   let [dst] = MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, uv, 2, [w, w], null, target, 0.05, []); // (minding the texture, or patterns smear where they fold)
   if (dst.length > target * 1.25) [dst] = MeshoptSimplifier.simplify(index, pos, 3, target, 0.05, []); // far off, the count matters more
   return new THREE.BufferAttribute(dst, 1);

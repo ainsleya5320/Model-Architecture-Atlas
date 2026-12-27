@@ -2,7 +2,7 @@
 // usage: node tools/fetch-polyhaven.mjs            (everything in LIST)
 //        node tools/fetch-polyhaven.mjs name map    (one map, e.g. grass_path_2 Diffuse)
 import fs from 'node:fs';
-const UA = 'aquila-prototype-asset-fetch/0.1';
+const UA = 'Mozilla/5.0';
 const OUT = 'assets-src/polyhaven';
 fs.mkdirSync(OUT, { recursive: true });
 const get = async (url) => {

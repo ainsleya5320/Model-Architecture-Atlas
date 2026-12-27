@@ -438,100 +438,6 @@ export function helmet(mb, { style = 'imperial', tile = 'steel', crest = null, c
   }
 }
 
-/**
- * Hair as a cap over the scalp (the scan is bald). length: how far it falls behind; hang: 0 hugs the neck, 1 falls
- * straight; lift: extra height on top; spikes: stiff, swept-back locks; fringe: how low it comes on the brow.
- */
-export function hair(mb, { length = 0.03, color = [0.2, 0.14, 0.09], hang = 0, lift = 0, spikes = 0, fringe = 0.036 } = {}) {
-  const m = headMetrics(mb.rig);
-  const c = new V3(0, m.cy, m.cz);
-  const rx = m.rx + 0.009, rz = m.rz + 0.013, ry = m.top - m.cy + 0.012 + lift;
-  const line = (th) => {
-    const back = (1 - Math.cos(th)) / 2;
-    // the hairline climbs at the temples and is ragged all round
-    return lerp(m.cy + fringe + 0.012 * Math.sin(th * 2) ** 2, m.cy - 0.05 - length, smooth(back, 0.12, 0.55)) + 0.005 * Math.sin(th * 7) + 0.003 * Math.sin(th * 17 + 1);
-  };
-  const head = [[mb.rig.boneIndex.Head, 1]], nape = [[mb.rig.boneIndex.Head, 0.55], [mb.rig.boneIndex.neck_01, 0.45]];
-  const weights = length > 0.08 ? (p) => (p.y < 1.53 ? nape : head) : () => head;
-  const cap = (u, v, out) => {
-      const th = u * TAU, y = lerp(c.y + ry * 0.999, line(th), v ** 1.5), k = clamp((y - c.y) / ry, -1, 1);
-      const ring = Math.sqrt(Math.max(0, 1 - Math.max(0, k) ** 2));
-      const below = y < c.y ? clamp((c.y - y) / 0.12, 0, 1) : 0, back = (1 - Math.cos(th)) / 2;
-      const locks = spikes * (0.5 + 0.5 * Math.sin(th * 9 + v * 4)) * smooth(v, 0.1, 0.5) * (0.4 + 0.6 * back);
-      const r = ((rx * rz) / Math.hypot(rz * Math.sin(th), rx * Math.cos(th))) * ring * (1 - 0.25 * (1 - hang) * below) + 0.004 * Math.sin(th * 13 + v * 5) + locks + hang * 0.012 * below * Math.sin(th * 5 + 1) ** 2;
-      return out.set(Math.sin(th) * r, y + locks * 0.5, c.z + Math.cos(th) * r - (y < c.y ? 0.01 : 0) - locks * 0.8 * back);
-  };
-  surface(mb, { rows: length > 0.08 ? 12 : 9, segs: 28, weights, tile: 'hair', color, uv: [3, 1 + length * 6], point: cap });
-  // The cap by itself ends like a cut mat. Locks of uneven length lie over its edge and run out to points.
-  const N = 64, A = new V3(), Z = new V3(), D = new V3(), OUT = new V3(), SIDE = new V3();
-  const chance = (i, k) => { const s = Math.sin(i * 57.3 + k * 91.1 + length * 700) * 4373.1; return s - Math.floor(s); };
-  for (let i = 0; i < N; i++) {
-    const u = (i + 0.7 * chance(i, 1)) / N, back = (1 - Math.cos(u * TAU)) / 2, from = 0.62 + 0.24 * chance(i, 2);
-    cap(u, from, A); cap(u, 1, Z); D.subVectors(Z, A);
-    const run = D.length() + 0.007 + chance(i, 3) * lerp(0.012, 0.022 + length * 0.12, back), w = lerp(0.0045, 0.0085, chance(i, 4));
-    D.normalize(); OUT.set(Math.sin(u * TAU), 0, Math.cos(u * TAU)); SIDE.crossVectors(D, OUT).normalize(); OUT.crossVectors(SIDE, D).normalize();
-    const sway = (chance(i, 5) - 0.5) * 0.022, tone = 0.8 + 0.4 * chance(i, 6);
-    surface(mb, {
-      rows: 3, segs: 2, weights, tile: 'hair', color: color.map((x) => x * tone), uv: [0.25, 0.6], uvOffset: [chance(i, 7), 0],
-      point: (a, b, out) => {
-        const half = w * (1 - 0.94 * b ** 2.2), s = (a - 0.5) * 2, lift = 0.0015 + 0.0045 * Math.sin(Math.PI * Math.min(1, 0.12 + b * 0.8)) * (1 - 0.8 * s * s);
-        return out.copy(A).addScaledVector(D, run * b).addScaledVector(SIDE, s * half + sway * b * b).addScaledVector(OUT, lift);
-      },
-    });
-  }
-}
-
-/** How far the face stands from the head's vertical axis, by bearing (0 = straight ahead) and height: read from the scan and smoothed. */
-function faceSurface(mb) {
-  if (mb._face) return mb._face;
-  const m = headMetrics(mb.rig), P = mb.rig.head.attributes.position, S = 0.052, pts = [];
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i) * S, y = P.getY(i) * S + 1.625, z = P.getZ(i) * S + 0.012 - m.cz;
-    if (y > 1.56 && y < 1.74 && z > -0.03) pts.push(Math.atan2(x, z), y, Math.hypot(x, z));
-  }
-  const r = (th, y) => {
-    // the scan has geometry inside the head (mouth, eyes): find the outermost surface nearby, then average only what lies on it
-    let rmax = 0;
-    for (let i = 0; i < pts.length; i += 3) { const a = (pts[i] - th) * 0.085, b = pts[i + 1] - y; if (a * a + b * b < 0.0001 && pts[i + 2] > rmax) rmax = pts[i + 2]; }
-    let sw = 0, sr = 0;
-    for (let i = 0; i < pts.length; i += 3) { if (pts[i + 2] < rmax - 0.012) continue; const a = (pts[i] - th) * 0.085, b = pts[i + 1] - y, w = Math.exp(-(a * a + b * b) / 0.00012); sw += w; sr += w * pts[i + 2]; }
-    return sw > 1e-9 ? sr / sw : m.rx;
-  };
-  return (mb._face = { r, cz: m.cz });
-}
-const LIP = 1.644, CHIN = 1.602; // heights of the lower lip and the point of the chin on the fitted head
-
-/** Beard along the jaw from ear to ear. length: how far it hangs below the chin. */
-export function beard(mb, { color = [0.2, 0.14, 0.09], length = 0.02 } = {}) {
-  const F = faceSurface(mb);
-  surface(mb, {
-    rows: 8, segs: 20, weights: 'Head', tile: 'hair', color, uv: [2, 1],
-    point: (u, v, out) => {
-      const th = lerp(-1.62, 1.62, u), a = Math.abs(th);
-      const top = lerp(LIP - 0.005, 1.692, smooth(a, 0.26, 1.4)) + 0.002 * Math.sin(th * 23); // under the lip, round the mouth, up to the ear
-      const bot = lerp(CHIN - 0.014 - length, 1.632, smooth(a, 0.3, 1.62));
-      const y = lerp(top, bot, v), ys = Math.max(y, CHIN + 0.006); // below the chin it hangs, and does not follow the throat in
-      const thick = 0.002 + 0.011 * Math.sin(Math.PI * Math.min(1, v * 1.1)) ** 0.7 * (1 - 0.55 * smooth(a, 0.8, 1.62));
-      const r = F.r(th, ys) * (1 - (ys - y) * 4.5) + thick + 0.0015 * Math.sin(th * 31 + v * 9);
-      return out.set(Math.sin(th) * r, y, F.cz + Math.cos(th) * r);
-    },
-  });
-}
-
-/** Moustache over the upper lip; droop carries its ends down past the corners of the mouth. */
-export function moustache(mb, { color = [0.2, 0.14, 0.09], droop = 0.03 } = {}) {
-  const F = faceSurface(mb);
-  surface(mb, {
-    rows: 3, segs: 14, weights: 'Head', tile: 'hair', color, uv: [1, 0.4],
-    point: (u, v, out) => {
-      const th = lerp(-0.46, 0.46, u), a = Math.abs(th) / 0.46;
-      const mid = lerp(1.663, 1.655 - droop, a ** 1.7), y = mid + (0.5 - v) * lerp(0.016, 0.0015, a ** 1.6); // full under the nose, drawn out to a point
-      const r = F.r(th * (1 - 0.12 * v * a), Math.max(y, LIP + 0.006)) + 0.001 + 0.007 * Math.sin(Math.PI * (0.1 + 0.8 * v)) * (1 - 0.7 * a);
-      return out.set(Math.sin(th) * r, y, F.cz + Math.cos(th) * r);
-    },
-  });
-}
-
 /** Neck ring of twisted bronze with ball terminals at the throat. */
 export function torc(mb) {
   const ring = new THREE.TorusGeometry(0.09, 0.011, 7, 24, TAU * 0.9).rotateZ(Math.PI / 2 + TAU * 0.05).rotateX(Math.PI / 2 + 0.3).scale(0.95, 1, 1.05);
@@ -549,6 +455,9 @@ export function standard(mb, matrix, bone, kind = 'eagle') {
   addProp(mb, new THREE.CylinderGeometry(0.015, 0.017, L, 7), M([0, L / 2 - grip, z]), bone, 'wood', { uvScale: [0.2, 3] });
   addProp(mb, new THREE.ConeGeometry(0.017, 0.09, 6).rotateX(Math.PI), M([0, -grip - 0.04, z]), bone, 'steel', { uvScale: [0.1, 0.1] });
   const ball = (pos, scale, tile = 'bronze') => addProp(mb, new THREE.SphereGeometry(0.5, 10, 7), M(pos, [0, 0, 0], scale), bone, tile, { uvScale: [0.3, 0.3] });
+  const mix1 = (a, b, t) => a + (b - a) * t;
+  /** Something cast in one piece: rings [along, up, half-width, half-height] joined end to end. */
+  const cast = (rings, at) => surface(mb, { rows: rings.length * 2 - 2, segs: 12, weights: bone, tile: 'bronze', uv: [0.8, 0.8], point: (u, v, out) => { const k = v * (rings.length - 1), i = Math.min(rings.length - 2, Math.floor(k)), f = k - i, r = rings[i].map((a, n) => mix1(a, rings[i + 1][n], n < 2 ? f : f * f * (3 - 2 * f))); return at(...r, -u * TAU, out).applyMatrix4(matrix); } });
   const flag = (y, w, h, tint) => {
     addProp(mb, new THREE.CylinderGeometry(0.011, 0.011, w + 0.06, 6).rotateZ(Math.PI / 2), M([0, y, z]), bone, 'wood', { uvScale: [0.5, 0.1] });
     // hangs with a slight belly so it catches the light
@@ -566,17 +475,23 @@ export function standard(mb, matrix, bone, kind = 'eagle') {
   if (kind === 'eagle') {
     flag(top - 0.42, 0.34, 0.36, TINT.cloth);
     addProp(mb, new THREE.BoxGeometry(0.11, 0.035, 0.07), M([0, top - 0.02, z]), bone, 'bronze', { uvScale: [0.2, 0.1] });
-    ball([0, top + 0.075, z], [0.085, 0.14, 0.09]); // body
-    ball([0, top + 0.165, z + 0.03], [0.05, 0.05, 0.06]); // head
-    addProp(mb, new THREE.ConeGeometry(0.012, 0.045, 5).rotateX(Math.PI / 2 + 0.5), M([0, top + 0.155, z + 0.07]), bone, 'bronze', { uvScale: [0.1, 0.1] });
-    for (const sx of [1, -1]) surface(mb, { rows: 2, segs: 4, weights: bone, tile: 'bronze', uv: [0.6, 0.4], flip: sx < 0, point: (u, v, out) => out.set(sx * (0.03 + u * 0.24), top + 0.06 + u * 0.15 + (0.5 - v) * 0.13 * (1 - 0.55 * u), z - 0.01 - 0.05 * u * u).applyMatrix4(matrix) });
+    // wings raised, as they carried it: a body cast in one piece, and pinions laid in two rows
+    cast([[-0.075, -0.09, 0.012, 0.004], [-0.05, -0.05, 0.03, 0.01], [-0.01, -0.02, 0.036, 0.026], [0.05, 0, 0.044, 0.04], [0.1, 0.008, 0.04, 0.038], [0.135, 0.014, 0.024, 0.025], [0.155, 0.024, 0.024, 0.027], [0.175, 0.03, 0.02, 0.024], [0.188, 0.03, 0.004, 0.004]], (a, b, rx, rz, th, out) => out.set(Math.cos(th) * rx, top + 0.045 + a, z + b + Math.sin(th) * rz));
+    addProp(mb, new THREE.ConeGeometry(0.011, 0.05, 5).rotateX(Math.PI / 2 + 0.75), M([0, top + 0.205, z + 0.068]), bone, 'bronze', { uvScale: [0.1, 0.1] });
+    for (const sx of [1, -1]) for (const row of [0, 1]) surface(mb, { rows: 3, segs: 14, weights: bone, tile: 'bronze', uv: [0.6, 0.4], flip: sx < 0, color: row ? [1.1, 1.1, 1.05] : [0.92, 0.9, 0.86],
+      point: (u, v, out) => { const feather = 0.8 + 0.2 * Math.abs(Math.sin(u * Math.PI * 5)), chord = (row ? 0.075 : 0.15) * (1 - 0.35 * u) * mix1(1, feather, v), lead = top + 0.12 + 0.17 * u ** 0.8 + 0.02 * Math.sin(u * 3); return out.set(sx * (0.03 + u * 0.21 + v * 0.02 * u), lead - v * chord, z + 0.01 + row * 0.008 - 0.045 * u + 0.012 * Math.sin(v * 3)).applyMatrix4(matrix); } });
   } else if (kind === 'boar') {
     for (let i = 0; i < 3; i++) surface(mb, { rows: 4, segs: 2, weights: bone, tile: 'cloth', ...(i === 1 ? { tint: TINT.accent, color: [1.9, 1.8, 1.65] } : { color: [1.35, 0.98, 0.42] }), uv: [0.3, 1.2], loose: (u, v) => 0.95 * v ** 1.3, point: (u, v, out) => out.set((i - 1) * 0.085 + (u - 0.5) * 0.08 * (1 - 0.35 * v), top - 0.1 - v * (0.42 + i * 0.07), z + 0.03 + 0.03 * Math.sin(v * 3 + i)).applyMatrix4(matrix) });
     addProp(mb, new THREE.BoxGeometry(0.27, 0.02, 0.05), M([0, top - 0.09, z]), bone, 'bronze', { uvScale: [0.3, 0.05] });
-    ball([0, top + 0.07, z], [0.085, 0.1, 0.25]); // body, snout to the front
-    ball([0, top + 0.06, z + 0.14], [0.06, 0.07, 0.12]);
-    surface(mb, { rows: 1, segs: 8, weights: bone, tile: 'bronze', uv: [1, 0.2], point: (u, v, out) => out.set(0, top + 0.11 + v * 0.045 * Math.sin(u * Math.PI) * (1 + 0.3 * Math.sin(u * 40)), z - 0.1 + u * 0.22).applyMatrix4(matrix) });
-    for (const sx of [1, -1]) for (const sz of [-0.07, 0.08]) addProp(mb, new THREE.BoxGeometry(0.018, 0.07, 0.022), M([sx * 0.028, top - 0.0, z + sz]), bone, 'bronze', { uvScale: [0.05, 0.1] });
+    // a boar cast in bronze, his crest up and his head down
+    cast([[-0.15, 0.09, 0.003, 0.003], [-0.142, 0.09, 0.024, 0.03], [-0.11, 0.088, 0.033, 0.047], [-0.05, 0.084, 0.034, 0.046], [0.02, 0.094, 0.04, 0.058], [0.07, 0.092, 0.037, 0.052], [0.105, 0.078, 0.03, 0.04], [0.14, 0.058, 0.021, 0.027], [0.18, 0.038, 0.014, 0.017], [0.197, 0.032, 0.014, 0.016], [0.2, 0.032, 0.003, 0.003]], (a, b, rx, ry, th, out) => out.set(Math.cos(th) * rx, top + 0.015 + b + Math.sin(th) * ry, z + a));
+    for (const flip of [false, true]) surface(mb, { rows: 1, segs: 26, weights: bone, tile: 'bronze', uv: [1, 0.2], flip, point: (u, v, out) => out.set(flip ? -0.002 : 0.002, top + 0.145 - 0.03 * u * u + 0.012 * Math.sin(u * 5) + v * (0.012 + 0.04 * Math.sin(u * Math.PI) ** 0.7) * (0.72 + 0.28 * Math.abs(Math.sin(u * 41))), z - 0.13 + u * 0.23).applyMatrix4(matrix) });
+    for (const sx of [1, -1]) {
+      for (const [zz, lean, fat] of [[-0.105, 0.28, 0.017], [0.045, -0.12, 0.015]]) { addProp(mb, new THREE.CylinderGeometry(fat, 0.007, 0.1, 6).rotateX(lean), M([sx * 0.024, top + 0.005, z + zz]), bone, 'bronze', { uvScale: [0.1, 0.1] }); }
+      addProp(mb, new THREE.ConeGeometry(0.01, 0.04, 5).rotateX(-0.7).rotateZ(-sx * 0.4), M([sx * 0.022, top + 0.135, z + 0.085]), bone, 'bronze', { uvScale: [0.05, 0.05] });
+      addProp(mb, new THREE.ConeGeometry(0.0045, 0.034, 5).rotateX(-0.35).rotateZ(-sx * 0.35), M([sx * 0.018, top + 0.062, z + 0.165]), bone, 'steel', { uvScale: [0.05, 0.05] });
+    }
+    addProp(mb, new THREE.TorusGeometry(0.016, 0.0035, 5, 10, 5).rotateY(Math.PI / 2), M([0, top + 0.105, z - 0.158]), bone, 'bronze', { uvScale: [0.05, 0.05] });
   } else {
     flag(top - 0.3, 0.4, 0.44, TINT.accent);
     addProp(mb, new THREE.CylinderGeometry(0.085, 0.085, 0.014, 18).rotateX(Math.PI / 2), M([0, top - 0.12, z]), bone, 'bronze', { uvScale: [0.4, 0.4] });

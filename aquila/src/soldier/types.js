@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MeshBuilder, TINT, HELD } from './meshbuilder.js';
 import { addBody, addHead, onBoneBasis } from './parts.js';
 import * as kit from './kit.js';
+import { hair, beard, moustache } from './locks.js';
 import { bow, quiver, slungBow } from './archery.js';
 import { sling, bag } from './sling.js';
 
@@ -10,23 +11,23 @@ import { sling, bag } from './sling.js';
 const GRIP_R = { pos: [-0.03, 0.085, 0.0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] }; // blade along the hand's local +Z (thumb side)
 const GRIP_L = { pos: [-0.105, 0.07, 0.0], x: [0, -1, 0], y: [0, 0, 1], z: [-1, 0, 0] }; // shield lies along the forearm, facing out past the back of the hand
 
-const BROWN = [0.2, 0.14, 0.09], BLACK = [0.07, 0.06, 0.055], FAIR = [0.5, 0.38, 0.2], RED = [0.36, 0.15, 0.07];
-const LONG = { length: 0.13, hang: 1, color: BROWN, fringe: 0.03 }, LIMED = { length: 0.07, hang: 0.6, lift: 0.012, spikes: 0.022, color: [0.74, 0.58, 0.36], fringe: 0.05 };
+const BROWN = [0.335, 0.24, 0.165], DARK = [0.25, 0.185, 0.14], BLACK = [0.175, 0.148, 0.13], FAIR = [0.58, 0.45, 0.29], RED = [0.46, 0.27, 0.155], LIME = [0.66, 0.545, 0.365];
+const LONG = { cut: 'back', color: BROWN };
 
 export const TYPES = {
   legionary: { faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial' }, shield: 'scutum', sword: 'gladius' },
   // the commander: a horseman's long sword and flat oval shield. What he wears besides changes as he rises (see campaign/hero.js)
   centurion: { cloak: { color: [0.5, 0.06, 0.045], long: 0.5 }, faction: 'rome', armour: 'segmentata', helmet: { style: 'imperial', crest: 'transverse' }, shield: 'oval', shieldStyle: {}, sword: 'spatha', greaves: true },
   auxiliary: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'oval', sword: 'gladius', spear: true },
-  levy: { faction: 'rome', armour: 'tunic', hair: {}, shield: 'oval', sword: 'gladius', spear: true, plain: true },
+  levy: { faction: 'rome', armour: 'tunic', hair: { color: DARK }, shield: 'oval', sword: 'gladius', spear: true, plain: true },
   heavy: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, shield: 'oval', sword: 'gladius', spear: true, plain: true },
   tribesman: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, shield: 'oval', sword: 'long' },
   noble: { cloak: { color: [0.3, 0.36, 0.2], tile: 'plaid', long: 0.62 }, faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, moustache: FAIR, shield: 'oval', sword: 'long' },
-  tribesman_d: { cloak: { color: [0.42, 0.34, 0.22], tile: 'plaid', long: 0.66 }, faction: 'gaul', armour: 'tunic', hair: { length: 0.09, hang: 0.7, color: BLACK, fringe: 0.03 }, moustache: BLACK, shield: 'oval', sword: 'long' },
+  tribesman_d: { cloak: { color: [0.42, 0.34, 0.22], tile: 'plaid', long: 0.66 }, faction: 'gaul', armour: 'tunic', hair: { cut: 'parted', color: DARK }, moustache: BLACK, shield: 'oval', sword: 'long' },
   // variants of the above, mixed into the ranks so that no two neighbours look alike
   legionary_b: { faction: 'rome', armour: 'mail', helmet: { style: 'imperial' }, shield: 'scutum', sword: 'gladius' },
-  tribesman_b: { faction: 'gaul', armour: 'none', bare: true, hair: LIMED, moustache: FAIR, shield: 'oval', sword: 'long' },
-  tribesman_c: { faction: 'gaul', armour: 'tunic', hair: { color: RED }, beard: { color: RED, length: 0.03 }, shield: 'oval', sword: 'long' },
+  tribesman_b: { faction: 'gaul', armour: 'none', bare: true, hair: { cut: 'limed', color: LIME }, moustache: FAIR, shield: 'oval', sword: 'long' },
+  tribesman_c: { faction: 'gaul', armour: 'tunic', hair: { cut: 'shag', color: RED }, beard: { color: RED, length: 0.03 }, shield: 'oval', sword: 'long' },
   levy_b: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, shield: 'round', sword: 'gladius', spear: true, plain: true },
   heavy_b: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BLACK, length: 0.02 }, shield: 'oval', sword: 'gladius', spear: true, plain: true },
   hoplite: { faction: 'rome', armour: 'cuirass', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.82, 0.8, 0.74] }, beard: { color: BLACK, length: 0.016 }, shield: 'round', sword: 'gladius', spear: true, greaves: true, plain: true },
@@ -43,7 +44,7 @@ export const TYPES = {
   // archers
   archer: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, bow: true, sword: 'knife', plain: true },
   archer_gaul: { faction: 'gaul', armour: 'tunic', hair: LONG, moustache: BROWN, bow: true, sword: 'knife' },
-  archer_gaul_b: { faction: 'gaul', armour: 'tunic', hair: { color: RED }, beard: { color: RED, length: 0.02 }, bow: true, sword: 'knife' },
+  archer_gaul_b: { faction: 'gaul', armour: 'tunic', hair: { cut: 'knot', color: RED }, beard: { color: RED, length: 0.02 }, bow: true, sword: 'knife' },
   // slingers, out of the islands: a bag of shot, a knife, and nothing else to carry
   slinger: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.01 }, sling: true, sword: 'knife', plain: true },
   slinger_b: { faction: 'rome', armour: 'tunic', hair: { color: BROWN }, sling: true, sword: 'knife', plain: true },
@@ -56,7 +57,7 @@ export const TYPES = {
   // hired men: light javelinmen in caps and little shields, falxmen with their hooked blades, and horsemen in iron
   skirmisher: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.014 }, shield: 'small', sword: 'gladius', plain: true },
   skirmisher_b: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BROWN, length: 0.012 }, shield: 'small', sword: 'gladius', plain: true },
-  falxman: { faction: 'gaul', armour: 'tunic', hair: LONG, beard: { color: BROWN, length: 0.03 }, shield: 'oval', sword: 'falx' },
+  falxman: { faction: 'gaul', armour: 'tunic', hair: { cut: 'knot', color: DARK }, beard: { color: BROWN, length: 0.03 }, shield: 'oval', sword: 'falx' },
   falxman_b: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze', crest: 'fore-aft', crestColor: [0.3, 0.07, 0.04] }, beard: { color: RED, length: 0.03 }, shield: 'oval', sword: 'falx' },
   cataphract: { cloak: { color: [0.24, 0.2, 0.3], long: 0.6, seated: true }, faction: 'rome', armour: 'mail', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.16, 0.13, 0.12] }, beard: { color: BLACK, length: 0.018 }, shield: 'round', sword: 'long', greaves: true, plain: true, lance: { wood: [0.6, 0.46, 0.34] } },
 
@@ -114,9 +115,10 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     kit.shoes(mb);
     kit.scabbard(mb, { side: 1, length: def.sword === 'knife' ? kit.KNIFE : 0.8, sword: def.sword });
   }
-  if (def.helmet) kit.helmet(mb, def.helmet); else if (def.hair && !opts.headless) kit.hair(mb, def.hair);
-  if (def.beard && !opts.headless) kit.beard(mb, def.beard);
-  if (def.moustache && !opts.headless) kit.moustache(mb, { color: def.moustache });
+  if (def.helmet) kit.helmet(mb, def.helmet); else if (def.hair && !opts.headless) hair(mb, def.hair);
+  if (def.helmet && !opts.headless) hair(mb, { cut: rome ? 'nape' : 'under', color: def.beard?.color || def.moustache || (rome ? DARK : BROWN) });
+  if (def.beard && !opts.headless) beard(mb, def.beard);
+  if (def.moustache && !opts.headless) moustache(mb, { color: def.moustache });
 
   if (def.cloak) kit.cloak(mb, { over: def.armour === 'segmentata' ? 0.034 : def.armour === 'tunic' ? 0.018 : 0.034, ...def.cloak });
   const sm = onBoneBasis(rig, 'hand_l', s.pos, s.x, s.y, s.z);

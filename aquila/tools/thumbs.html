@@ -37,6 +37,7 @@ const [rig, maps, horse] = await Promise.all([loadRig(), loadSoldierMaps(), load
 const clips = buildActionClips(rig), bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]), C = bake.clips;
 const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 8, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, 8])) });
 scene.add(crowd.group);
+crowd.group.traverse((o) => { for (const m of [o.material].flat()) if (m?.userData?.uniforms?.uWorn) m.userData.uniforms.uWorn.value = 0.51; }); // brushed and polished for their picture
 const props = new THREE.Group(); scene.add(props);
 const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 900);
 const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };

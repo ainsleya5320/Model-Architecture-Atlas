@@ -20,8 +20,8 @@ export const EXPOSURE = 0.82;
 
 /**
  * Shared by every material that knows about haze: [direction to the sun, how fast haze thins with height], [colour of the glow about
- * the sun, how grey the sky is], [how dark the shadows of clouds are, how far they have drifted (x, z), whether the second light is
- * only the first one's shadows farther off]. The last four are for the battlefield alone: whoever else sets the rest leaves them at 0.
+ * the sun, how grey the sky is], [how dark the shadows of clouds are, how far they have drifted (x, z), nothing]. The last four are for the
+ * battlefield alone: whoever else sets the rest leaves them at 0.
  */
 export const ATMO = { value: new Float32Array(12) };
 /**
@@ -71,6 +71,12 @@ export const CLOUDS = `
 /** For a shader of our own that is part of the scene: declares the second output. It says nothing there unless it writes `auxOut`. */
 export const AUX = 'layout(location = 1) out highp vec4 outAux;\n';
 
+/**
+ * The sun's two shadow maps on the battlefield (near, far), as depth pictures that the graphics card itself compares a depth with, four dots at a time.
+ * Whoever draws with them says so by asking the renderer for plain PCF shadows, which nobody else in the game does; world.js puts them to use.
+ */
+export const SUNMAPS = [0, 1].map(() => { const t = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); t.compareFunction = THREE.LessEqualCompare; t.minFilter = t.magFilter = THREE.LinearFilter; t.clone = () => t; return { value: t }; });
+
 const C = THREE.ShaderChunk;
 // (for shaders of our own whose colours are meant as seen on the screen)
 C.display_pars_fragment = HDR ? UNFILMIC : '';
@@ -115,29 +121,47 @@ C.lights_fragment_maps += `
 {
   const was = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;', src = C.lights_fragment_begin;
   if (!src.includes(was)) console.warn('the sun has no far shadows: three.js has changed its lights');
-  const map = (n) => `getShadow( directionalShadowMap[ ${n} ], directionalLightShadows[ ${n} ].shadowMapSize, directionalLightShadows[ ${n} ].shadowIntensity, directionalLightShadows[ ${n} ].shadowBias, directionalLightShadows[ ${n} ].shadowRadius, vDirectionalShadowCoord[ ${n} ] )`;
-  C.lights_fragment_begin = src.replace(was, `
-    #if defined( USE_FOG ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
-      if (uAtmo[2].w > 0.5) {
-        if (receiveShadow) {
-          vec3 sc = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w; float edge = smoothstep(0.42, 0.49, max(abs(sc.x - 0.5), abs(sc.y - 0.5)));
-          directLight.color *= mix(edge < 1.0 ? ${map(0)} : 1.0, edge > 0.0 ? ${map(1)} : 1.0, edge);
-        }
-      } else
+  // (the same soft edge as three.js's own soft shadows, three dots wide and smooth between them, out of four looks instead of sixteen)
+  C.shadowmap_pars_fragment += `
+  #if defined( USE_SHADOWMAP ) && defined( USE_FOG ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
+    uniform highp sampler2DShadow uSunMap0;
+    #if NUM_DIR_LIGHT_SHADOWS > 1
+      uniform highp sampler2DShadow uSunMap1;
     #endif
-    ${was}`);
-  const at = C.lights_fragment_begin.indexOf('directionalLight = directionalLights[ i ];'), call = 'RE_Direct( directLight,';
-  if (at > 0) C.lights_fragment_begin = C.lights_fragment_begin.slice(0, at) + C.lights_fragment_begin.slice(at).replace(call, `
+    float sunOn(highp sampler2DShadow map, float size, vec3 c) {
+      vec2 p = c.xy * size + 0.5, k = floor(p), f = p - k, a = 2.0 - f, b = 1.0 + f, u = (k - 1.5 + 1.0 / a) / size, v = (k + 0.5 + f / b) / size;
+      return (textureLod(map, vec3(u, c.z), 0.0) * a.x * a.y + textureLod(map, vec3(v.x, u.y, c.z), 0.0) * b.x * a.y + textureLod(map, vec3(u.x, v.y, c.z), 0.0) * a.x * b.y + textureLod(map, vec3(v, c.z), 0.0) * b.x * b.y) / 9.0;
+    }
+  #endif`;
+  const map = (n) => `sunOn( uSunMap${n}, directionalLightShadows[ ${n} ].shadowMapSize.x, vec3( sc.xy, sc.z + directionalLightShadows[ ${n} ].shadowBias ) )`;
+  C.lights_fragment_begin = src.replace(was, `
+    #if defined( USE_FOG ) && defined( SHADOWMAP_TYPE_PCF )
+      #if UNROLLED_LOOP_INDEX == 0
+      if (receiveShadow) {
+        vec3 sc = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w; float out1 = max(abs(sc.x - 0.5), abs(sc.y - 0.5)), edge = smoothstep(0.42, 0.49, out1), on = 1.0;
+        if (edge < 1.0) on = ${map(0)};
+        #if NUM_DIR_LIGHT_SHADOWS > 1
+        if (edge > 0.0) { sc = vDirectionalShadowCoord[ 1 ].xyz / vDirectionalShadowCoord[ 1 ].w; on = mix(on, max(abs(sc.x - 0.5), abs(sc.y - 0.5)) < 0.499 ? ${map(1)} : 1.0, edge); }
+        #else
+        on = mix(on, 1.0, edge);
+        #endif
+        directLight.color *= on;
+      }
+      #endif
+    #else
+    ${was}
+    #endif`);
+  const at = C.lights_fragment_begin.indexOf('directionalLight = directionalLights[ i ];'), call = /RE_Direct\( directLight,[^;]*;/;
+  if (at > 0) C.lights_fragment_begin = C.lights_fragment_begin.slice(0, at) + C.lights_fragment_begin.slice(at).replace(call, (all) => `
     #if defined( USE_FOG ) && UNROLLED_LOOP_INDEX == 0
       directLight.color *= cloudShade((vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition);
       #ifdef LEAFY
         { float through = max(0.0, dot(-geometryViewDir, directLight.direction)); reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.05, 1.1, 0.6) * (LEAFY) * 0.32 * (0.25 + through * through * through); }
       #endif
     #endif
-    #if defined( USE_FOG ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 1
-      if (uAtmo[2].w < 0.5)
-    #endif
-    ${call}`);
+    #if ! ( defined( USE_FOG ) && defined( SHADOWMAP_TYPE_PCF ) && UNROLLED_LOOP_INDEX == 1 )
+    ${all}
+    #endif`);
   if (!C.lights_fragment_begin.includes('cloudShade')) console.warn('the clouds throw no shadows: three.js has changed its lights');
 }
 // Firelight: one lamp that stands wherever, on the whole, the fires about this place stand.
@@ -154,7 +178,7 @@ C.lights_fragment_begin += `
       }
     }
   #endif`;
-for (const lib of Object.values(THREE.ShaderLib)) if (lib.fragmentShader?.includes('<fog_pars_fragment>')) { lib.uniforms.uAtmo = ATMO; lib.uniforms.uLamps = LAMPS; lib.uniforms.uLampAt = LAMPAT; }
+for (const lib of Object.values(THREE.ShaderLib)) if (lib.fragmentShader?.includes('<fog_pars_fragment>')) { lib.uniforms.uAtmo = ATMO; lib.uniforms.uLamps = LAMPS; lib.uniforms.uLampAt = LAMPAT; lib.uniforms.uSunMap0 = SUNMAPS[0]; lib.uniforms.uSunMap1 = SUNMAPS[1]; }
 // how much of the light on this point is the sun's: shade from what is around it takes from the rest, contact shadows from this
 for (const k of ['physical', 'standard']) THREE.ShaderLib[k].fragmentShader = THREE.ShaderLib[k].fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
   { const vec3 W = vec3(0.21, 0.72, 0.07); auxOut.z = clamp(dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, W) / max(1e-4, dot(outgoingLight, W)), 0.0, 1.0); }`);

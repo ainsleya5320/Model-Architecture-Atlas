@@ -71,12 +71,14 @@ export const SPEAR = { sword: 1.55, side: 0.9, crack: 0.045, shiver: 0.6, close:
 // The room a man on foot takes up, from his middle: more before and behind than to the side, for he fights with one foot forward. foe: how much
 // more he keeps from an enemy, for the two shields between them. queue: how far behind a comrade he waits when there is no getting past him.
 export const BODY = { deep: 0.42, wide: 0.34, foe: 1.15, queue: 1.05, firm: 9 };
+/** Which way he faces, as a sine and a cosine: asked for many times over at every step, so worked out only when he has turned. */
+const turned = (a) => { if (a.yawWas !== a.yaw) { a.yawWas = a.yaw; a.sinYaw = Math.sin(a.yaw); a.cosYaw = Math.cos(a.yaw); } };
 /** How far a man's body reaches from his middle in the direction (ux, uz). */
-const girth = (a, ux, uz) => { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); return Math.hypot(BODY.deep * (s * ux + c * uz), BODY.wide * (c * ux - s * uz)); };
+const girth = (a, ux, uz) => { turned(a); const s = a.sinYaw, c = a.cosYaw; return Math.hypot(BODY.deep * (s * ux + c * uz), BODY.wide * (c * ux - s * uz)); };
 // A horse is a long body: a line down its back from `tail` to `nose` (metres from the saddle), and so much to either side of it, rider's knees and all.
 export const STEED = { tail: -0.75, nose: 0.85, wide: 0.38, yield: 0.15, wait: 2.7, beside: 1.15 };
 /** The way from a horse's body to the point (x, z): out = { d, x, z }, the distance from the line of its back and the direction. */
-const fromHorse = (h, x, z, out) => { const s = Math.sin(h.yaw), c = Math.cos(h.yaw), dx = x - h.x, dz = z - h.z, f = clamp(dx * s + dz * c, STEED.tail, STEED.nose), rx = dx - s * f, rz = dz - c * f, d = Math.hypot(rx, rz) || 1e-3; out.d = d; out.x = rx / d; out.z = rz / d; return out; };
+const fromHorse = (h, x, z, out) => { turned(h); const s = h.sinYaw, c = h.cosYaw, dx = x - h.x, dz = z - h.z, f = clamp(dx * s + dz * c, STEED.tail, STEED.nose), rx = dx - s * f, rz = dz - c * f, d = Math.hypot(rx, rz) || 1e-3; out.d = d; out.x = rx / d; out.z = rz / d; return out; };
 const _h = { d: 0, x: 0, z: 0 }, BACK = [STEED.nose, 0.05, STEED.tail];
 export const GROUPS = ['all', 'foot', 'bows', 'horse'];
 /** How each arm is drawn up: files across, and room per man (or horse). */
@@ -215,6 +217,19 @@ export class Battle {
       dead: false, gone: false, routing: false, isPlayer: false, lastHitBy: null, flanked: 0,
       scale: 0.94 + this.rand() * 0.12, seed: this.rand(), blockDir: 'down', blockT: 0, held: false, kills: 0, harried: 0, ammo: JAVELINS[type] ?? 0,
       mounted: !!st.mounted, r: st.mounted ? 0.8 : 0.36, arrows: st.sling ? SLING.shot : st.bow || st.shoots ? BOW.arrows : 0, hAnim: 'hIdle', hT: this.rand() * 3, hPrev: 'hIdle', hPrevT: 0, hBlend: 0, bumped: -9,
+      // What only some ever come to have. It is all written down here, unset, so that every man has the same things in the same order: the browser then runs
+      // the rules a good deal faster than when each has gathered his own.
+      in: undefined, claims: undefined, waits: undefined, roof: undefined, carry: undefined, gx: undefined, gz: undefined, via: undefined, viaT: undefined, qd: undefined,
+      q: undefined, pd: undefined, throwAt: undefined, throwFoe: undefined, aim: undefined, turned: undefined, stopped: undefined, victim: undefined,
+      deathClip: undefined, bear: undefined, bearer: undefined, raise: undefined, foots: undefined, ladder: undefined, span: undefined, climb: undefined,
+      climbT: undefined, wallYaw: undefined, heave: undefined, heaveT: undefined, heaveX: undefined, tips: undefined, descend: undefined, sword: undefined,
+      tilted: undefined, jousted: undefined, pass: undefined, sx: undefined, sz: undefined, hop: undefined, drop: undefined, fallT: undefined, aloft: undefined,
+      rise: undefined, toGun: undefined, work: undefined, crew: undefined, station: undefined, yielded: undefined, barged: undefined, pressed: undefined, mark: undefined,
+      charge: undefined, couched: undefined, lance: undefined, bow: undefined, post: undefined, beast: undefined, champion: undefined, mate: undefined, name: undefined,
+      horse: undefined, rein: undefined, getDown: undefined, saddling: undefined, hitch: undefined, bashWait: undefined, landed: undefined, worth: undefined,
+      mountWait: undefined, spur: undefined, forward: undefined, hurtAt: undefined, hFlinch: undefined, snagT: undefined, snagX: undefined, snagZ: undefined,
+      surge: undefined, mad: undefined, _s: undefined,
+      yawWas: NaN, sinYaw: 0.5, cosYaw: 0.5, // (see turned())
     };
     this.agents.push(a); if (st.beast) (this.herd ||= new Beasts(this)).add(a);
     return a;
@@ -768,14 +783,17 @@ export class Battle {
       a.think = 0.3 + this.rand() * 0.2;
       const range = L ? 3.2 : a.bearer && !this.rampart ? 2.2 : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
       let best = null, bd = Infinity;
-      this.near(a.x, a.z, Math.min(range, 14), (b, d2) => {
-        if (b.team === a.team || b.yielded || Math.abs(b.y - a.y) > 1.9) return; // a man up on the wall is out of reach of one at its foot
-        if (b.routing && u.enemyDist < 90 && (b.x - u.cx) ** 2 + (b.z - u.cz) ** 2 > 400) return; // runaways are not chased off the field while there are others still to beat
-        if (L && b.unit?.lull && d2 > (L.P.t < 1.2 ? 2.2 : 1)) return; // they have let go of each other
-        if (u.prey && b.unit !== u.prey && d2 > 5) return; // set on somebody else: only a man in his way will do
+      const r = Math.min(range, 14), r2 = r * r, ax = a.x, az = a.z, men = this.agents, next = this.next, head = this.cellHead;
+      const x0 = clamp(Math.floor((ax - r + HALF) / CELL), 0, GRID - 1), x1 = clamp(Math.floor((ax + r + HALF) / CELL), 0, GRID - 1), z0 = clamp(Math.floor((az - r + HALF) / CELL), 0, GRID - 1), z1 = clamp(Math.floor((az + r + HALF) / CELL), 0, GRID - 1);
+      for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) for (let i = head[cz * GRID + cx]; i >= 0; i = next[i]) { // (as in near(), but this one is asked too often to be called back for every man)
+        const b = men[i]; if (b.team === a.team) continue; const bx = b.x - ax, bz = b.z - az, d2 = bx * bx + bz * bz; if (d2 > r2) continue;
+        if (b.team === a.team || b.yielded || Math.abs(b.y - a.y) > 1.9) continue; // a man up on the wall is out of reach of one at its foot
+        if (b.routing && u.enemyDist < 90 && (b.x - u.cx) ** 2 + (b.z - u.cz) ** 2 > 400) continue; // runaways are not chased off the field while there are others still to beat
+        if (L && b.unit?.lull && d2 > (L.P.t < 1.2 ? 2.2 : 1)) continue; // they have let go of each other
+        if (u.prey && b.unit !== u.prey && d2 > 5) continue; // set on somebody else: only a man in his way will do
         const score = d2 + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0) + (this.rampart ? 0 : Math.max(0, b.claims - (b === a.target ? 2 : 1)) * 1.6); // (rather a man nobody is seeing to; but at a wall he takes whom he can reach)
         if (score < bd) { bd = score; best = b; }
-      });
+      }
       if (!best && range > 14 && u.awake) {
         // nobody close: head for the nearest enemy unit and pick someone when we get there
         const e = this.nearestEnemyUnit(u);

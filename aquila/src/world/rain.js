@@ -1,8 +1,8 @@
 // Rain: a box of falling streaks that travels with the eye. Each drop keeps its place in the world and wraps round the box.
 import * as THREE from 'three';
 // (with the full pipeline these are drawn over the finished picture, and look up for themselves what stands in front of them)
-export const FRONT = { tDepth: { value: null }, uFar: { value: 0 } };
-const HIDDEN = 'uniform highp sampler2D tDepth; uniform float uFar; float seen() { return uFar > 0.5 && texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r < gl_FragCoord.z ? 0.0 : 1.0; }\n';
+export const FRONT = { tDepth: { value: null }, uFar: { value: 0 }, uPart: { value: 1 } }; // uPart: how much smaller than the screen the scene was drawn (see render/post.js)
+const HIDDEN = 'uniform highp sampler2D tDepth; uniform float uFar, uPart; float seen() { return uFar > 0.5 && texelFetch(tDepth, ivec2(gl_FragCoord.xy * uPart), 0).r < gl_FragCoord.z ? 0.0 : 1.0; }\n';
 const BOX = [26, 14, 26];
 export function makeRain(time, n = 5200) {
   const at = new Float32Array(n * 6), end = new Float32Array(n * 2);

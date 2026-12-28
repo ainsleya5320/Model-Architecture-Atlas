@@ -19,7 +19,7 @@ export async function loadFigures(tick) {
   const [rig, maps, horse, elephant] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), loadElephant(), Crowd.ready()]);
   await tick(); const clips = buildActionClips(rig); await tick();
   const bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }, { rig: elephant, clips: elephantClips() }]), C = bake.clips; await tick();
-  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 80, geometry: horse.geometry, hide: true }, elephant: { capacity: 24, geometry: elephant.geometry, hide: 'elephant', big: 5 } }); crowd.near = [3, 74];
+  const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 80, geometry: horse.geometry, hide: true }, elephant: { capacity: 24, geometry: elephant.geometry, hide: 'elephant', big: 5 } }); crowd.near = [3, 74]; crowd.thin = null;
   const herd = new HerdArt({ crowd, bake, beast: elephant, pins: NO_PINS, ground: () => 0 }); let crews = false;
   const have = new Set(), group = new THREE.Group(); group.add(crowd.group);
   const row = (name, t) => clipRow(C[name], t), o = {};

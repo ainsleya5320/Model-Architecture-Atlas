@@ -3,7 +3,7 @@
 import { SHADE, SHADED } from './shade.js';
 import { WEATHER } from './weather.js';
 import { BOUNCE, SNOW, WET } from './bounce.js';
-import { ATMO, AUX, CLOUDS, HDR, SUNGLOW, unfilmic } from '../render/chunks.js';
+import { ATMO, SUNMAPS, AUX, CLOUDS, HDR, SUNGLOW, unfilmic } from '../render/chunks.js';
 import { makeBlades } from './blades.js';
 import { SWARD, TURF } from './sward.js';
 import { COUNTRY, MOUNTAINS, lie, worked } from './country.js';
@@ -209,7 +209,7 @@ function makeTerrain(tex) {
         }
         diffuseColor.rgb *= ground * (1.0 - shaded(afar));`)
       .replace('#include <roughnessmap_fragment>', `
-        float roughnessFactor = mix(mix(texture2D(tRough, tuv).r, texture2D(tRough, tuv * 0.8).b, wDry), texture2D(tRough, tuv * 0.7).g, wDirt);
+        float roughnessFactor = dot(texture2D(tRough, tuv * 0.8).rgb, vec3((1.0 - wDry) * (1.0 - wDirt), wDirt, wDry * (1.0 - wDirt)));
         roughnessFactor = mix(clamp(roughnessFactor * 1.1, 0.76, 1.0), 0.62, max(lying * 0.7, wet * 0.6 * uWet));
         roughnessFactor = mix(roughnessFactor * (1.0 - 0.1 * uWet), 1.0, smoothstep(50.0, 160.0, length(vViewPosition))); // far off, bare earth would gleam like a lake
         roughnessFactor = mix(roughnessFactor, 0.06, pool);`)
@@ -223,7 +223,7 @@ function makeTerrain(tex) {
       .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', '(mix(mix(texture2D(normalMap, tuv).xyz, texture2D(tDryN, tuv * 0.8).xyz, wDry), texture2D(tDirtN, tuv * 0.7).xyz, wDirt) * 2.0 - 1.0) * vec3(vec2(1.0 - lying * 0.65), 1.0)');
   };
   const mesh = new THREE.Mesh(g, mat);
-  mesh.receiveShadow = true;
+  mesh.receiveShadow = true; mesh.renderOrder = 7;
   /** Re-shapes the ground for the field in use. */
   mesh.rebuild = () => {
     for (let i = 0; i < P.count; i++) { const z = ROWS[Math.floor(i / (SEG + 1))]; P.setZ(i, z); U.setY(i, z / TILE); P.setY(i, GROUND[i] = groundShape(P.getX(i), z)); }
@@ -268,7 +268,7 @@ function makeSky(tex) {
     side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
-  mesh.frustumCulled = false; mesh.renderOrder = -10;
+  mesh.frustumCulled = false; mesh.renderOrder = 8; // (after all that may stand before it, as the ground is after the men and the grass: what is hidden need not be worked out)
   return mesh;
 }
 
@@ -380,28 +380,40 @@ function makeGrass(count, radius) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);')
       .replace('#include <fog_fragment>', 'auxOut.z = -auxOut.z;\n#include <fog_fragment>'); // (less than nothing: takes no part in the short shadows, see render/post.js)
   };
-  const mesh = new THREE.InstancedMesh(geo, mat, count);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-  mesh.rebuild = () => {
-  const rnd = mulberry(99 + F.ox);
-  let n = 0;
-  for (let tries = 0; tries < count * 3 && n < count; tries++) {
-    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * radius;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const cov = coverAt(x, z), t = F.town; if (t && Math.abs(x) < t.half && (z - t.front) * t.side > 0 && (z - t.front) * t.side < t.depth && rnd() < 0.8) continue; // (trodden out where people live)
-    if (cov.wet > 0 || rnd() < cov.dirt * 0.95 + 0.05) continue;
-    let k = 0.7 + rnd() * 0.7; if (F.stream && fromStream(x, z) < F.stream.half + 7) k *= 1.35; // (it grows rank by the water)
-    p.set(x, heightAt(x, z) - 0.035 * k, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k, k * (0.6 + rnd() * 0.9), k);
-    mesh.setMatrixAt(n, m.compose(p, q, s));
-    const v = 0.75 + rnd() * 0.4;
-    col.setRGB(v * (0.83 + cov.dry * 0.37) * F.tint[0], v * (0.94 + cov.dry * 0.16) * F.tint[1], v * (0.73 + cov.dry * 0.17) * F.tint[2]);
-    mesh.setColorAt(n, col);
-    n++;
-  }
-  mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+  // It is laid out in squares, so that those behind the camera, or too far off or too near to be seen, need not be drawn.
+  const group = new THREE.Group(), WIDTH = 18, side = Math.ceil((radius * 2) / WIDTH), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); let share = 1;
+  group.material = mat;
+  group.rebuild = () => {
+    for (const t of group.children) { t.geometry.dispose(); t.dispose(); } group.clear();
+    const rnd = mulberry(99 + F.ox), squares = Array.from({ length: side * side }, () => ({ at: [], col: [], low: 1e9, high: -1e9 }));
+    let n = 0;
+    for (let tries = 0; tries < count * 3 && n < count; tries++) {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * radius;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const cov = coverAt(x, z), t = F.town; if (t && Math.abs(x) < t.half && (z - t.front) * t.side > 0 && (z - t.front) * t.side < t.depth && rnd() < 0.8) continue; // (trodden out where people live)
+      if (cov.wet > 0 || rnd() < cov.dirt * 0.95 + 0.05) continue;
+      let k = 0.7 + rnd() * 0.7; if (F.stream && fromStream(x, z) < F.stream.half + 7) k *= 1.35; // (it grows rank by the water)
+      p.set(x, heightAt(x, z) - 0.035 * k, z); q.setFromAxisAngle(up, rnd() * 6.28); s.set(k, k * (0.6 + rnd() * 0.9), k);
+      const S = squares[Math.min(side - 1, Math.floor((x + radius) / WIDTH)) + side * Math.min(side - 1, Math.floor((z + radius) / WIDTH))];
+      S.at.push(...m.compose(p, q, s).elements); S.low = Math.min(S.low, p.y); S.high = Math.max(S.high, p.y);
+      const v = 0.75 + rnd() * 0.4;
+      S.col.push(v * (0.83 + cov.dry * 0.37) * F.tint[0], v * (0.94 + cov.dry * 0.16) * F.tint[1], v * (0.73 + cov.dry * 0.17) * F.tint[2]);
+      n++;
+    }
+    squares.forEach((S, i) => {
+      const many = S.col.length / 3; if (!many) return;
+      const g = new THREE.BufferGeometry(); g.setIndex(geo.index); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+      const t = new THREE.InstancedMesh(g, mat, 0), x = (i % side + 0.5) * WIDTH - radius, z = (Math.floor(i / side) + 0.5) * WIDTH - radius; t.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(S.at), 16); t.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(S.col), 3);
+      t.count = Math.round(many * share); t.receiveShadow = true; t.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (S.low + S.high) / 2, z), WIDTH * 0.72 + 0.6 + (S.high - S.low) / 2); t.userData = { x, z, many }; group.add(t);
+    });
   };
-  mesh.receiveShadow = true; mesh.castShadow = false; mesh.frustumCulled = false;
-  return mesh;
+  /** Shows only the squares that have anything to show from here (see the distances in the shader). */
+  group.follow = (camera, ground) => {
+    const { x, y, z } = camera.position, near = BLADES.value > 0 && y - ground < 6.5 ? 13 : 0;
+    for (const t of group.children) { const u = t.userData, dx = Math.abs(u.x - x), dz = Math.abs(u.z - z), h = WIDTH / 2; t.visible = Math.hypot(Math.max(0, dx - h), Math.max(0, dz - h)) < 94 && Math.hypot(dx + h, dz + h) > near; t.renderOrder = 5 + Math.hypot(dx, dz) * 1e-3; }
+  };
+  group.thin = (k) => { share = k; for (const t of group.children) t.count = Math.round(t.userData.many * k); };
+  return group;
 }
 
 /** Has a building material whiten where it faces the sky, by as much snow as there is about, and shine in the rain; what is pale in its picture is smoother than what is dark. */
@@ -510,6 +522,9 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     far.castShadow = true; far.shadow.mapSize.set(2048, 2048); Object.assign(far.shadow.camera, { left: -FAR, right: FAR, top: FAR, bottom: -FAR, near: 1, far: 460 });
     far.shadow.bias = -0.00022; far.shadow.normalBias = 0.12; far.shadow.radius = 0.7; far.shadow.autoUpdate = false; scene.add(far, far.target);
   }
+  // (each map keeps its depth as a picture of its own: see SUNMAPS)
+  [sun, far].forEach((l, i) => { if (!l) return; const { x, y } = l.shadow.mapSize; l.shadow.map = new THREE.WebGLRenderTarget(x, y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: SUNMAPS[i].value }); l.shadow.camera.updateProjectionMatrix(); });
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   let beat = 0;
 
   const texel = (R * 2) / shadowSize;
@@ -528,7 +543,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
     sun.intensity = w.sun; sun.color.set(w.sunCol);
     scene.environmentIntensity = w.sky; BOUNCE.value = w.bounce * (1 + 0.35 * SNOW.value);
     scene.fog.color.set(w.haze); if (HDR) unfilmic(scene.fog.color); scene.fog.density = F.fog * w.fog; WET.value = w.rain;
-    const glow = HDR ? w.glow || 0.05 : 0, A = ATMO.value; tint.set(w.sunCol); A.set([sunDir.x, sunDir.y, sunDir.z, w.low_lying || 0.012, tint.r * glow, tint.g * glow, tint.b * glow, w.grey, w.clouds || 0, 0, 0, far ? 1 : 0]);
+    const glow = HDR ? w.glow || 0.05 : 0, A = ATMO.value; tint.set(w.sunCol); A.set([sunDir.x, sunDir.y, sunDir.z, w.low_lying || 0.012, tint.r * glow, tint.g * glow, tint.b * glow, w.grey, w.clouds || 0, 0, 0, 0]);
     u.haze.value.set(w.haze); u.gain.value.set(...w.tint); u.grey.value = w.grey; u.veil.value = w.veil; u.night.value = w.night ? 1 : 0;
     rain.visible = w.rain > 0; flakes.visible = !!w.snow;
     // wet earth and grass are darker
@@ -538,7 +553,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   /** Keeps the shadowed area centred ahead of the camera, snapped to shadow texels so edges do not shimmer. */
   function update(camera, focus, still = false) {
     WIND.value = (performance.now() / 1000) % 3600;
-    if (town) town.tick(); blades?.follow(camera);
+    if (town) town.tick(); blades?.follow(camera); grassMesh.follow(camera, heightAt(camera.position.x, camera.position.z));
     sky.position.copy(camera.position); if (rain.visible) rain.follow(camera); if (flakes.visible) flakes.follow(camera);
     tmp.copy(focus);
     const a = Math.round(tmp.dot(right) / texel) * texel, b = Math.round(tmp.dot(upv) / texel) * texel, c = tmp.dot(sunDir);
@@ -555,11 +570,12 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
   }
   /** For a machine that cannot keep up: thinner grass about the camera, then none but the old cards, and the far shadows drawn less often. */
   let eased = 0;
-  const ease = () => { eased++; if (blades) { for (const m of blades.children) m.geometry.instanceCount = Math.round((m.userData.all ??= m.geometry.instanceCount) * [1, 0.6, 0.35, 0][Math.min(3, eased)]); if (eased > 2) BLADES.value = 0; } };
+  /** For a slow machine: 0 leaves nothing out, 3 the most. */
+  const ease = (n) => { eased = n; if (blades) { blades.thin([1, 0.8, 0.55, 0][n]); BLADES.value = n > 2 ? 0 : 1; } };
   /** Leaves nothing behind that would darken another scene. */
   const calm = () => ATMO.value.fill(0, 8);
   setField();
   /** The water on the field, as the rules want to know it. */
   const waterHere = () => (F.stream ? { depth: (x, z) => waterOver(x, z, heightAt(x, z)), level: F.stream.level, at: F.stream } : null);
-  return { scene, dressing, copses: () => (trees.copses || []).filter(([x, z]) => Math.hypot(x, z) < 190), front, calm, ease, waterHere, sun, sunDir, terrain, sky, grass: grassMesh, blades, update, heightAt, coverAt, haze: HAZE, setField, field: F };
+  return { scene, dressing, copses: () => (trees.copses || []).filter(([x, z]) => Math.hypot(x, z) < 190), front, calm, ease, waterHere, sun, far, sunDir, terrain, sky, grass: grassMesh, blades, update, heightAt, coverAt, haze: HAZE, setField, field: F };
 }

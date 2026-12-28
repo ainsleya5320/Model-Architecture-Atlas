@@ -35,10 +35,20 @@ const OTHERS = (stow) => `(${stow} > 15.0 ? step(0.5, held) * step(held, 2.5) : 
 // (and 64: his bow)
 export const STOWED = (stow) => `(held > 9.5 ? (${stow} == 20.0 ? 0.0 : 1.0) : held > 8.5 ? step(${stow}, 63.5) : held > 7.5 ? step(63.5, ${stow}) : held > 6.5 ? step(31.5, mod(${stow}, 64.0)) : ${OTHERS(`mod(${stow}, 32.0)`)})`;
 
-// smooth random blotches in space, 0..1
+// Smooth random blotches in space, 0 to 1. They are asked for a dozen times over for every dot of a man, so they lie ready in a small block of
+// random numbers (one look at it does); soilFine works them out afresh, for what is seen so close that the block's own steps would show.
+const BLOCK = 32, soilBlock = { value: null };
+function makeSoil() {
+  if (soilBlock.value) return soilBlock;
+  const d = new Uint16Array(BLOCK ** 3); let s = 20011; for (let i = 0; i < d.length; i++) { s = (s * 48271) % 2147483647; d[i] = THREE.DataUtils.toHalfFloat(s / 2147483647); }
+  const t = new THREE.Data3DTexture(d, BLOCK, BLOCK, BLOCK); t.format = THREE.RedFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 2; t.needsUpdate = true;
+  soilBlock.value = t; return soilBlock;
+}
 const SOIL = `
+  uniform mediump sampler3D tSoil;
+  float soil(vec3 p) { vec3 i = floor(p), f = p - i; return textureLod(tSoil, (i + f * f * (3.0 - 2.0 * f) + 0.5) / ${BLOCK.toFixed(1)}, 0.0).r; }
   float soilAt(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-  float soil(vec3 p) {
+  float soilFine(vec3 p) {
     vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(soilAt(i), soilAt(i + vec3(1, 0, 0)), f.x), mix(soilAt(i + vec3(0, 1, 0)), soilAt(i + vec3(1, 1, 0)), f.x), f.y),
       mix(mix(soilAt(i + vec3(0, 0, 1)), soilAt(i + vec3(1, 0, 1)), f.x), mix(soilAt(i + vec3(0, 1, 1)), soilAt(i + vec3(1, 1, 1)), f.x), f.y), f.z);
@@ -108,11 +118,11 @@ const COAT = `
 const ELEPHANT = `
   float crease = 0.0;
   if (vHide > 0.87) {
-    vec3 h = vRest; float broad = soil(h * 1.7 + 2.0), mid = soil(h * 6.3 + 5.0), grain = soil(h * 41.0), nose = smoothstep(1.98, 2.14, h.z) * smoothstep(2.42, 2.2, h.y);
+    vec3 h = vRest; float broad = soilFine(h * 1.7 + 2.0), mid = soilFine(h * 6.3 + 5.0), grain = soilFine(h * 41.0), nose = smoothstep(1.98, 2.14, h.z) * smoothstep(2.42, 2.2, h.y);
     // (each net of cracks lies across the last, so that none of them runs with the axes)
-    vec3 warp = h + 0.09 * vec3(soil(h * 4.0), soil(h * 4.0 + 7.0), soil(h * 4.0 + 13.0)), p1 = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6) * warp, p2 = mat3(0.7, -0.5, 0.51, 0.71, 0.55, -0.44, -0.06, 0.67, 0.74) * warp;
-    float a = abs(2.0 * (0.65 * soil(p1 * 23.0) + 0.35 * soil(p2 * 47.0)) - 1.0), b = abs(2.0 * (0.65 * soil(p2 * 37.0 + 9.0) + 0.35 * soil(p1 * 71.0)) - 1.0), c = abs(2.0 * soil(p1 * 83.0 + 4.0) - 1.0);
-    float net = max(0.8 * smoothstep(0.17, 0.0, a), max(0.7 * smoothstep(0.17, 0.0, b), 0.4 * smoothstep(0.3, 0.0, c))), rings = pow(abs(sin(h.y * 46.0 + 1.6 * soil(h * 7.0))), 7.0);
+    vec3 warp = h + 0.09 * vec3(soilFine(h * 4.0), soilFine(h * 4.0 + 7.0), soilFine(h * 4.0 + 13.0)), p1 = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6) * warp, p2 = mat3(0.7, -0.5, 0.51, 0.71, 0.55, -0.44, -0.06, 0.67, 0.74) * warp;
+    float a = abs(2.0 * (0.65 * soilFine(p1 * 23.0) + 0.35 * soilFine(p2 * 47.0)) - 1.0), b = abs(2.0 * (0.65 * soilFine(p2 * 37.0 + 9.0) + 0.35 * soilFine(p1 * 71.0)) - 1.0), c = abs(2.0 * soilFine(p1 * 83.0 + 4.0) - 1.0);
+    float net = max(0.8 * smoothstep(0.17, 0.0, a), max(0.7 * smoothstep(0.17, 0.0, b), 0.4 * smoothstep(0.3, 0.0, c))), rings = pow(abs(sin(h.y * 46.0 + 1.6 * soilFine(h * 7.0))), 7.0);
     crease = mix(net, max(rings, 0.4 * net), nose) * (1.0 - smoothstep(0.0025, 0.011, length(fwidth(vRest))));
     vec3 coat = vHideC * vec3(1.04, 1.0, 0.95) * (0.78 + 0.42 * broad) * (0.86 + 0.28 * mid) * (0.93 + 0.14 * grain);
     coat = mix(coat, vec3(0.2, 0.155, 0.112), (0.18 + 0.4 * smoothstep(1.7, 2.8, h.y)) * smoothstep(0.35, 0.75, mid * 0.6 + broad * 0.4));
@@ -120,7 +130,7 @@ const ELEPHANT = `
     float hind = step(h.z, 0.0); vec2 f = vec2(abs(h.x) - mix(0.4, 0.38, hind), h.z - mix(0.83, -0.9, hind)); float way = atan(f.x, f.y), nail = smoothstep(0.36, 0.3, abs(fract(way * 1.55 + 0.5) - 0.5)) * step(abs(way), 1.35) * smoothstep(0.155, 0.135, h.y) * smoothstep(0.015, 0.035, h.y);
     coat = mix(coat, vec3(0.17, 0.138, 0.1) * (0.8 + 0.3 * mid), nail * 0.8);
     diffuseColor.rgb = coat;
-  } else if (vHide > 0.62) diffuseColor.rgb = vec3(0.27, 0.205, 0.115) * (0.72 + 0.4 * soil(vRest * vec3(30.0, 30.0, 9.0)));
+  } else if (vHide > 0.62) diffuseColor.rgb = vec3(0.27, 0.205, 0.115) * (0.72 + 0.4 * soilFine(vRest * vec3(30.0, 30.0, 9.0)));
   else if (vHide > 0.37) diffuseColor.rgb = vec3(0.016, 0.011, 0.008);`;
 const RUCKED = `
       if (crease > 0.0 || vHide > 0.87) {
@@ -181,8 +191,9 @@ const COMBED = `if (lock) { vec3 hv = normalize(directLight.direction + geometry
  * The head takes its colour from the sheet of faces instead of the atlas: which face is a uniform
  * (single figure) or rides in the fourth component of the instance's skin tint (crowd). Head
  * vertices are the ones whose UVs lie in the atlas's top-left quarter (see headUV in atlas.js).
+ * far: 1 for men too far off to stand in the camera's way, 2 for those so far that a dot is wider than a ring of mail or a lock of hair.
  */
-export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, hide = false, worn = instanced ? 1 : 0.35 } = {}) {
+export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, hide = false, worn = instanced ? 1 : 0.35, far = 0 } = {}) {
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, map: maps.col, normalMap: maps.nor, roughnessMap: maps.orm, metalnessMap: maps.orm, metalness: 1, roughness: 1, envMapIntensity: 1 });
   mat.normalScale.set(1, 1);
   const u = {
@@ -201,13 +212,13 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
   // where a single figure's body was a frame ago (see figure.js); a crowd's men each carry their own (see crowd.js)
   if (!instanced) Object.assign(u, { wasBones: { value: null } });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u); sh.uniforms.uNowVP = MOTION.now; sh.uniforms.uWasVP = MOTION.was; sh.uniforms.uMoving = MOTION.on; sh.uniforms.uWet = WET; sh.uniforms.uFrost = FROST; sh.uniforms.uClear = CLEAR.at; sh.uniforms.uTick = CLEAR.tick; sh.uniforms.uBreeze = BREEZE;
+    Object.assign(sh.uniforms, u); sh.uniforms.tSoil = makeSoil(); sh.uniforms.uNowVP = MOTION.now; sh.uniforms.uWasVP = MOTION.was; sh.uniforms.uMoving = MOTION.on; sh.uniforms.uWet = WET; sh.uniforms.uFrost = FROST; sh.uniforms.uClear = CLEAR.at; sh.uniforms.uTick = CLEAR.tick; sh.uniforms.uBreeze = BREEZE;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 tintMask;
         ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held; uniform float pace, uSeat; uniform vec3 uBreeze;' + LOOSE_CLOTH + JAW}
         varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying float vOwn;
-        uniform mat4 uNowVP, uWasVP; varying vec3 vNowAt, vWasAt; vec4 wasAt;${instanced ? ' uniform vec4 uClear; varying float vFade;' : ''}
+        uniform mat4 uNowVP, uWasVP; varying vec3 vNowAt, vWasAt; vec4 wasAt;${instanced && !far ? ' uniform vec4 uClear; varying float vFade;' : ''}
         ${instanced ? '' : 'uniform highp sampler2D wasBones; mat4 wasBone(float i) { int w = textureSize(wasBones, 0).x, j = int(i) * 4, x = j % w, y = j / w; return mat4(texelFetch(wasBones, ivec2(x, y), 0), texelFetch(wasBones, ivec2(x + 1, y), 0), texelFetch(wasBones, ivec2(x + 2, y), 0), texelFetch(wasBones, ivec2(x + 3, y), 0)); }'}
         ${hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : ''}
         ${instanced ? '' : 'uniform vec2 wear;'}`)
@@ -215,7 +226,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
         vTint = mix(vec3(1.0), ${instanced ? 'iTintCloth' : 'tintCloth'}, tintMask.x) * mix(vec3(1.0), ${instanced ? 'iTintAccent' : 'tintAccent'}, max(0.0, tintMask.y)) * mix(vec3(1.0), ${instanced ? 'iTintSkin.rgb' : 'tintSkin'}, tintMask.z);
         ${hide ? 'vHide = tintMask.z; vMark = iTintSkin.w; vHideC = iTintSkin.rgb; vManeC = iTintAccent;' : ''}
         vOwn = ${instanced ? 'fract(dot(iTintCloth, vec3(91.7, 37.1, 53.3)) + dot(iTintSkin.rgb, vec3(17.3, 71.9, 29.7)) + floor(mod(iAnim.w, 4.0) * 400.0 + 0.5) * 0.618)' : '0.31'};
-        ${instanced ? 'vFade = 0.0; if (uClear.w > 0.0) { vec3 line = uClear.xyz - cameraPosition, man = iPosYaw.xyz + vec3(0.0, 1.2, 0.0) - cameraPosition; float t = dot(man, line) / dot(line, line); float by = 0.7 * (1.0 - smoothstep(0.1, 0.4, t)); vFade = uClear.w * (1.0 - smoothstep(0.5 + by, 1.0 + by, length(man - line * t))) * (1.0 - smoothstep(0.7, 0.9, t)) * step(-0.35, t); }' : ''}
+        ${instanced && !far ? 'vFade = 0.0; if (uClear.w > 0.0) { vec3 line = uClear.xyz - cameraPosition, man = iPosYaw.xyz + vec3(0.0, 1.2, 0.0) - cameraPosition; float t = dot(man, line) / dot(line, line); float by = 0.7 * (1.0 - smoothstep(0.1, 0.4, t)); vFade = uClear.w * (1.0 - smoothstep(0.5 + by, 1.0 + by, length(man - line * t))) * (1.0 - smoothstep(0.7, 0.9, t)) * step(-0.35, t); }' : ''}
         vRest = position; vWear = vec3(${instanced ? 'mod(iWear.xy, 2.0)' : 'wear'}, step(9.5, held) * step(held, 10.9));
         float faceLid = mod(${instanced ? 'iTintSkin.w' : 'faceIndex'}, 16.0), faceN = floor(faceLid + 0.001), faceRow = floor(faceN / 4.0 + 0.01);
         vFace = uv.x > -0.5 && uv.x < 0.4999 && uv.y > 0.5001 ? vec3((faceN - faceRow * 4.0 + uv.x * 2.0) * 0.25, (1.0 - faceRow) * 0.5 + uv.y - 0.5, 1.0 + max(0.0, faceLid - faceN) / 0.9) : vec3(0.5, 0.5, 0.0);
@@ -232,20 +243,20 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     // how far this point has moved on the screen since the last frame
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNowAt = (uNowVP * modelMatrix * vec4(transformed, 1.0)).xyw; vWasAt = (uWasVP * wasAt).xyw;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn, uFrost; uniform sampler2D faceMap, skinMap;' + (instanced ? 'varying float vFade; uniform float uTick;' : '') + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn, uFrost; uniform sampler2D faceMap, skinMap;' + (instanced && !far ? 'varying float vFade; uniform float uTick;' : '') + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, shut);')
-      .replace('#include <map_fragment>', `${instanced ? 'if (vFade > 0.02 && fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTick * 5.588238, vec2(0.06711056, 0.00583715)))) < vFade * 0.76) discard;' : ''}
+      .replace('#include <map_fragment>', `${instanced && !far ? 'if (vFade > 0.02 && fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTick * 5.588238, vec2(0.06711056, 0.00583715)))) < vFade * 0.76) discard;' : ''}
 vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
-float shut = vFace.z > 1.02 && vFace.z < 2.1 ? lids(atlasColor.rgb, vFace.z - 1.0) : 0.0;
+float shut = ${far ? '0.0' : 'vFace.z > 1.02 && vFace.z < 2.1 ? lids(atlasColor.rgb, vFace.z - 1.0) : 0.0'};
 if (vSkin.z > 0.5) atlasColor = texture2D(skinMap, vSkin.xy);
 diffuseColor *= atlasColor;
-${hide ? '' : HAIR}
+${hide ? '' : far > 1 ? HAIR.replace(/if \(vSkin\.y > [^\n]*discard;/, '') : HAIR}
 diffuseColor.rgb *= vTint;
 ${hide === 'elephant' ? ELEPHANT : hide ? COAT : ''}
         float dull = 0.0;
 ${hide ? '' : LIVED_IN}
         // the battle on him: mud from the ground up, dust all over, and blood in splashes (vRest is where the point lies on the man at rest)
-        float sn = soil(vRest * 7.0), sf = soil(vRest * 27.0 + 5.0), run = soil(vRest * vec3(19.0, 4.2, 19.0) + 9.0), skinOff = vFace.z > 0.5 ? 0.45 : 1.0;
+        float sn = soil(vRest * 7.0), sf = ${far > 1 ? '0.5' : 'soil(vRest * 27.0 + 5.0)'}, run = soil(vRest * vec3(19.0, 4.2, 19.0) + 9.0), skinOff = vFace.z > 0.5 ? 0.45 : 1.0;
         float mud = clamp(vWear.x * (smoothstep(0.95, 0.0, vRest.y + (sn - 0.5) * 0.7) * 1.1 + ${hide ? 'smoothstep(0.3, 0.95, soil(vRest * 2.6 + 3.0)) * (0.2 + 0.16 * sf)' : 'smoothstep(0.45, 0.8, sn * 0.6 + sf * 0.4) * 0.45'}), 0.0, 0.85) * skinOff; // (on a horse it lies as a film: spots of it look like paint)
         float gore = vWear.y < 0.01 ? 0.0 : smoothstep(0.0, 0.17, sn * 0.5 + run * 0.4 + sf * 0.1 - mix(0.78, 0.52, vWear.y)) * smoothstep(0.2, 0.75, vRest.y) * (vFace.z > 0.5 ? 0.5 : 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.115, 0.075) * (0.7 + 0.6 * sf), mud);
@@ -262,7 +273,7 @@ ${hide ? '' : LIVED_IN}
     // And steel is greyer than the sky it reflects.
     if (!hide) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec2 tile = floor(vMapUv * 4.0); bool own = vSkin.z < 0.5 && vFace.z < 0.5, mail = own && tile.x == 1.0 && tile.y == 1.0, steel = own && ((tile.x == 3.0 && tile.y == 2.0) || (tile.x == 2.0 && tile.y == 2.0));
-        if (mail) {
+        if (mail) { ${far > 1 ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), 0.7) * vec3(1.12, 1.0, 0.86) * (0.62 + 0.75 * soil(vRest * 19.0 + vOwn * 50.0)); }' : `
           float step2 = max(0.0, log2(length(vViewPosition) * 0.0032 / 0.006)), part = fract(step2), glint = 0.0, row = 0.0, ring = 0.0; vec2 tip = vec2(0.0); step2 = floor(step2);
           for (int i = 0; i < 2; i++) {
             float k = i == 0 ? 1.0 - part : part; vec2 q = vMapUv * vec2(128.0, 256.0) / exp2(step2 + float(i)); float r = floor(q.y), odd = mod(r, 2.0); q.x += odd * 0.5;
@@ -272,10 +283,10 @@ ${hide ? '' : LIVED_IN}
           vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), sideV = normalize(cross(upV, normal) + 1e-4);
           normal = normalize(normal + sideV * tip.x * 0.55 + upV * (tip.y * 0.5 + row * 0.35));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), 0.7) * vec3(1.12, 1.0, 0.86) * (0.5 + 1.15 * ring + 1.5 * glint + 0.2 * row);
-        } else if (steel) diffuseColor.rgb *= vec3(1.12, 1.0, 0.84);
+        }`} else if (steel) diffuseColor.rgb *= vec3(1.12, 1.0, 0.84);
       }`);
     // bare skin rises over his muscles and sinks between them: his picture is darker in the hollows (see tools/build-skin.mjs), and serves for a map of heights too
-    if (!hide) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    if (!hide && !far) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec2 sx = dFdx(vSkin.xy), sy = dFdy(vSkin.xy); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); float reach = max(length(sx), length(sy)) * 2048.0;
         if (vSkin.z > 0.5 && reach < 40.0) {
           float lod = max(3.7, log2(reach) + 0.5), e = exp2(lod) / 2048.0; const vec3 L = vec3(0.2, 0.6, 0.2);
@@ -284,12 +295,12 @@ ${hide ? '' : LIVED_IN}
           normal = normalize(abs(det) * normal - sign(det) * (slope.x * across + slope.y * down));
         } }`);
     // cloth hangs in folds: long ones where it falls, short ones where it is gathered at the belt. Worked out from the place on the man
-    if (!hide) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    if (!hide && !far) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec2 tile = floor(vMapUv * 4.0); float cloth = vSkin.z > 0.5 || vFace.z > 0.5 ? 0.0 : (tile.x > 2.5 && tile.y > 2.5) ? 1.0 : (tile.x == 1.0 && tile.y == 0.0) ? 0.9 : (tile.x == 1.0 && tile.y == 1.0) ? 0.8 : 0.0;
         cloth *= smoothstep(26.0, 10.0, length(vViewPosition));
         if (cloth > 0.01) {
-          float gather = smoothstep(0.22, 0.0, abs(vRest.y - 1.03)), sway = soil(vRest * 6.0 + 9.0);
-          float fold = soil(vec3(vRest.x * 21.0 + sway * 3.0, (vRest.y - 1.03) * 5.0 + sway * 2.0, vRest.z * 21.0)); fold = mix(fold, 1.0 - abs(2.0 * fold - 1.0), 0.55) + mix(0.2, 0.75, gather) * soil(vRest * vec3(38.0, 30.0, 38.0) + 2.0);
+          float gather = smoothstep(0.22, 0.0, abs(vRest.y - 1.03)), sway = soilFine(vRest * 6.0 + 9.0);
+          float fold = soilFine(vec3(vRest.x * 21.0 + sway * 3.0, (vRest.y - 1.03) * 5.0 + sway * 2.0, vRest.z * 21.0)); fold = mix(fold, 1.0 - abs(2.0 * fold - 1.0), 0.55) + mix(0.2, 0.75, gather) * soilFine(vRest * vec3(38.0, 30.0, 38.0) + 2.0);
           float far = smoothstep(0.12, 0.32, length(fwidth(vRest)) * 21.0); if (far > 0.0) fold = mix(fold, soil(vec3(vRest.x * 9.0, vRest.y * 4.0, vRest.z * 9.0) + 4.0), far); // (from farther off the small folds would only make specks)
           vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), across = cross(dy, normal), down = cross(normal, dx); float det = dot(dx, across);
           vec2 slope = vec2(dFdx(fold), dFdy(fold)) * 0.017 * cloth;
@@ -312,6 +323,6 @@ ${hide ? '' : LIVED_IN}
       auxOut.xy = (vNowAt.xy / vNowAt.z - vWasAt.xy / vWasAt.z) * 0.5 * uMoving; auxOut.w = 1.0;`);
     mat.userData.shader = sh;
   };
-  mat.customProgramCacheKey = () => 'soldier' + (instanced ? 'I' : 'S') + (hide === 'elephant' ? 'E' : hide ? 'H' : '');
+  mat.customProgramCacheKey = () => 'soldier' + (instanced ? 'I' : 'S') + (hide === 'elephant' ? 'E' : hide ? 'H' : '') + (far || '');
   return mat;
 }

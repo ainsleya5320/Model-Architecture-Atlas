@@ -535,6 +535,7 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/soldier/` | Soldier construction. `kit.js` builds armour, clothing, hair, beards, shields, swords and standards around the rigged body at real dimensions; `types.js` lists the soldier models and which of them each troop type draws on; `horse.js` loads the horse and seats a rider on it; `archery.js` is the bow, the quiver and a draw-and-loose clip made by inverse kinematics (the animation library has none); `anim.js` maps animation clips to actions and bakes them, men and horses together, into a texture; `crowd.js` draws the armies with GPU instancing and three detail levels; `material.js` is the one soldier material, which colours cloth and skin per man and picks his face from the sheet of faces. |
 | `src/render/chunks.js` | What all materials share: the second output (movement, share of sunlight), haze, the filmic curve and its inverse. |
 | `src/render/post.js` | From light to picture: shade, contact shadows, temporal anti-aliasing, motion blur, bloom, tone mapping. |
+| `src/game/pace.js` | Watches the frame rate and picks how much to draw; the frame-rate readout. |
 | `src/battle/ground.js` | What slopes, high ground and water do to pace, blows, charges, bowshot, breath and nerve. |
 | `src/world/shape.js` | The lie of the land for each kind of battlefield (seven), with nothing in it that draws, so that the rules can be tested. |
 | `src/world/water.js` | The stream: its water, ripples and fords. |
@@ -645,8 +646,19 @@ a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or th
   recorded, made by layering recorded motions; splinters fly from shields and sparks from blades. The camera has weight: it lags, sways with the stride, and is knocked the way you are.
   Your own men standing between it and you fade. Badly hurt, the colour drains from the picture.
 
-On a slow machine the game steps down by itself: thinner grass and coarser shadows, cheaper shade, then lower resolution, then no shade or blur. `?settle=0` (with
-`auto` and `freeze`) shows a test frame as it was in motion; otherwise a still picture is left to settle first.
+## Keeping it smooth
+
+- **The watcher** (`src/game/pace.js`) looks at how long the frames take and picks a rung of a ladder (`RUNGS` in `stage.js`): down within about a second when they drag, back up when there is time to
+  spare. The first rungs only draw the scene with fewer dots, down to half as many each way; the ones after that also use plainer models further in, thin the grass and drop the shade. Where the
+  browser tells how long the graphics card needs, it goes by that. If a plainer picture does not help, it puts the good one back. The rung is remembered for a window of the same size.
+- **Fewer dots, same picture** (`post.js`, `RISE`): each frame is drawn a fraction of a dot aside, and the frames before it are used to make up a full-size picture. Lighter graphics have no such pass, so there
+  the picture is simply drawn smaller.
+- **Men** come in five degrees of detail, and each is drawn only where the camera, or the shadow map, can see him (`crowd.js`). Shadows are cast by plainer models than the ones on show.
+- **Grass** is planted in squares, and a square out of view is not drawn. Dirt, wear and cloth patterns are looked up in one small block of noise made at the start (`makeSoil`).
+- **The rules** move on by just the time each frame stands for, at most 1/28 s at once. Every man is given all his fields at once in `spawn`, in one order: leaving a new one out costs a good deal of speed.
+- **Settings**: “If a battle runs slowly” says whether smoothness or sharpness goes first, and “Frame rate” shows the frames a second in the battle.
+- **For tests**: with `auto` the watcher is off unless `pace` is given; `fine=0.67` draws two thirds of the dots each way, and `less=0` to `3` leaves things out. `?settle=0` (with `auto` and `freeze`) shows a
+  test frame as it was in motion; otherwise a still picture is left to settle first.
 
 ## Single combat
 

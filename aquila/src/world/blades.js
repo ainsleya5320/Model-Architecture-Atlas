@@ -24,12 +24,11 @@ function clump(blades, rows, spread, seed) {
 export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, tile }) {
   const map = new THREE.DataTexture(new Float32Array(N * N * 4), N, N, THREE.RGBAFormat, THREE.FloatType), tint = { value: new THREE.Vector3(1, 1, 1) };
   map.minFilter = map.magFilter = THREE.NearestFilter;
-  const layer = ({ span, perMetre, blades, rows, spread, thick, tall, seed, lead, above = false }) => {
+  const layer = ({ span, cells, perMetre, blades, rows, spread, thick, tall, seed, lead, above = false }) => {
     const mid = { value: new THREE.Vector2() };
     const g = clump(blades, rows, spread, seed), side = Math.round(Math.sqrt(perMetre) * span), n = side * side, at = new Float32Array(n * 3);
     let s = seed; const rnd = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
     for (let i = 0; i < n; i++) { at[i * 3] = ((i % side) + rnd()) / side; at[i * 3 + 1] = (Math.floor(i / side) + rnd()) / side; at[i * 3 + 2] = rnd(); }
-    g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 3)); g.instanceCount = n;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, envMapIntensity: 0.55, side: THREE.DoubleSide }); mat.defines = { ...mat.defines, LEAFY: '1.0' };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uWind: wind, uSnow: SNOW, tNoise: noise, tMarks: { value: marks.texture }, tField: { value: map }, uMid: mid, uTint: tint }, SHADE);
@@ -73,12 +72,20 @@ export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, ti
         .replace('#include <fog_fragment>', 'auxOut.z = -auxOut.z;\n#include <fog_fragment>');
     };
     mat.customProgramCacheKey = () => `blades${span}`;
-    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.userData = { mid: mid.value, lead }; return mesh;
+    // The patch is drawn in squares, and only those that are looked at (see follow).
+    const patch = new THREE.Group(), lots = Array.from({ length: cells * cells }, () => []); for (let i = 0; i < n; i++) lots[Math.floor(at[i * 3] * cells) + cells * Math.floor(at[i * 3 + 1] * cells)].push(i);
+    lots.forEach((lot, c) => {
+      for (let i = lot.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [lot[i], lot[j]] = [lot[j], lot[i]]; } // (in no order, so that some can be left out)
+      const g1 = new THREE.InstancedBufferGeometry(); g1.setIndex(g.index); for (const k in g.attributes) g1.setAttribute(k, g.attributes[k]);
+      g1.setAttribute('iAt', new THREE.InstancedBufferAttribute(new Float32Array(lot.flatMap((i) => [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]])), 3)); g1.instanceCount = lot.length;
+      const mesh = new THREE.Mesh(g1, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.userData = { all: lot.length, u: (c % cells) / cells, v: Math.floor(c / cells) / cells }; patch.add(mesh);
+    });
+    patch.userData = { mid: mid.value, lead, span, cells }; return patch;
   };
-  const group = new THREE.Group(), near = layer({ span: 20, perMetre: 10, blades: 9, rows: 3, spread: 0.2, thick: 0.0036, tall: 0.34, seed: 1234, lead: 6.5 }), wide = layer({ span: 58, perMetre: 4.2, blades: 7, rows: 2, spread: 0.3, thick: 0.0048, tall: 0.36, seed: 777, lead: 19 });
+  const group = new THREE.Group(), near = layer({ span: 20, cells: 5, perMetre: 10, blades: 9, rows: 3, spread: 0.2, thick: 0.0036, tall: 0.34, seed: 1234, lead: 6.5 }), wide = layer({ span: 58, cells: 7, perMetre: 4.2, blades: 7, rows: 2, spread: 0.3, thick: 0.0048, tall: 0.36, seed: 777, lead: 19 });
   // and for the commander's view a third, broad and thin: blades laid over every way, as one sees them from above
-  const high = layer({ span: 150, perMetre: 1.15, blades: 9, rows: 2, spread: 0.62, thick: 0.009, tall: 0.62, seed: 4242, lead: 30, above: true });
-  group.add(near, wide, high); const ahead = new THREE.Vector3();
+  const high = layer({ span: 150, cells: 6, perMetre: 1.15, blades: 9, rows: 2, spread: 0.62, thick: 0.009, tall: 0.62, seed: 4242, lead: 30, above: true });
+  group.add(near, wide, high); const ahead = new THREE.Vector3(), eye = new THREE.Frustum(), m = new THREE.Matrix4(), ball = new THREE.Sphere(), fract = (x) => x - Math.floor(x);
   group.rebuild = () => {
     const d = map.image.data; tint.value.fromArray(F.tint);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -91,7 +98,22 @@ export function makeBlades({ wind, noise, marks, drift, heightAt, coverAt, F, ti
   group.follow = (camera) => {
     camera.getWorldDirection(ahead); const k = Math.hypot(ahead.x, ahead.z) || 1, up = camera.position.y - heightAt(camera.position.x, camera.position.z);
     near.visible = up < 5; wide.visible = up < 16; high.visible = up > 9 && up < 62;
-    for (const { userData: u } of group.children) u.mid.set(camera.position.x + ahead.x / k * u.lead, camera.position.z + ahead.z / k * u.lead);
+    camera.updateMatrixWorld(); eye.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const patch of group.children) {
+      if (!patch.visible) continue; const { mid, lead, span, cells } = patch.userData, w = span / cells;
+      mid.set(camera.position.x + ahead.x / k * lead, camera.position.z + ahead.z / k * lead);
+      for (const lot of patch.children) {
+        // where this square of the patch lies now; one that is cut by the edge lies half on one side of the patch and half on the other
+        const { u, v } = lot.userData, x0 = mid.x + (fract(u - mid.x / span) - 0.5) * span, z0 = mid.y + (fract(v - mid.y / span) - 0.5) * span; let on = false, near1 = 1e9;
+        for (const x of x0 + w > mid.x + span / 2 ? [x0, x0 - span] : [x0]) for (const z of z0 + w > mid.y + span / 2 ? [z0, z0 - span] : [z0]) {
+          const cx = x + w / 2, cz = z + w / 2; if (Math.hypot(Math.max(0, Math.abs(cx - mid.x) - w / 2), Math.max(0, Math.abs(cz - mid.y) - w / 2)) > span / 2) continue; // (in the corners nothing grows)
+          ball.center.set(cx, heightAt(cx, cz) + 0.3, cz); ball.radius = w * 0.71 + 0.9; if (eye.intersectsSphere(ball)) { on = true; near1 = Math.min(near1, Math.hypot(cx - camera.position.x, cz - camera.position.z)); }
+        }
+        lot.visible = on && lot.geometry.instanceCount > 0; lot.renderOrder = 4 + near1 * 1e-3;
+      }
+    }
   };
+  /** Leaves only so many of them: 0 to 1. */
+  group.thin = (k) => { for (const patch of group.children) for (const lot of patch.children) lot.geometry.instanceCount = Math.round(lot.userData.all * k); };
   return group;
 }

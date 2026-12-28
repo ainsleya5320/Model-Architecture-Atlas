@@ -3,7 +3,9 @@
 //                 sun, marched through the depth picture, where the shadow map is too coarse or, far off, does not reach
 //   2. join       puts the shade into the light: the first dims only light from the sky, the second only light from the sun
 //   3. steady     temporal anti-aliasing: each frame is drawn a fraction of a pixel aside and added to those before it, moved
-//                 to where things have got to, and held to the colours about the pixel so that nothing leaves a ghost
+//                 to where things have got to, and held to the colours about the pixel so that nothing leaves a ghost.
+//                 The scene may be drawn smaller than the screen (see fine()): then each frame has other dots of the full
+//                 picture to give, and what is gathered from a dozen of them is nearly as sharp as if it had been drawn whole
 //   4. bloom      a little of the brightest light spills over
 //   5. finish     motion blur along the movement, sharpening, the filmic curve, a slight fall-off to the corners, and grain
 // Rain and falling snow are drawn last, over the finished picture, or step 3 would wipe them out.
@@ -74,28 +76,43 @@ const JOIN = HEAD + DEPTH + `
     o = vec4(c, 1.0);
   }`;
 const STEADY = HEAD + MOVE + `
-  uniform sampler2D tNow, tOld, tDepth; uniform vec2 uPx; uniform float uKeep;
+  uniform sampler2D tNow, tOld, tDepth; uniform vec2 uPx, uOut, uAside; uniform float uKeep; // uPx: the size of a dot of the scene as drawn, uOut: of one on the screen
   vec3 ycc(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
   vec3 rgb(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
   vec3 squash(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
   vec3 unsquash(vec3 c) { return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b))); }
   // the old picture, read through a sharp filter so that it does not go softer with every frame
   vec3 old(vec2 uv) {
-    vec2 p = uv / uPx, c = floor(p - 0.5) + 0.5, f = p - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
-    vec2 w = w1 + w2, m = (c + w2 / w) * uPx, a = (c - 1.0) * uPx, b = (c + 2.0) * uPx;
+    vec2 p = uv / uOut, c = floor(p - 0.5) + 0.5, f = p - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w = w1 + w2, m = (c + w2 / w) * uOut, a = (c - 1.0) * uOut, b = (c + 2.0) * uOut;
     float s1 = w.x * w0.y, s2 = w0.x * w.y, s3 = w.x * w.y, s4 = w3.x * w.y, s5 = w.x * w3.y;
     vec3 r = textureLod(tOld, vec2(m.x, a.y), 0.0).rgb * s1 + textureLod(tOld, vec2(a.x, m.y), 0.0).rgb * s2 + textureLod(tOld, m, 0.0).rgb * s3 + textureLod(tOld, vec2(b.x, m.y), 0.0).rgb * s4 + textureLod(tOld, vec2(m.x, b.y), 0.0).rgb * s5;
     return max(r / (s1 + s2 + s3 + s4 + s5), 0.0);
   }
   void main() {
-    vec3 now = squash(textureLod(tNow, vUv, 0.0).rgb), m1 = vec3(0.0), m2 = vec3(0.0); float near = 1.0; vec2 nuv = vUv;
+    vec3 now = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0); float near = 1.0, all = 0.0, best = 0.0; vec2 nuv = vUv;
+    #ifdef RISE
+      vec2 here = vUv / uPx - uAside, mid = (floor(here) + 0.5) * uPx; // where this dot of the screen lies among those that were drawn, a little aside, this time
+    #else
+      vec2 mid = vUv; now = squash(textureLod(tNow, vUv, 0.0).rgb);
+    #endif
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 u = vUv + vec2(x, y) * uPx; vec3 c = ycc(squash(textureLod(tNow, u, 0.0).rgb)); m1 += c; m2 += c * c;
+      vec2 u = mid + vec2(x, y) * uPx; vec3 c1 = squash(textureLod(tNow, u, 0.0).rgb), c = ycc(c1); m1 += c; m2 += c * c;
+      #ifdef RISE
+        vec2 off = (u / uPx - here) * uPx / uOut; float w = exp(-1.9 * dot(off, off)); now += c1 * w; all += w; best = max(best, w);
+      #endif
       float d = textureLod(tDepth, u, 0.0).r; if (d < near) { near = d; nuv = u; }
     }
+    #ifdef RISE
+      now /= max(all, 1e-6);
+      if (uKeep <= 0.0) now = squash(textureLod(tNow, vUv - uAside * uPx, 0.0).rgb);
+    #endif
     vec2 v = move(nuv, near), was = vUv - v; float keep = textureLod(tAux, nuv, 0.0).w > 1.5 ? 0.45 : uKeep; // (what is thin and flies is gone before many frames can agree on it)
     if (uKeep <= 0.0 || was.x < 0.0 || was.y < 0.0 || was.x > 1.0 || was.y > 1.0) { o = vec4(unsquash(now), 1.0); return; }
-    m1 /= 9.0; vec3 dev = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)); float px = length(v / uPx);
+    m1 /= 9.0; vec3 dev = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)); float px = length(v / uOut);
+    #ifdef RISE
+      keep = 1.0 - (1.0 - keep) * mix(0.3, 1.5, best); dev *= 1.25; // (the farther from the nearest dot drawn, the less this frame knows)
+    #endif
     vec3 h = ycc(squash(old(was))), e = dev * mix(1.35, 0.85, clamp(px * 0.2, 0.0, 1.0)) + 1e-4, q = (h - m1) / e; float k = max(abs(q.x), max(abs(q.y), abs(q.z)));
     if (k > 1.0) h = m1 + (h - m1) / k;
     o = vec4(unsquash(clamp(rgb(mix(ycc(now), h, keep * mix(1.0, 0.92, clamp(px * 0.1, 0.0, 1.0)))), 0.0, 0.9999)), 1.0);
@@ -165,38 +182,44 @@ const FINISH = HEAD + NOISE + FILMIC + BLURRED + `
   }`;
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
-const JITTER = Array.from({ length: 8 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5]);
+const JITTER = Array.from({ length: 32 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5]);
 
 export class Post {
   constructor(renderer, { sun } = {}) {
-    this.renderer = renderer; this.sun = sun; this.tick = 0; this.fresh = true; this.level = 0; this.blur = true; this.dt = 1 / 60;
+    this.renderer = renderer; this.sun = sun; this.tick = 0; this.fresh = true; this.level = 0; this.k = 1; this.beat = 0; this.blur = true; this.dt = 1 / 60;
     this.quad = new FullScreenQuad(); this.eye = new THREE.Vector3(); this.way = new THREE.Vector3(); this.v = new THREE.Vector3(); this.size = new THREE.Vector2();
     const half = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }, rt = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { ...half, ...o });
     this.scene = new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(4, 4, THREE.FloatType) });
     this.shade = rt({ type: THREE.UnsignedByteType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lit = rt(); this.old = [rt(), rt()]; this.down = Array.from({ length: LEVELS }, () => rt()); this.tile = rt({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.wide = rt({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const depth = { value: this.scene.depthTexture }, aux = { value: this.scene.textures[1] }, v2 = () => ({ value: new THREE.Vector2() });
-    const U = this.u = { tDepth: depth, tAux: aux, uInvP: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uRange: v2(), uSun: { value: new THREE.Vector3() }, uPx: v2(), uCell: v2(), uEye: { value: this.eye }, uTick: { value: 0 },
+    const U = this.u = { tDepth: depth, tAux: aux, uInvP: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uRange: v2(), uSun: { value: new THREE.Vector3() }, uPx: v2(), uOut: v2(), uAside: v2(), uCell: v2(), uEye: { value: this.eye }, uTick: { value: 0 },
       uToWorld: { value: new THREE.Matrix4() }, uNow: MOTION.now, uWas: MOTION.was, uHaze: { value: 0 }, uShutter: { value: 0.5 } };
     const pass = (fragmentShader, own = {}, more = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: fragmentShader.replace('precision highp float;', ''), uniforms: { ...U, ...own }, depthTest: false, depthWrite: false, toneMapped: false, ...more });
     const shade = (n, k) => pass(SHADE, {}, { defines: { SAMPLES: n, STEPS: k } });
     this.m = {
       shade: [shade(11, 11), shade(6, 7)], join: pass(JOIN, { tScene: { value: this.scene.textures[0] }, tShade: { value: this.shade.texture }, uShade: { value: 1 } }),
-      steady: pass(STEADY, { tNow: { value: this.lit.texture }, tOld: { value: null }, uKeep: { value: 0.9 } }),
+      steady: [{}, { RISE: 1 }].map((defines) => pass(STEADY, { tNow: { value: this.lit.texture }, tOld: { value: null }, uKeep: { value: 0.9 } }, { defines })),
       down: pass(DOWN, { tNow: { value: null }, uPx: v2(), uFirst: { value: 0 } }), up: pass(UP, { tNow: { value: null }, uPx: v2(), uGain: { value: 1 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true }),
-      tile: pass(TILE), wide: pass(SPREAD, { tNow: { value: this.tile.texture } }),
-      finish: pass(FINISH, { tNow: { value: null }, tBloom: { value: this.down[0].texture }, tTile: { value: this.wide.texture }, uBloom: { value: 0.09 }, uBlur: { value: 1 }, uWound: { value: 0 }, uNight: { value: 0 }, uFocus: { value: new THREE.Vector2() } }),
+      tile: pass(TILE, { uPx: U.uOut }), wide: pass(SPREAD, { uPx: U.uOut, tNow: { value: this.tile.texture } }),
+      finish: pass(FINISH, { uPx: U.uOut, tNow: { value: null }, tBloom: { value: this.down[0].texture }, tTile: { value: this.wide.texture }, uBloom: { value: 0.09 }, uBlur: { value: 1 }, uWound: { value: 0 }, uNight: { value: 0 }, uFocus: { value: new THREE.Vector2() } }),
     };
     this.depth = depth; this.last = new THREE.Matrix4(); this.lastEye = new THREE.Vector3(); this.lastWay = new THREE.Vector3();
   }
-  /** Follows the size of the canvas. */
+  /** Follows the size of the canvas, and within it that of the scene (see fine). */
   resize() {
-    const { x: w, y: h } = this.renderer.getDrawingBufferSize(this.size); if (w === this.w && h === this.h) return;
-    this.w = w; this.h = h; this.fresh = true; const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1), tw = Math.ceil(w / 20), th = Math.ceil(h / 20);
-    this.scene.setSize(w, h); this.lit.setSize(w, h); for (const t of this.old) t.setSize(w, h); this.shade.setSize(hw, hh); this.tile.setSize(tw, th); this.wide.setSize(tw, th);
+    const { x: w, y: h } = this.renderer.getDrawingBufferSize(this.size), sw = Math.max(4, Math.round(w * this.k)), sh = Math.max(4, Math.round(h * this.k));
+    if (sw !== this.sw || sh !== this.sh) { this.sw = sw; this.sh = sh; this.scene.setSize(sw, sh); this.lit.setSize(sw, sh); this.shade.setSize(Math.max(1, sw >> 1), Math.max(1, sh >> 1)); this.u.uPx.value.set(1 / sw, 1 / sh); }
+    if (w === this.w && h === this.h) return;
+    this.w = w; this.h = h; this.fresh = true; const tw = Math.ceil(w / 20), th = Math.ceil(h / 20);
+    for (const t of this.old) t.setSize(w, h); this.tile.setSize(tw, th); this.wide.setSize(tw, th);
     this.down.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
-    this.u.uPx.value.set(1 / w, 1 / h); this.u.uCell.value.set(1 / tw, 1 / th);
+    this.u.uOut.value.set(1 / w, 1 / h); this.u.uCell.value.set(1 / tw, 1 / th);
   }
+  /** From now on the scene is drawn at so much of the screen's size each way, 0.5 to 1; the rest is made up from frame to frame. */
+  fine(k) { this.k = k; }
+  /** How many dots high the scene is drawn. */
+  get tall() { if (!this.sh) this.resize(); return this.sh; }
   /** A lens focused at this distance, its blur in heights of the picture (none: all is sharp). */
   /** How badly hurt the one who sees this is, 0 to 1. */
   /** By night (1) or by day (0). */
@@ -205,8 +228,8 @@ export class Post {
   focus(at = 0, much = 0) { this.m.finish.uniforms.uFocus.value.set(at, this.level ? 0 : much); }
   /** Start again: the view has jumped, and the pictures before this one are no help. */
   cut() { this.fresh = true; }
-  /** On a slow machine: one step cheaper. Returns false when there is nothing left to give up. */
-  ease() { if (this.level >= 2) return false; this.level++; return true; }
+  /** On a slow machine: 1 makes do with rougher shade, 2 with none, and no blur. */
+  ease(n) { this.level = n; }
   pass(mat, to) { this.renderer.setRenderTarget(to); this.quad.material = mat; this.quad.render(this.renderer); }
 
   /** Draws `scene`, and `over` on top of the finished picture. still: nothing has moved since the last call, let the picture settle. */
@@ -218,7 +241,7 @@ export class Post {
     MOTION.on.value = still || this.fresh || !(dt > 0) ? 0 : 1;
     this.last.copy(MOTION.now.value); this.lastEye.copy(this.eye); this.lastWay.copy(this.way);
     // a fraction of a pixel aside
-    const [jx, jy] = JITTER[this.tick % 8], e8 = P.elements[8], e9 = P.elements[9]; P.elements[8] += (jx * 2) / this.w; P.elements[9] += (jy * 2) / this.h; camera.projectionMatrixInverse.copy(P).invert();
+    const small = this.sw < this.w, [jx, jy] = JITTER[this.beat++ % (small ? Math.min(32, Math.ceil(8 / this.k ** 2)) : 8)], e8 = P.elements[8], e9 = P.elements[9]; P.elements[8] += (jx * 2) / this.sw; P.elements[9] += (jy * 2) / this.sh; U.uAside.value.set(jx, jy); camera.projectionMatrixInverse.copy(P).invert();
     U.uP.value.copy(P); U.uInvP.value.copy(camera.projectionMatrixInverse); U.uToWorld.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     U.uRange.value.set(camera.near, camera.far); U.uTick.value = this.tick; U.uHaze.value = scene.fog?.density || 0; U.uSun.value.copy(this.sun).transformDirection(camera.matrixWorldInverse);
     if (dt > 0) this.dt += (Math.min(0.05, dt) - this.dt) * 0.1; U.uShutter.value = Math.min(0.75, 0.0095 / this.dt); // as long as a cine camera's, whatever the frame rate
@@ -228,7 +251,7 @@ export class Post {
     if (this.level < 2) this.pass(M.shade[this.level], this.shade); M.join.uniforms.uShade.value = this.level < 2 ? 1 : 0;
     this.pass(M.join, this.lit);
     const [to, from] = this.tick & 1 ? this.old : [this.old[1], this.old[0]];
-    M.steady.uniforms.tOld.value = from.texture; M.steady.uniforms.uKeep.value = this.fresh ? 0 : 0.9; this.pass(M.steady, to); this.fresh = false;
+    const steady = M.steady[+small]; steady.uniforms.tOld.value = from.texture; steady.uniforms.uKeep.value = this.fresh ? 0 : 0.9; if (!this.warm) { this.warm = true; for (const m of M.steady) { m.uniforms.tOld.value = from.texture; this.pass(m, to); } } /* (so that neither has to be made ready in the middle of a fight) */ this.pass(steady, to); this.fresh = false;
     // bloom: smaller and smaller, then back up, each size adding its own
     let src = to; M.down.uniforms.uFirst.value = 1;
     this.down.forEach((t, i) => { M.down.uniforms.tNow.value = src.texture; M.down.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.pass(M.down, t); src = t; M.down.uniforms.uFirst.value = 0; });

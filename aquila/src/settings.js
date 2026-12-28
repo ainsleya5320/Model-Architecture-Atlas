@@ -6,7 +6,7 @@ export const LEVELS = ['Easy', 'Normal', 'Hard'];
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
 export const settings = {
-  battle: 1, mouse: 1, invert: false, volume: 0.8, music: 0.6, muted: read('aquila.mute') === '1', blood: read('aquila.blood') !== '0', quality: PHONE ? 'low' : 'high', blur: true, sway: true, slow: true, openings: true, reader: true, films: true, tips: true, tipsSeen: '',
+  battle: 1, mouse: 1, invert: false, volume: 0.8, music: 0.6, muted: read('aquila.mute') === '1', blood: read('aquila.blood') !== '0', quality: PHONE ? 'low' : 'high', blur: true, sway: true, slow: true, openings: true, reader: true, films: true, tips: true, pace: 'smooth', meter: false, tipsSeen: '',
 };
 try { const kept = JSON.parse(read(KEY)); for (const k in settings) if (typeof kept?.[k] === typeof settings[k]) settings[k] = kept[k]; } catch { /* start from the defaults */ }
 
@@ -31,6 +31,8 @@ const ROWS = [
   { key: 'films', name: 'Films', options: [[true, 'On'], [false, 'Off']], say: () => 'Short films before the great moments, and behind the menu.' },
   { key: 'blood', name: 'Blood', options: [[true, 'Shown'], [false, 'Hidden']] },
   { key: 'quality', name: 'Graphics', options: [['high', 'Full'], ['low', 'Lighter']], say: () => 'Full has shade in the corners, glowing highlights and steadier edges. Lighter leaves those out, with less grass and softer shadows, for slower machines. Reload the page after changing it.' },
+  { key: 'pace', name: 'If a battle runs slowly', options: [['smooth', 'Keep it smooth'], ['sharp', 'Keep it sharp']], say: (s) => (s.pace === 'smooth' ? 'The picture gives up a little detail as soon as the frames begin to drag, and takes it back when there is time to spare.' : 'The picture gives up less, and only when a battle can hardly be played.') },
+  { key: 'meter', name: 'Frame rate', options: [[false, 'Hidden'], [true, 'Shown']], say: () => 'Shows the frames a second in a corner of the battle.' },
   { key: 'sway', name: 'Camera movement', options: [[true, 'Lively'], [false, 'Steady']], say: () => 'Lively lags, rolls and jolts with you and your horse. Steady hardly moves, if the other makes you queasy.' },
   { key: 'slow', name: 'Slow moments', options: [[true, 'On'], [false, 'Off']], say: () => 'Time drags for a moment when you kill a man, fall, or bring down their general.' },
   { key: 'openings', name: 'Before a battle', options: [[true, 'Show the field'], [false, 'Straight in']], say: () => 'A short look at the ground and the two armies before you take your place. Any key or click cuts it short.' },

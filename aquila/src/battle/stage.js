@@ -52,12 +52,13 @@ import { Tips } from '../game/tips.js';
 import { Command } from '../game/command.js';
 import { BattleAudio } from '../game/audio.js';
 import { PHONE, say, sharpness } from '../phone.js';
+import { Pace, Meter } from '../game/pace.js';
 import { Touch } from '../game/touch.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const AUTO = params.has('auto'); // test mode: no pointer lock, starts at once
-const STEP = 1 / 60;
+const STEP = 1 / 60, LONGEST = 1 / 28; // seconds the battle moves on at a time, when nobody is looking; and the most it may at once
 const LOW = (params.get('q') || settings.quality) === 'low';
 /** How each of the player's companions turns out: mounted, and on foot. */
 const MATES = { ferox: ['veteran', 'veteran'], labeo: ['chief_civ', 'chief_civ'], varenus: ['eques', 'legionary'], dagomar: ['horseman', 'noble'], bostar: ['rider', 'auxiliary'] };
@@ -84,13 +85,13 @@ export async function createStage() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = EXPOSURE;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const MOST = 3.7e6; // the full pipeline keeps several copies of the picture: no more than this many pixels, however big the screen
   let pixelRatio = PHONE ? sharpness(window.innerWidth, window.innerHeight) : Math.min(window.devicePixelRatio || 1, LOW ? 1 : 1.5);
+  let part = 1; // how much of that the picture is drawn with, when the machine is slow (see game/pace.js)
   const camera = new THREE.PerspectiveCamera(58, 1, 0.15, 1600);
   function resize() {
     if (PHONE) pixelRatio = Math.min(pixelRatio, sharpness(window.innerWidth, window.innerHeight)); // (as sharp as a small screen needs: see phone.js)
-    renderer.setPixelRatio(HDR ? Math.min(pixelRatio, Math.max(0.75, Math.sqrt(MOST / (window.innerWidth * window.innerHeight)))) : pixelRatio);
+    renderer.setPixelRatio(HDR ? Math.min(pixelRatio, Math.max(0.75, Math.sqrt(MOST / (window.innerWidth * window.innerHeight)))) : pixelRatio * part);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   }
@@ -99,7 +100,7 @@ export async function createStage() {
   status('Surveying the ground…', 0.1); await nextFrame();
   const world = await createWorld(renderer, { grass: LOW ? 30000 : 70000, shadowSize: LOW ? 1024 : 2048 });
   const post = HDR ? new Post(renderer, { sun: world.sunDir }) : null; // from light to picture; without it the scene is drawn straight to the screen
-  if (post) { FRONT.tDepth.value = post.depth.value; FRONT.uFar.value = 1; onSettings((s) => { post.blur = s.blur; }); }
+  if (post) { FRONT.tDepth.value = post.depth.value; FRONT.uFar.value = 1; onSettings((s) => { post.blur = s.blur; }); } // (test: fine=0.67)
   status('Mustering the cohorts…', 0.45); await nextFrame();
   const [rig, maps, horse, elephant] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), loadElephant(), Crowd.ready()]);
   const clips = buildActionClips(rig);
@@ -108,7 +109,16 @@ export async function createStage() {
   const bake = bakeAnimations(rig, { ...clips, x_carry: spears.x_carry, x_couch: spears.x_couch }, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }, { rig: elephant, clips: elephantClips() }]);
   status('Issuing arms…', 0.75); await nextFrame();
   const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, elephant: { capacity: 48, geometry: elephant.geometry, hide: 'elephant', big: 5 }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'mahout' ? 48 : t === 'crewman' ? 96 : t === 'centurion' || t.startsWith('chief') ? 12 : TYPES[t].standard ? 24 : settings.quality === 'low' ? 420 : 640])) });
-  world.scene.add(crowd.group);
+  world.scene.add(crowd.group); crowd.shadows(renderer, world.sun, world.far);
+  // What a slow machine gives up, a rung at a time: first dots, each way so much of what the screen has, and then other things (0 none, 3 the most).
+  const RUNGS = post ? [[1, 0], [0.88, 0], [0.77, 0], [0.67, 0], [0.58, 1], [0.5, 2], [0.5, 3]] : [[1, 0], [0.88, 0], [0.78, 1], [0.68, 2], [0.6, 3]], AMPLE = 1.7e6; // (AMPLE: so many dots any machine that is not yet known may begin with)
+  const useRung = (i) => {
+    const [k, less] = RUNGS[i]; world.ease(less); crowd.thrift = Math.min(2, less);
+    if (post) { post.fine(k); post.ease(Math.max(0, less - 1)); FRONT.uPart.value = k; } else if (part !== k) { part = k; resize(); }
+  };
+  const seen = renderer.getDrawingBufferSize(new THREE.Vector2()), pace = new Pace({ rungs: RUNGS.map(([k, less]) => k * k * (1 - less * 0.08)), first: post ? Math.max(0, RUNGS.findIndex(([k]) => k * k * seen.x * seen.y <= AMPLE)) : 0, about: `${LOW ? 'low' : 'high'} ${seen.x} ${seen.y}`, gl: AUTO && !params.has('pace') ? null : renderer.getContext(), set: useRung });
+  if (AUTO && !params.has('pace')) { RUNGS[0][0] = +params.get('fine') || 1; RUNGS[0][1] = +params.get('less') || 0; useRung(0); } // (test: fine=0.67, less=2)
+  const meter = new Meter(); onSettings((s) => { pace.sharp = s.pace === 'sharp'; meter.on = s.meter; });
   let worn = outfit(newHero()), myHorse = horseOf(worn.horse);
   const figure = await makeFigure(rig, 'centurion', { tints: { cloth: worn.cloth, accent: worn.accent, skin: 0xf0d6be }, face: 3, def: worn.def });
   let myFace = null; // which face he chose in a career, if this is one: the nearest of the soldiers' heads to it, and his colouring
@@ -253,7 +263,7 @@ export async function createStage() {
       (t.blazes || []).forEach((b, i) => { const k = Math.min(1, (battle.time - b.at) / 28); if (k > 0) { lamps.at(b.x, b.y + b.h + 1, b.z, 9 * k, 34, i); fire.roof(b, i, k, dt); dust.plume('b' + i, b.x, b.y + b.h + 1, b.z, k, dt, Math.min(b.hw, 3)); } });
     }
     { const at = camera.getWorldDirection(gaze), n = 62 / Math.max(0.35, Math.hypot(at.x, at.z)); lamps.lay({ x: eye.x + at.x * n, z: eye.z + at.z * n }, battle.time, dt || 1); } // (what he is looking at)
-    fire.tick(dt * calm, camera, renderer.domElement.height);
+    fire.tick(dt * calm, camera, post ? post.tall : renderer.domElement.height);
   }
   /** What a burning engine throws on the men and the wall about it. */
   function burnt(E, y, z, h) {
@@ -283,7 +293,7 @@ export async function createStage() {
       }
       const h = battle.player.horse; if (h && !battle.player.mounted && !h.dead && h.speed > 2.4) hoofDust(-1, h, h.hAnim, h.hT, Math.sin(h.yaw), Math.cos(h.yaw), h.speed, Math.hypot(h.x - camera.position.x, h.z - camera.position.z));
     }
-    dust.tick(dt * calm, camera, renderer.domElement.height, 0.6 * (battle.weather.wind || 1));
+    dust.tick(dt * calm, camera, post ? post.tall : renderer.domElement.height, 0.6 * (battle.weather.wind || 1));
   }
   function hoofDust(key, a, gait, t, sx, sz, v, far) {
     const c = bake.clips[gait]; if (!c) return; const u = t / c.duration; dust.hooves(key, gait, u - Math.floor(u), a.x, a.y ?? heightAt(a.x, a.z), a.z, sx, sz, v, dust.yields(coverAt(a.x, a.z)), far);
@@ -394,7 +404,7 @@ export async function createStage() {
     if (i >= talk.lines.length || (talk.t > 0.5 && input.strike)) hush();
   }
   function finish() {
-    running = false; mode = 'idle'; world.calm(); staging.clear();
+    running = false; mode = 'idle'; meter.hide(); world.calm(); staging.clear();
     audio.quiet();
     input.unlock();
     overlay.hidden = true; hud.show(false); canvas.hidden = true;
@@ -689,14 +699,14 @@ export async function createStage() {
     }
   }
   const seat0 = seatOffset(bake.clips, 'hIdle', 0, 0, 1, 0, {}).y; // height of the saddle, in the horse's own units
-  let last = performance.now(), slow = 0, frames = 0;
+  let last = performance.now(), frames = 0, odd = false;
   const FREEZE = AUTO && params.has('freeze') ? +params.get('freeze') || 3 : 0; // test mode: stop after this many frames
   const mix3 = (a, b) => a + (b - a) * 0.6;
-  function frame() {
+  function frame(at) {
     if (!running) return;
     if (!FREEZE || frames < FREEZE - 1) requestAnimationFrame(frame);
-    const now = performance.now();
-    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+    const now = at || performance.now(); // (when this picture is due on the screen, which comes round more evenly than the script is called)
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = Math.max(last, now);
     const p = battle.player;
 
     if (mode === 'play') {
@@ -747,8 +757,8 @@ export async function createStage() {
       const pace = opening ? 0 : (command.on ? command.pace : p.dead && hurry && !battle.result ? 3 : 1) * calm;
       acc += dt * pace; if (opening || command.deploying) breathe(dt);
       const rode = p.mounted, yaw0 = p.yaw;
-      for (let i = 0; i < Math.ceil(4 * pace) && acc >= STEP; i++) { battle.step(STEP); marks.update(battle, STEP, onGround); acc -= STEP; }
-      if (acc > STEP) acc = 0;
+      // the battle moves on by just the time this picture stands for, so that nothing stutters; on a fast screen a big one moves at every other picture
+      odd = !odd; if (acc > 3e-4 && !(odd && dt < 1 / 85 && battle.agents.length > 450)) { const n = Math.ceil(acc / LONGEST); for (let i = 0; i < n; i++) { battle.step(acc / n); marks.update(battle, acc / n, onGround); } acc = 0; }
       // the view turns with the horse, so the rider keeps looking the same way over its ears
       if (rode && p.mounted && !params.has('bot')) input.yaw += Math.atan2(Math.sin(p.yaw - yaw0), Math.cos(p.yaw - yaw0));
       handleEvents();
@@ -943,6 +953,9 @@ export async function createStage() {
       const [type, lx, lz] = params.get('lineup').split(','); crowd.who = -1; const film = C[params.get('clip')]; let row = clipRow(/^archer|^slinger/.test(type) ? C.b_stand : C.stand, 0.5);
       for (let f = 0; f < FACES; f++) { const x = +lx + (f - (FACES - 1) / 2) * (film ? 1.5 : 0.62); if (film) row = clipRow(film, (film.duration * f) / (FACES - 1)); /* (clip=name: one motion, from its beginning to its end) */ if (params.has('lids')) crowd.lid = f / (FACES - 1); if (params.has('mouths')) crowd.mouth = f / (FACES - 1); crowd.add(type, x, heightAt(x, +lz), +lz, film ? Math.PI / 2 : Math.PI, row, row, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(SKIN[f % SKIN.length]), face: f }); }
     }
+    // (the sun's shadow maps are laid out first: who is drawn on them depends on where they lie)
+    if (V) focus.set(mix3(camera.position.x, look.x), 0, mix3(camera.position.z, look.z)); else if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((testCam ? fx : watch ? watch.x : p.x) + sy * 16, 0, (testCam ? fz : watch ? watch.z : p.z) + cy * 16);
+    world.update(camera, focus, !!FREEZE);
     crowd.end(); { const U = figure.userData.mesh.material.userData.uniforms, u = U.pace, go = Math.min(1, Math.abs(p.speed) / 9); U.uSeat.value = p.mounted && !p.dead ? 1 : 0; u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
     marks.send(performance.now() / 1000); shadeGround(battle.agents, [p.horse], camera, onGround);
     figure.userData.mesh.material.userData.uniforms.wear.value.set(marks.dirt[p.id], marks.bloodOn(p.id));
@@ -961,25 +974,16 @@ export async function createStage() {
     audio.frame(battle, camera, yaw, dt || 0.016, mode === 'play');
 
     command.draw();
-    if (V) focus.set(mix3(camera.position.x, look.x), 0, mix3(camera.position.z, look.z)); else if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((testCam ? fx : watch ? watch.x : p.x) + sy * 16, 0, (testCam ? fz : watch ? watch.z : p.z) + cy * 16);
-    world.update(camera, focus, !!FREEZE);
     if (mode === 'play') { hud.radar.draw(battle, command.k > 0.5 ? command : { x: (watch || p).x, z: (watch || p).z, yaw }, command.on ? command.selected : null, dt || 0.016); hud.fov = fovNow; hud.update(battle, input, dt); if (!AUTO || params.has('tips')) tips.update(battle, dt, command.on || !!opening || !!ending); }
     hud.chief(mode === 'play' && !testCam && !opening && !ending ? battle.chief : null, camera, p, command.on);
     if (!params.has('norender') || window.__draw) { // test: run the battle at full speed without drawing it
       if (post) { const low = p.dead ? (watch ? 0 : 0.8) : Math.max(0, 0.38 - p.hp / p.maxHp) / 0.38; faint += (low * (1 + (p.dead ? 0 : 0.16 * Math.sin(battle.time * 7.5) * low)) - faint) * (AUTO && !dt ? 1 : Math.min(1, dt * (p.dead ? 1.5 : 3))); post.wound(command.k > 0.5 || battle.result ? 0 : Math.min(1, faint)); }
-      if (post) post.render(world.scene, camera, world.front, dt, mode !== 'play'); else renderer.render(world.scene, camera);
+      pace.begin(); if (post) post.render(world.scene, camera, world.front, dt, mode !== 'play'); else renderer.render(world.scene, camera); pace.end();
       if (post && AUTO && frames + 1 === (FREEZE || 3) && params.get('settle') !== '0') for (let i = 0; i < +(params.get('settle') || 9); i++) post.render(world.scene, camera, world.front, 0, true); // test: let a still picture settle
       figure.userData.keep();
     }
 
-    // If the machine is struggling: cheaper shade first, then resolution, then no shade or blur at all, then resolution again.
-    if (mode === 'play' && !AUTO) {
-      slow = dt > 0.03 ? slow + dt : Math.max(0, slow - dt * 2);
-      if (slow > 3) {
-        slow = 0; world.ease(); const least = post && post.level > 1 ? 0.75 : 1;
-        if (post && post.level === 0) post.ease(); else if (pixelRatio > least) { pixelRatio = Math.max(least, pixelRatio - 0.25); resize(); } else post?.ease();
-      }
-    }
+    if (mode === 'play' && (!AUTO || params.has('pace'))) { pace.frame(now); meter.show(pace, dt); } else pace.rest(0.5);
     if (++frames === (FREEZE || 3)) window.DONE = true;
   }
 

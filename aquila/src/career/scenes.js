@@ -8,6 +8,7 @@ import { CAST, COMPANIONS, BRIDES, CLIENTS, OFFICES, rankOf, SONS } from './peop
 import * as C from './career.js';
 import { rel, up, later, roll, speech, units } from './help.js';
 import { MORE, MORE_POOL } from './more.js';
+import { HUSTINGS } from './hustings.js';
 import { LAWS, OWN } from './floor.js';
 import { REIGN_POOL } from './later.js';
 import { FOLLOWING, FOLLOWING_POOL, FOLLOWING_REIGN } from './following.js';
@@ -359,7 +360,7 @@ const POOL = [
   { id: 'spear', w: 3, when: (s, c) => c.place === 'province' && c.rec.won >= 2 },
   { id: 'home', w: 3, every: 12, when: (s, c) => c.place === 'province' && s.turn > 3 },
 ];
-POOL.push(...MORE_POOL, ...FOLLOWING_POOL, ...WANTS_POOL); Object.assign(MORE, FOLLOWING, ENEMY, WANTS, MARRIAGE); REIGN_POOL.push(...FOLLOWING_REIGN);
+POOL.push(...MORE_POOL, ...FOLLOWING_POOL, ...WANTS_POOL); Object.assign(MORE, FOLLOWING, ENEMY, WANTS, MARRIAGE, HUSTINGS); REIGN_POOL.push(...FOLLOWING_REIGN);
 const inOfficeHigh = (c) => ['praetor', 'consul'].includes(C.inOffice(c));
 /** Something for this season, or nothing: { id, x }. */
 export function pickScene(s) {

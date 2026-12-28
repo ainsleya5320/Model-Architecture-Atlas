@@ -17,6 +17,7 @@ import { nameThem } from './heir.js';
 import * as E from './enemy.js';
 import * as Fi from './fire.js';
 import * as Mg from './marriage.js';
+import * as Hu from './hustings.js';
 import { consuls } from './fasti.js';
 export const leanTo = I.leanTo;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -264,9 +265,9 @@ export const ACTS = {
       if (r > 0.5) { fx(s, { auct: 1, pop: 5, rel: { [id]: -30 } }); return `${CAST[id].call} is acquitted by six votes, and everybody knows what each of them cost. You are famous for a week. You made him pay for it, too.`; }
       fx(s, { auct: -4, pop: 1, rel: { [id]: -30 } }); return `Facundus speaks for the defence. By the third hour the jury is laughing, and not at ${CAST[id].call}.`; } },
   canvass: { name: 'Canvass', pic: 'forum', where: 'rome', ask: 'bloc', text: 'A whitened toga, a slave to whisper names, and your hand held out until it aches.', no: (s) => (s.career.race ? null : 'You are not standing for anything.'),
-    run(s, b) { const c = s.career, n = Math.round(6 + 2 * tongue(c) + (has(c, 'hermes') ? 3 : 0) + rand(s) * 5); c.race.work[b] = (c.race.work[b] || 0) + n; chip(BLOCS[b].name, n); return { fathers: 'Eleven atriums before noon. In each of them the same wax ancestors, and the same question about your grandfather.', knights: 'You are seen walking with bankers. The bankers are seen walking with you.', city: 'You shake hands from the Subura to the river. A butcher does not let go until you have promised something about pigs.', country: 'You ride out to three market towns, and remember everybody’s name, because Hermes does.', soldiers: 'Wine with old soldiers. They want to know if it is true about the ditch. You tell them it was deeper.' }[b]; } },
+    run(s, b) { const c = s.career, full = Math.round(6 + 2 * tongue(c) + (has(c, 'hermes') ? 3 : 0) + rand(s) * 5), n = Hu.worth(c.race, b, full); c.race.work[b] = (c.race.work[b] || 0) + n; chip(BLOCS[b].name, n); return { fathers: 'Eleven atriums before noon. In each of them the same wax ancestors, and the same question about your grandfather.', knights: 'You are seen walking with bankers. The bankers are seen walking with you.', city: 'You shake hands from the Subura to the river. A butcher does not let go until you have promised something about pigs.', country: 'You ride out to three market towns, and remember everybody’s name, because Hermes does.', soldiers: 'Wine with old soldiers. They want to know if it is true about the ditch. You tell them it was deeper.' }[b]; } },
   bribe: { name: 'Buy votes', pic: 'night', where: 'rome', ask: 'bloc', cost: (s) => 200 + 100 * rankOf(s.career.race?.office || 'quaestor'), text: 'There are men who arrange it. They hold the money until the count is in, being honest.', no: (s) => (s.career.race ? null : 'You are not standing for anything.'),
-    run(s, b) { const c = s.career; c.race.work[b] = (c.race.work[b] || 0) + 26; chip(BLOCS[b].name, 26); if (rand(s) < 0.35) { fx(s, { crime: ['Bribery at an election', c.flags.nobribes ? 3 : 2] }); return 'It is done, but one of the middlemen has been seen dining rather well, and Corvinus has been seen asking him about it.'; } return 'It is done. Nobody saw anything, and you would be surprised how many of them.'; } },
+    run(s, b) { const c = s.career, n = Hu.worth(c.race, b, 26); c.race.work[b] = (c.race.work[b] || 0) + n; chip(BLOCS[b].name, n); if (rand(s) < 0.35) { fx(s, { crime: ['Bribery at an election', c.flags.nobribes ? 3 : 2] }); return 'It is done, but one of the middlemen has been seen dining rather well, and Corvinus has been seen asking him about it.'; } return 'It is done. Nobody saw anything, and you would be surprised how many of them.'; } },
   scheme: { name: 'Set something going', pic: 'night', where: 'rome', ask: 'rival', cost: () => 120, text: 'A song, a letter, a rumour about a road. Nobody need ever know that it was you.',
     no: (s) => (s.turn - (s.career.last.scheme ?? -9) < 3 ? 'The last one has not died down.' : null), run: (s, id) => I.against(s, id) },
   seek: { name: 'Ask for a command', pic: 'senate', where: 'rome', text: 'Between offices, a man can still be useful on a frontier. A man who has been consul may ask for a great one.',
@@ -367,10 +368,7 @@ export function mayStand(state, key) {
 }
 export function stand(state, key) {
   if (mayStand(state, key)) return false;
-  const c = state.career, need = OFFICES[rankOf(key)], r = rankOf(key);
-  const foes = RUNNERS.filter((id) => !c.people[id].dead && c.people[id].rank === r - 1).slice(0, 3);
-  const names = []; while (foes.length + names.length < need.field - 1) { const n = R.makeGeneral(state, REPUBLIC).name; if (!names.some((x) => x.name === n)) names.push({ name: n, auct: 8 + 12 * r + rand(state) * 26, pop: 13 + 9 * r + rand(state) * 32, money: 12 + 8 * r + rand(state) * 50 }); }
-  c.race = { office: key, foes, names, work: {}, vote: state.turn + (2 - seasonOf(state)) };
+  Hu.gather(state, key);
   return true;
 }
 /** How each bloc looks on him, 0 to 100 or a little over, with the reasons. */
@@ -385,28 +383,20 @@ export function favourOf(state, b, race = state.career.race) {
     country: name('mercy', 1, 3) + (c.flags.allies === 1 ? 8 : c.flags.allies === -1 ? -4 : 0) + 10 + c.pop * 0.25 + c.auct * 0.3 + (c.me.stock === 'soldier' ? 10 : 0),
     soldiers: name('mercy', -1, 4) + 8 + Math.min(40, c.rec.won * 4 + c.rec.killed / 90) + 14 * c.rec.triumphs + friends(['felix']) * 0.06,
   }[b];
-  return Math.max(3, base + cl + work + M.votes(c, b) + E.votes(c, b));
+  return Math.max(3, base + cl + work + M.votes(c, b) + E.votes(c, b) + Hu.memory(c, b));
 }
-const foeFavour = (p, b) => ({ fathers: p.auct * 0.95, knights: 10 + p.auct * 0.3 + (p.money || 20) * 0.4, city: p.pop * 0.95, country: 8 + p.auct * 0.3 + p.pop * 0.25, soldiers: 6 + (p.war || 0) + p.auct * 0.25 }[b]);
-/** The field as it stands: every candidate, his share of each bloc and of the whole. luck > 0 shakes it, as the day itself will. */
-export function count(state, luck = 0) {
-  const c = state.career, r = c.race, W = WEIGHTS[r.office];
-  const edge = r.office === 'quaestor' ? 1 : 1.18; // (the higher the office, the longer they have been working for it)
-  const men = [{ me: true, name: fullName(c), says: (b) => favourOf(state, b) }, ...r.foes.map((id) => ({ id, name: CAST[id].name, says: (b) => foeFavour({ ...c.people[id], money: CAST[id].money, war: id === 'felix' ? 40 : 8 }, b) * (id === 'corvinus' && b === 'fathers' ? 1.1 : 1) * edge })), ...r.names.map((n) => ({ name: n.name, says: (b) => foeFavour(n, b) * edge }))];
+/** The great men who are ready for an office of this rank. */
+export const standing = (c, r) => RUNNERS.filter((id) => !c.people[id].dead && c.people[id].rank === r - 1).slice(0, 3);
+/** The field as it stands: every candidate, his share of each bloc and of the whole. */
+export function count(state) {
+  const c = state.career, r = c.race, W = WEIGHTS[r.office], men = [{ key: 'me', me: true, name: fullName(c), says: (b) => favourOf(state, b) }, ...Hu.others(state).map(({ on, ...m }) => ({ ...m, says: on }))];
   for (const m of men) { m.by = {}; m.total = 0; }
-  for (const b in BLOCS) { const v = men.map((m) => m.says(b) ** 1.35 * (1 + luck * (rand(state) * 2 - 1))), sum = v.reduce((a, x) => a + x, 0); men.forEach((m, i) => { m.by[b] = v[i] / sum; m.total += W[b] * v[i] / sum; }); }
+  for (const b in BLOCS) { const v = men.map((m) => m.says(b) ** 1.35), sum = v.reduce((a, x) => a + x, 0); men.forEach((m, i) => { m.by[b] = v[i] / sum; m.total += W[b] * v[i] / sum; }); }
   men.sort((a, b) => b.total - a.total); men.forEach((m, i) => { m.place = i + 1; delete m.says; });
   return men;
 }
-/** The day itself. Fills in who is elected, and tells the player's story of it. */
-export function vote(state) {
-  const c = state.career, r = c.race, o = OFFICES[rankOf(r.office)], men = count(state, 0.16), me = men.find((m) => m.me), won = me.place <= o.seats;
-  for (const m of men) { m.in = m.place <= o.seats; if (m.id && m.in) c.people[m.id].rank = rankOf(r.office); }
-  if (won) { c.elect = { office: r.office, from: state.turn + (4 - seasonOf(state)) }; c.rec.elections++; fx(state, { auct: 3 + rankOf(r.office), pop: 2 }); record(state, `Elected ${o.name.toLowerCase()}${me.place === 1 ? ', at the head of the poll' : ''}.`, 'good'); }
-  else { c.rec.defeats++; fx(state, { auct: -3 }); record(state, `Stands for ${o.name.toLowerCase()}, and is not elected.`, 'bad'); }
-  const out = { office: r.office, name: o.name, seats: o.seats, men, won, place: me.place, first: me.place === 1, chips: chips() };
-  c.race = null; return out;
-}
+/** The day itself, for a man who stands and watches it. The page plays it out with Hu.hold, now, take, call and close. */
+export function vote(state) { const D = Hu.hold(state); while (Hu.left(D).length) Hu.call(state, D); return Hu.close(state, D); }
 /** Takes up what he was elected to. */
 function takeOffice(state) {
   const c = state.career, key = c.elect.office; c.elect = null; c.held.push(key); c.rank = Math.max(c.rank, rankOf(key));
@@ -509,6 +499,7 @@ export function season(state, pickScene) {
   if (c.clients.length && c.favours.length < 3 && c.place === 'rome' && rand(state) < 0.7) { const open = c.clients.filter((x) => !c.favours.some((f) => f.kind === x.kind)); if (open.length) c.favours.push({ kind: pick(state, open).kind, f: pickFavour(state) }); }
   // the calendar
   if (s === 0) year(state);
+  Hu.turn(state);
   if (c.race && state.turn >= c.race.vote) c.queue.push({ id: 'election' });
   if (c.elect && state.turn >= c.elect.from) takeOffice(state);
   const p = c.post;

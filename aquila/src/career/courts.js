@@ -2,7 +2,7 @@
 // The Senate (floor.js) is won by knowing what a group likes to hear. A trial is won by looking at whoever is on the stand and asking the right thing.
 // Pure rules. A trial T is kept only while it lasts: { id, role: 'defend' | 'accuse' | 'self', foe, lean: { panel: + for him }, step, acts }.
 import * as R from '../campaign/rules.js';
-import { CAST, CLIENTS } from './people.js';
+import { CAST, CLIENTS, OFFICES, rankOf } from './people.js';
 import * as C from './career.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), up = (c, id) => !c.people[id].dead;
@@ -173,6 +173,18 @@ export const CASES = {
       ['Ask what your father had said to him that morning', 2, 'It is a while before he answers. “He asked after my wife,” he says. “She had been ill.” And then he sits down, without being told to, and puts his face in his hands.'],
       ['Show him the toga', 1, 'You unfold it over the rail. It has gone brown. He looks at the holes, and you see him find his.'])],
     lines: { law: '“Either he was a tyrant,” you say, “and everything he did is void, and you, sir, were never a quaestor. Or he was not, and you are a murderer.” There is a pause. It was a rather good job.', tears: 'You do not make a speech. You tell them what he was like at breakfast.', anger: 'You tell him what is going to happen to him, and it is not a legal argument, and everyone there believes you.' } },
+  // ---------- the man who got in, when it should have been him ----------
+  ambitus: { role: 'accuse', name: 'The bought election', base: 2, charge: 'buying his election', apt: 'law',
+    text: 'He has your chair. He has not sat in it yet; he takes it up in the spring. Until then there is a law, which says that a man who buys an election shall lose it, and that the next man on the list shall have it.\n\nYou were the next man on the list. The jury knows that as well as you do, and is waiting to see whether you will mention it.',
+    who: [W('A baker from the Subura', 'man3', 'He has flour to the elbows, and has come without changing. He has a new oven. Everybody in the street has been to look at it. He keeps saying “the oven” to himself, under his breath, as if he were practising.',
+      ['Ask him how much bread it bakes', 2, '“Four hundred,” he says, brightening, “and the old one did ninety.” You ask when he bought it. He tells you the day. It was the day before the vote. He is still smiling when he hears it.'],
+      ['Tell him that you know who paid for it', -1, '“My brother-in-law,” says the baker, much relieved. That was what he had been practising.'],
+      ['Ask how he voted', 0, '“In secret,” says the baker, with dignity.']),
+    W('The man who kept the third basket', 'old2', 'An old clerk with a very straight back. He has kept that basket for thirty years. He has been asked whether anything was put into it that ought not to have been, and he has gone a dark red; but he is not looking at the accused. He is looking at the advocate who asked him.',
+      ['Ask him whether he was bribed', -2, 'You see his face, and would give the whole case to have it back. Half the plain men know him. One of them has stood up.'],
+      ['Say that nobody in Rome doubts his basket', 2, '“Thank you, sir,” says the old man. “I will say this, then. It was heavy. I have never known it so heavy. And I’ll tell you another thing: they were all in the one handwriting.”'],
+      ['Ask how many tablets were in it', 1, 'He knows. He knows it to the last one. It is rather more than there are voters in that tribe, and you leave the jury to find that out for itself, with its fingers.'])],
+    lines: { law: 'You read them the law. It is quite short. You read it again, more slowly, and stop at the place where it says what is to be done; and then you sit down, without having once mentioned who was next on the list.', tears: 'You talk about the old men who walked in from the hills to vote, and what their votes were worth by the time that they got there.', anger: 'You tell them what a vote cost this year. You tell them what a pig cost. You ask them whether they had known that they were cheaper.' } },
   self: { role: 'self', name: 'Rome against you', base: 0, text: 'You have been in this court a good many times, and always at the other end of it. From here one notices how low the bench is. They are reading out what you did. It takes longer than you would have thought, and the worst of it is that it is very well put.', apt: 'none', lines: { law: 'You go through the charges one after another, and where you can answer them you do. Where you cannot, you go through them rather faster.', tears: '“I have given Rome my youth,” you say. “I am told I have some of it left, and that you may take it.”', anger: '“Ask yourselves,” you say, “whether you are here because I did these things, or because I was seen to do them by a man whom nobody had asked to look.”' } },
 };
 /** Who is called when it is he who stands accused, by what he did. */
@@ -295,6 +307,12 @@ export function verdict(state, T) {
     out.text = won ? K.won : K.lost;
   } else if (T.id === 'knife') {
     if (won) { C.fx(state, { auct: 6, pop: 9 }); C.record(state, 'Has one of his father’s murderers condemned in open court.', 'good'); out.text = 'Condemned. He nods, as if someone had told him the time. The sentence is that no one in Italy may give him fire or water. He dies in Macedonia that winter, of nothing in particular.'; } else { C.fx(state, { auct: -3, pop: -2 }); out.text = 'Acquitted. He passes you on the steps, and stops, and seems about to say something. You are never sure whether you wanted him to.'; }
+  } else if (T.id === 'ambitus') {
+    const w = c.suitFor || {}, p = w.id ? c.people[w.id] : null, dirty = c.crimes.some((k) => /ribery at/.test(k.what)); delete c.suitFor;
+    if (won) {
+      C.fx(state, { auct: 4, pop: 2, rel: p ? { [w.id]: -30 } : {} }); if (p) { p.rank = Math.max(0, p.rank - 1); p.auct = Math.max(5, p.auct - 12); p.shamed = state.turn; } const o = OFFICES[rankOf(w.office)]; if (o && !c.elect && !c.post) { c.elect = { office: w.office, from: state.turn + (4 - C.seasonOf(state)) }; if (c.missed) delete c.missed[w.office]; }
+      C.record(state, `Has ${w.name || 'the man who beat him'} condemned for buying the vote, and takes his place.`, 'good'); out.text = `Condemned. ${w.call || 'He'} gets up, and looks round for his friends, and there is a good deal of room on that bench. The praetor turns over the list, puts his finger on the next name, and reads it out.\n\nIt is yours.${dirty ? ' You notice that Corvinus has not gone home with the others. He is still in his seat, looking at you, and thinking about the word “next”.' : ''}`; if (dirty) C.fx(state, { crime: ['Bribery at an election', 1] });
+    } else { C.fx(state, { auct: -4, pop: -1 }); C.record(state, `Accuses ${w.name || 'the man who beat him'} of buying the vote. He is acquitted.`, 'bad'); out.text = 'Acquitted. So now you have lost it twice, and the second time with the whole city watching. There is a song about it by the evening. It is quite a short song, because so little rhymes with your name.'; }
   } else if (T.role === 'accuse') {
     const p = c.people[T.id], n = CAST[T.id].call;
     if (won) { C.fx(state, { auct: 9, pop: 8, rel: { [T.id]: -45 } }); p.auct = Math.max(5, p.auct - 18); p.pop = Math.max(3, p.pop - 8); p.shamed = state.turn; C.record(state, `Prosecutes ${CAST[T.id].name} for ${K.charge}, and wins.`, 'good'); out.text = `Convicted. ${n} pays a fine that would buy a street, and looks at you while it is being counted. Tomorrow your name will be in the mouth of everyone in Rome, and in his.`; }

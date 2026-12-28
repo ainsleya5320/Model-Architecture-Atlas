@@ -123,6 +123,32 @@ function sea() {
   for (const e of [-1, 1]) for (const z of [-9, 3, 8.6]) S.put('flat:#a08a60', new THREE.CylinderGeometry(0.018, 0.018, 1, 5).translate(0, 0.5, 0), e * half(z) * 0.95, 0.8, z, Math.atan2(-e * half(z), -1.2 - z), [1, Math.hypot(half(z), 9.6, z + 1.2), 1], Math.atan2(Math.hypot(half(z), z + 1.2), 9.4)); S.chest(1.1, 5.4, 0.2, 1); for (let k = 0; k < 4; k++) S.amphora(-1.5, 4 + k * 0.42, 0.9); S.box('wood:#6d4a2c', 0, 0, 8.6, 3, 0.9, 2.4);
   S.water = [{ x: 0, y: -0.95, z: 0, w: 700, d: 700, color: 0x123746, deep: 1, wave: 9, flow: 3, rough: 2.6 }]; for (const [x, z, w, k] of [[-210, -240, 180, 26], [130, -300, 220, 34]]) S.put('hedge:#4d5a4a', new THREE.SphereGeometry(1, 30, 12, 0, TAU, 0, Math.PI / 2).scale(w, k, w * 0.4), x, -4, z); S.ticks.push((dt, t) => { S.group.children.forEach((m) => { m.rotation.z = Math.sin(t * 0.55) * 0.012; }); }); S.shadow = 14; return S;
 }
+/** The Field of Mars on the day of a vote: lanes of rope, a plank bridge at the end of each, and a man with a basket at the end of every bridge. The voters come from -z. */
+function field() {
+  const S = new Site(), r = rng(61), P = 1.05, L = [-10.4, -6.24, -2.08, 2.08, 6.24, 10.4], W2 = 'wood:#7d5f3e:0.8';
+  S.floor('turf:grass:#bdb888', -130, -150, 130, 60, -0.03); for (const x of L) S.floor('turf:dirt:#c9b68e', x - 1.45, -48, x + 1.45, -5.4, 0); S.floor('turf:dirt:#c2ae86', -16, 4.6, 16, 16, 0);
+  // the platform: trestles, planks, and a rail at the back
+  for (let i = 0; i < 62; i++) S.box(i % 3 ? 'wood:#a08763:0.95' : 'wood:#b0986f:0.95', -13.4 + i * 0.44, P - 0.06, 0.75, 0.42, 0.08, 3.5); for (let i = 0; i < 10; i++) for (const z of [-0.8, 2.3]) S.box(WOOD, -13 + i * 2.9, 0, z, 0.2, P - 0.06, 0.2); S.box(WOOD, 0, P - 0.22, 2.48, 27, 0.18, 0.08); S.box(WOOD, 0, P - 0.22, -0.98, 27, 0.18, 0.08); S.solid(-13.5, -1, 13.5, 2.5);
+  for (const x of L) {
+    // the bridge, one man wide, so that nobody can lean on him while he makes up his mind
+    for (let i = 0; i < 12; i++) S.put(W2, new THREE.BoxGeometry(1.0, 0.06, 0.42), x, (1 - (i + 0.5) / 12) * P, -1.0 - (i + 0.5) * 0.4, 0, 1, -0.22); for (const e of [-1, 1]) { S.slope(WOOD, [x + e * 0.5, 0.98 + P, -1.0], [x + e * 0.5, 0.98, -5.8], [x + e * 0.5 + 0.05, 0.98, -5.8], [x + e * 0.5 + 0.05, 0.98 + P, -1.0], 0.05); for (let i = 0; i < 4; i++) { const t = i / 3; S.box(WOOD, x + e * 0.52, (1 - t) * P, -1.05 - t * 4.7, 0.07, 1.0, 0.07); } }
+    // rope and posts, all the way back
+    for (const e of [-1, 1]) for (let i = 0; i < 18; i++) { const z = -5.9 - i * 2.35; S.put(WOOD, new THREE.CylinderGeometry(0.045, 0.055, 1.2, 7), x + e * 1.5, 0.6, z, 0, 1, (r() - 0.5) * 0.05, (r() - 0.5) * 0.05); if (i < 17) for (const y of [0.62, 1.08]) for (let k = 0; k < 3; k++) { const t0 = k / 3, t1 = (k + 1) / 3, dip = (t) => y - 0.11 * 4 * t * (1 - t); S.put('flat:#a08a60', new THREE.CylinderGeometry(0.014, 0.014, 0.79, 4, 1, true).rotateX(Math.PI / 2), x + e * 1.5, (dip(t0) + dip(t1)) / 2, z - (t0 + t1) / 2 * 2.35, 0, 1, Math.atan2(dip(t1) - dip(t0), 0.78)); } }
+    // the basket, on a stool
+    const bx = x + 1.05; S.lathe(WOOD, bx, P, 0.1, [[0.24, 0], [0.24, 0.42], [0, 0.42]], 14); S.lathe('wood:#b58a52:0.9', bx, P + 0.42, 0.1, [[0.02, 0], [0.2, 0.01], [0.25, 0.3], [0.28, 0.62], [0.265, 0.62], [0.23, 0.3], [0, 0.06]], 22); for (const y of [0.16, 0.34, 0.52]) S.put('wood:#8a6236:0.9', new THREE.TorusGeometry(0.235 + y * 0.075, 0.014, 6, 22).rotateX(Math.PI / 2), bx, P + 0.42 + y, 0.1);
+  }
+  // the presiding consul's place, with an awning, off to one side
+  S.box('ashlar', -9.4, 0, 9.4, 5.2, 0.9, 3.6); S.curule(-9.4, 9.4, Math.PI * 0.75, 0.9, 0.5); for (const e of [-1, 1]) for (const f of [-1, 1]) S.box(WOOD, -9.4 + e * 2.4, 0.9, 9.4 + f * 1.6, 0.1, 2.9, 0.1); S.box('cloth:#6e1b1b', -9.4, 3.75, 9.4, 5.2, 0.05, 3.7);
+  // the city, over there; the river and the hill with the flag on it, over there
+  { const z = -92; S.box('ashlar:#a08c6a', -92, 0, z, 104, 9, 3.6); for (let i = 0; i < 26; i++) S.box('ashlar:#a08c6a', -42 - i * 3.9, 9, z + 1.5, 1.9, 1.2, 0.6); for (const x of [-42, -72, -102, -132]) S.box('ashlar:#94815f', x, 0, z + 1, 7, 13, 6); for (let i = 0; i < 22; i++) { const x = -48 - i * 4 + r() * 3, h = 8 + r() * 10, y = 4 + r() * 8; S.box(['plaster:#c9a878:0.7', 'plaster:#b98f62:0.7', 'plaster:#d0bd98:0.7'][i % 3], x, 0, z - 14 - r() * 26, 8 + r() * 5, h + y, 9); S.slope('tiles', [x - 6, h + y, z - 9], [x + 6, h + y, z - 9], [x + 6, h + y + 2.4, z - 22], [x - 6, h + y + 2.4, z - 22]); } temple(S, -66, z - 32, { w: 24, d: 26, base: 20, col: 12, ry: 0.25, n: 6 }); }
+  S.put('hedge:#5f6f48', new THREE.SphereGeometry(1, 44, 16, 0, TAU, 0, Math.PI / 2).scale(64, 17, 30), 2, -2, -122); S.put('hedge:#6d7a55', new THREE.SphereGeometry(1, 44, 14, 0, TAU, 0, Math.PI / 2).scale(150, 20, 50), 60, -4, -230);
+  S.put(WOOD, new THREE.CylinderGeometry(0.22, 0.26, 13, 8), -7, 20.4, -112); { const g = new THREE.PlaneGeometry(9.5, 5.2, 24, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 1.3) * 0.36 * (p.getX(i) + 4.75) / 6); g.computeVertexNormals(); S.put('flat:#b3170f', g, -2.2, 24.1, -112); S.put('flat:#b3170f', g.clone().rotateY(Math.PI), -2.2, 24.1, -112.02); }
+  const spots = []; for (const x of L) { for (let i = 0; i < 21; i++) for (const e of [-0.62, 0.62]) if (r() < 0.88 - i * 0.02) spots.push([x + e + (r() - 0.5) * 0.4, 0.02, -7.4 - i * 1.3 + (r() - 0.5) * 0.4, (r() - 0.5) * 0.7]); spots.push([x, 0.5, -3.0, 0]); spots.push([x + 1.75, P + 0.03, 0.75 + r() * 0.3, -2.2 + r() * 0.5]); }
+  for (let i = 0; i < 26; i++) { const e = i & 1 ? 1 : -1, x = e * (14.6 + r() * 9), z = -4 - r() * 26; spots.push([x, 0, z, Math.atan2(-x, 6 - z) + (r() - 0.5)]); }
+  S.crowd = { kinds: CITIZENS, spots, tints: [...PLEBS, ...PLEBS, ...TOGAS] };
+  S.trees = []; for (let i = 0; i < 30; i++) S.trees.push({ x: 26 + i * 3.4, z: -70 - r() * 18, kind: Math.floor(r() * 4), height: 9 + r() * 9, tint: 0.9 }); for (const [x, z, h] of [[-27, -34, 11], [-31, -22, 9], [28, -44, 12], [33, -26, 8]]) S.trees.push({ x, z, kind: 1, height: h }); for (let i = 0; i < 7; i++) S.cypress(-38 + i * 8.4, -80 - r() * 5, 9 + r() * 4, 0);
+  S.shadow = 20; return S;
+}
 /** The sand, and the people who paid to look at it. */
 function arena() {
   const S = new Site(), r = rng(3), spots = []; S.floor('gravel:#cdb27c', -40, -40, 40, 40); const A = 17, B = 12, ring = (k) => [A + k, B + k]; for (let i = 0; i < 72; i++) { const a0 = i / 72 * TAU, a1 = (i + 1) / 72 * TAU, pt = (a, [p, q], y) => [Math.cos(a) * p, y, Math.sin(a) * q], quad = (sf, e0, y0, e1, y1) => S.slope(sf, pt(a0, e0, y0), pt(a1, e0, y0), pt(a1, e1, y1), pt(a0, e1, y1), 0.05); const wallS = i % 6 === 0 ? 'fresco:ochre' : 'plaster:#7a2a1c:0.5'; quad(wallS, ring(0.02), 0, ring(0), 2.5); quad(MAR, ring(0), 2.5, ring(0.5), 2.52); for (let k = 0; k < 9; k++) { quad('wood:#8a6a44:0.8', ring(0.5 + k * 0.95), 2.0 + k * 0.62, ring(1.45 + k * 0.95), 2.02 + k * 0.62); quad('wood:#6d4a2c', ring(1.45 + k * 0.95), 2.0 + k * 0.62, ring(1.452 + k * 0.95), 2.62 + k * 0.62); } }
@@ -184,5 +210,5 @@ function road({ men = false, carts = false } = {}) {
 }
 /** A plain wall, for having one's likeness taken. */
 function studio() { const S = new Site(); S.floor('plaster:#4a4038:0.6', -6, -6, 6, 6); S.box('plaster:#5a4a3c:0.6', 0, 0, -1.6, 12, 6, 0.2); S.shadow = 6; return S; }
-const BUILD = { studio, villa, forum, tribunal, road, curia, camp, river, sea, arena };
+const BUILD = { field, studio, villa, forum, tribunal, road, curia, camp, river, sea, arena };
 export async function buildPlace(name, opts) { const S = await BUILD[name](opts); if (!S.done) S.finish(); await furnish(S); if (name === 'villa') { S.figures = []; if (opts?.statue) S.figures.push({ id: opts.statue, dress: 'toga', x: S.plinth[0], y: S.plinth[1], z: S.plinth[2], ry: 0, size: 1.12, stone: 'marble', clip: 'Idle_Talking_Loop', at: 0.9 }); } return S; }

@@ -33,6 +33,7 @@ const COURT = ['forum', { crowd: 'court' }, 'forum court'], SPEECH = ['forum', {
  */
 export const BACK = {
   forum: { at: SPEECH, light: 'day', hero: { at: [0.1, 2.46, -12.3], turn: 0, clip: 'Idle_Talking_Loop' }, who: { at: [1.6, 2.46, -12.9], turn: -0.5 }, scene: { eye: [2.7, 3.7, -7.6], at: [0.5, 3.4, -12.6], fov: 42 }, page: { eye: [2.1, 3.1, -7.6], at: [0.2, 3.65, -12.6], fov: 42 }, cap: 1 },
+  campus: { at: ['field', {}, 'field'], light: 'dawn', over: { sun: [0.62, 0.4, 0.66] }, hero: { at: [0.5, 1.07, 1.5], turn: 0.35, dress: 'candida', clip: 'Idle_Loop' }, who: { at: [-0.75, 1.07, 1.1], turn: 0.85, clip: 'Idle_Talking_Loop' }, scene: { eye: [2.2, 2.75, 5.8], at: [-0.2, 2.05, 0.6], fov: 42 }, page: { eye: [2.0, 2.65, 6.0], at: [0.15, 2.3, 0.2], fov: 46 } },
   square: { at: SQUARE, light: 'day', hero: { at: [0.4, 24], turn: 0.25 }, who: { at: [-0.8, 24.2], turn: 0.9 }, scene: { eye: [1.9, 1.75, 28], at: [-0.3, 1.0, 23.6], fov: 40 }, page: { eye: [2.2, 1.7, 28.4], at: [0.2, 1.75, 23], fov: 46 } },
   street: { at: SQUARE, light: 'dusk', hero: { at: [9.0, 33.2], turn: -0.3 }, who: { at: [7.8, 33.4], turn: 0.9 }, scene: { eye: [6.9, 1.65, 36.9], at: [8.7, 1.0, 32.4], fov: 40 }, page: { eye: [6.6, 1.65, 37.2], at: [8.9, 1.6, 32], fov: 44 } },
   gate: { at: SQUARE, light: 'dawn', over: { sun: [0.5, 0.2, 0.8] }, hero: { at: [0.6, 30.6], turn: 3.0 }, who: { at: [-0.9, 30], turn: 2.0 }, scene: { eye: [1.9, 2.0, 34.6], at: [-0.4, 1.3, 28], fov: 46 }, page: { eye: [2.0, 1.9, 35], at: [-0.2, 2.2, 28], fov: 48 } },

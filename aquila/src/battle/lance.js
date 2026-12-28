@@ -19,7 +19,7 @@ export function tilt(b, a) {
   if (b.time - (a.tilted ?? -99) < TILT.again) return;
   const s = Math.sin(a.yaw), c = Math.cos(a.yaw); let m = null, bd = TILT.reach;
   b.near(a.x + s * 1.7, a.z + c * 1.7, 2, (o) => {
-    if (!o.mounted || o.team === a.team || o.dead || o.gone || b.time - (o.jousted ?? -99) < TILT.breath) return;
+    if (!o.mounted || o.beast || o.team === a.team || o.dead || o.gone || b.time - (o.jousted ?? -99) < TILT.breath) return;
     const dx = o.x - a.x, dz = o.z - a.z, along = dx * s + dz * c;
     if (along > 0.8 && along < bd && Math.abs(dx * c - dz * s) < TILT.wide) { m = o; bd = along; }
   });
@@ -68,8 +68,9 @@ export class Lance {
   /** The point goes forward with the horse: whoever is first on its line has it. */
   run() {
     const p = this.p, b = this.b, a = this.line(), s = Math.sin(a), c = Math.cos(a); let best = null, bd = LANCE.reach;
-    b.near(p.x + s * 1.6, p.z + c * 1.6, 2.4, (m) => {
+    b.near(p.x + s * 1.6, p.z + c * 1.6, b.herd ? 4 : 2.4, (m) => {
       if (m.team === p.team || m.dead || m.gone || m.yielded || m.aloft || Math.abs(m.y - p.y) > 1.6) return;
+      if (m.beast) { const g = b.herd.gap(m, p.x + s * 1.6, p.z + c * 1.6) - 0.36; if (g < 0.6 && 1.4 + g < bd) { best = m; bd = 1.4 + g; } return; }
       const dx = m.x - p.x, dz = m.z - p.z, along = dx * s + dz * c, off = Math.abs(dx * c - dz * s) - (m.mounted ? 0.35 : 0);
       if (along > 0.9 && along - (m.mounted ? 0.5 : 0) < bd && off < LANCE.wide) { best = m; bd = along - (m.mounted ? 0.5 : 0); }
     });
@@ -88,6 +89,7 @@ export class Lance {
     p.stamina = Math.max(0, p.stamina - 8 * w.wind); p.speed *= blocked ? LANCE.stopped : m.mounted ? 0.7 : LANCE.checks; m.bumped = b.time;
     this.say(blocked ? 'held' : 'home', { b: m, power, pace });
     if (u) { u.shock += 0.4 * power * (blocked ? 0.5 : 1); if (side !== 'front') { m.flanked = 4; u.shock += 0.2; } }
+    if (m.beast) { p.speed *= 0.3; b.events.push({ type: 'wound', a: p, b: m, dmg: harm, side, kind: 'thrust' }); b.herd.hurt(m, p, harm, side, null); return this.strain(LANCE.blocked); }
     m.hp -= harm; m.lastHitBy = p;
     if (blocked) b.events.push({ type: 'block', a: p, b: m }); else b.events.push({ type: 'wound', a: p, b: m, dmg: harm, side, kind: 'thrust' });
     if (m.hp <= 0) { b.kill(m, p, side, 'lance'); if (!m.mounted) { m.sx = s * pace * 0.55; m.sz = c * pace * 0.55; m.hop = 0.15 + 0.22 * power; } }
@@ -95,7 +97,7 @@ export class Lance {
     this.strain(blocked ? LANCE.blocked : LANCE.snaps);
   }
   /** What a thrust by hand is worth against this man. */
-  prod(b) { const p = this.p, d = Math.hypot(p.x - b.x, p.z - b.z) - (b.mounted ? 0.45 : 0); return LANCE.worth * p.worth.lance * (d < LANCE.near ? LANCE.cramped : 1) * (b.mounted ? LANCE.horse : 1); }
+  prod(b) { const p = this.p, d = this.b.away(p, b); return LANCE.worth * p.worth.lance * (d < LANCE.near ? LANCE.cramped : 1) * (b.mounted ? LANCE.horse : 1); }
   /** The shaft may go. */
   strain(chance) {
     const p = this.p; if (!p.lance || this.b.rand() >= chance * (p.worth.shaft ?? 1)) return;

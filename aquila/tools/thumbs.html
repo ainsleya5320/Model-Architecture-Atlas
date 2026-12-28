@@ -12,6 +12,8 @@ import { loadRig } from '/src/soldier/body.js';
 import { loadSoldierMaps } from '/src/soldier/material.js';
 import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame } from '/src/soldier/anim.js';
 import { loadHorse, HORSE_ACTIONS, HORSE_SCALE, COATS, seatOffset } from '/src/soldier/horse.js';
+import { loadElephant, elephantClips } from '/src/soldier/elephant.js';
+import { HerdArt, NO_PINS, dressed, posed } from '/src/battle/herdart.js';
 import { TYPES, MODELS } from '/src/soldier/types.js';
 import { Crowd } from '/src/soldier/crowd.js';
 import { PIECES } from '/src/world/town.js';
@@ -33,14 +35,15 @@ const sun = new THREE.DirectionalLight(0xfff0d8, 3.4); scene.add(sun, sun.target
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 const rim = new THREE.DirectionalLight(0xbcd4ff, 0.9); rim.position.set(6, 5, -7); scene.add(rim);
 
-const [rig, maps, horse] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), Crowd.ready()]);
-const clips = buildActionClips(rig), bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]), C = bake.clips;
-const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 8, geometry: horse.geometry, hide: true }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, 8])) });
+const [rig, maps, horse, elephant] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), loadElephant(), Crowd.ready()]);
+const clips = buildActionClips(rig), bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }, { rig: elephant, clips: elephantClips() }]), C = bake.clips;
+const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 8, geometry: horse.geometry, hide: true }, elephant: { capacity: 4, geometry: elephant.geometry, hide: 'elephant', big: 5 }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, 8])) });
 scene.add(crowd.group);
 crowd.group.traverse((o) => { for (const m of [o.material].flat()) if (m?.userData?.uniforms?.uWorn) m.userData.uniforms.uWorn.value = 0.51; }); // brushed and polished for their picture
+const herd = new HerdArt({ crowd, bake, beast: elephant, pins: NO_PINS, ground: () => 0 });
 const props = new THREE.Group(); scene.add(props);
 const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 900);
-const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+const lin = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
 const SKIN = [0xf6dfca, 0xeed2b8, 0xe2c0a2, 0xf0d6be];
 
 /** One man for the picture: { type, x, z, yaw, pose, t, f: whose colours, i: which of them, ride, face, stow } */
@@ -67,6 +70,7 @@ const SHOTS = {
   /** A troop kind in a power's colours: a man to the fore, two of his fellows behind. Drawn on a ground of its own. */
   unit({ kind, f }) {
     const u = UNITS[kind], pool = kind === 'veterans' ? ['veteran', 'veteran_b'] : modelsFor(u.type, f), horseman = u.role === 'horse', bow = u.role === 'bows';
+    if (u.type === 'elephant') { posed(herd, { id: 3 + f, yaw: -0.75, clip: 'eIdle', t: 1.2, time: 2, coat: dressed(LOOKS[f], f + 1, lin) }); return { cam: [-0.4, 2.5, 13.5], look: [-0.1, 2.25, 0], fov: 21 }; }
     if (horseman) {
       if (u.type === 'horsearcher') { // drawing to his left, across the picture
         man({ type: pool[0], f, i: 0, x: 0, z: 0, yaw: -0.62, ride: 'hIdle', pose: 'shootL', t: 1.12, coat: f + 3 });

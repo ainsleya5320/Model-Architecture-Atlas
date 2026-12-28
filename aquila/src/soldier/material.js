@@ -103,6 +103,32 @@ const COAT = `
     diffuseColor.rgb = coat;
   }`;
 
+// An elephant's: grey, dusty along the back, and creased all over, in rings round the trunk and a net of cracks elsewhere. What a point is
+// made of comes in the same number as "hide" does: 1 for hide, less for ivory, and less again for an eye or a hair of the tail.
+const ELEPHANT = `
+  float crease = 0.0;
+  if (vHide > 0.87) {
+    vec3 h = vRest; float broad = soil(h * 1.7 + 2.0), mid = soil(h * 6.3 + 5.0), grain = soil(h * 41.0), nose = smoothstep(1.98, 2.14, h.z) * smoothstep(2.42, 2.2, h.y);
+    // (each net of cracks lies across the last, so that none of them runs with the axes)
+    vec3 warp = h + 0.09 * vec3(soil(h * 4.0), soil(h * 4.0 + 7.0), soil(h * 4.0 + 13.0)), p1 = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6) * warp, p2 = mat3(0.7, -0.5, 0.51, 0.71, 0.55, -0.44, -0.06, 0.67, 0.74) * warp;
+    float a = abs(2.0 * (0.65 * soil(p1 * 23.0) + 0.35 * soil(p2 * 47.0)) - 1.0), b = abs(2.0 * (0.65 * soil(p2 * 37.0 + 9.0) + 0.35 * soil(p1 * 71.0)) - 1.0), c = abs(2.0 * soil(p1 * 83.0 + 4.0) - 1.0);
+    float net = max(0.8 * smoothstep(0.17, 0.0, a), max(0.7 * smoothstep(0.17, 0.0, b), 0.4 * smoothstep(0.3, 0.0, c))), rings = pow(abs(sin(h.y * 46.0 + 1.6 * soil(h * 7.0))), 7.0);
+    crease = mix(net, max(rings, 0.4 * net), nose) * (1.0 - smoothstep(0.0025, 0.011, length(fwidth(vRest))));
+    vec3 coat = vHideC * vec3(1.04, 1.0, 0.95) * (0.78 + 0.42 * broad) * (0.86 + 0.28 * mid) * (0.93 + 0.14 * grain);
+    coat = mix(coat, vec3(0.2, 0.155, 0.112), (0.18 + 0.4 * smoothstep(1.7, 2.8, h.y)) * smoothstep(0.35, 0.75, mid * 0.6 + broad * 0.4));
+    coat *= 1.0 - 0.34 * crease;
+    float hind = step(h.z, 0.0); vec2 f = vec2(abs(h.x) - mix(0.4, 0.38, hind), h.z - mix(0.83, -0.9, hind)); float way = atan(f.x, f.y), nail = smoothstep(0.36, 0.3, abs(fract(way * 1.55 + 0.5) - 0.5)) * step(abs(way), 1.35) * smoothstep(0.155, 0.135, h.y) * smoothstep(0.015, 0.035, h.y);
+    coat = mix(coat, vec3(0.17, 0.138, 0.1) * (0.8 + 0.3 * mid), nail * 0.8);
+    diffuseColor.rgb = coat;
+  } else if (vHide > 0.62) diffuseColor.rgb = vec3(0.27, 0.205, 0.115) * (0.72 + 0.4 * soil(vRest * vec3(30.0, 30.0, 9.0)));
+  else if (vHide > 0.37) diffuseColor.rgb = vec3(0.016, 0.011, 0.008);`;
+const RUCKED = `
+      if (crease > 0.0 || vHide > 0.87) {
+        vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), across = cross(dy, normal), down = cross(normal, dx); float det = dot(dx, across);
+        vec2 slope = -vec2(dFdx(crease), dFdy(crease)) * 0.0021;
+        normal = normalize(abs(det) * normal - sign(det) * (slope.x * across + slope.y * down));
+      }`;
+
 // The upper lid drawn down over the painted eye, `c` of the way: 1 is shut. The shapes are those of upper() and lower() in tools/eyes.mjs, in
 // pixels of a 1024-pixel face; the lid takes its colour from the skin just above the eye. How far down rides with the face's number (see lidded).
 const LIDS = `
@@ -215,7 +241,7 @@ if (vSkin.z > 0.5) atlasColor = texture2D(skinMap, vSkin.xy);
 diffuseColor *= atlasColor;
 ${hide ? '' : HAIR}
 diffuseColor.rgb *= vTint;
-${hide ? COAT : ''}
+${hide === 'elephant' ? ELEPHANT : hide ? COAT : ''}
         float dull = 0.0;
 ${hide ? '' : LIVED_IN}
         // the battle on him: mud from the ground up, dust all over, and blood in splashes (vRest is where the point lies on the man at rest)
@@ -230,6 +256,7 @@ ${hide ? '' : LIVED_IN}
         float sky = (vec4(normal, 0.0) * viewMatrix).y, lies = smoothstep(0.42, 0.86, sky + (sn - 0.5) * 0.75 + (sf - 0.5) * 0.45 - 0.22 * (1.0 - uFrost)) * uFrost * (vFace.z > 0.5 ? 0.12 : vSkin.z > 0.5 ? 0.2 : ${hide ? '0.62' : '0.94'});
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.6, 0.66), lies); roughnessFactor = mix(roughnessFactor, 0.92, lies); metalnessFactor *= 1.0 - lies;
       }`);
+    if (hide === 'elephant') sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + RUCKED);
     // Mail: rows of rings, each row leaning the other way from the last, and here and there one that catches the light. Farther off, where
     // single rings are lost, it is worked out for patches of them, so that it never smooths out into plain cloth. It sags in folds of its own.
     // And steel is greyer than the sky it reflects.
@@ -270,8 +297,8 @@ ${hide ? '' : LIVED_IN}
           diffuseColor.rgb *= mix(1.0, 0.72 + 0.4 * fold, cloth);
         } }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) roughnessFactor = 0.56; else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = min(1.0, roughnessFactor + dull); roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore) * (1.0 - 0.45 * uWet);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (hide ? 'if (vHide > 0.5) metalnessFactor = 0.0;\n' : '') + 'metalnessFactor *= (1.0 - mud) * (1.0 - gore);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide === 'elephant' ? 'if (vHide > 0.87) roughnessFactor = 0.82; else if (vHide > 0.62) roughnessFactor = 0.42; else if (vHide > 0.37) roughnessFactor = 0.2;\n' : hide ? 'if (vHide > 0.5) roughnessFactor = 0.56; else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = min(1.0, roughnessFactor + dull); roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore) * (1.0 - 0.45 * uWet);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (hide ? 'if (vHide > 0.2) metalnessFactor = 0.0;\n' : '') + 'metalnessFactor *= (1.0 - mud) * (1.0 - gore);');
     if (!hide) sh.fragmentShader = sh.fragmentShader
       .replace('#include <lights_fragment_begin>', () => GLEAM + THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', COMBED + 'RE_Direct( directLight,'))
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nif (lock) { reflectedLight.directSpecular = gleam; reflectedLight.indirectSpecular *= 0.35; }');
@@ -285,6 +312,6 @@ ${hide ? '' : LIVED_IN}
       auxOut.xy = (vNowAt.xy / vNowAt.z - vWasAt.xy / vWasAt.z) * 0.5 * uMoving; auxOut.w = 1.0;`);
     mat.userData.shader = sh;
   };
-  mat.customProgramCacheKey = () => 'soldier' + (instanced ? 'I' : 'S') + (hide ? 'H' : '');
+  mat.customProgramCacheKey = () => 'soldier' + (instanced ? 'I' : 'S') + (hide === 'elephant' ? 'E' : hide ? 'H' : '');
   return mat;
 }

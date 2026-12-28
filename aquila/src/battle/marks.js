@@ -43,12 +43,12 @@ export class Marks {
       const part = Math.min(1, (e.dmg || 10) / (b.maxHp || 100));
       this.blood[b.id] = Math.min(1, this.blood[b.id] + part * 0.75);
       if (a && !e.missile && !a.mounted) this.blood[a.id] = Math.min(0.8, this.blood[a.id] + 0.05);
-      if (!ground(b)) return;
+      if (!ground(b) || (b.beast && hash(b.id + this.t * 7) > 0.35)) return;
       this.splat(this.stain, b.x + (hash(b.id + this.t) - 0.5) * 0.8, b.z + (hash(b.id * 3 + this.t) - 0.5) * 0.8, 0.8, part * 0.5, 0.5);
     } else if (e.type === 'death' && b) {
       this.blood[b.id] = Math.max(this.blood[b.id], e.cause === 'impact' ? 0.3 : 0.7); this.dirt[b.id] = Math.min(1, this.dirt[b.id] + 0.3);
       if (a && !a.mounted && e.cause === 'blade') this.blood[a.id] = Math.min(0.8, this.blood[a.id] + 0.12);
-      if (ground(b)) this.pools.push({ x: b.x, z: b.z, t: 0, r: (e.cause === 'impact' ? 0.55 : 0.8) + 0.5 * hash(b.id + 5) });
+      if (ground(b)) this.pools.push({ x: b.x, z: b.z, t: 0, r: b.beast ? 2.3 : (e.cause === 'impact' ? 0.55 : 0.8) + 0.5 * hash(b.id + 5) });
     }
   }
 
@@ -63,7 +63,7 @@ export class Marks {
       if (v < 0.25 && !busy) continue;
       this.dirt[a.id] = Math.min(0.9, this.dirt[a.id] + T * (busy ? 0.006 : 0.0015 * v));
       // feet that stand and shove dig deeper than feet that pass
-      if (ground(a)) { if (a.mounted) tread(a.x, a.z, v, 0.022, 1.0); else tread(a.x, a.z, Math.min(v, 2.5) + (busy ? 3.5 : 0), 0.0085, 0.85); }
+      if (ground(a)) { if (a.beast) tread(a.x, a.z, Math.max(v, 1), 0.05, 1.5); else if (a.mounted) tread(a.x, a.z, v, 0.022, 1.0); else tread(a.x, a.z, Math.min(v, 2.5) + (busy ? 3.5 : 0), 0.0085, 0.85); }
     }
     // the wheels of an engine cut deep
     const w = battle.rampart; if (w) for (const E of w.engines) if (E.v > 0.05) for (const s of [-1, 1]) for (const e of [-0.8, 0.8]) this.splat(this.churn, E.x + s * E.hw, battle.town.front + battle.town.side * (E.d + e * E.hl), 0.75, 0.9 * T * E.v, 0.95);

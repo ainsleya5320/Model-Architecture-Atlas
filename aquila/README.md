@@ -723,6 +723,17 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   camp: a ditch that slows whoever goes through it, a bank with a palisade, tents, and a gate without doors. One stretch was never finished. The
   attackers go for those two gaps or raise ladders. It counts for as much as the old siege lines did when officers settle the battle (`CAMP_BONUS`).
   To see one: `?auto=1&storm=1,0,defend&camp=roman` (or `attack`, or `camp=barbarian`). `tools/harry-test.mjs` and `tools/camp-test.mjs` check the rules.
+- **War elephants** (`src/battle/beasts.js`). A unit is five of them, forty men counting those who serve them; each carries a driver on its neck and two
+  men with javelins in a tower. They walk over men in close ranks, throw them with their tusks, and no horse will go near one. The answer is to open
+  the ranks (6): men step aside, the animals run through and are stuck with javelins as they pass. Every wound tells on an animal's temper, and burning arrows
+  most of all; when its temper goes it runs mad through friend and foe alike, until it makes off, bleeds to death or is put down by its own
+  driver. The driver can be shot off its neck. An enemy commander opens his ranks for yours too, and sends his foot in behind his own. In test battles between equal
+  armies on Normal, Romans who charge at elephants win about three in eight, and Romans who open their ranks until the elephants are spent win eight in eight.
+  Carthage has them from the start and the Greeks at Pergamum, and those two raise more at five towns (`lands` in `src/campaign/data.js`). Rome can only hire them, now and
+  then, at Carthago, Cirta or Ancyra, and must hold the town first. They are no use at a wall: in a storm their handlers fight on foot as javelinmen. They can be put into a quick battle in the
+  open, on either side or both. The animal is modelled in code (`tools/build-elephant.mjs` makes `src/assets/elephant.bin`), its movements are in
+  `src/soldier/elephant.js` and its men are drawn by `src/battle/herdart.js`. Its voice is synthesised (`src/game/trumpet.js`).
+  `tools/elephant-test.mjs` checks the rules (`look 0/4` prints a table of who loses what), and `tools/elephant.html` shows one by itself.
 - **Slingers** (`src/soldier/sling.js`, `SLING` in `src/battle/sim.js`) outrange bowmen, do not mind the rain, and hurt a man through his mail; shields
   stop them and horse rides them down. They are hired at Palma, Rhodus and Carthago. `tools/sling-test.mjs` checks them.
 - **Open order** (`openRanks` in `src/battle/sim.js`) spreads foot out under missiles. Enemy commanders use it too, and one who is losing many men to
@@ -752,9 +763,10 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   riderless.
 - The trot is made out of the walk and the canter out of the gallop (`regait` in `horse.js`); a horse backs up by playing the walk in
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
-  off beside his horse. The whistle is synthesised. No
-  elephants.
+  off beside his horse. The whistle is synthesised.
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee.
+- Elephants: an animal's skin does not wrinkle as it bends, its tower stays whole however it falls, and men clear out of its way or are thrown, but never climb it or cut its harness.
+  The player cannot ride one.
 - Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes or bridges. A camp shows only when it is attacked, not on the map, and is always the same size. Roads take the easiest ground and are not the

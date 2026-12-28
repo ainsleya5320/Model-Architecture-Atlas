@@ -2,6 +2,7 @@
 import { PHONE, say, upright } from '../phone.js';
 import { voice } from '../game/voice.js';
 import { films } from '../game/films.js';
+const herded = (units) => units.some((u) => UNITS[u.kind].role === 'beasts');
 const PAINTED = import.meta.glob('../assets/events/*.webp', { query: '?url', import: 'default', eager: true });
 import { describe, settle } from './affairs.js';
 import mapUrl from '../assets/land_ground.webp?url';
@@ -299,7 +300,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
   /** Tells the map which men to stand where. */
   function sendMen() {
     if (!view || !state) return;
-    const list = []; for (const a of state.armies) { if (afoot(a)) continue; const p = place(a); list.push({ id: a.id, f: a.f, led: !!R.generalIn(a.units), n: a.units.length, x: p.x, z: p.z, yaw: p.x > nodeXY(a.at).x ? -YAW : YAW, camp: isTown(a.at) && state.towns[a.at].siege?.by === a.f ? TOWNS[a.at] : null }); }
+    const list = []; for (const a of state.armies) { if (afoot(a)) continue; const p = place(a); list.push({ id: a.id, f: a.f, led: !!R.generalIn(a.units), n: a.units.length, beasts: herded(a.units), x: p.x, z: p.z, yaw: p.x > nodeXY(a.at).x ? -YAW : YAW, camp: isTown(a.at) && state.towns[a.at].siege?.by === a.f ? TOWNS[a.at] : null }); }
     list.push(...afield); view.setArmies(list);
   }
 
@@ -357,7 +358,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     const from = state.armies.find((a) => a.f === faction && a.at === path[0]), pts = planLine(path[0], path.slice(1)), at = [0];
     for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
     const len = at[at.length - 1], go = len - (isAttack ? Math.min(len * 0.4, 9) : 0), ms = Math.min(2600, Math.max(420, go * (faction === PLAYER ? 15 : 11)));
-    const m = { id: from?.id ?? 900 + faction, from: from?.id ?? -1, to, there: new Set(state.armies.filter((a) => a.at === to).map((a) => a.id)), f: faction, led: !!(from && R.generalIn(from.units)), n: from ? from.units.length : 6, x: pts[0].x, z: pts[0].y, yaw: 0, walk: true };
+    const m = { id: from?.id ?? 900 + faction, from: from?.id ?? -1, to, there: new Set(state.armies.filter((a) => a.at === to).map((a) => a.id)), f: faction, led: !!(from && R.generalIn(from.units)), n: from ? from.units.length : 6, beasts: !!from && herded(from.units), x: pts[0].x, z: pts[0].y, yaw: 0, walk: true };
     afield.push(m); renderMap();
     const t0 = performance.now(), now = state, march = new Promise((done) => {
       const step = () => {

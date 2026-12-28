@@ -107,6 +107,8 @@ export const hostileTo = (state, f, i) => R.atWar(state, f, state.towns[i].owner
 export const isFront = (state, f, i) => NEIGHBOURS[i].some((n) => hostileTo(state, f, n.to) && state.towns[n.to].owner !== REBELS) || NEIGHBOURS[i].some((n) => state.towns[n.to].owner === REBELS);
 export const isBorder = (state, f, i) => NEIGHBOURS[i].some((n) => state.towns[n.to].owner !== f);
 
+/** How many units of elephants a power has, on the march, in its towns and in training. */
+const herds = (state, f) => R.unitsOfFaction(state, f).filter((u) => roleOf(u.kind) === 'beasts').length + state.towns.reduce((n, t) => n + (t.owner === f ? t.queue.filter((q) => roleOf(q.kind) === 'beasts').length : 0), 0);
 function economy(state, f) {
   const mine = R.townsOf(state, f), capital = FACTIONS[f].capital;
   for (const i of mine) {
@@ -141,6 +143,10 @@ function economy(state, f) {
     const have = (role) => t.units.filter((u) => roleOf(u.kind) === role).length + t.queue.filter((q) => roleOf(q.kind) === role).length, all = t.units.length + t.queue.length;
     const role = all >= 2 && have('horse') < all / 5 ? 'horse' : all >= 2 && have('bows') < all / 5 ? 'bows' : 'foot';
     const ok = (k) => !R.canRecruit(state, i, k) && net - UNITS[k].upkeep > floor;
+    // elephants, for a power that has them and money to spare: never two units to a town, and few in all
+    if (all >= 2 && all < 7 && !have('beasts') && state.treasury[f] > 640 && herds(state, f) < 1 + mine.length / 9) {
+      const grand = kinds.find((k) => roleOf(k) === 'beasts' && ok(k)); if (grand && R.rand(state) < 0.4) { R.recruit(state, i, grand); net -= UNITS[grand].upkeep; continue; }
+    }
     if (all >= want) {
       // a full garrison and a full treasury: the poorest foot are sent back to the plough to make room for better
       const poor = t.units.filter((u) => !u.gen && u.xp < 2 && roleOf(u.kind) === 'foot' && UNITS[u.kind].barracks === 0).sort((a, b) => R.unitStrength(a) - R.unitStrength(b))[0];

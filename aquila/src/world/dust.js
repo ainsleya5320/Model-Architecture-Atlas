@@ -153,6 +153,12 @@ export class Dust {
       if (far < 32 && v > 5.5) for (let i = Math.random() < 0.55 ? U(1, 4) | 0 : 0; i > 0; i--) this.clods.add(px, y + 0.08, pz, -sx * v * U(0.05, 0.3) + R(0.9), U(1.4, 3.6) * k, -sz * v * U(0.05, 0.3) + R(0.9), U(0.45, 0.75), U(0.035, 0.085), 0.035, 1);
     }
   }
+  /** A foot the width of a barrel, with four tons on it: what it does to the ground under it, by how fast it is going. */
+  tramp(x, y, z, sx, sz, v, give, far) {
+    const k = Math.min(1.2, 0.35 + v / 5), c = this.cloud;
+    for (let i = far > 45 ? 1 : v > 3 ? 4 : 2; i > 0; i--) if (Math.random() < 0.25 + 0.75 * give) c.add(x + R(0.5), y + 0.1, z + R(0.5), sx * v * 0.08 + R(1.1) * k, U(0.2, 0.7) * k, sz * v * 0.08 + R(1.1) * k, U(1.6, 3.6) * (0.6 + 0.5 * k), 0.35, U(1.1, 2.1) * k, (0.14 + 0.34 * give) * k, this.earth, y, 1.8);
+    if (far < 45) for (let i = v > 3 ? U(3, 7) | 0 : U(0, 2) | 0; i > 0; i--) this.clods.add(x + R(0.3), y + 0.08, z + R(0.3), -sx * v * U(0, 0.35) + R(1.6), U(1, 3.4) * k, -sz * v * U(0, 0.35) + R(1.6), U(0.45, 0.8), U(0.04, 0.11), 0.04, 1);
+  }
   /** One footfall of a running man. */
   foot(x, y, z, sx, sz, v, give) { if (Math.random() < 0.25 + give) this.cloud.add(x - sx * 0.15 + R(0.12), y + 0.04, z - sz * 0.15 + R(0.12), -sx * v * 0.06 + R(0.3), U(0.12, 0.34), -sz * v * 0.06 + R(0.3), U(0.7, 1.5), 0.1, U(0.32, 0.62), 0.1 + 0.32 * give, this.earth, y, 2.4); }
   /** A foot or a hoof going through water: drops thrown up and forward, and the white of it round the leg. */

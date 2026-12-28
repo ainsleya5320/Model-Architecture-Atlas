@@ -15,7 +15,15 @@ export class General {
   }
   get own() { return this.b.units.filter((u) => u.team === this.team && live(u)); }
   get foes() { return this.b.units.filter((u) => u.team !== this.team && live(u)); }
-  of(kind) { return this.own.filter((u) => u.group === kind && (!u.skirmish || u.caught)); }
+  of(kind) { return this.own.filter((u) => u.group === kind && !u.beasts && (!u.skirmish || u.caught)); }
+  /** Elephants go in first, whatever the rest are waiting for; an army that means to be attacked keeps them until the enemy is close. */
+  elephants(foes) { for (const u of this.own) if (u.beasts && u.order !== 'charge' && (this.phase === 'on' || dist(u, this.nearest(u, foes)) < 62)) { this.tell(u, 'charge'); this.b.events.push({ type: 'charge', team: u.team, unit: u, beasts: true }); } }
+  /** And the foot go in on their heels, before the men they have thrown about can get up and close their ranks. */
+  behind(line, foes) {
+    const in_ = this.own.filter((u) => u.beasts && u.order === 'charge' && dist(u, this.nearest(u, foes)) < 34); if (!in_.length) return;
+    if (this.phase !== 'on') this.begin();
+    for (const u of line) if ((u.order === 'hold' || u.order === 'advance') && !u.engaged && dist(u, this.nearest(u, foes)) < 85 && in_.some((h) => dist(h, u) < 80)) this.tell(u, 'charge');
+  }
   /** Light javelinmen go out in front as soon as the enemy is near enough to be worth the walk, whatever the rest are waiting for. */
   loose(foes) { for (const u of this.own) if (u.skirmish && !u.caught && u.order === 'hold' && (this.phase === 'on' || dist(u, this.nearest(u, foes)) < 60)) this.tell(u, 'advance'); }
 
@@ -109,10 +117,12 @@ export class General {
       for (const u of line) if (u.order === 'hold' && b.melee && !u.engaged && (this.plan !== 'stand' || dist(u, this.nearest(u, foes)) > 32) && (!this.perch || b.time - b.meleeStart > 12)) this.tell(u, 'advance');
       this.goRound(S); this.useReserve(S, line);
     }
-    this.loose(foes); this.bowmen(foes, S); this.horsemen(foes, S); this.spread();
+    this.loose(foes); this.elephants(foes); this.behind(line, foes); this.bowmen(foes, S); this.horsemen(foes, S); this.spread();
   }
   /** Foot who are being shot at, with nobody near enough to take advantage, open their ranks. (They close them by themselves: see openRanks.) */
-  spread() { for (const u of this.of('foot')) if (!u.open && u.pelt > 3.5 && u.order !== 'charge' && u.order !== 'wall' && this.b.canOpen(u) && !this.b.pressed(u, 44)) this.b.setOpen(u, true); }
+  spread() { for (const u of this.of('foot')) if (!u.open && u.pelt > 3.5 && u.order !== 'charge' && u.order !== 'wall' && this.b.canOpen(u) && !this.b.pressed(u, 44)) this.b.setOpen(u, true); if (this.b.herd) this.lanes(); }
+  /** And with elephants coming at them they make lanes for them to run down. */
+  lanes() { const herds = this.foes.filter((u) => u.beasts && u.order === 'charge'); for (const u of this.of('foot')) if (!u.open && herds.some((h) => dist(u, h) < 46) && this.b.canOpen(u) && !this.b.pressed(u, 20)) { if (u.order === 'charge' || u.order === 'wall') this.tell(u, 'hold'); this.b.setOpen(u, true); } }
   begin() {
     this.phase = 'on'; this.t0 = this.b.time;
     const kept = new Set([...this.kept, ...this.wings.map((w) => w.u)]);

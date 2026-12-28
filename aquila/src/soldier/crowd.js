@@ -115,7 +115,7 @@ export class Crowd {
    * @param rig   from loadRig
    * @param maps  from loadSoldierMaps
    * @param bake  from bakeAnimations
-   * @param types { name: capacity } for soldier types, or { name: { capacity, geometry, hide } } for anything else on the same texture (hide: coloured as a horse)
+   * @param types { name: capacity } for soldier types, or { name: { capacity, geometry, hide } } for anything else on the same texture (hide: coloured as a horse, or as an elephant if it says so; big: how many times farther off than a man it is still drawn as finely, squared)
    */
   constructor(rig, maps, bake, types) {
     this.group = new THREE.Group();
@@ -134,6 +134,7 @@ export class Crowd {
     this.materials = [matNear, matFar];
     this.hides = [false, true].map((far) => patchSkinning(makeSoldierMaterial(maps, { instanced: true, hide: true }), this.uniforms, far));
     this.make = (type, spec) => {
+      if (spec.hide === 'elephant') this.beasts ||= [false, true].map((far) => patchSkinning(makeSoldierMaterial(maps, { instanced: true, hide: 'elephant' }), this.uniforms, far));
       const capacity = spec.capacity ?? spec, base = spec.geometry || buildSoldierGeometry(rig, type);
       if (!base.attributes.held) base.setAttribute('held', new THREE.BufferAttribute(new Float32Array(base.attributes.position.count), 1));
       const lods = LOD_RATIO.map((ratio, li) => {
@@ -144,14 +145,14 @@ export class Crowd {
         const a = { posYaw: attr('iPosYaw', 4), anim: attr('iAnim', 4), cloth: attr('iTintCloth', 3), accent: attr('iTintAccent', 3), skin: attr('iTintSkin', 4), wear: attr('iWear', 4), was: attr('iWas', 4), wasAnim: attr('iWasAnim', 4) }; // skin colour, and which face
         g.instanceCount = 0;
         const far = li === 2;
-        const mesh = new THREE.Mesh(g, spec.hide ? this.hides[+far] : far ? matFar : matNear);
+        const mesh = new THREE.Mesh(g, spec.hide === 'elephant' ? this.beasts[+far] : spec.hide ? this.hides[+far] : far ? matFar : matNear);
         mesh.customDepthMaterial = far ? depthFar : depthNear;
         mesh.frustumCulled = false;
         mesh.castShadow = true; mesh.receiveShadow = li < 2;
         this.group.add(mesh);
         return { g, a, mesh, n: 0 };
       });
-      this.sets[type] = { lods, capacity, tris: lods.map((l) => l.g.index.count / 3) };
+      this.sets[type] = { big: spec.big || 1, lods, capacity, tris: lods.map((l) => l.g.index.count / 3) };
     };
     this.near = LOD_DIST; this.stretch = 1; // where the detail levels change over, and how many units of the scene go to a metre of its men
     for (const type in types) this.make(type, types[type]);
@@ -173,7 +174,7 @@ export class Crowd {
     const i = this.n++;
     if (i >= this.queue.length) this.queue.push({});
     const q = this.queue[i];
-    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who; q.look = this.look; q.lid = this.lid; q.mouth = this.mouth; this.look = this.lid = this.mouth = 0;
+    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2 / this.sets[type].big; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who; q.look = this.look; q.lid = this.lid; q.mouth = this.mouth; this.look = this.lid = this.mouth = 0;
   }
 
   /** Sorts the queue by distance and hands out detail levels: a budget for each level as well as a range. */

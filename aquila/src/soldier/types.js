@@ -57,6 +57,9 @@ export const TYPES = {
   // hired men: light javelinmen in caps and little shields, falxmen with their hooked blades, and horsemen in iron
   skirmisher: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.014 }, shield: 'small', sword: 'gladius', plain: true },
   skirmisher_b: { faction: 'rome', armour: 'tunic', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BROWN, length: 0.012 }, shield: 'small', sword: 'gladius', plain: true },
+  // an elephant's people: the one on its neck, and those in the tower
+  mahout: { faction: 'rome', armour: 'tunic', hair: { color: BLACK }, beard: { color: BLACK, length: 0.012 }, unshielded: true, sword: 'knife', plain: true },
+  crewman: { faction: 'rome', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze' }, beard: { color: BLACK, length: 0.022 }, unshielded: true, sword: 'knife', plain: true },
   falxman: { faction: 'gaul', armour: 'tunic', hair: { cut: 'knot', color: DARK }, beard: { color: BROWN, length: 0.03 }, shield: 'oval', sword: 'falx' },
   falxman_b: { faction: 'gaul', armour: 'mail', helmet: { style: 'montefortino', tile: 'bronze', crest: 'fore-aft', crestColor: [0.3, 0.07, 0.04] }, beard: { color: RED, length: 0.03 }, shield: 'oval', sword: 'falx' },
   cataphract: { cloak: { color: [0.24, 0.2, 0.3], long: 0.6, seated: true }, faction: 'rome', armour: 'mail', helmet: { style: 'imperial', tile: 'bronze', crest: 'fore-aft', crestColor: [0.16, 0.13, 0.12] }, beard: { color: BLACK, length: 0.018 }, shield: 'round', sword: 'long', greaves: true, plain: true, lance: { wood: [0.6, 0.46, 0.34] } },
@@ -128,7 +131,7 @@ export function buildSoldierGeometry(rig, type = 'legionary', opts = {}) {
     mb.hold = HELD.slung; slungBow(mb);
   } else if (def.sling) { bag(mb); mb.hold = HELD.shield; sling(mb); }
   else if (def.standard) { mb.hold = HELD.staff; kit.standard(mb, sm, 'hand_l', def.standard); mb.hold = 0; }
-  else {
+  else if (!def.unshielded) {
     // the shield twice over: on the arm, and slung across the back for when he needs both hands
     const shield = (m, bone) => { if (def.shield === 'scutum') kit.scutum(mb, m, bone); else kit.ovalShield(mb, m, bone, def.shield === 'round' ? { h: 0.9, w: 0.9 } : def.shield === 'small' ? { h: 0.62, w: 0.62 } : { style: def.shieldStyle }); };
     mb.hold = HELD.shield; shield(sm, 'hand_l');

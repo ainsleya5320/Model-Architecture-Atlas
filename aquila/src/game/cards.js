@@ -54,7 +54,7 @@ export class Cards {
       if (d.className !== cls) d.className = cls;
       if (!slow) continue;
       const set = (el, k, html) => { if (el.k !== k) { el.k = k; el.innerHTML = html; } };
-      const n = Math.round(u.alive * (scale || 1)); if (P.n.k !== n) { P.n.k = n; P.n.textContent = gone ? '' : n; }
+      const n = u.beasts ? u.alive : Math.round(u.alive * (scale || 1)); if (P.n.k !== n) { P.n.k = n; P.n.textContent = gone ? '' : n; }
       const s = u.routed || gone ? 'rout' : u.lull ? 'wind' : u.engaged ? 'fight' : u.kept ? 'kept' : ''; set(P.state, s, s === 'rout' ? FLAG : s === 'kept' ? KEPT : s === 'wind' ? WIND : s ? SWORDS : '');
       set(P.doing, u.routed ? '' : u.order, u.routed ? '' : DOING[u.order] || '');
       const m = gone ? 0 : clamp(u.morale / 100); P.nerve.style.width = `${Math.round(m * 100)}%`; P.nerve.className = m < 0.3 ? 'low' : m < 0.5 ? 'mid' : '';

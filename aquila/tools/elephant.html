@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Dev page: the war elephant up close, drawn through the crowd renderer exactly as in a battle.
+     ?clip=eIdle|eWalk|eRun|eGore|eTrumpet|eRear|eHit|eDeath  &t=0,0.3,0.6 (one animal for each)  &yaw= &pitch= &dist= &y= &x= &z= (where it is looked at from, and at)  &bare=1 (nobody up)  &gap= -->
+<meta charset="utf-8">
+<title>Elephant</title>
+<style>html, body { margin: 0; height: 100%; background: #8f9aa8; } canvas { display: block; width: 100%; height: 100%; }</style>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { ASSETS } from '/src/assets.js';
+import { loadRig } from '/src/soldier/body.js';
+import { loadSoldierMaps } from '/src/soldier/material.js';
+import { buildActionClips, bakeAnimations, clipRow } from '/src/soldier/anim.js';
+import { loadElephant, elephantClips, carried, RIDERS, HIDES } from '/src/soldier/elephant.js';
+import { Crowd } from '/src/soldier/crowd.js';
+const q = new URLSearchParams(location.search), renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight, false); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8f9aa8);
+const hdr = await new RGBELoader().setDataType(THREE.FloatType).loadAsync(ASSETS.skyHdr); hdr.mapping = THREE.EquirectangularReflectionMapping;
+scene.environment = new THREE.PMREMGenerator(renderer).fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.85;
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.0); sun.position.set(-5, 9, 7); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5c6146, roughness: 1 })); floor.receiveShadow = true; scene.add(floor);
+const [rig, maps, beast] = await Promise.all([loadRig(), loadSoldierMaps(), loadElephant(), Crowd.ready()]);
+const clips = buildActionClips(rig), t0 = performance.now(), mine = elephantClips(); console.log('movements', Math.round(performance.now() - t0), 'ms');
+const bake = bakeAnimations(rig, clips, [{ rig: beast, clips: mine }]), C = bake.clips;
+const crowd = new Crowd(rig, maps, bake, { elephant: { capacity: 12, geometry: beast.geometry, hide: 'elephant', big: 5 }, mahout: 8, crewman: 12, legionary: 4 }); scene.add(crowd.group);
+const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }, clip = q.get('clip') || 'eIdle', ts = (q.get('t') || '0').split(',').map(Number), gap = +(q.get('gap') || 4.5), n = (k, d) => +(q.get(k) ?? d);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 200), yaw = n('yaw', 0.7), pitch = n('pitch', 0.12), dist = n('dist', 13), at = new THREE.Vector3(n('x', 0), n('y', 1.9), n('z', 0.4));
+camera.position.set(at.x + Math.sin(yaw) * Math.cos(pitch) * dist, at.y + Math.sin(pitch) * dist, at.z + Math.cos(yaw) * Math.cos(pitch) * dist); camera.lookAt(at); camera.updateMatrixWorld();
+crowd.begin(camera); const o = {};
+ts.forEach((t, i) => {
+  const x = (i - (ts.length - 1) / 2) * gap, row = clipRow(C[clip], t); crowd.add('elephant', x, 0, 0, 0, row, row, 0, 1, { cloth: lin(0x7a2130), accent: lin(0xc08a2c), skin: lin(HIDES[i % HIDES.length]) });
+  if (q.get('bare')) return;
+  const man = (type, seat, pose, k, hip) => { carried(bake, row, beast.boneIndex[seat.bone], seat.p, o); const r = clipRow(C[pose], k); crowd.add(type, x + o.x, o.y - hip, o.z, 0, r, r, 0, 1, { cloth: lin(0x9a7a50), accent: lin(0x7a2130), skin: lin(0xd8ac88), face: type === 'mahout' ? 2 : 4 }, 1); };
+  man('mahout', RIDERS.mahout, 'm_stand', 0.3, 0.98); man('crewman', RIDERS.tower[0], 'j_stand', 0.5, 0); man('crewman', RIDERS.tower[1], 'j_stand', 1.5, 0);
+});
+if (q.get('man')) { const r = clipRow(C.stand, 0); crowd.add('legionary', n('man', 1.6), 0, 1.5, 0, r, r, 0, 1, { cloth: lin(0x8a2a22), accent: lin(0x7d2a22), skin: lin(0xffffff) }); }
+crowd.end(); renderer.render(scene, camera); window.DONE = true;
+</script>

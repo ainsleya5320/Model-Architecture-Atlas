@@ -228,6 +228,7 @@ export const UNITS = {
   levy: { name: 'Citizen spears', short: 'Levy', culture: 'civilised', type: 'levy', men: 44, cost: 75, upkeep: 10, barracks: 0, power: 0.65, turns: 1 },
   heavy: { name: 'Armoured spearmen', short: 'Armoured foot', culture: 'civilised', type: 'heavy', men: 40, cost: 190, upkeep: 23, barracks: 1, power: 1.3, turns: 2 },
   veterans: { name: 'Recalled veterans', short: 'Veterans', culture: 'roman', type: 'legionary', men: 36, cost: 240, upkeep: 26, barracks: 2, power: 1.55, turns: 1, hire: true, xp: 3 },
+  elephants: { name: 'War elephants', short: 'Elephants', culture: 'civilised', type: 'elephant', role: 'beasts', men: 40, cost: 460, upkeep: 46, barracks: 1, power: 2.4, turns: 3, lands: ['Carthago', 'Cirta', 'Hadrumetum', 'Ancyra', 'Pergamum'], says: 'five of them, and the men who serve them: they walk over close ranks, and horses will not go near them; open ranks let them run through, and wounds send them mad. They are no use at a wall' },
   javelins: { name: 'Light javelinmen', short: 'Javelins', culture: 'civilised', type: 'skirmisher', men: 30, cost: 95, upkeep: 11, barracks: 1, power: 0.95, turns: 1, hire: true, says: 'throw, fall back and throw again; order them to advance' },
   falxmen: { name: 'Falxmen', short: 'Falxmen', culture: 'barbarian', type: 'falxman', men: 32, cost: 190, upkeep: 21, barracks: 1, power: 1.5, turns: 1, hire: true, fury: true, says: 'hooked blades that come over a shield and through mail' },
   armoured: { name: 'Armoured horse', short: 'Armoured horse', culture: 'civilised', type: 'cataphract', role: 'horse', men: 14, cost: 300, upkeep: 31, barracks: 2, power: 4.4, turns: 2, hire: true, says: 'slower than other horse, and very hard to kill' },
@@ -245,14 +246,14 @@ export const COMPANIES = {
 };
 export const COUNTRY = {
   Roma: [['veterans', 'Discharged veterans'], ['equites', 'Campanian horse']], Brundisium: [['auxilia', 'Samnite foot'], ['javelins', 'Lucanian javelins'], ['veterans', 'Discharged veterans']], Mediolanum: [['swords', 'Swords of the Po'], ['veterans', 'Discharged veterans']],
-  Syracusae: [['heavy', 'Campanians of Sicily'], ['bowmen', 'Island bowmen']], Carthago: [['slingers', 'Balearic slingers'], ['lancers', 'Numidian horse'], ['heavy', 'Libyan spears'], ['javelins', 'Moorish javelins']], Cirta: [['lancers', 'Numidian horse'], ['javelins', 'Moorish javelins']],
+  Syracusae: [['heavy', 'Campanians of Sicily'], ['bowmen', 'Island bowmen']], Carthago: [['elephants', 'Elephants of the forest'], ['slingers', 'Balearic slingers'], ['lancers', 'Numidian horse'], ['heavy', 'Libyan spears'], ['javelins', 'Moorish javelins']], Cirta: [['elephants', 'The king’s elephants'], ['lancers', 'Numidian horse'], ['javelins', 'Moorish javelins']],
   Gades: [['javelins', 'Iberian javelins'], ['heavy', 'Spears for hire']], Tarraco: [['javelins', 'Iberian javelins'], ['swords', 'Celtiberians']], Olisipo: [['javelins', 'Lusitanian javelins'], ['swords', 'Celtiberians']],
   Massilia: [['swords', 'Gaesatae'], ['hunters', 'Ligurian hunters']], Mogontiacum: [['riders', 'Horse from over the Rhine'], ['swords', 'Swords from over the Rhine']], Vindobona: [['riders', 'Horse of the plains'], ['falxmen', 'Falxmen of the mountains']],
   Sarmizegetusa: [['falxmen', 'Falxmen of the mountains'], ['armoured', 'Armoured horse of the steppe'], ['horsebows', 'Horse archers of the steppe']], Salona: [['javelins', 'Illyrian javelins'], ['falxmen', 'Falxmen of the mountains']], Byzantium: [['falxmen', 'Thracian falxmen'], ['javelins', 'Thracian javelins']],
   Palma: [['slingers', 'Balearic slingers'], ['bowmen', 'Island bowmen']], Numantia: [['swords', 'Celtiberians'], ['javelins', 'Iberian javelins']], Volubilis: [['lancers', 'Moorish horse'], ['javelins', 'Moorish javelins']], Cnossus: [['bowmen', 'Cretan bowmen']], Rhodus: [['slingers', 'Rhodian slingers'], ['bowmen', 'Island bowmen'], ['heavy', 'Spears for hire']],
   Larissa: [['lancers', 'Thessalian horse']], Philippopolis: [['falxmen', 'Thracian falxmen'], ['javelins', 'Thracian javelins']], Sparta: [['heavy', 'Spartans abroad']], Virunum: [['swords', 'Swords of Noricum'], ['auxilia', 'Mountain spearmen']], Colonia: [['riders', 'Horse from over the Rhine'], ['swords', 'Swords from over the Rhine']],
   Pergamum: [['heavy', 'Spears for hire'], ['swords', 'Galatian swords']], Tarsus: [['javelins', 'Cilician pirates'], ['armoured', 'Armoured horse of the East']], Chersonesus: [['horsebows', 'Scythian horse archers'], ['bowmen', 'Scythian bowmen'], ['armoured', 'Armoured horse of the steppe']], Beneventum: [['auxilia', 'Samnite foot']], Eblana: [['swords', 'Swords of the western isle'], ['hunters', 'Forest hunters']],
-  Pella: [['javelins', 'Thracian javelins'], ['heavy', 'Macedonian spears']], Athenae: [['bowmen', 'Cretan bowmen'], ['heavy', 'Spears for hire']], Ancyra: [['armoured', 'Armoured horse of the East'], ['horsebows', 'Horse archers of the East'], ['swords', 'Galatian swords']], Olbia: [['horsebows', 'Scythian horse archers'], ['armoured', 'Armoured horse of the steppe'], ['bowmen', 'Scythian bowmen']],
+  Pella: [['javelins', 'Thracian javelins'], ['heavy', 'Macedonian spears']], Athenae: [['bowmen', 'Cretan bowmen'], ['heavy', 'Spears for hire']], Ancyra: [['armoured', 'Armoured horse of the East'], ['elephants', 'Elephants of the East'], ['horsebows', 'Horse archers of the East'], ['swords', 'Galatian swords']], Olbia: [['horsebows', 'Scythian horse archers'], ['armoured', 'Armoured horse of the steppe'], ['bowmen', 'Scythian bowmen']],
 };
 /** What a company's captain is known for: what it does to the price and to his men's nerve, and `text` for the bargain. */
 export const QUIRKS = {
@@ -264,6 +265,8 @@ export const QUIRKS = {
 };
 export const CAPTAINS = { roman: ['Vibius', 'Orbilius', 'Pacuvius', 'Statius', 'Herennius', 'Trebius'], barbarian: ['Brennac', 'Dumno', 'Litavix', 'Ambatus', 'Oriso', 'Scorilo', 'Harudo'], civilised: ['Hanno', 'Xenias', 'Mastan', 'Philokles', 'Gisco', 'Aristion', 'Kotys', 'Tigran'] };
 export const unitsOf = (culture) => Object.keys(UNITS).filter((k) => UNITS[k].culture === culture && !UNITS[k].hire); // (what a drill ground of theirs can raise)
+/** Whether troops of a kind can be raised in this town at all: some are only to be had where they live. */
+export const nativeTo = (kind, town) => !UNITS[kind].lands || UNITS[kind].lands.includes(TOWNS[town].name);
 export const roleOf = (kind) => UNITS[kind].role || 'foot';
 
 export const BUILDINGS = {

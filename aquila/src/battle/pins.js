@@ -45,6 +45,12 @@ export class Pins {
     list.push({ kind, bone: i, local, shield: where === 'shield' });
     if (list.length > MOST) list.shift();
   }
+  /** Something has stuck in a body that is not a man's. bone, at, out: where on it, and the way out of the skin there. */
+  into(id, kind, bone, at, out) {
+    const into = V().set(-out[0] + rnd(-0.35, 0.35), -out[1] + rnd(-0.7, -0.1), -out[2] + rnd(-0.35, 0.35)).normalize(), list = this.by.get(id) || []; this.by.set(id, list);
+    list.push({ kind, bone, local: new THREE.Matrix4().compose(V().set(...at).addScaledVector(into, -TIP[kind] + 0.06), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), into), new THREE.Vector3(1, 1, 1)), shield: false });
+    if (list.length > MOST * 5) list.shift();
+  }
   /** Whether something held here would stand between the eye and the player: the man himself is faded out there (see material.js), and what he holds is left out. */
   inTheWay(p) {
     if (!this.subject) return false; const L = this.l.copy(this.subject).sub(this.eye), M = this.o.copy(p).sub(this.eye), t = M.dot(L) / L.lengthSq(); if (t < -0.35 || t > 0.8) return false;

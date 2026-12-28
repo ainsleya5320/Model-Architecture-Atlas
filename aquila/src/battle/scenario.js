@@ -1,5 +1,6 @@
 // Turns two campaign armies into a battle, and a finished battle back into casualties.
 import { Battle, TEAM, STATS, ARRAY } from './sim.js';
+import { BEAST } from './beasts.js';
 
 const MAX_SOLDIERS = 400; // both sides together; larger battles are scaled down proportionally
 const RANKS = 4;
@@ -14,7 +15,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
   b.setTown(town);
   const R = b.rampart, home = b.home;
   // Nobody rides at a wall: in a storm the horse of both sides fight on foot.
-  const afoot = (u) => { const g = u.look?.bearer; return u.type === 'horsearcher' ? 'archer' : u.type === 'cataphract' ? 'heavy' : g === 'standard_gaul' ? (u.type === 'cavalry' ? 'noble' : 'tribesman') : g === 'standard_civ' ? (u.type === 'cavalry' ? 'heavy' : 'levy') : 'auxiliary'; };
+  const afoot = (u) => { const g = u.look?.bearer; return u.type === 'elephant' ? 'skirmisher' : u.type === 'horsearcher' ? 'archer' : u.type === 'cataphract' ? 'heavy' : g === 'standard_gaul' ? (u.type === 'cavalry' ? 'noble' : 'tribesman') : g === 'standard_civ' ? (u.type === 'cavalry' ? 'heavy' : 'levy') : 'auxiliary'; };
   if (R) for (const side of [mine, theirs]) side.units = side.units.map((u) => (STATS[u.type].mounted ? { ...u, type: afoot(u), ref: u.ref ?? u } : u));
   const total = [...mine.units, ...theirs.units].reduce((n, u) => n + u.men, 0);
   const scale = Math.max(1, total / most);
@@ -26,7 +27,7 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
 
   const place = (side, team, z0, facing) => {
     const fwd = facing === 0 ? 1 : -1, right = facing === 0 ? 1 : -1; // towards the enemy, and to this side's right
-    const group = (g) => side.units.filter((u) => (STATS[u.type].mounted ? 'horse' : STATS[u.type].bow ? 'bows' : 'foot') === g);
+    const group = (g) => side.units.filter((u) => (STATS[u.type].beast ? 'beasts' : STATS[u.type].mounted ? 'horse' : STATS[u.type].bow ? 'bows' : 'foot') === g);
     const add = (u, n, cols, x, z, extra, wake) => {
       const unit = b.addUnit({ team, name: u.name, type: u.type, count: n, cols, x: x * right, z, facing, ref: u.ref ?? u, look: u.look, fury: !!u.fury, quality: 1 + 0.1 * (u.xp || 0), ...extra });
       unit.wake = wake; unit.baseMorale += 3 * Math.min(2, u.honours || 0) + (u.nerve || 0); if (u.dash) unit.dash = u.dash;
@@ -50,6 +51,8 @@ export function battleFromArmies({ seed = 1, heightAt, timing, mine, theirs, ene
     });
     // light javelinmen out in front, where they can throw and be gone
     row(light, z0 + fwd * 9, (u) => { const A = ARRAY.skirmisher, n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(A.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 0.5 } }; }, (i) => 6 + i);
+    // elephants before the middle of the line, with room between them for frightened men to run through
+    row(group('beasts'), z0 + fwd * (light.length ? 17 : 13), (u) => { const A = ARRAY.elephant, n = Math.max(1, Math.round(u.men / scale / BEAST.men)); return { n, cols: Math.min(A.cols, n), w: Math.min(A.cols, n) * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 1, each: u.men / n } }; }, () => 6);
     // bowmen behind the foot, where they can shoot over it
     row(group('bows'), z0 - fwd * (lines.length * step + 3), (u) => { const A = ARRAY[u.type], n = Math.max(4, Math.round(u.men / scale)), cols = Math.min(A.cols, Math.max(4, Math.ceil(n / 2))); return { n, cols, w: cols * A.spacing, extra: { spacing: A.spacing, rankSpacing: A.rankSpacing, loose: 0.6 } }; }, () => 8);
     // horse on the wings, right first, a little behind the line
@@ -128,6 +131,7 @@ export function battleOutcome(b) {
     // the beaten: most of those who got clear find their way home, and more of them if they were chased and still got clear
     // than if nobody has looked (see pursuit.js); a few of those on their knees slip away in the dark
     const kept = winner ? standing + fallen * 0.3 : (standing - taken) * (b.withdrawn ? 0.85 : seen ? (b.pursuit.lost ? 1 : 0.85) : b.pursuit.left ? 0.58 : 0.65) + (seen && !b.pursuit.lost ? 0 : taken * 0.35);
+    if (u.beasts) { const left = u.agents.filter((a) => !a.dead && !(a.gone && !winner)).length; return { ref: u.ref, men: Math.round((left * 0.9 + (winner ? 0.1 : 0) * u.start) * u.each), start: Math.round(u.start * u.each) }; } // (one that ran is caught again next day, if its side has the field)
     return { ref: u.ref, men: Math.max(0, Math.round(kept * b.scale)), start: Math.round(u.start * b.scale) };
   });
   // prisoners: those who gave themselves up, and the wounded who could be picked up

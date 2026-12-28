@@ -45,7 +45,7 @@ export function sight(b, ox, oy, oz, dx, dy, dz, past = 4) {
     if (m.team === p.team || m.dead || m.gone || m.yielded) continue;
     const vx = m.x - ox, vz = m.z - oz, flat = dx * dx + dz * dz || 1e-6, t = (vx * dx + vz * dz) / flat;
     if (t < past || t > stop + 1.2) continue;
-    const off = Math.hypot(vx - dx * t, vz - dz * t), y = oy + dy * t - m.y, tall = m.mounted ? 2.7 : 1.9, r = (m.mounted ? 0.95 : 0.42) + t * 0.006;
+    const off = Math.hypot(vx - dx * t, vz - dz * t), y = oy + dy * t - m.y, tall = m.beast ? 4.7 : m.mounted ? 2.7 : 1.9, r = (m.beast ? 1.35 : m.mounted ? 0.95 : 0.42) + t * 0.006;
     const over = Math.max(0, y - tall, -y); if (off > r || over > 0.25 + t * 0.006) continue;
     const s = off / r + over + t * 0.004; if (s < bd) { bd = s; foe = m; at = t; high = clamp(y, 0.35, tall - 0.12); }
   }
@@ -131,9 +131,14 @@ export class Bow {
   /** Follows one of his arrows through the air between one step and the next: whoever it passes through has it. */
   fly(m, dt) {
     const b = this.b, sx = m.vx * dt, sz = m.vz * dt, len2 = sx * sx + sz * sz || 1e-9; let hit = null, bk = 2, high = 0;
-    b.near(m.x - sx / 2, m.z - sz / 2, 2.2, (a) => {
+    b.near(m.x - sx / 2, m.z - sz / 2, b.herd ? 3.2 : 2.2, (a) => {
       if (a.team === m.team || a.dead || a.gone || a.yielded || a.aloft) return;
-      const ox = m.x - sx, oz = m.z - sz, k = clamp(((a.x - ox) * sx + (a.z - oz) * sz) / len2, 0, 1), off = Math.hypot(a.x - ox - sx * k, a.z - oz - sz * k), y = m.y - m.vy * dt * (1 - k) - a.y;
+      const ox = m.x - sx, oz = m.z - sz, k = clamp(((a.x - ox) * sx + (a.z - oz) * sz) / len2, 0, 1), off = a.beast ? b.herd.gap(a, ox + sx * k, oz + sz * k) - 0.36 : Math.hypot(a.x - ox - sx * k, a.z - oz - sz * k), y = m.y - m.vy * dt * (1 - k) - a.y;
+      if (a.beast) { // the animal up to its back; its driver, astride its neck; and the tower
+        if (k > bk || y < 0.05) return; const px = ox + sx * k - a.x, pz = oz + sz * k - a.z, s = Math.sin(a.yaw), c = Math.cos(a.yaw), on = px * s + pz * c, side = Math.abs(px * c - pz * s);
+        if (a.driver && y > 2.95 && y < 4.15 && on > 0.55 && on < 1.65 && side < 0.5) { bk = k; hit = a; high = 9; } else if (off < 0.05 && y < 3.1) { bk = k; hit = a; high = 1; }
+        return;
+      }
       if (k < bk && off < (a.mounted ? 0.85 : 0.4) && y > 0.05 && y < (a.mounted ? 2.75 : 1.92)) { bk = k; hit = a; high = y; }
     });
     if (!hit) return false;

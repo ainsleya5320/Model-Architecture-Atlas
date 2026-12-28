@@ -1,6 +1,6 @@
 // Campaign rules: everything that changes the campaign state. No DOM here, so the whole
 // campaign can be played headless (see tools/campaign-test.mjs).
-import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, COUNTRY, QUIRKS, CAPTAINS, REPUBLIC, LINKS, STACK_LIMIT, WIN_CITIES, TOWNS_OF, OWNERS_100, WAYPOINTS, mostOf, chiefOf, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
+import { the, verb, TOWNS, ROUTES, NEIGHBOURS, FACTIONS, UNITS, BUILDINGS, TAXES, NAMES, COMPANIES, COUNTRY, QUIRKS, CAPTAINS, REPUBLIC, LINKS, STACK_LIMIT, WIN_CITIES, TOWNS_OF, OWNERS_100, WAYPOINTS, mostOf, chiefOf, PLAYER, REBELS, SEASONS, START_YEAR, unitsOf, nativeTo, buildCost, buildTurns, isTown, nodeName, nearestTown, linkBetween, speedOf, waypoint } from './data.js';
 import * as H from './hero.js';
 import { TRAITS, INBORN, has, gain, lose as shed, starsIn, orderOf, taxOf } from './traits.js';
 
@@ -19,6 +19,8 @@ export function makeUnit(state, kind, men = UNITS[kind].men, xp = 0) { return { 
 
 export const SAVE_VERSION = 4;
 
+/** Where elephants are already stabled when a campaign opens, if the town's people keep them. */
+const HERDS = ['Carthago', 'Pergamum'];
 /** level: 0 easy, 1 normal, 2 hard. It is kept in the save; saves from before there were levels are normal. */
 /** `owners` (one power for each town) lays the world out another way: then nobody is at war, and the player holds nothing until he is given it. */
 export function newCampaign(seed = 1, level = 1, owners = null) {
@@ -49,6 +51,7 @@ export function newCampaign(seed = 1, level = 1, owners = null) {
       // bigger garrisons have bowmen, and the strongest some horse
       if (n >= 3) town.units.push(makeUnit(state, bows));
       if (capital || t.strength > 50) town.units.push(makeUnit(state, horse));
+      if (f.culture === 'civilised' && HERDS.includes(t.name)) town.units.push(makeUnit(state, 'elephants'));
     }
     state.towns.push(town);
   }
@@ -349,10 +352,11 @@ export function marketTurn(state) {
   state.companies = list;
 }
 
-export const recruitable = (state, i) => unitsOf(FACTIONS[state.towns[i].owner].culture);
+export const recruitable = (state, i) => unitsOf(FACTIONS[state.towns[i].owner].culture).filter((k) => nativeTo(k, i));
 export function canRecruit(state, i, kind) {
   const t = state.towns[i], k = UNITS[kind];
   if (t.siege) return 'The town is under siege';
+  if (!nativeTo(kind, i)) return 'They are not to be had here';
   if (t.b.barracks < k.barracks) return `Needs ${BUILDINGS.barracks.levels[k.barracks - 1].toLowerCase()}`;
   if (t.queue.length >= 2) return 'Two units are already mustering';
   if (t.units.length + t.queue.length >= STACK_LIMIT) return 'No room to quarter them';
@@ -1090,8 +1094,10 @@ export const inCamp = (ctx) => ctx.kind === 'sally' || ctx.kind === 'relief' || 
 export const CAMP_BONUS = 1.15;
 /** How much the defenders' position is worth: walls for a town, less whatever the besiegers have breached; a ditch for siege lines; nothing in the open. */
 export const wallFactor = (ctx) => (inCamp(ctx) ? CAMP_BONUS : ctx.kind === 'field' ? 1 : 1 + (wallBonus(ctx.walls) - 1) * (1 - (ctx.breach || 0)));
+/** What an army is worth in this particular fight: elephants are for the open field, and at a wall or among ditches only their drivers and handlers count. */
+const worthIn = (ctx, units) => units.reduce((n, u) => n + unitStrength(u) * (UNITS[u.kind].role === 'beasts' && (ctx.kind !== 'field' || ctx.dug) ? 0.4 : 1), 0);
 export function odds(ctx) {
-  const sa = stackStrength(ctx.att) * staffed(ctx.att) * (ctx.sea ? 0.88 : 1) * (1 + 0.06 * starsIn(generalIn(ctx.att)?.gen, ctx.kind, true)), sd = stackStrength(ctx.def) * staffed(ctx.def) * wallFactor(ctx) * (1 + 0.06 * starsIn(generalIn(ctx.def)?.gen, ctx.kind, false));
+  const sa = worthIn(ctx, ctx.att) * staffed(ctx.att) * (ctx.sea ? 0.88 : 1) * (1 + 0.06 * starsIn(generalIn(ctx.att)?.gen, ctx.kind, true)), sd = worthIn(ctx, ctx.def) * staffed(ctx.def) * wallFactor(ctx) * (1 + 0.06 * starsIn(generalIn(ctx.def)?.gen, ctx.kind, false));
   return { sa, sd, ratio: sa / (sa + sd || 1) };
 }
 /**

@@ -164,7 +164,7 @@ export class Command {
   }
   screen(u) {
     if (u.alive <= 0) return null;
-    const v = this.v.set(u.cx, this.battle.surface(u.cx, u.cz) + (u.mounted ? 4 : 3.1), u.cz).project(this.camera);
+    const v = this.v.set(u.cx, this.battle.surface(u.cx, u.cz) + (u.beasts ? 6 : u.mounted ? 4 : 3.1), u.cz).project(this.camera);
     return v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.15 ? null : { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
   }
   unitAt(px, py) {
@@ -214,12 +214,12 @@ export class Command {
       const s = u.alive > 0 ? this.screen(u) : null; f.d.style.display = s ? '' : 'none'; if (!s) continue;
       f.d.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
       f.d.classList.toggle('on', sel.has(u)); f.d.classList.toggle('over', u === under); f.d.classList.toggle('rout', u.routed);
-      f.n.textContent = Math.round(u.alive * (this.battle.scale || 1)); f.bar.style.width = `${Math.round(clamp(u.morale, 0, 100))}%`; f.bar.className = u.wavering ? 'low' : '';
+      f.n.textContent = u.beasts ? u.alive : Math.round(u.alive * (this.battle.scale || 1)); f.bar.style.width = `${Math.round(clamp(u.morale, 0, 100))}%`; f.bar.className = u.wavering ? 'low' : '';
     }
     for (const [u, r] of this.hud.unitRows) r.classList.toggle('picked', sel.has(u));
     let n = 0; const m = this.m, D = this.discs;
     const put = (x, z, r, c) => { if (n >= DISCS) return; m.makeScale(r, 1, r); m.setPosition(x, this.battle.surface(x, z) + 0.1, z); D.setMatrixAt(n, m); D.setColorAt(n++, c); };
-    const men = (u, c) => { for (const a of u.agents) if (!a.dead && !a.gone) put(a.x, a.z, u.mounted ? 1 : 0.5, c); };
+    const men = (u, c) => { for (const a of u.agents) if (!a.dead && !a.gone) put(a.x, a.z, u.beasts ? 1.8 : u.mounted ? 1 : 0.5, c); };
     for (const u of sel) men(u, GOLD);
     if (under && !sel.has(under) && !under.routed) men(under, under.team === TEAM.ROME ? PALE : RED);
     const marked = new Set(); for (const u of sel) if (u.prey && u.prey !== under && !marked.has(u.prey)) { marked.add(u.prey); men(u.prey, RED); }

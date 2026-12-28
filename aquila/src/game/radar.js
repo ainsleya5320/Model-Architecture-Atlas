@@ -33,7 +33,7 @@ export class Radar {
     }
     for (const u of battle.units) {
       if (u.alive === 0) continue;
-      const r = u.mounted ? 1.9 : 1.35; c.fillStyle = u.routed ? INK.run : u.team === TEAM.ROME ? INK.mine : INK.theirs;
+      const r = u.beasts ? 2.7 : u.mounted ? 1.9 : 1.35; c.fillStyle = u.routed ? INK.run : u.team === TEAM.ROME ? INK.mine : INK.theirs;
       for (const a of u.agents) if (!a.dead && !a.gone) { const [x, y] = at(a.x, a.z); c.fillRect(x - r, y - r, 2 * r, 2 * r); }
       if (picked?.has(u)) { const [x, y] = at(u.cx, u.cz); c.strokeStyle = INK.me; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, Math.max(8, (u.cols * u.spacing * m) / 2 + 3), 0, TAU); c.stroke(); }
     }

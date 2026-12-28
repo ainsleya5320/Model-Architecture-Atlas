@@ -1,7 +1,7 @@
 // The quick battle page: what kind of fight, how many of them, how many of you, and what each side has made ready.
 import { settings, change, LEVELS } from './settings.js';
 import { FACTIONS } from './campaign/data.js';
-import { KINDS, FOES, WORKS, GUARDS, LEAST, MOST, settle, odds } from './battle/muster.js';
+import { KINDS, FOES, WORKS, GUARDS, HERDS, LEAST, MOST, settle, odds } from './battle/muster.js';
 
 const KEPT = 'aquila.quick.v1';
 const SKIES = [['any', 'Any'], ['fair', 'Fair'], ['evening', 'Evening'], ['night', 'Night'], ['overcast', 'Grey'], ['mist', 'Mist'], ['rain', 'Rain'], ['snow', 'Snow']];
@@ -28,6 +28,7 @@ export function openQuick({ start, phone = false }) {
     ${row('Enemy', pick('foe', FOES.map((f) => [f, FACTIONS[f].name])), 'foe')}
     ${row('How many of them', count('foes', 'How many of them', most - LEAST.men), 'foes')}
     ${row('Your men', count('men', 'Your men', most - LEAST.foes), 'men', '<p class="odds"></p>')}
+    ${row('Elephants', pick('beasts', Object.entries(HERDS).map(([k, v]) => [k, v.name])), 'beasts')}
     ${row('The wall', pick('walls', [[1, 'Palisade'], [2, 'Stone']]), 'walls')}
     ${row('<i class="who"></i>', pick('works', Object.entries(WORKS).map(([k, v]) => [k, v.name])), 'works')}
     ${row('<i class="whose"></i>', pick('guards', Object.entries(GUARDS).map(([k, v]) => [k, v.name])), 'guards')}
@@ -39,6 +40,7 @@ export function openQuick({ start, phone = false }) {
     const walls = KINDS[c.kind].walls;
     el.querySelectorAll('[data-key]').forEach((g) => { const now = g.dataset.key === 'battle' ? settings.battle : c[g.dataset.key]; g.querySelectorAll('button').forEach((b) => { const on = b.dataset.v === String(now); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); });
     for (const key of ['walls', 'works', 'guards']) el.querySelector(`[data-row="${key}"]`).hidden = !walls;
+    el.querySelector('[data-row="beasts"]').hidden = walls;
     el.querySelector('[data-key="works"] [data-v="tower"]').disabled = c.walls < 2; el.querySelector('[data-key="guards"] [data-v="pots"]').disabled = !WORKS[c.works].engine;
     for (const t of ['ridge', 'stream']) el.querySelector(`[data-key="terrain"] [data-v="${t}"]`).disabled = walls;
     el.querySelector('.who').textContent = c.kind === 'hold' ? 'They bring' : 'You bring'; el.querySelector('.whose').textContent = c.kind === 'hold' ? 'You have ready' : 'They have ready';

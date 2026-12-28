@@ -1,6 +1,7 @@
 // Battle sound. One packed file of short recordings (see tools/build-audio.mjs), played back
 // positioned around the camera: quieter, duller and panned with distance and bearing.
 import { ASSETS } from '../assets.js';
+import { elephantVoices } from './trumpet.js';
 import index from '../assets/sounds.json';
 import { settings, change, onSettings } from '../settings.js';
 
@@ -123,6 +124,13 @@ export class BattleAudio {
     src.start(now + delay);
   }
 
+  /** What an elephant has to say. */
+  beast(e) {
+    if (!this.clips.trumpet) return; const { x, z } = e.a, say = (n, gain, o) => this.play(n, x, z, gain, { must: true, ...o });
+    if (e.what === 'charge') { say('trumpet', 1.5); say('trumpet', 1.1, { rate: 0.86, delay: 0.7 }); } else if (e.what === 'gore') { if (Math.random() < 0.3) this.play('trumpet', x, z, 0.8, { rate: 1.2, gapMs: 1500 }); else this.play('rumble', x, z, 1.1, { rate: 1.3, gapMs: 900 }); }
+    else if (e.what === 'mad') { say('trumpet', 1.6, { rate: 1.28 }); say('trumpet', 1.3, { rate: 1.12, delay: 0.9 }); for (let i = 0; i < 3; i++) this.play('cry', x + (Math.random() - 0.5) * 6, z, 0.9, { delay: 0.4 + i * 0.25, must: true }); }
+    else if (e.what === 'dead' || e.what === 'slain') say('bellow', 1.6); else if (e.what === 'driver') say('death', 1); else if (e.what === 'shy') this.play('neigh', undefined, undefined, 0.9, { rate: 1.1, must: true });
+  }
   /** Somebody says something in words: line i of a group. Nobody talks over himself (`who`), and a warning is not repeated at once. */
   say(group, { i = 0, x, z, gain = 1, who = 'player', rest = 0 } = {}) {
     if (!this.ready || this.muted) return 0;
@@ -230,7 +238,9 @@ export class BattleAudio {
       case 'parry': this.play('clash', e.b.x, e.b.z, 1.1, { must: mine(e.b) }); break;
       case 'spared': this.play('block', e.b.x, e.b.z, 1.3, { rate: 0.66 }); this.play('clash', e.b.x, e.b.z, 1); break;
       case 'guardbreak': this.play('block', e.b.x, e.b.z, 1.1, { rate: 0.72 }); this.play('clash', e.b.x, e.b.z, 0.7); break;
+      case 'beast': this.beast(e); break;
       case 'wound': {
+        if (e.b.beast) { this.play('block', e.b.x, e.b.z, 0.8, { rate: 0.42, gapMs: 60, must: mine(e.a) }); if (Math.random() < 0.12) this.play('trumpet', e.b.x, e.b.z, 0.55, { rate: 1.35, gapMs: 1700 }); break; }
         const close = mine(e.a) || mine(e.b);
         this.play('block', e.b.x, e.b.z, close ? 1 : 0.7, { rate: 0.62, must: close });
         if (e.b.st.armour > 0.25 && Math.random() < 0.5) this.play('clash', e.b.x, e.b.z, 0.55, { gapMs: 50 });
@@ -239,6 +249,7 @@ export class BattleAudio {
         break;
       }
       case 'death':
+        if (e.b.beast) { this.play('stomp', e.b.x, e.b.z, 1.6, { rate: 0.8, delay: 2.0, must: true }); this.play('block', e.b.x, e.b.z, 1, { rate: 0.4, delay: 1.9, must: true }); break; }
         if (mine(e.b) || Math.random() < 0.55) this.play('death', e.b.x, e.b.z, 0.75, { gapMs: 260, must: mine(e.b) });
         this.play('cloth', e.b.x, e.b.z, 0.7, { delay: 0.55, rate: 0.8, gapMs: 90 });
         break;
@@ -298,7 +309,7 @@ export class BattleAudio {
     // horses at speed: one loop, as loud as the nearest of them makes it
     let hoof = 0, fast = 0, riders = 0;
     if (playing && battle.hasMounted) for (const a of battle.agents) {
-      if (!a.mounted || a.dead || a.gone || a.speed < (a === p ? 4.6 : 3)) continue;
+      if (!a.mounted || a.beast || a.dead || a.gone || a.speed < (a === p ? 4.6 : 3)) continue;
       const dh = Math.hypot(a.x - this.lx, a.z - this.lz);
       hoof += (a.speed / 9) * (12 / (12 + dh)) ** 2; fast += a.speed; riders++;
     }
@@ -336,6 +347,7 @@ export class BattleAudio {
   begin(battle) {
     this.unitClock.clear(); this.prevState = 'idle';
     if (!this.ready) return;
+    if (battle.herd && !this.clips.trumpet) Object.assign(this.clips, elephantVoices(this.ctx)); // (only when they are wanted: they take a moment)
     const p = battle.player;
     for (let i = 0; i < 5; i++) this.play('draw', p.x + (Math.random() - 0.5) * 16, p.z - 2 - Math.random() * 3, 0.9, { delay: 0.2 + i * 0.13, must: true });
   }

@@ -48,13 +48,13 @@ export class Pursuit {
     if (b.rampart || b.withdrawn) return; if (b.result === 'defeat') return this.rearguard();
     this.list(); if (this.runners.length < 4) return;
     this.on = true; this.t = 0;
-    for (const u of b.units) if (u.team === TEAM.ROME && !u.routed && u.alive > 0 && (u.agents.some((a) => a.mounted && !a.dead)) && !u.mates && u.order === 'charge') this.loose(u);
+    for (const u of b.units) if (u.team === TEAM.ROME && !u.routed && u.alive > 0 && (u.agents.some((a) => a.mounted && !a.dead)) && !u.mates && !u.beasts && u.order === 'charge') this.loose(u);
     b.events.push({ type: 'pursuit', n: this.runners.length, horse: b.units.some((u) => u.hunting) });
   }
   /** His own army has broken, and he is still on his feet. */
   rearguard() {
     const b = this.b, p = b.player; if (!p || p.dead) return;
-    this.prey = TEAM.ROME; this.list(); const after = this.after(b.units.filter((u) => u.team === TEAM.GAUL && !u.routed && u.alive > 0 && !u.bow));
+    this.prey = TEAM.ROME; this.list(); const after = this.after(b.units.filter((u) => u.team === TEAM.GAUL && !u.routed && u.alive > 0 && !u.bow && !u.beasts));
     if (this.runners.length < 5 || !after.length) { this.prey = TEAM.GAUL; return; }
     this.on = this.lost = true; this.t = 0; this.kills0 = p.kills || 0; for (const u of after) this.loose(u);
     const men = after.flatMap((u) => u.agents.filter((a) => !a.dead && !a.routing)).sort((x, y) => (y.mounted ? 1 : 0) - (x.mounted ? 1 : 0) || x.seed - y.seed); men.slice(Math.ceil(this.runners.length * QUARTER.share)).forEach((a) => { a.minds = 1e9; }); // (not all of them trouble to)

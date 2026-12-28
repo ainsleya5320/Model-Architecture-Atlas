@@ -13,7 +13,7 @@ export class Pace {
     Object.assign(this, { rungs, set, about, clock, sharp: false, fps: 0, gpu: 0, last: 0, n: 0, t: 0 });
     this.still = 1.5; // seconds yet to leave out of account
     this.good = 0; this.wait = 6; this.missed = 0; // for how long there has been time to spare; how long that must last before trying a better picture; how often that was a mistake
-    this.run = null; this.tried = null; // a run of steps down: where it began, and how slow it was then; and the last step up
+    this.doubt = 0; this.run = null; this.tried = null; // for how many looks the card and the clock have disagreed; a run of steps down: where it began, and how slow it was then; and the last step up
     let kept = null; try { kept = JSON.parse(localStorage.getItem(KEY)); } catch { /* nothing kept */ }
     this.at = kept && kept.about === about && rungs[kept.at] !== undefined ? kept.at : first; set(this.at);
   }
@@ -42,7 +42,7 @@ export class Pace {
     if (mean > LATE) {
       this.good = 0;
       if (tried !== null) { this.missed++; this.wait *= 3; this.go(tried); return; } // (the better picture was too much for it)
-      if (gpu > 0 && gpu < 11) return; // (the card is not what takes the time: a plainer picture would not help)
+      if (gpu > 0 && gpu < 11 && ++this.doubt < 5) return; // (the card says it is not what takes the time, so a plainer picture would not help; but some cards count wrongly, so if it goes on, find out)
       if (this.run && at - this.run.at > 1 && mean > this.run.mean * 0.93) { // (nor did it, two steps down)
         if (at < end) { this.go(end); return; } // (the last rung leaves out other things than dots: that may do it)
         const back = this.run.at; this.run = null; this.go(back); this.still = this.rue = Math.min(600, (this.rue || 22) * 2); return; // (no: have the good picture back, and leave it be for a while)
@@ -51,9 +51,9 @@ export class Pace {
       if (gpu > 0) { to = Math.min(end, at + 1); while (to < Math.min(end, at + 4) && cost(to) > GOAL * 0.85) to++; }
       this.go(to); return;
     }
-    this.run = null; if (at === 0 || mean > 17.9) { this.good = 0; return; }
+    this.run = null; this.doubt = 0; if (at === 0 || mean > 17.9) { this.good = 0; return; }
     this.good += span;
-    if (gpu > 0 ? this.good > 2 && cost(at - 1) < GOAL * 0.75 : this.missed < 3 && this.good > this.wait) { this.go(at - 1); this.tried = at; }
+    if (gpu > 0 ? this.good > 2 + 12 * this.missed && cost(at - 1) < GOAL * 0.75 : this.missed < 3 && this.good > this.wait) { this.go(at - 1); this.tried = at; }
   }
 }
 

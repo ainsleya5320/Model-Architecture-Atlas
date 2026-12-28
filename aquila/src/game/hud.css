@@ -249,5 +249,5 @@ html:not(.phone) #units { bottom: 66px; } html:not(.phone) #hud.above #balance .
   .phone #pad .above { bottom: calc(var(--b) + 76px); } .phone #tip { bottom: auto; top: calc(var(--t) + 190px); left: 50%; transform: translateX(-50%); width: calc(100vw - 40px); } .phone #siege { top: calc(var(--t) + 86px); }
   .phone #command .tip { left: var(--l); width: calc(100vw - 20px); top: calc(var(--t) + 116px); } .phone #hud.above #feed { top: calc(var(--t) + 190px); } .phone #hud.fallen #self { bottom: 96px; } .phone #chase { bottom: 190px; }
 }
-#fps { position: fixed; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 5; pointer-events: none; font: 12px/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #f4efe2; text-shadow: 0 0 3px #000, 0 1px 2px #000; white-space: nowrap; }
+#fps { position: fixed; right: 8px; bottom: 1px; z-index: 5; pointer-events: none; font: 11px/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #f4efe2; text-shadow: 0 0 3px #000, 0 1px 2px #000; white-space: nowrap; }
 #fps[hidden] { display: none; }

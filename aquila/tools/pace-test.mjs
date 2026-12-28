@@ -5,9 +5,9 @@ globalThis.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null; }, set
 const { Pace } = await import('../src/game/pace.js');
 const RUNGS = [1, 0.77, 0.59, 0.45, 0.31, 0.21, 0.19];
 
-function play({ card, script = 5, screen = 60, tells = true, seconds = 60, sharp = false, first = 1, keep = false, heavier = null }) {
+function play({ card, script = 5, screen = 60, tells = true, lies = 1, seconds = 60, sharp = false, first = 1, keep = false, heavier = null }) {
   if (!keep) localStorage.d = {};
-  let gpu = 0; const moves = [], pace = new Pace({ rungs: RUNGS, first, about: 'x', set: (i) => moves.push(i), clock: tells ? { begin() {}, end() {}, read: () => gpu } : null }); pace.sharp = sharp;
+  let gpu = 0; const moves = [], pace = new Pace({ rungs: RUNGS, first, about: 'x', set: (i) => moves.push(i), clock: tells ? { begin() {}, end() {}, read: () => gpu * lies } : null }); pace.sharp = sharp;
   let now = 1000, done = 1000, slow = 0, n = 0; const tick = 1000 / screen, tail = [];
   while (now < 1000 + seconds * 1000) {
     const t = (now - 1000) / 1000, c = heavier && t > heavier.from && t < heavier.to ? heavier.card : card, need = c * (0.25 + 0.75 * RUNGS[pace.at]); gpu += (need - gpu) * 0.12;
@@ -31,4 +31,7 @@ for (const tells of [true, false]) {
   console.log('moves in the charge', charge.moves.join(' '), charge.slow.toFixed(3));
   console.log(tells ? 'the card tells how long it takes' : 'it does not', '|', [fast, fair, weak, poor, bound, swift, saver, charge, sharp].map(rough).join(' | '));
 }
+// a card that counts wrongly: a third of the truth, and twice the truth
+const low = play({ card: 34, lies: 0.33 }), high = play({ card: 12, lies: 2 }); console.log('cards that lie |', [low, high].map(rough).join(' | '));
+assert.ok(low.ms < 20, `one that says it is idle: ${rough(low)}`); assert.ok(low.moves.length < 16, `without going up and down for ever: ${low.moves}`); assert.ok(high.ms < 18 && high.at <= 1, `one that says it is overworked: ${rough(high)}`);
 console.log('ok: battles keep their pace');

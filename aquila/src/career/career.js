@@ -18,6 +18,7 @@ import * as E from './enemy.js';
 import * as Fi from './fire.js';
 import * as Mg from './marriage.js';
 import * as Hu from './hustings.js';
+import * as Cw from './civil.js';
 import { consuls } from './fasti.js';
 export const leanTo = I.leanTo;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -457,7 +458,7 @@ export function cross(state) {
   const men = ['legion', 'legion', 'legion', 'auxilia', 'archers', 'equites', 'equites'].map((k) => R.makeUnit(state, k)); men.forEach((u, i) => { if (i < 3) u.xp = foe === 'felix' ? 2 : 1; });
   men[0].gen = { ...R.makeGeneral(state, REPUBLIC, foe === 'felix' ? 4 : 2), name: CAST[foe].name, foe: true };
   R.station(state, ROMA, men); state.treasury[REPUBLIC] = Math.max(state.treasury[REPUBLIC], 1200); state.treasury[PLAYER] += 300;
-  record(state, 'Crosses into Italy with an army.', 'bad'); lead(state);
+  record(state, 'Crosses into Italy with an army.', 'bad'); lead(state); c.war = null; Cw.begin(state);
   return out;
 }
 /** Has the war been won or lost? */
@@ -465,7 +466,7 @@ export function warEnds(state) {
   const c = state.career; if (c.phase !== 'war') return null;
   const mine = R.townsOf(state, PLAYER), theirs = R.realm(state, REPUBLIC);
   if (!mine.length && !state.armies.some((a) => a.f === PLAYER)) return 'lost';
-  if (state.towns[ROMA].owner === PLAYER && (theirs <= 3 || !R.unitsOfFaction(state, REPUBLIC).some((u) => u.gen?.foe))) return 'won';
+  if (state.towns[ROMA].owner === PLAYER && ((theirs <= 3 && !c.war) || !R.unitsOfFaction(state, REPUBLIC).some((u) => u.gen?.foe))) return 'won'; // (while the other man is alive and in arms, it is not over)
   return null;
 }
 /** The Republic submits: what it held is his, and there is peace of a kind. */
@@ -510,6 +511,7 @@ export function season(state, pickScene) {
   }
   // the provinces wait to see who has Rome, and then remember that they were always on his side
   if (c.phase === 'war') if (state.towns[ROMA].owner === PLAYER) for (const i of R.townsOf(state, REPUBLIC)) if (i !== ROMA && !state.towns[i].siege && !state.towns[i].units.some((u) => u.gen?.foe) && rand(state) < 0.12 + c.pop / 500 + 0.05 * (c.flags.mercy || 0)) { R.handOver(state, REPUBLIC, PLAYER, [i], false); R.note(state, `${TOWNS[i].name} sends you its keys, and its congratulations.`, 'good', i); }
+  Cw.turn(state);
   const w = warEnds(state); if (w === 'won') { submit(state); c.queue.push({ id: 'victory' }); } else if (w === 'lost') c.queue.push({ id: 'ruin' });
   else if (c.phase === 'war') { const long = state.turn - (c.warFrom ??= state.turn); if (long >= 20 && (long - 20) % 8 === 0) c.queue.push({ id: 'weary' }); }
   for (const d of c.due.filter((x) => x.turn <= state.turn)) c.queue.push({ id: d.id, x: d.x }); c.due = c.due.filter((x) => x.turn > state.turn);

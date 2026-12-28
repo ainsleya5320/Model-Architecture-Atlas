@@ -14,6 +14,7 @@ import * as En from './enemy.js';
 import * as Fi from './fire.js';
 import * as Mg from './marriage.js';
 import * as Hu from './hustings.js';
+import * as Cw from './civil.js';
 import { seatAt } from './seats.js';
 import * as Y from './fasti.js';
 import * as M from './men.js';
@@ -330,6 +331,19 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
       ${favours ? `<h4>Ask him, as ${off.name.toLowerCase()} <small>once a season</small></h4><div class="deeds">${favours}</div>` : ''}
       ${stands ? `<h4>Stand him for ${next.name.toLowerCase()} <small>${m.race ? `about ${chance} in 100, as things are · ` : ''}the vote is in autumn</small></h4><p class="hint">${next.text}</p><div class="deeds">${Object.entries(M.BACKING).filter(([id]) => id !== 'men' || k.place === 'province').map(([id, B]) => b(`data-man="${m.id}" data-back="${id}"`, B.name, B.hint(state, m), M.mayBack(state, m, id))).join('')}</div>` : !off && !m.elect && next && k.phase === 'rise' ? `<p class="hint">He can stand for ${next.name.toLowerCase()} in the spring.</p>` : ''}
       <div class="tends">${Object.entries(M.TEND).filter(([, T]) => T.any || T.where === k.place).map(([id, T]) => { const no = M.mayTend(state, m, id); return `<button data-man="${m.id}" data-tend="${id}"${no ? ' disabled' : ''} title="${no || ''}">${T.name}<small>${typeof T.hint === 'function' ? T.hint(m) : T.hint}</small></button>`; }).join('')}</div></div></div>`; };
+  /** The war with Rome: the two sides, what is left to do, who is with whom, and what has happened. */
+  const war = () => {
+    const k = c(), w = k.war || Cw.begin(state), Q = Cw.tally(state), foe = w.foe, over = w.won || w.fell, no = Cw.maySail(state), at = { italy: 0, sea: Q.rome ? 2 : 1, field: 2 }[w.act];
+    const step = (i, name, small, em) => `<div class="${over || (i === 1 ? Q.rome : i < at) ? 'done' : i === at ? 'next' : ''}"><b>${name}</b><small>${small}</small><em>${em}</em></div>`;
+    const who = (side, title, none) => { const l = Cw.SIDERS.filter((id) => w.side[id] === side && !k.people[id].dead); return `<h3>${title}</h3>${l.length ? `<div class="talk sides">${l.map((id) => `<div>${pic(id)}<p><b>${CAST[id].call}</b>${(Cw.DOING[id][side] || '').replace(/^(Is|Has|Commands|Writes|Rides)\b/, (m) => ' ' + m.toLowerCase()).replace(/^(?=[A-Z])/, ': ')}</p></div>`).join('')}</div>` : `<p class="hint">${none}</p>`}`; };
+    return `<h2>The civil war</h2><p class="sub">${Cw.about(state)}</p>
+      <div class="versus"><div>${pic(heroFace(k, true))}<div><b>You</b><small>${plural(Q.mine, 'town')} · ${num(Q.men)} men</small></div></div><i style="--w:${Math.round(100 * Q.share)}%"></i><div class="them"><div><b>${CAST[foe].call}</b><small>${plural(Q.theirs, 'town')} · ${num(Q.foes)} men</small></div>${pic(foe)}</div></div>
+      <div class="blocks three">${step(0, 'Italy', 'Towns that open their gates', Q.italy)}${step(1, 'Rome', 'Whoever holds it is the government', Q.city)}${step(2, 'The last field', `${CAST[foe].call}, and what he has left`, Q.end)}</div>
+      ${w.act === 'sea' && !over ? `<button class="wide" data-do="sail"${no ? ' disabled' : ''}>Go after him<small>${no || `Ships for the army: ${Cw.COST} from the army’s chest. It will be settled by the season after`}</small></button>` : ''}
+      <button class="wide" data-do="map">Open the map and command your army</button>
+      ${who('with', 'With you', 'None of the great, so far.')}${who('wait', 'Waiting to see', 'Nobody is waiting any more.')}${who('against', 'Against you', 'Nobody will own to it.')}
+      ${w.log.length ? `<h3>How it has gone</h3><ul class="gone">${w.log.slice(0, 9).map((n) => `<li class="${n.tone}"><small>${SEASONS[n.turn % 4]} ${C.yearOf(n.turn)}</small>${n.text}</li>`).join('')}</ul>` : ''}
+      <h3>Between marches</h3>${cards(['fire', 'write', 'letters', 'gift', 'fair', 'skim'])}`; };
   const VIEW = {
     men: () => {
       const k = c(), l = M.men(k), no = M.mayTake(state), rome = k.place === 'rome' && k.phase !== 'war';
@@ -343,11 +357,11 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
       ${k.works?.length ? `<h3>What will still be there</h3><ul class="spoils">${k.works.map((x) => `<li><b>${x}</b></li>`).join('')}</ul>` : ''}`; },
     city: () => `<h2>The city</h2><p class="sub">A season in Rome is a few good days and a great many dinners. Choose what to do with yours.</p>${raceNote()}${suitNote()}${aimNote()}${cards([...(c().race ? ['canvass', 'bribe'] : []), 'speak', 'court', 'dinner', 'games', 'accuse', 'scheme', 'evening', 'friend', 'home', ...(c().race || c().elect || c().post ? [] : ['seek'])])}`,
     duty: () => {
-      const k = c(), p = k.post, did = p ? C.sofar(state) : null, t = p?.task;
-      return `<h2>${k.phase === 'war' ? 'The civil war' : p ? C.THEATRES[p.where].name : 'The war'}</h2><p class="sub">${k.phase === 'war' ? 'There is no province any more, only the towns that have opened their gates to you and the ones that have not. Take Rome.' : p ? C.THEATRES[p.where].text : ''}</p>
-      ${p && k.phase !== 'war' ? `<div class="facts"><div><b>${Math.max(0, p.until - state.turn)}</b><small>${p.until - state.turn === 1 ? 'season left' : 'seasons left'}</small></div><div><b>${did.won}</b><small>battles won</small></div><div><b>${num(did.killed)}</b><small>enemy dead</small></div><div><b>${did.taken}</b><small>towns taken</small></div></div>` : ''}
+      const k = c(), p = k.post, did = p ? C.sofar(state) : null, t = p?.task; if (k.phase === 'war') return war();
+      return `<h2>${p ? C.THEATRES[p.where].name : 'The war'}</h2><p class="sub">${p ? C.THEATRES[p.where].text : ''}</p>
+      ${p ? `<div class="facts"><div><b>${Math.max(0, p.until - state.turn)}</b><small>${p.until - state.turn === 1 ? 'season left' : 'seasons left'}</small></div><div><b>${did.won}</b><small>battles won</small></div><div><b>${num(did.killed)}</b><small>enemy dead</small></div><div><b>${did.taken}</b><small>towns taken</small></div></div>` : ''}
       ${t ? `<div class="task"><small>The Senate’s orders</small><b>${C.taskText(state)}</b><small>by ${SEASONS[t.due % 4].toLowerCase()} ${C.yearOf(t.due)} · worth ${t.auct} auctoritas and ${t.purse} silver</small></div>` : ''}
-      ${p && ['praetor', 'consul'].includes(p.kind) && k.phase !== 'war' ? `<p class="hint">${C.triumphant(state) ? 'You have done enough to ask for a triumph when you go home.' : `For a triumph: ${did.taken ? '160 enemy dead in this command, now that you have taken a town' : '160 enemy dead in this command and a town taken, or 300 dead without one'} (${num(did.killed)} so far).`}</p>` : ''}
+      ${p && ['praetor', 'consul'].includes(p.kind) ? `<p class="hint">${C.triumphant(state) ? 'You have done enough to ask for a triumph when you go home.' : `For a triumph: ${did.taken ? '160 enemy dead in this command, now that you have taken a town' : '160 enemy dead in this command and a town taken, or 300 dead without one'} (${num(did.killed)} so far).`}</p>` : ''}
       <button class="wide" data-do="map">Open the map and command your army</button>${G.governing(k) ? governs() : ''}<h3>Between marches</h3>${cards(['fire', 'write', 'report', 'letters', 'gift', 'fair', 'skim', ...(k.race ? ['bribe'] : [])].filter((x) => C.ACTS[x].where !== 'rome'))}`; },
     ladder: () => {
       const k = c(), nx = C.nextOffice(state), rungs = OFFICES.slice(1).reverse().map((o) => { const held = k.held.includes(o.key) || (o.key === 'tribune'), now = C.inOffice(k) === o.key || (o.key === 'tribune' && k.post?.kind === 'tribune'), no = held || o.key === 'tribune' ? null : C.mayStand(state, o.key), can = !held && !no; return `<div class="rung ${held ? 'held' : ''} ${now ? 'now' : ''} ${o === nx && !held ? 'next' : ''}"><i></i><div><b>${o.name}</b><small>${o.text}</small><small class="law">${now ? 'You hold it now.' : held ? 'Held.' : k.race?.office === o.key ? 'You are standing for it.' : no || `${plural(o.seats, 'place')}, ${o.field} candidates. The vote is in autumn.`}</small></div>${can ? `<button data-stand="${o.key}">Stand</button>` : ''}</div>`; }).join('');
@@ -387,6 +401,7 @@ export function createCareerUI({ root, save, onMenu, endSeason, toMap, skirmish,
     else if (d.decree || d.do === 'listen') { const r = d.decree ? D.decree(state, d.decree) : D.listen(state); if (r) { result = { page: 'reign', ...r }; save(state); await drain(); if (c().phase === 'over') return ending(); } open('reign'); }
     else if (d.hand) { if (G.setHand(state, +d.hand)) save(state); open(); }
     else if (d.take || d.man) { const r = d.take ? M.take(state, +d.take) : d.back ? M.back(state, +d.man, d.back) : d.ask ? M.ask(state, +d.man, d.ask) : M.tend(state, +d.man, d.tend); if (r) { const m = M.man(c(), +(d.man ?? d.take)); await told(m && M.faceOf(m), d.take ? 'atrium' : d.ask ? { quaestor: 'temple', people: 'forum', praetor: 'court', consul: 'senate' }[M.STEPS[m.office].key] : d.tend === 'dine' ? 'dining' : d.back ? 'forum' : 'atrium', m?.name || '', r); } }
+    else if (d.do === 'sail') { const r = Cw.maySail(state) ? null : { text: Cw.sail(state) }; if (r) { await told(null, 'camp', 'After him', r); await play(); } }
     else if (d.press) { const r = Dn.press(state, d.press); if (r) await told(d.press, 'senate', CAST[d.press].call, r); }
     else if (d.recall) { C.sendMate(state, d.recall, null); save(state); open(); }
     else if (d.do === 'never') { choice = null; open(); } else if (d.do === 'borrow') { C.borrow(state, Math.min(500, C.canBorrow(k))); save(state); open(); } else if (d.do === 'repay') { C.repay(state, 500); C.chips(); save(state); open(); }

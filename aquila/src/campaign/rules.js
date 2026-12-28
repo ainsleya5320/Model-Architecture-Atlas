@@ -1535,8 +1535,9 @@ export function missionText(state, m = state.mission) {
   if (m.kind === 'build') return `Raise ${BUILDINGS[m.key].levels[m.level - 1].toLowerCase()} at ${TOWNS[m.town].name}`;
   return `Keep ${m.n} units under arms`;
 }
-/** The town the player is under orders to take, from the Senate or in a career from the man who sent him; or -1. */
+/** The town the player is under orders to take, from the Senate or in a career from the man who sent him; or -1. In the war with Rome it is Rome: nobody else walks in while the Romans are busy. */
 export function orderedTown(state) {
+  if (state.career?.phase === 'war') return state.towns[0].owner !== PLAYER ? 0 : -1;
   const m = state.career ? state.career.post?.task : state.mission;
   return m && m.kind === 'take' && state.turn <= m.due && state.towns[m.town].owner !== PLAYER ? m.town : -1;
 }

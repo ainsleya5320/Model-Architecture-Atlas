@@ -19,6 +19,7 @@ import * as Dn from '../src/career/dinner.js';
 import * as En from '../src/career/enemy.js';
 import * as Fi from '../src/career/fire.js';
 import * as Hu from '../src/career/hustings.js';
+import * as Cw from '../src/career/civil.js';
 import * as Mg from '../src/career/marriage.js';
 import { consuls, inYear } from '../src/career/fasti.js';
 import { heirs, succeed } from '../src/career/heir.js';
@@ -105,7 +106,13 @@ const poll = (s, log) => {
   const sum = D.men.reduce((a, m) => a + m.total, 0); if (Math.abs(sum - 1) > 0.001) { bad++; console.log('  !! the votes do not add up', sum); }
   const v = Hu.close(s, D); if (v.by < 0.012) races.close++; if (v.first) races.first++; if (v.men.filter((m) => m.in).length !== v.seats || v.men.filter((m) => m.me).length !== 1) { bad++; console.log('  !! wrong number elected'); } if (v.won !== !!c.elect) { bad++; console.log('  !! won and not elected'); } return v;
 };
+const wars = { sailed: 0, lasted: [], open: [], fields: [0, 0], sides: {}, rome: [] };
 const wed = { chapters: {}, letters: {}, ours: {}, cold: {}, keys: 0, care: {}, lost: 0 };
+/** How long the wars with Rome go on, and how they end. */
+const warring = (s) => {
+  const c = s.career, w = c.war; if (!w) return; if (c.phase === 'war') { if (s.towns[0].owner === 0 && !w.t0) { w.t0 = s.turn; wars.rome.push(s.turn - w.from); } w.t1 = s.turn; return; } if (w.t2 || w.t1 === undefined) return; w.t2 = true;
+  wars.lasted.push(`${c.phase === 'dictator' ? 'won' : c.end || 'lost'} ${s.turn - w.from}`); for (const id in w.side) { const k = `${id} ${w.side[id]}`; wars.sides[k] = (wars.sides[k] || 0) + 1; }
+};
 const show = (s, q, log) => {
   const W = s.career.wife, wk = W && /^(her|lt)_/.test(q.id) ? q.id : null, was = W?.tale || 0, dead = s.career.children.filter((k) => k.dead).length;
   if (q.id === 'hearth') return hearth(s, log); if (q.id === 'row') fires.rows++; const wants = q.id.startsWith('want_') ? q.id.slice(5) : null; if (wants) fires.wanted[wants] = (fires.wanted[wants] || 0) + 1;
@@ -123,7 +130,7 @@ const show = (s, q, log) => {
   if (q.id === 'ultimatum') k = way === 'meek' ? 2 : way === 'bold' ? 0 : k; if (q.id === 'retire') k = 1;
   if (set.options[k].no) k = open[0][1];
   let r = S.choose(s, set, k);
-  if (r.battle) { const b = r.battle; r = S.fought(s, b, { won: rnd() < 0.7, kills: 6, fell: rnd() < 0.2, mates: {} }); }
+  if (r.battle) { const b = r.battle, L = [b.mine, b.theirs].map((l) => l.reduce((n, u) => n + u.men, 0)); if (q.id === 'cw_eve') (wars.lines ??= []).push(L.join(':')); if (!L[0] || !L[1] || [...b.mine, ...b.theirs].some((u) => !(u.men > 0) || !u.name || !u.type)) { bad++; console.log('  !! no army at ' + q.id); } const won = wars.fields; if (q.id === 'cw_eve') { r = S.fought(s, b, { won: rnd() < 0.6, kills: 9, fell: rnd() < 0.2, mates: {} }); won[/^It breaks/.test(r.text) ? 0 : 1]++; } else r = S.fought(s, b, { won: rnd() < 0.7, kills: 6, fell: rnd() < 0.2, mates: {} }); }
   if (!r.text || /undefined|NaN|\[object/.test(r.text)) { bad++; console.log(`  !! ${q.id} option ${k}: ${r.text}`); }
   log.push(`      · ${set.title}: ${set.options[k].label}`);
   if (wk) { const w = s.career.wife, at = wk.startsWith('lt_') ? wed.letters : wed.chapters; at[wk] = (at[wk] || 0) + 1; if (wk === 'her_keys' && !w.care) { bad++; console.log('  !! no care'); } if (/_(cornelia|vibia|aelia)[123]$/.test(wk) && (w.tale || 0) !== was + 1) { bad++; console.log('  !! chapter does not count', wk); } if (/3$/.test(wk)) wed[w.bond === 'ours' ? 'ours' : 'cold'][w.id] = (wed[w.bond === 'ours' ? 'ours' : 'cold'][w.id] || 0) + 1; for (const t of [...Mg.knownOf(w), Mg.standingOf(w), ...Object.keys(Mg.CARES).map((k) => Mg.careText(w, k))]) if (!t || /undefined|null|NaN/.test(t)) { bad++; console.log('  !! wife text', t); } if (s.career.children.filter((k) => k.dead).length > dead) wed.lost++; }
@@ -136,6 +143,7 @@ for (let g = 0; g < N; g++) {
   drain(); let t = 0;
   for (; t < LONG; t++) {
     if (c.phase === 'over') {
+      if (c.war && !c.war.t2 && c.war.t1 !== undefined) { c.war.t2 = true; wars.lasted.push(`${c.end} ${s.turn - c.war.from}`); }
       const h = heirs(s); lives[`${life + 1}: ${c.end}${h.length ? '' : ', no heir'}`] = (lives[`${life + 1}: ${c.end}${h.length ? '' : ', no heir'}`] || 0) + 1; if (!h.length || life > 2) break;
       if (['ides', 'first', 'laid'].includes(c.end)) { reigns++; reigned += s.turn - c.from; } ends[c.end] = (ends[c.end] || 0) + 1; succeed(s, one(h)); c = s.career; life++; log.push(`   ==== ${C.fullName(c)}, ${C.ageOf(s)}, son of ${c.father.name}`); check(s, `career ${g + 1}, heir ${life}`); if (C.ageOf(s) < 18 || C.ageOf(s) > 60) { bad++; console.log(`  !! an heir of ${C.ageOf(s)}`); } drain();
     }
@@ -161,6 +169,7 @@ for (let g = 0; g < N; g++) {
       if (c.race) stump(s);
       for (let k = 0; k < 12 && c.days > 0; k++) { const key = one(c.race ? ['canvass', 'canvass', 'bribe', 'games', 'speak'] : Object.keys(C.ACTS)), A = C.ACTS[key]; const arg = A.ask === 'person' || A.ask === 'rival' ? one(C.living(c)) : A.ask === 'bloc' ? one(['fathers', 'knights', 'city', 'country', 'soldiers']) : A.ask === 'size' ? one(['small', 'fine', 'great']) : undefined; const r = C.act(s, key, arg); if (r && (!r.text || /undefined|NaN/.test(r.text))) { bad++; console.log(`  !! ${key} ${arg}: ${r.text}`); } }
     } else {
+      if (c.phase === 'war') { const w = c.war; fine(Cw.about(s), 'war'); const Q = Cw.tally(s); fine(Q.italy + Q.city + Q.end + Q.share, 'war'); for (const id in w.side) if (!w.side[id]) { bad++; console.log('  !! no side ' + id); } w.log.forEach((l) => fine(l.text, 'war log')); if (!Cw.maySail(s) && rnd() < 0.5) { wars.sailed++; fine(Cw.sail(s), 'sail'); } }
       if (rnd() < 0.5) C.act(s, one(['letters', 'report', 'gift', 'fair', 'skim', 'fire', 'fire', 'write']), one(C.living(c)));
       const free = R.unitsOfFaction(s, PLAYER).find((u) => !u.gen), m = c.retinue.find((x) => COMPANIONS[x.id].commands && !x.leads); if (free && m && rnd() < 0.3) C.sendMate(s, m.id, free.id);
       const t = c.post?.task, base = c.post?.base, goal = c.split ? 0 : t?.kind === 'take' ? t.town : null;
@@ -182,7 +191,7 @@ for (let g = 0; g < N; g++) {
       if (c.phase !== 'war' || s.turn % 3 === 0) await aiTurn(s, PLAYER, hooks);
     }
     drain(); if (c.phase === 'over') continue;
-    await endTurn(s, hooks, {}); C.season(s, S.pickScene); check(s, `career ${g + 1}, season ${s.turn}`); drain(); if (process.env.SAVE && g === 0 && c.place === 'rome' && c.rank >= +(process.env.RANK || 2) && c.phase === 'rise' && !c.queue.length) { writeFileSync(process.env.SAVE, JSON.stringify(s)); process.exit(0); }
+    await endTurn(s, hooks, {}); C.season(s, S.pickScene); check(s, `career ${g + 1}, season ${s.turn}`); warring(s); drain(); if (process.env.SAVE && g === 0 && c.place === 'rome' && c.rank >= +(process.env.RANK || 2) && c.phase === 'rise' && !c.queue.length) { writeFileSync(process.env.SAVE, JSON.stringify(s)); process.exit(0); }
     if (c.phase === 'war' || s.turn % 20 === 0) log.push(`   ${R.dateOf(s.turn)}, aged ${C.ageOf(s)}: ${OFFICES[c.rank].name}, ${c.place}${c.post ? '/' + (c.post.where || c.post.kind) : ''}; auct ${c.auct | 0} pop ${c.pop | 0} love ${c.love | 0} purse ${c.purse | 0} owes ${C.owes(c)}; ${c.clients.length} clients, ${c.retinue.length} friends; towns: him ${R.townsOf(s, 0).length}, Rome ${R.townsOf(s, 2).length}, ${[1, 3, 4].map((f) => R.townsOf(s, f).length)}${c.phase === 'war' ? `; strength ${R.factionStrength(s, 0) | 0} to ${R.factionStrength(s, 2) | 0}, Rome held by ${s.towns[0].units.length}${s.towns[0].siege ? ' (besieged)' : ''}, his armies ${s.armies.filter((a) => a.f === 0).map((a) => a.units.length + '@' + a.at)}, chest ${s.treasury[0] | 0} to ${s.treasury[2] | 0}` : ''}`);
   }
   const end = c.end || c.phase; ends[end] = (ends[end] || 0) + 1; tops[OFFICES[c.rank].name] = (tops[OFFICES[c.rank].name] || 0) + 1;
@@ -197,5 +206,5 @@ console.log('trials', Object.entries(trials).map(([k, J]) => `${k} ${J.won}/${J.
 console.log('commands:\n  ' + posts.join('\n  '));
 console.log('his men', JSON.stringify(men), '\nprovinces left at', wells.sort((a, b) => a - b).join(' '));
 console.log(`raiders: ${bands} seasons of them, ${fights} fights, ${broken} bands broken`);
-for (const p of allPast) quarrels.ends[p.end] = (quarrels.ends[p.end] || 0) + 1; console.log('dinners', JSON.stringify(tables)); console.log('races', JSON.stringify(races)); console.log('enemies', JSON.stringify(quarrels)); console.log('fires', JSON.stringify(fires)); console.log('marriage', JSON.stringify(wed));
+for (const p of allPast) quarrels.ends[p.end] = (quarrels.ends[p.end] || 0) + 1; console.log('dinners', JSON.stringify(tables)); console.log('races', JSON.stringify(races)); console.log('enemies', JSON.stringify(quarrels)); console.log('fires', JSON.stringify(fires)); console.log('marriage', JSON.stringify(wed)); console.log('wars', JSON.stringify(wars));
 console.log(bad ? `${bad} problems` : 'no problems'); process.exit(bad ? 1 : 0);

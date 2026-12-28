@@ -9,6 +9,7 @@ import * as C from './career.js';
 import { rel, up, later, roll, speech, units } from './help.js';
 import { MORE, MORE_POOL } from './more.js';
 import { HUSTINGS } from './hustings.js';
+import { CIVIL } from './civil.js';
 import { LAWS, OWN } from './floor.js';
 import { REIGN_POOL } from './later.js';
 import { FOLLOWING, FOLLOWING_POOL, FOLLOWING_REIGN } from './following.js';
@@ -264,7 +265,7 @@ export const SCENES = {
     options: () => [
       { label: 'Let them all go, with their money', hint: 'The new way to win', go: (s) => { s.career.flags.mercy = (s.career.flags.mercy || 0) + 1; fx(s, { pop: 7, auct: 5, rel: { facundus: 12, claudia: 10, drusus: 12, corvinus: -5 } }); return 'Most of them go straight back to Felix. When he hears, Facundus writes to a friend: “What a man to have to fight! He forgives you, and then where are you?”'; } },
       { label: 'Kill them', hint: 'The old way', go: (s) => { s.career.flags.blood = (s.career.flags.blood || 0) + 1; fx(s, { auct: -6, pop: -5, purse: 700, rel: { claudia: -25, facundus: -25, drusus: -30 } }); return 'It is what Rufinus would have done. In the morning two towns that had sent you keys have shut their gates.'; } }] },
-  victory: { cut: 'victory', pic: 'forum', title: 'Dictator', text: (s) => `It is over. ${s.career.flags.foe === 'felix' ? 'Felix got as far as Egypt. They met him in a small boat, and an officer who had once served under him held out a hand to help him ashore. They have sent you his head, and his ring. You take the ring. You cannot look at the other.' : 'Corvinus will not be pardoned. He reads Plato through twice, in one night, and falls on his sword. When the doctor sews him up, he tears it open with his hands. “I grudge you your death,” you say aloud, “as you grudged me your life.”'}\n\nThere is nobody left to be elected by. The Senate has voted you dictator, a gold chair, and a month of the year. It is waiting to hear what else you would like.`,
+  victory: { cut: 'victory', pic: 'forum', title: 'Dictator', text: (s) => `It is over. ${s.career.war?.fell ? 'They found him on the field, among his own men. Somebody had closed his eyes, and somebody else had had his boots. They have sent you his ring. You take it. You ask for the boots to be found, and buried with him, and it takes four days.' : s.career.flags.foe === 'felix' ? 'Felix got as far as Egypt. They met him in a small boat, and an officer who had once served under him held out a hand to help him ashore. They have sent you his head, and his ring. You take the ring. You cannot look at the other.' : 'Corvinus will not be pardoned. He reads Plato through twice, in one night, and falls on his sword. When the doctor sews him up, he tears it open with his hands. “I grudge you your death,” you say aloud, “as you grudged me your life.”'}\n\nThere is nobody left to be elected by. The Senate has voted you dictator, a gold chair, and a month of the year. It is waiting to hear what else you would like.`,
     options: (s) => [
       { label: 'Pardon everyone', hint: 'And have them all round you, every day', go: (t) => { const c = t.career; if (c.flags.foe) c.people[c.flags.foe].dead = true; c.flags.mercy = (c.flags.mercy || 0) + 2; c.grudge = 20; fx(t, { auct: 8, pop: 10, rel: { drusus: 15, claudia: 15, facundus: 15 } }); later(t, 'crown', 4); later(t, 'reform', 1); return 'They come up one by one to thank you. You had not realised that so many of them hated you. It is the thanking that shows it.'; } },
       { label: 'Post the lists again', hint: 'As Rufinus did', go: (t) => { const c = t.career; if (c.flags.foe) c.people[c.flags.foe].dead = true; c.flags.blood = (c.flags.blood || 0) + 3; c.grudge = 14; fx(t, { auct: -12, pop: -16, purse: 3000 }); for (const id of ['corvinus', 'facundus']) c.people[id].dead = true; later(t, 'crown', 4); later(t, 'reform', 1); record(t, 'Posts lists of the condemned in the Forum.', 'bad'); return 'Facundus is caught on the road to the sea. He puts his head out of the litter for them, to make it easier. They nail up the hands that wrote the speeches, on the Rostra. Everyone in Rome is now extremely polite.'; } }] },
@@ -360,7 +361,7 @@ const POOL = [
   { id: 'spear', w: 3, when: (s, c) => c.place === 'province' && c.rec.won >= 2 },
   { id: 'home', w: 3, every: 12, when: (s, c) => c.place === 'province' && s.turn > 3 },
 ];
-POOL.push(...MORE_POOL, ...FOLLOWING_POOL, ...WANTS_POOL); Object.assign(MORE, FOLLOWING, ENEMY, WANTS, MARRIAGE, HUSTINGS); REIGN_POOL.push(...FOLLOWING_REIGN);
+POOL.push(...MORE_POOL, ...FOLLOWING_POOL, ...WANTS_POOL); Object.assign(MORE, FOLLOWING, ENEMY, WANTS, MARRIAGE, HUSTINGS, CIVIL); REIGN_POOL.push(...FOLLOWING_REIGN);
 const inOfficeHigh = (c) => ['praetor', 'consul'].includes(C.inOffice(c));
 /** Something for this season, or nothing: { id, x }. */
 export function pickScene(s) {
@@ -378,8 +379,8 @@ const say = (v, s, x) => (typeof v === 'function' ? v(s, x) : v);
 /** A scene as it stands: everything in it worked out for this man and this moment. */
 export function stage(s, { id, x = {} }) {
   const S = SCENES[id] || MORE[id]; if (!S) return null;
-  s.career.seen[id] = s.turn;
-  return { id, x, cut: S.cut, letter: !!S.letter, pic: say(S.pic, s, x), who: say(S.who, s, x), title: say(S.title, s, x), text: say(S.text, s, x), options: S.options(s, x).map((o) => ({ label: o.label, hint: o.hint, no: o.no || null, grave: !!o.grave, face: o.face, go: o.go })) };
+  const cut = say(S.cut, s, x); s.career.seen[id] = s.turn;
+  return { id, x, cut, letter: !!S.letter, pic: say(S.pic, s, x), who: say(S.who, s, x), title: say(S.title, s, x), text: say(S.text, s, x), options: S.options(s, x).map((o) => ({ label: o.label, hint: o.hint, no: o.no || null, grave: !!o.grave, face: o.face, go: o.go })) };
 }
 /** Takes option k of a scene set by stage(). Returns { text, chips, battle }. */
 export function choose(s, set, k) { C.chips(); telling(s, set.options[k].label); const r = set.options[k].go(s, set.x); return { text: typeof r === 'string' ? r : r.text, battle: r.battle || null, chips: C.chips() }; }

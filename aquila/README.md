@@ -18,9 +18,15 @@ You are twenty-three, it is 100 BC, and nobody has heard of you. Choose one of e
 (old and broke, rich and new, or up from the ranks), and climb.
 
 - **Offices.** Military tribune, quaestor (from 25), aedile (28), praetor (31), consul (34). A war
-  record brings each age down a little. Elections are held in the autumn: four blocs of voters (the great
-  houses, the knights, the city crowd, the country towns) weigh reputation, money, clients and
-  friends, and the count is read out bloc by bloc. Losing one is a setback, not the end.
+  record brings each age down a little. Losing an election is a setback, not the end.
+- **Elections.** They are held in the autumn, between named men who canvass against you. Five blocs vote (the great houses, the knights,
+  the city crowd, the country towns, the old soldiers), and each office gives them a different weight. Before the day you can promise a bloc
+  something (it remembers), join forces with another candidate, or dig up something about him. On the day the blocs vote one after
+  another, in an order drawn by lot, and between votes something happens and you choose what to do (`src/career/hustings.js`).
+- **The civil war** (`src/career/civil.js`). When you cross into Italy the great men take sides, and go on changing them. Towns may open
+  their gates; what you do to the first ones is remembered by the rest. When enough of Italy is yours the other man leaves Rome for a
+  seat overseas. You enter the city, find ships, go after him, and choose one of three plans for a last battle, which is fought on the field.
+  Three lost battles end you. A page of its own shows both sides, the three steps of the war, and how it has gone.
 - **Seasons in Rome** give you a few days to spend: speak in the Forum, defend or prosecute, give
   dinners and games, canvass, buy votes (at your own risk), look for good men, stay at home.
 - **Commands.** Office brings a province, towns and legions on the map, with orders from the Senate
@@ -736,7 +742,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   passer-by. Everybody else goes grey and lined with the years, in
   four steps (`src/career/ages.js`), but soldiers on the battlefield do not. The boy and the girl have no photographed
   face, as everybody else has, and look plainer for it.
-- The scenes written since the voices were recorded (protégés, governing, dinners, the enemy, the fire, the marriage) are text only.
+- The scenes written since the voices were recorded (protégés, governing, dinners, the enemy, the fire, the marriage, the voting day, the civil war) are text only.
 - In a battle the player wears whichever of the soldiers' faces is nearest to the one he chose in his career, not that face itself, and
   his lips do not move when he speaks to his men. In the campaign of 280 BC he has one face, no name of his own, and keeps his skills when the general he rode as dies. His javelins never
   change, and the finer swords differ mostly at the hilt.

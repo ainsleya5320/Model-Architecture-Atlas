@@ -41,7 +41,7 @@ export function weigh(state, src, units, dest, way) {
     if (army.dug && whole && !s) give('They leave a camp with a ditch round it');
     if (t && t.owner !== PLAYER && state.rel[PLAYER][t.owner] === 'ally') { const foes = R.threatsTo(state, at); if (foes.length) give(`${name}, your allies' town, loses your army while enemies are near it`); }
   }
-  const order = R.orderedTown(state), due = (state.career ? state.career.post?.task : state.mission)?.due;
+  const due = (state.career ? state.career.post?.task : state.mission)?.due, order = due === undefined ? -1 : R.orderedTown(state);
   if (order >= 0 && order !== dest) {
     const straight = R.routeTo(state, PLAYER, at, order), after = straight && R.routeTo(state, PLAYER, dest, order), n = after && !hostile ? seasons + R.seasonsFor(units, dest, after.path) - 1 : 0;
     if (straight && n && state.turn + n - 1 > due) give(`Your orders are to take ${TOWNS[order].name} by ${R.dateOf(due)}. From there these men could not be back in time`, true);

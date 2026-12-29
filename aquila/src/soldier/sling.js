@@ -15,6 +15,7 @@ const CORD = [0.86, 0.78, 0.62];
 /** Call once on a freshly loaded rig, in its rest pose: how the borrowed bone sits (see prepareArchery). */
 export function prepareSling(rig) {
   const i = rig.boneIndex[BONE]; rig.scene.updateMatrixWorld(true);
+  (rig.hung ||= []).push(rig.boneIndex[BONE]);
   rig.sling = { fix: new M4().multiplyMatrices(rig.bones[i].matrixWorld, rig.skeleton.boneInverses[i]).invert() };
 }
 

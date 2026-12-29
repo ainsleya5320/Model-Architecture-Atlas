@@ -3,12 +3,14 @@
 import * as THREE from 'three';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { buildSoldierGeometry, shieldMatrix } from './types.js';
+import { glide } from './anim.js';
 import { makeSoldierMaterial, STOWED, LOOSE_CLOTH, JAW, lidded } from './material.js';
 import { BREEZE } from '../world/bounce.js';
 
 const LOD_RATIO = [0.6, 0.255, 0.12];
 export const LOD_BUDGET = [26, 110]; // how many soldiers may use the best and the middle detail level at once
 const PACE = 9; // metres a second at which cloth streams straight out
+const GLIDES = [45 ** 2, 26 ** 2, 12 ** 2]; // metres, squared: nearer than this a man glides from one stored pose to the next, which costs reading two (less on a machine that cannot keep up)
 export const LOD_DIST = [10, 30]; // metres: best detail inside the first, lowest of the three beyond the second
 // Farther off still a man is a few dozen dots high, and has a body to match: at so many metres, and of so many triangles.
 const THIN_DIST = [42, 78], THIN_TRIS = [1050, 420];
@@ -17,7 +19,7 @@ const WIDE = 30, NARROW = 12; // numbers that go to the graphics card for each m
 
 const SKIN_PARS = LOOSE_CLOTH + JAW + `
   uniform vec3 uBreeze;
-  uniform highp sampler2D animTex;
+  uniform highp sampler2D animTex; uniform int uWide; // (the poses, in lengths of 2048 rows side by side, each so many texels wide: see bakeAnimations in anim.js)
   attribute vec4 skinIndex; attribute vec4 skinWeight;
   attribute vec4 iPosYaw;   // x, y, z, yaw
   attribute vec4 iAnim;     // row A, row B, blend, height scale + 4 x what he has put away (see STOWED)
@@ -27,7 +29,7 @@ const SKIN_PARS = LOOSE_CLOTH + JAW + `
   #endif
   attribute float held;
   mat4 boneMat(float bone, float row) {
-    int x = int(bone) * 3, y = int(row);
+    int y = int(row), x = int(bone) * 3 + (y >> 11) * uWide; y &= 2047;
     vec4 a = texelFetch(animTex, ivec2(x, y), 0), b = texelFetch(animTex, ivec2(x + 1, y), 0), c = texelFetch(animTex, ivec2(x + 2, y), 0);
     return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0);
   }
@@ -93,7 +95,7 @@ function patchSkinning(mat, uniforms, far, depth = false) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, renderer) => {
     prev?.(sh, renderer);
-    sh.uniforms.animTex = uniforms.animTex; sh.uniforms.uBreeze = BREEZE; sh.uniforms.uHead = uniforms.uHead; sh.uniforms.uStaff = uniforms.uStaff; sh.uniforms.uStaffInv = uniforms.uStaffInv;
+    sh.uniforms.animTex = uniforms.animTex; sh.uniforms.uWide = uniforms.uWide; sh.uniforms.uBreeze = BREEZE; sh.uniforms.uHead = uniforms.uHead; sh.uniforms.uStaff = uniforms.uStaff; sh.uniforms.uStaffInv = uniforms.uStaffInv;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + (far ? '#define CROWD_FAR\n' : '') + (depth ? '#define CROWD_DEPTH\n' : '') + SKIN_PARS)
       .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat(); vec3 facing = vec3(0.0);\n' : '') + '#include <begin_vertex>\n{ ' + (depth ? 'faceAbout(transformed, facing);' : 'transformed = turned;') + ' float worn = ' + STOWED('floor(iAnim.w * 0.25)') + '; ' + (depth ? '' : 'wasAt = vec4(crowdWas(turned).xyz * worn, 1.0); ') + 'transformed = (crowdM * vec4(transformed, 1.0)).xyz * worn;\n' + ('float lw = looseOf(held); if (lw > 0.01) { vec3 blown = looseTo(lw, vec3(sin(iPosYaw.w), 0.0, cos(iPosYaw.w)), uBreeze, floor(iWear.x * 0.5) / 63.0, iPosYaw.x * 0.7 + iPosYaw.z * 0.9, capeOf(held)); transformed += blown; ' + (depth ? '' : 'wasAt.xyz += blown; ') + '} }'));
@@ -140,7 +142,7 @@ export class Crowd {
     this.bake = bake;
     const neck = new THREE.Vector3().setFromMatrixPosition(rig.boneMat.neck_01);
     const staff = shieldMatrix(rig);
-    this.uniforms = { uStaff: { value: staff }, uStaffInv: { value: staff.clone().invert() }, animTex: { value: bake.texture }, uHead: { value: new THREE.Vector4(rig.boneIndex.Head, rig.boneIndex.neck_01, neck.y, neck.z) } };
+    this.uniforms = { uStaff: { value: staff }, uStaffInv: { value: staff.clone().invert() }, animTex: { value: bake.texture }, uWide: { value: bake.wide }, uHead: { value: new THREE.Vector4(bake.col[rig.boneIndex.Head], bake.col[rig.boneIndex.neck_01], neck.y, neck.z) } };
     this.sets = {};
     this.camPos = new THREE.Vector3();
     this.queue = []; this.n = 0;
@@ -156,7 +158,8 @@ export class Crowd {
       const capacity = spec.capacity ?? spec, base = spec.geometry || buildSoldierGeometry(rig, type);
       if (!base.attributes.held) base.setAttribute('held', new THREE.BufferAttribute(new Float32Array(base.attributes.position.count), 1));
       const cuts = LOD_RATIO.map((ratio, li) => (base.userData.lods?.[li] || simplified(base, ratio)).array); { const more = spec.hide === 'elephant' ? 2 : 1; cuts.push(thinned(base, cuts[2], THIN_TRIS[0] * more)); cuts.push(thinned(base, cuts[3], THIN_TRIS[1] * more)); }
-      const shapes = cuts.map((index) => cutDown(base, index)), beast = spec.hide === 'elephant';
+      const shapes = cuts.map((index) => cutDown(base, index)), col = bake.cols.get(spec.geometry) || bake.col, beast = spec.hide === 'elephant';
+      for (const s of shapes) { const I = s.attributes.skinIndex.array, W = s.attributes.skinWeight.array; for (let i = 0; i < I.length; i++) { if (W[i] > 0 && !bake.kept(col, I[i])) throw new Error(`${type}: bone ${I[i]} is not baked`); I[i] = col[I[i]]; } } // (by the bones that were baked)
       const lods = shapes.map((shape, li) => { const far = li > 1; return this.level(shape, capacity, WIDE, beast ? this.beasts[+far] : spec.hide ? this.hides[+far] : li > 2 ? matDim : far ? matFar : matNear, !far); });
       for (const [li, l] of lods.entries()) { l.mesh.customDepthMaterial = li > 1 ? depthFar : depthNear; l.mesh.castShadow = !this.lights; this.group.add(l.mesh); }
       const set = this.sets[type] = { big: spec.big || 1, wide: beast ? 4.2 : spec.hide ? 2.4 : 2.3, tall: beast ? 4.6 : spec.hide ? 2.4 : 2.1, lods, casts: [[], []], capacity, tris: shapes.map((l) => l.tris) };
@@ -204,6 +207,7 @@ export class Crowd {
   add(type, x, y, z, yaw, rowA, rowB, blend, scale, tint, stow = 0, dirt = 0, blood = 0, roll = 0, pitch = 0) {
     const dx = x - this.camPos.x, dz = z - this.camPos.z, d2 = dx * dx + dz * dz;
     if (d2 < 0.8 && Math.abs(y + 1 - this.camPos.y) < 1.6 && scale > 0.6) return; // a man the camera is standing inside would only block the view
+    ({ a: rowA, b: rowB, w: blend } = glide(rowA, rowB, blend, d2 < GLIDES[this.thrift || 0]));
     const i = this.n++;
     if (i >= this.queue.length) this.queue.push({});
     const q = this.queue[i];

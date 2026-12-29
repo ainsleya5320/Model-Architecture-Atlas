@@ -8,6 +8,7 @@ import { WITH_LANCE, TAKE } from '../soldier/lancework.js';
 import { LANCE } from '../battle/lance.js';
 import { BOWMAN } from '../soldier/anim.js';
 import { DRAW, OUT } from '../battle/hands.js';
+import { MINE } from '../battle/repertoire.js';
 
 const CHANGE = 0.5, BEHIND = 2.75; // seconds to change bow for sword; which way he faces to shoot over the tail
 const SHEATHE = 0.24; // seconds to put the sword up when he reaches for a javelin
@@ -89,16 +90,24 @@ export class PlayerView {
     let lowerT = this.legT;
 
     if (p.dead || FULL_BODY.has(p.anim) && (p.state === 'hit' || p.state === 'stagger')) {
-      lower = upper = p.anim; lowerT = upperT = p.dead ? p.stateT : p.animT;
+      lower = upper = p.anim; lowerT = upperT = p.dead ? p.stateT : p.animT; const w = this.hurt; // (hurt: how the rest would take the same blow, from battle/repertoire.js)
+      if (!p.dead && w && w.way !== p.anim && this.info[w.way]) { lower = upper = w.way; lowerT = upperT = w.t; if (seat && this.info['m_' + w.way]) upper = 'm_' + w.way; }
     } else if (p.state === 'chamber' || p.state === 'attack') {
       upper = p.kind; upperT = p.animT;
       if (p.kind === 'bash' && !seat) { lower = 'bash'; lowerT = p.animT; }
+      // each blow is struck in one of a few ways; standing still his legs drive it as well
+      if (MINE[p.kind] && !p.lance && !p.bow) {
+        if (p.stateT < this.struckT || !this.mine || this.mineOf !== p.kind) if (p.state === 'chamber' || this.mineOf !== p.kind || !this.mine) { const list = MINE[p.kind].filter((n) => n !== this.last); this.mineOf = p.kind; this.last = this.mine = list[Math.floor(Math.random() * list.length)]; }
+        const still = !seat && Math.abs(p.speed) < 0.5 && !(p.climb > 0); if (still && this.info[this.mine]) { upper = lower = this.mine; lowerT = p.animT; } else if (this.info['m_' + this.mine]) upper = 'm_' + this.mine;
+      }
     } else if (p.state === 'guard') {
       upper = 'block'; upperT = Math.min(0.3, p.stateT * 1.6);
+      if (this.took && this.info['m_' + this.took.way]) { upper = 'm_' + this.took.way; upperT = this.took.t; } // (and gives under the blow, as the rest do)
       if (p.roof && !seat) { upper = 'roof'; upperT = p.stateT; } // under a wall it goes over his head
     } else {
       upper = lower; upperT = lowerT;
     }
+    this.struckT = p.state === 'chamber' || p.state === 'attack' ? p.stateT : 9; if (this.struckT === 9) this.mine = null;
     // in the saddle the legs stay put, and the body turns from the waist towards whatever the rider is dealing with
     if (seat && !p.dead) { lower = 'm_stand'; lowerT = 0; if (upper === 'walk' || upper === 'jog' || upper === 'sprint') { upper = enemyNear ? 'guard' : 'stand'; } }
     // on a ladder: hand over hand, facing it, unless he has a blow or his guard in hand

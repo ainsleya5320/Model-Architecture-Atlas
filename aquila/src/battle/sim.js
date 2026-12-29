@@ -134,6 +134,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
+const GOING = new Set(['stand', 'ready', 'guard', 'walk', 'jog', 'sprint', 'creep', 'crouch']); // (movements that go on for as long as he likes, and can be taken up again anywhere)
 export class Battle {
   constructor({ seed = 1, heightAt = () => 0, timing = {} } = {}) {
     this.rand = rng(seed);
@@ -581,7 +582,9 @@ export class Battle {
 
   setAnim(a, name, t = 0) {
     if (a.anim === name) return;
-    a.prevAnim = a.anim; a.prevT = a.animT; a.blend = 1;
+    // caught half way from one movement to the next: back the way he came, or on to the third from whichever of the two he mostly is
+    if (a.blend > 0 && a.prevAnim === name && GOING.has(name) && GOING.has(a.anim)) { a.prevAnim = a.anim; a.anim = name; const was = a.animT; a.animT = a.prevT; a.prevT = was; a.blend = 1 - a.blend; return; }
+    if (a.blend <= 0.5) { a.prevAnim = a.anim; a.prevT = a.animT; a.blend = 1; }
     a.anim = name; a.animT = t;
   }
 
@@ -906,9 +909,9 @@ export class Battle {
       if (a.roof && v < 3) this.setAnim(a, v > 0.3 ? 'roofWalk' : 'roof', a.animT);
       else if (u.order === 'wall' && !engaging) this.setAnim(a, v > 0.25 ? 'creep' : 'crouch', a.animT);
       else if (a.climb > 0 && !a.span) this.setAnim(a, 'climb', a.climbT);
-      else if (v > 3.7) this.setAnim(a, 'sprint', a.animT);
-      else if (v > 1.9) this.setAnim(a, 'jog', a.animT);
-      else if (v > 0.3) this.setAnim(a, 'walk', a.animT);
+      else if (v > (a.anim === 'sprint' ? 3.4 : 3.8)) this.setAnim(a, 'sprint', a.animT); // (once he has broken into a run, or stood still, it takes a little more to change his mind)
+      else if (v > (a.anim === 'jog' || a.anim === 'sprint' ? 1.7 : 2)) this.setAnim(a, 'jog', a.animT);
+      else if (v > (a.anim === 'walk' || a.anim === 'jog' ? 0.2 : 0.42)) this.setAnim(a, 'walk', a.animT);
       else this.setAnim(a, st.bow && !(t && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 14) ? 'stand' : t || (u.enemyDist < 30 && a.slot < u.cols * 2) ? 'guard' : a.slot < u.cols ? 'ready' : 'stand', a.animT);
       const info = this.T[a.anim], back = L && a.anim === 'walk' && a.vx * Math.sin(a.yaw) + a.vz * Math.cos(a.yaw) < -0.15;
       if (back) { a.animT -= dt * clamp(v / info.speed, 0.5, 1.5); if (a.animT < 0) a.animT += info.duration || 1; }
@@ -1611,7 +1614,7 @@ export class Battle {
     // a man who only ever hides behind his shield gets barged out of it
     if (target.isPlayer && target.state === 'guard' && !target.mounted && !a.mounted && !a.st.bow && target.stateT > BASH.patience && this.rand() < 0.45) { a.kind = 'bash'; a.rate = 0.25; }
     a.stopped = false;
-    this.setAnim(a, a.kind, 0);
+    if (a.anim === a.kind) { a.prevAnim = a.anim; a.prevT = a.animT; a.blend = 1; a.animT = 0; } else this.setAnim(a, a.kind, 0); // (a second blow of the same sort follows out of the first)
     this.events.push({ type: 'swing', a });
   }
 

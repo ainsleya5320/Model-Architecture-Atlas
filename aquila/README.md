@@ -572,6 +572,8 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 not in the repository. Put them in `assets-src/`:
 
 - `ual1.glb`, `ual2.glb`: the two Universal Animation Library packs by Quaternius (Godot/Unreal-Godot GLB from each download).
+- `mocap/<number>.glb`: ten recordings of the Carnegie Mellon motion-capture library (02_07, 13_17, 14_01, 15_13, 90_18, 139_18, 140_01, 140_04, 140_08, 144_20), from the `objects` files of
+  https://huggingface.co/datasets/codepawl/cmu-mocap-glb. With `node tools/build-assets.mjs --all` run first, `node tools/build-moves.mjs` makes `src/assets/moves.bin` of them.
 - `head/LeePerrySmith.glb`, `head/Map-COL.jpg`, `head/Infinite-Level_02_Tangent_SmoothUV.jpg`: from the three.js examples (`examples/models/gltf/LeePerrySmith/`).
 - `trees/<name>/`: the glTF downloads of Poly Haven's `jacaranda_tree`, `tree_small_02`, `island_tree_02` and
   `searsia_lucida` (1k size); `npm run trees` turns them into the pictures in `src/assets/trees_*`.
@@ -642,6 +644,10 @@ a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or th
 - **The men** each carry marks of their own, worked out in `material.js` from one number per man: faded or checked cloth, chipped shields, tarnished helmets, chest hair, war paint.
   Cloaks (`kit.cloak`) hang from the shoulders of leaders, horsemen and some warriors, and stream behind them. On his guard each man moves between two stances in his own time.
 
+- **Fighting moves**. The rules know a thrust, a cut, a block, a hurt; there are several ways of doing each, all landing at the same moment, and every man picks one as he begins it
+  (`src/battle/repertoire.js`): by whether he fights as a drilled man or a warrior, by the blow he is taking (a stab at the belly is met low, a chop overhead), and seldom the same twice running. Nothing of it
+  goes back to the rules. The 41 extra moves are in `src/assets/moves.bin`, composed by `tools/build-moves.mjs` from the list in `tools/moves-list.mjs`; `tools/moves.html` shows any of them as film strips. Men near
+  the camera glide from one stored pose to the next (`glide` in `anim.js`), and every change starts from the pose a man was last seen in (`src/battle/poise.js`), so that nobody jumps. `npm run moves` tests all this.
 - **Blows** (`src/battle/jolt.js`, `src/soldier/falls.js`, `src/game/lens.js`). A man struck gives with the blow in the direction it came from; there are four more ways to fall than were
   recorded, made by layering recorded motions; splinters fly from shields and sparks from blades. The camera has weight: it lags, sways with the stride, and is knocked the way you are.
   Your own men standing between it and you fade. Badly hurt, the colour drains from the picture.

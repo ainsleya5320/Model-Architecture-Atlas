@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { bytes } from '../bytes.js';
 import { ASSETS } from '../assets.js';
 import { BONES } from './elephant-bones.js';
+import { bakedAt, glide } from './anim.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion, { sin, cos, PI, min, max } = Math;
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, k) => a + (b - a) * k, ease = (k) => { k = clamp(k); return k * k * (3 - 2 * k); };
@@ -27,7 +28,7 @@ export async function loadElephant(url = ASSETS.elephant) {
   put('held', read('sway', 1, D.getUint8, 0.45 / 255), 1); put('color', read('color', 1, D.getUint8, 1 / 255).map((x) => x * x * 4), 3);
   g.setIndex(new THREE.BufferAttribute(Uint32Array.from(read('index', 2, D.getUint16)), 1)); g.boundingSphere = new THREE.Sphere(new V3(0, 1.9, 0.4), 3.6);
   const { scene, bones, boneIndex } = skeletonOf(), skeleton = new THREE.Skeleton(bones);
-  return { scene, bones, boneIndex, skeleton, geometry: g };
+  return { scene, bones, boneIndex, skeleton, geometry: g, hung: bones.map((_, i) => i) };
 }
 function skeletonOf() {
   const scene = new THREE.Group(), boneIndex = {}, bones = BONES.map(([name, up, p], i) => {
@@ -120,9 +121,10 @@ export function elephantClips() {
   return out;
 }
 
+const POSED = new Float64Array(12);
 /** Where a point fixed to one of its bones is, with the animal in a given row of the animation texture: out = metres from its feet, before it is turned and scaled. */
 export function carried(bake, row, boneNo, p, out) {
-  const d = bake.texture.image.data, o = (row * bake.width + boneNo * 3) * 4, [x, y, z] = p;
+  const g = glide(row, row, 0), w = g.w, d1 = bake.texture.image.data, o1 = bakedAt(bake, g.a, boneNo), o2 = bakedAt(bake, g.b, boneNo), d = POSED, o = 0, [x, y, z] = p; for (let i = 0; i < 12; i++) d[i] = d1[o1 + i] + (d1[o2 + i] - d1[o1 + i]) * w; // (all of its bones are baked: see `hung`)
   out.x = d[o] * x + d[o + 1] * y + d[o + 2] * z + d[o + 3]; out.y = d[o + 4] * x + d[o + 5] * y + d[o + 6] * z + d[o + 7]; out.z = d[o + 8] * x + d[o + 9] * y + d[o + 10] * z + d[o + 11];
   out.lean = Math.atan2(d[o + 1], d[o + 5]); /* how far that bone has gone over to the side */ return out;
 }

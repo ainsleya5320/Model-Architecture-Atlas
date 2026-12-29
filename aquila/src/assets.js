@@ -1,6 +1,7 @@
 // Every binary asset goes through here so the bundler can fingerprint it (or inline it for the
 // single-file build).
 import soldier from './assets/soldier.glb?url';
+import moves from './assets/moves.bin?url';
 import body from './assets/body.glb?url';
 import skinCol from './assets/skin_col.jpg?url';
 import head from './assets/head.glb?url';
@@ -59,4 +60,4 @@ import street from './assets/room_street.mp3?url';
 import fires from './assets/room_fires.mp3?url';
 import cheer from './assets/cheer.mp3?url';
 export const MUSIC = { theme, house, intrigue, march, battle, murmur, senate, siege, grief, triumph, battle2, summer, power, garden, street, fires, cheer };
-export const ASSETS = { stoneCol, stoneNor, tileCol, tileNor, timberCol, timberNor, thatchCol, thatchNor, plasterCol, plasterNor, earthCol: dryCol, earthNor: dryNor, soldier, body, skinCol, head, horse, elephant, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, underCol, underNor, ground, groundCol, groundNor, sounds, cast, clothes, civic };
+export const ASSETS = { stoneCol, stoneNor, tileCol, tileNor, timberCol, timberNor, thatchCol, thatchNor, plasterCol, plasterNor, earthCol: dryCol, earthNor: dryNor, soldier, moves, body, skinCol, head, horse, elephant, atlasCol, atlasNor, atlasOrm, facesCol, sky, skyHdr, grassCol, grassNor, dirtCol, dirtNor, dryCol, dryNor, groundRough, treesCol, treesNor, underCol, underNor, ground, groundCol, groundNor, sounds, cast, clothes, civic };

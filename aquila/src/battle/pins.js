@@ -1,6 +1,7 @@
 // Arrows and javelins that stay where they struck: in a shield, or in a man. Each is fixed to a bone, so it goes
 // where the shield goes and falls with the man. Only for show; the rules know nothing of it.
 import * as THREE from 'three';
+import { bakedAt, glide } from '../soldier/anim.js';
 import { TYPES, shieldMatrix, gripMatrix } from '../soldier/types.js';
 
 const MOST = 5, FAR = 70 ** 2; // how many a man carries about with him, and how far off they are still drawn
@@ -88,10 +89,10 @@ export class Pins {
   /** One of the crowd, posed as crowd.js poses him. */
   crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, pitch = null, torch = false) {
     if ((x - camera.x) ** 2 + (z - camera.z) ** 2 > (pitch === null ? FAR : FAR * 4)) return;
-    const { image: { data } } = this.bake.texture, w = this.bake.width * 4;
+    const { bake } = this, { image: { data } } = bake.texture; ({ a: rowA, b: rowB, w: blend } = glide(rowA, rowB, blend));
     this.inst.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, yaw, 0, 'YXZ')), this.s.setScalar(scale));
     const pose = (bone) => {
-      const a = rowA * w + bone * 12, b = rowB * w + bone * 12, e = this.pose.elements;
+      const a = bakedAt(bake, rowA, bake.col[bone]), b = bakedAt(bake, rowB, bake.col[bone]), e = this.pose.elements;
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = data[a + r * 4 + c] * (1 - blend) + data[b + r * 4 + c] * blend;
       e[3] = e[7] = e[11] = 0; e[15] = 1;
       return this.pose.premultiply(this.inst);

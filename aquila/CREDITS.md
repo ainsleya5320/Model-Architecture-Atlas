@@ -5,6 +5,7 @@ The code in this folder was written for this project. It uses the following thir
 | Asset | Author | Licence | Used for |
 | --- | --- | --- | --- |
 | Universal Animation Library and Universal Animation Library 2 | Quaternius | CC0 1.0 | Body rig and all animation clips (`src/assets/soldier.glb`) |
+| CMU Graphics Lab Motion Capture Database, ten recordings (in the GLB copy by codepawl on Hugging Face) | Carnegie Mellon University | Offered free to use, with the acknowledgement below; the recordings themselves are not to be resold | How the men drive a blow, cover themselves, flinch, stagger, shift their feet and fall (`src/assets/moves.bin`). Changes: cut, retimed, blended with the clips above, and given a sword and a shield to hold. |
 | "Ultimate Animated Animals" (the horse) | Quaternius | CC0 1.0 | Horse model and its gaits (`src/assets/horse.glb`). Changes: recoloured, widened, smoothed; mane, tail, bridle, harness, saddle and cloth added. |
 | MakeHuman base body, body shapes, skins and eyes (from the npm package `ara3d-data` 1.4.0) | MakeHuman: Data Collection AB, Joel Palmius, Jonas Hauquier | CC0 1.0 | The soldiers' bodies, hands and feet (`src/assets/body.glb`), their skin (`src/assets/skin_col.jpg`) and the irises in `faces_col.jpg`. Changes: shaped, fitted to the animation library's skeleton, fingers closed, colour matched to the head scan. |
 | MakeHuman face shapes, expressions, hair and clothes (from the same package) | MakeHuman community, among them Elvaerwyn, RehmanPolanski and culturalibre | CC0 1.0 | The people of the career: their faces, hair and dress (`src/assets/cast.bin`, `clothes.bin`). Changes: reshaped, re-cut, simplified and re-coloured; folds, wrinkles and pores added by rule (`tools/relief.mjs`). |
@@ -39,6 +40,8 @@ The code in this folder was written for this project. It uses the following thir
 | Cinzel (`src/assets/cinzel.woff2`) | The Cinzel Project Authors (github.com/NDISCOVER/Cinzel) | SIL Open Font License 1.1 | Names and titles |
 | three.js | three.js authors | MIT | Rendering |
 | meshoptimizer | Arseny Kapoulkine | MIT | Mesh simplification |
+
+The motion-capture data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 The head scan (and with it the faces derived from it) and the gallop recording are licensed CC BY, which requires attribution wherever the
 game is distributed; keep this file (or an equivalent credit) with any build you publish.

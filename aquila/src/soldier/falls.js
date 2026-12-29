@@ -26,7 +26,7 @@ function lay(rig, name, duration, parts) {
   const clip = new THREE.AnimationClip(name, duration, tracks); clip.userData = { name, duration }; return clip;
 }
 
-/** What follows a killing blow: see `fallOf`. */
+/** What follows a killing blow: see `fallOf` in battle/repertoire.js. */
 export const FALLS = ['Knees', 'Reel', 'Clutch', 'Drop'];
 export function fallClips(rig, all) {
   const out = {};
@@ -43,5 +43,3 @@ export function fallClips(rig, all) {
   }
   return out;
 }
-/** Which of them this man has, if it is not one of the two recorded. how: a number of his own, 0 to 1; hard: thrown down by a horse or a great blow. */
-export function fallOf(clip, how, hard) { if (hard) return clip; if (clip === 'deathBack') return how < 0.62 ? clip : 'deathReel'; return how < 0.24 ? 'deathKnees' : how < 0.42 ? 'deathReel' : how < 0.56 ? 'deathClutch' : how < 0.76 ? 'deathDrop' : clip; }

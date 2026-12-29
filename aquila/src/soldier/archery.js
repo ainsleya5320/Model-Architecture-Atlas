@@ -182,6 +182,7 @@ export function shootClip(rig, idle) {
  */
 export function prepareArchery(rig) {
   rig.scene.updateMatrixWorld(true);
+  (rig.hung ||= []).push(rig.boneIndex[NOCK_BONE], rig.boneIndex[ARROW_BONE]); // (no skin on them, but they are to be baked: see anim.js)
   rig.archery = { nockFix: new M4().multiplyMatrices(boneOf(rig, NOCK_BONE).matrixWorld, rig.skeleton.boneInverses[rig.boneIndex[NOCK_BONE]]).invert() };
   boneOf(rig, ARROW_BONE).scale.setScalar(1e-4);
   rig.scene.updateMatrixWorld(true);

@@ -1,6 +1,7 @@
 // Animation set: which source clip drives each game action, plus a baker that turns the whole set
 // into one float texture of bone matrices for the instanced crowd.
 import * as THREE from 'three';
+import { poser } from './ik.js';
 import { shootClip } from './archery.js';
 import { slingClip } from './sling.js';
 import { waitClips } from './waiting.js';
@@ -52,6 +53,8 @@ export const BOWMAN = { stand: 'b_stand', ready: 'b_stand', guard: 'b_stand', wa
 
 // Actions a rider can perform from the saddle: the same clips above the hips, a fixed seat below.
 export const MOUNTED = ['stand', 'ready', 'guard', 'thrust', 'slash', 'overhead', 'backhand', 'block', 'hit', 'hitHead', 'stagger', 'throw', 'cheer', 'b_cheer', 'j_stand', 'b_stand', 'drawR', 'drawL'];
+/** ...and those of the made ones (tools/build-moves.mjs) that can be done from a saddle. */
+export const ASTRIDE = ['thrustStab', 'thrustHigh', 'slashChop', 'slashRise', 'slashShort', 'backhandShort', 'overheadHew', 'overheadChop', 'blockUp', 'blockOut', 'blockIn', 'hitLeft', 'hitRight', 'hitGut', 'hitBack', 'hitFace'];
 export const RIDE_LEAN = 0.3; // how far a rider leans forward at the gallop (radians)
 const SEAT_BONES = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
 
@@ -172,6 +175,7 @@ export function buildActionClips(rig) {
   }
   for (const name of WATCHFUL) if (out[name]) out[name] = eyesUp(rig, out[name]);
   for (const name in RUN_LEAN) out[name] = upright(rig, out[name], RUN_LEAN[name]);
+  Object.assign(out, rig.moves); // (more ways of doing what those do: see tools/build-moves.mjs. Without them he does it always the same way.)
   out.shoot = shootClip(rig, out.b_stand);
   out.sling = slingClip(rig, out.b_stand);
   Object.assign(out, waitClips(rig, out));
@@ -191,6 +195,7 @@ export function buildActionClips(rig) {
     clip.userData = { ...base.userData, name: 'm_' + name };
     out['m_' + name] = clip;
   }
+  for (const name of ASTRIDE) if (out[name]) out['m_' + name] = astride(rig, 'm_' + name, out[name], seat, hip);
   // turned in the saddle to throw or shoot to his left, and over the horse's tail
   for (const [name, from, by, ramp, seated, bend] of [['m_throwL', 'throw', 0.95, 0.22, 'm_ready', 0.45], ['m_shootL', 'shoot', Math.PI / 2, 0.5, 'm_b_stand', 1], ['m_shootF', 'shoot', 0.2, 0.5, 'm_b_stand', 1], ['m_shootB', 'shoot', 2.75, 0.5, 'm_b_stand', 1]]) out[name] = turnedInSaddle(rig, name, out[from], by, ramp, seat, parentQ, out[seated], bend);
   // leaning into a gallop: the ready seat with the back pitched forward from the hips and the head kept up
@@ -209,6 +214,23 @@ export function buildActionClips(rig) {
     }
   }
   return out;
+}
+
+/** A footman's move done in the saddle: the seat stays put, and his chest, arms and head go as they do on foot, whichever way his hips were turned there. */
+function astride(rig, name, src, seat, hip) {
+  const { B, worldQ, setWorld, borrow } = poser(rig), BACK = ['spine_01', 'spine_02', 'spine_03'], read = src.tracks.map((t) => { const [n, p] = t.name.split('.'); return p === 'quaternion' && { b: rig.bones[rig.boneIndex[n]], f: t.createInterpolant(new Float32Array(4)) }; }).filter((t) => t && t.b);
+  return borrow(() => {
+    const n = Math.round(src.duration * BAKE_FPS), times = [], vals = BACK.map(() => []), at = (t) => { for (const r of read) r.b.quaternion.fromArray(r.f.evaluate(Math.min(t, src.duration - 1e-4))); rig.scene.updateMatrixWorld(true); };
+    const sit = () => { for (const b of SEAT_BONES) B(b).quaternion.fromArray(seat[b]); rig.scene.updateMatrixWorld(true); };
+    for (let i = 0; i <= n; i++) {
+      const t = (i / n) * src.duration; at(t); const was = BACK.map((b) => worldQ(B(b))); sit(); times.push(t);
+      BACK.forEach((b, k) => { setWorld(B(b), worldQ(B(b)).slerp(was[k], [0.4, 0.75, 1][k])); vals[k].push(...B(b).quaternion.toArray()); }); // (the turn shared out between the joints of his back)
+    }
+    const tracks = src.tracks.filter((t) => { const b = t.name.split('.')[0]; return !LOWER.test(b) && !BACK.includes(b); }).map((t) => t.clone());
+    for (const b of SEAT_BONES) tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', [0], seat[b]));
+    tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', [0], Array.from(hip)), ...BACK.map((b, k) => new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, vals[k])));
+    const clip = new THREE.AnimationClip(name, src.duration, tracks); clip.userData = { ...src.userData, name }; return clip;
+  });
 }
 
 /**
@@ -276,29 +298,33 @@ export function splitClip(clip) {
   };
 }
 
-export const BAKE_FPS = 30;
+const QUICK = /^([a-z]_)?(thrust|slash|overhead|backhand|throw|bash)/; // (blows go too fast for so few)
+export const BAKE_FPS = 30, TALL = 2048; // (TALL: see bakeAnimations; the crowd's shader knows it too)
 
 /**
- * Samples every action clip at BAKE_FPS and stores the skinning matrices (3 texels per bone, one
- * row per frame) in a float texture. Returns { texture, clips: { name: { row, frames, duration, ... } } }.
+ * Samples every action clip at BAKE_FPS and stores the skinning matrices (3 texels for each bone that moves any skin, one
+ * row per frame) in a float texture. Returns { texture, clips: { name: { row, frames, duration, ... } }, col, cols, ... }.
  */
 export function bakeAnimations(rig, clips, more = []) {
-  // every rig is baked on its own, then the blocks are stacked into one texture as wide as the widest
+  // every rig is baked on its own, then the blocks are stacked, all as wide as the widest; and the stack is cut into lengths of TALL rows, laid side by
+  // side, for there are more rows than a graphics card allows a texture to have
   const parts = [bakeRig(rig, clips), ...more.map((m) => bakeRig(m.rig, m.clips))];
-  const width = Math.max(...parts.map((p) => p.width)), rows = parts.reduce((s, p) => s + p.rows, 0);
-  const data = new Float32Array(width * rows * 4), table = {};
+  const wide = Math.max(...parts.map((p) => p.width)), rows = parts.reduce((s, p) => s + p.rows, 0), across = Math.ceil(rows / TALL), width = wide * across;
+  const bake = { clips: {}, rows, wide, width, cols: new Map(), col: parts[0].col, kept: (col, bone) => col[bone] !== NONE }, data = new Float32Array(width * Math.min(rows, TALL) * 4);
   let row = 0;
-  for (const p of parts) {
-    for (let r = 0; r < p.rows; r++) data.set(p.data.subarray(r * p.width * 4, (r + 1) * p.width * 4), (row + r) * width * 4);
-    for (const [name, info] of Object.entries(p.table)) table[name] = { ...info, row: info.row + row };
-    row += p.rows;
-  }
-  const texture = new THREE.DataTexture(data, width, rows, THREE.RGBAFormat, THREE.FloatType);
+  parts.forEach((p, i) => {
+    for (let r = 0; r < p.rows; r++) data.set(p.data.subarray(r * p.width * 4, (r + 1) * p.width * 4), bakedAt(bake, row + r));
+    for (const [name, info] of Object.entries(p.table)) bake.clips[name] = { ...info, row: info.row + row };
+    if (i) bake.cols.set(more[i - 1].rig.geometry, p.col); row += p.rows;
+  });
+  const texture = bake.texture = new THREE.DataTexture(data, width, Math.min(rows, TALL), THREE.RGBAFormat, THREE.FloatType);
   texture.minFilter = texture.magFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
-  return { texture, clips: table, rows, width };
+  return bake;
 }
+/** Where a bone's twelve numbers begin in the texture's data. col: which of the bones that were kept it is (see `col`, by the bone's number in its own rig). */
+export const bakedAt = (bake, row, col = 0) => ((row % TALL) * bake.width + Math.floor(row / TALL) * bake.wide + col * 3) * 4;
 
 /** Builds clips for another rig from a table of { src, loop, speed, ... } (no retouching of the tracks). */
 export function plainClips(rig, actions) {
@@ -313,8 +339,16 @@ export function plainClips(rig, actions) {
   return out;
 }
 
+const NONE = 255;
+/** The bones worth keeping: those that move some skin, and those with something hung on them. */
+function keptBones(rig) {
+  const g = rig.geometry?.attributes, { skinIndex: I, skinWeight: W } = rig.body || { skinIndex: g.skinIndex.array, skinWeight: g.skinWeight.array }, on = new Set(rig.hung || []);
+  for (let i = 0; i < I.length; i++) if (W[i] > 0) on.add(I[i]);
+  return [...on].sort((a, b) => a - b);
+}
+
 function bakeRig(rig, clips) {
-  const bones = rig.skeleton.bones, nb = bones.length;
+  const kept = keptBones(rig), bones = rig.skeleton.bones, nb = kept.length, col = new Uint8Array(bones.length).fill(NONE); kept.forEach((b, i) => { col[b] = i; });
   const inverses = rig.skeleton.boneInverses;
   const mixer = new THREE.AnimationMixer(rig.scene);
   const saved = bones.map((b) => ({ p: b.position.clone(), q: b.quaternion.clone(), s: b.scale.clone() }));
@@ -324,7 +358,7 @@ function bakeRig(rig, clips) {
   let rows = 0;
   const table = {};
   for (const [name, clip] of Object.entries(clips)) {
-    const frames = Math.max(2, Math.round(clip.duration * (clip.userData.fps || BAKE_FPS)) + 1);
+    const frames = Math.max(2, Math.round(clip.duration * (clip.userData.fps || (QUICK.test(name) ? 2 : 1) * BAKE_FPS)) + 1);
     table[name] = { ...clip.userData, row: rows, frames, duration: clip.duration };
     if (clip.userData.follow) table[name].track = new Float32Array(frames * 3); // where the named bone is in each frame
     rows += frames;
@@ -343,7 +377,7 @@ function bakeRig(rig, clips) {
       const base = (info.row + f) * width * 4;
       if (info.track) info.track.set(bones[rig.boneIndex[clip.userData.follow]].matrixWorld.elements.slice(12, 15), f * 3);
       for (let b = 0; b < nb; b++) {
-        m.multiplyMatrices(bones[b].matrixWorld, inverses[b]);
+        m.multiplyMatrices(bones[kept[b]].matrixWorld, inverses[kept[b]]);
         if (rootInv) m.premultiply(rootInv);
         const e = m.elements, o = base + b * 12;
         // three rows of the 3x4 matrix
@@ -358,17 +392,24 @@ function bakeRig(rig, clips) {
   mixer.stopAllAction();
   bones.forEach((b, i) => { b.position.copy(saved[i].p); b.quaternion.copy(saved[i].q); b.scale.copy(saved[i].s); });
   rig.scene.updateMatrixWorld(true);
-  return { data, table, rows, width };
+  return { data, table, rows, width, col };
 }
 
-/** Row in the baked texture for a clip at a time (seconds, already scaled by the caller). */
-export function clipRow(info, t) {
-  const u = info.loop ? ((t % info.duration) + info.duration) % info.duration : Math.min(Math.max(t, 0), info.duration);
-  const f = Math.min(info.frames - 1, Math.round((u / info.duration) * (info.frames - 1)));
-  return info.row + f;
-}
-/** The frame within the clip (for per-frame data such as a clip's bone track). */
+/** The frame within a clip at a time (seconds, already scaled by the caller), with a fraction: he may be part of the way to the next. */
 export function clipFrame(info, t) {
   const u = info.loop ? ((t % info.duration) + info.duration) % info.duration : Math.min(Math.max(t, 0), info.duration);
-  return Math.min(info.frames - 1, Math.round((u / info.duration) * (info.frames - 1)));
+  return Math.min(info.frames - 1, (u / info.duration) * (info.frames - 1));
+}
+/** The same as a row of the baked texture. */
+export const clipRow = (info, t) => info.row + clipFrame(info, t);
+/**
+ * Two rows and how far he is from the one to the other, ready for the texture: GLIDE.a, .b, .w. A man who is doing one thing glides from each stored
+ * pose to the next, so that he moves as evenly as the picture does; one who is going over from one thing to another takes the nearest pose of each.
+ */
+export const GLIDE = { a: 0, b: 0, w: 0 };
+export function glide(rowA, rowB, blend, near = true) {
+  if (blend > 0.003 && blend < 0.997) { GLIDE.a = Math.round(rowA); GLIDE.b = Math.round(rowB); GLIDE.w = blend; return GLIDE; }
+  const r = blend > 0.5 ? rowB : rowA, f = Math.floor(r + 0.02), w = r - f;
+  if (near && w > 0.02) { GLIDE.a = f; GLIDE.b = f + 1; GLIDE.w = w; } else { GLIDE.a = GLIDE.b = Math.round(r); GLIDE.w = 0; }
+  return GLIDE;
 }

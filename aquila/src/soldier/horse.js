@@ -370,7 +370,8 @@ const RIDER_HIP = 0.9; // how far above his own origin a seated rider's seat is
  */
 export function seatOffset(C, clip, frame, yaw, k, riderScale, out) {
   const tr = C[clip].track;
-  const ty = tr ? tr[frame * 3 + 1] - C[clip].rest[1] : 0, tz = tr ? tr[frame * 3 + 2] - C[clip].rest[2] : 0;
+  const f = Math.floor(frame) * 3, w = frame - Math.floor(frame), at = (i) => (w > 0 ? tr[i] + (tr[i + 3] - tr[i]) * w : tr[i]); // (he glides from frame to frame as the horse does: see glide())
+  const ty = tr ? at(f + 1) - C[clip].rest[1] : 0, tz = tr ? at(f + 2) - C[clip].rest[2] : 0;
   const fwd = (SEAT.z + tz) * k;
   out.x = Math.sin(yaw) * fwd; out.z = Math.cos(yaw) * fwd;
   out.y = (SEAT.y + ty) * k - RIDER_HIP * riderScale;

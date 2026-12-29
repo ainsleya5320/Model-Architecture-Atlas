@@ -140,18 +140,19 @@ const h = worldP(B('Head')); // hands behind his head, elbows out
     limb(...arm('r'), new V3(Math.min(s.x, o.x - 0.12) - 0.1 + 0.1 * fwd, s.y + 0.17 + high - 0.1 * fwd, s.z - 0.02 + 0.5 * fwd), new V3(-1, -0.25 + 0.2 * fwd, -0.35));
     aim(new V3(0.03, -dip, 1).normalize());
   };
-  for (const key of Object.keys(LEVEL)) {
-    const src = all[key], d = src.userData, blow = key === 'thrust' || key === 'overhead', flinch = { block: 0.05, hit: 0.1, hitHead: 0.12, stagger: 0.22, bash: 0.1 }[key] || 0;
+  const made = Object.keys(rig.moves || {}), of = (key) => key.match(/^(thrust|overhead|slash|backhand|block|hit|stagger|shift|death)/)?.[0]; // (the made moves do for a spearman too, all but the cuts)
+  for (const key of [...Object.keys(LEVEL), ...made.filter((n) => !/^(slash|backhand|death)/.test(n))]) {
+    const src = all[key], d = src.userData, blow = of(key) === 'thrust' || of(key) === 'overhead', flinch = { block: 0.05, hit: 0.1, hitHead: 0.12, stagger: 0.22, bash: 0.1 }[key === 'hitHead' ? key : of(key) || key] || 0;
     over('l_' + key, src, blow ? ['spine_01', ...arm('r')] : arm('r'), (u, o) => {
       const t = u * src.duration;
       if (blow) {
-        const back = ease(t / d.chamber) * (1 - ease((t - d.chamber) / (d.hit - d.chamber))), out = ease((t - d.chamber) / (d.hit - d.chamber)) * (1 - ease((t - d.hit - 0.1) / 0.45)), hi = key === 'overhead' ? 1 : 0;
+        const back = ease(t / d.chamber) * (1 - ease((t - d.chamber) / (d.hit - d.chamber))), out = ease((t - d.chamber) / (d.hit - d.chamber)) * (1 - ease((t - d.hit - 0.1) / 0.45)), hi = of(key) === 'overhead' ? 1 : 0;
         lean('spine_01', 0.1 * out - 0.05 * back); level(o, out - 0.34 * back, 0.1 + hi * (0.12 + 0.16 * out), hi * 0.07);
       } else level(o, 0.025 * Math.sin(u * Math.PI * 2), 0.1 + flinch * Math.sin(Math.PI * Math.min(1, u * 1.2)));
     }, { fps: blow ? 30 : 20, data: { ...d, name: 'l_' + key } });
   }
   // falling, he lets the spear go flat with him: it would stand up out of the ground otherwise
-  for (const key of ['death', 'deathBack']) {
+  for (const key of ['death', 'deathBack', ...made.filter((n) => of(n) === 'death')]) {
     const src = all[key], z = new V3();
     over('l_' + key, src, ['hand_r'], (u) => { z.set(0, 0, 1).applyQuaternion(worldQ(B('hand_r'))); z.y *= 1 - ease(u * 1.7); if (z.lengthSq() < 0.05) z.set(0.5, 0, 1); aim(z.normalize()); }, { data: { ...src.userData, name: 'l_' + key } });
   }

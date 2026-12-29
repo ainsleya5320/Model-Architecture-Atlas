@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- Dev page: the soldiers' movements as film strips, one to a row. Served by `npm run dev` at /tools/moves.html
+     ?clips=thrust,slash:0.2:0.6 (name:from:to, in seconds)  &type=legionary  &n=8 (moments)  &yaw=0.9 (where he is seen from)  &cell=190  &src=/file.glb (raw clips of the same skeleton)  &step=0.2 (a picture every so often, over several rows)  &foe (an enemy at arm's length) -->
+<meta charset="utf-8"><title>Moves</title><style>html,body{margin:0;background:#8f9aa8;font:11px sans-serif;color:#111}canvas{display:block}b{position:absolute;left:3px;background:#fffb;padding:0 3px}</style><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadRig } from '/src/soldier/body.js';
+import { buildActionClips } from '/src/soldier/anim.js';
+import { lanceClips } from '/src/soldier/lancework.js';
+import { makeFigure } from '/src/soldier/figure.js';
+import { loadMoves } from '/src/soldier/moves.js';
+const q = new URLSearchParams(location.search), n = +(q.get('n') || 8), cell = +(q.get('cell') || 190), tall = Math.round(cell * 1.1), yaw = +(q.get('yaw') ?? 0.9);
+const rig = await loadRig(); rig.moves = await loadMoves('/src/assets/moves.bin?' + Math.random()); // (straight from tools/build-moves.mjs)
+const t0 = performance.now(), clips = buildActionClips(rig); Object.assign(clips, lanceClips(rig, clips)); console.log('clips made in', Math.round(performance.now() - t0), 'ms;', Object.keys(clips).length);
+const root = rig.bones[rig.boneIndex.root], onRoot = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+if (q.get('src')) for (const f of q.get('src').split(',')) if (f.endsWith('.json')) { // (from tools/mocap.mjs)
+  const m = await (await fetch(f)).json(), times = m.q.map((_, i) => i / m.fps); clips[m.name] = new THREE.AnimationClip(m.name, (m.q.length - 1) / m.fps, [...m.bones.map((b, k) => new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, m.q.flatMap((r) => r[k]))), new THREE.VectorKeyframeTrack('pelvis.position', times, m.x.flatMap((v) => new THREE.Vector3().fromArray(v).applyQuaternion(onRoot).toArray()))]);
+} else for (const c of (await new GLTFLoader().loadAsync(f)).animations) clips[c.name] = c;
+const step = +(q.get('step') || 0); // step=0.2: the whole of each clip, a picture every so many seconds, on as many rows as it takes
+let rows = (q.get('clips') || 'thrust,slash,overhead,backhand,block,hit,hitHead,stagger').split(',').map((s) => { const [name, a, b] = s.split(':'); return { name, clip: clips[name], a: +(a || 0), b: +(b || clips[name]?.duration || 0) }; }).filter((r) => r.clip || console.log('no such clip:', r.name));
+if (step) rows = rows.flatMap((r) => Array.from({ length: Math.ceil((r.b - r.a) / (n * step)) }, (_, i) => ({ ...r, a: r.a + i * n * step, b: r.a + i * n * step + (n - 1) * step })));
+const R = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); R.setSize(n * cell, rows.length * tall); R.toneMapping = THREE.ACESFilmicToneMapping; R.autoClear = false; R.setScissorTest(true); R.setClearColor(0x8f9aa8);
+const S = new THREE.Scene(); S.add(new THREE.HemisphereLight(0xdfe8ff, 0x6b6248, 1.7)); const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(-3, 6, 5); S.add(sun, new THREE.GridHelper(6, 12, 0x444444, 0x777766));
+const fig = await makeFigure(rig, q.get('type') || 'legionary', { tints: { cloth: 0x8a2a22, accent: 0x7d2a22, skin: 0xf0d6be }, face: 3 }); S.add(fig); const mixer = new THREE.AnimationMixer(fig); if (q.has('stow')) fig.userData.mesh.material.userData.uniforms.stow.value = +q.get('stow');
+if (q.has('foe')) { const foe = await makeFigure(rig, 'tribesman', { tints: { cloth: 0x4a6a8a, accent: 0xb09050, skin: 0xf0d6be }, face: 1 }); foe.position.z = +(q.get('foe') || 1.35); foe.rotation.y = Math.PI; S.add(foe); const m = new THREE.AnimationMixer(foe); m.clipAction(clips.guard).play(); m.update(0.3); }
+const cam = new THREE.PerspectiveCamera(26, cell / tall, 0.1, 40), d = +(q.get('d') || 5.2), up = +(q.get('up') || 1.4), rest = rig.bones.map((b) => [b.name, b.position.clone(), b.quaternion.clone()]), stride = q.has('move');
+rows.forEach((r, i) => { const l = document.createElement('b'); l.style.top = i * tall + 2 + 'px'; l.textContent = `${r.name}  ${r.a.toFixed(2)}–${r.b.toFixed(2)} s`; document.body.append(l);
+  mixer.stopAllAction(); for (const [name, p, u] of rest) { const b = fig.getObjectByName(name); if (b) { b.position.copy(p); b.quaternion.copy(u); } } const act = mixer.clipAction(r.clip); act.reset().play();
+  for (let k = 0; k < n; k++) { mixer.setTime(Math.min(r.clip.duration - 1e-4, r.a + ((r.b - r.a) * k) / (n - 1))); const x = k * cell, y = (rows.length - 1 - i) * tall; R.setViewport(x, y, cell, tall); R.setScissor(x, y, cell, tall); R.clear();
+    const o = stride ? fig.getObjectByName('pelvis').getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(); cam.position.set(o.x - Math.sin(yaw) * d, up + 0.25, o.z + Math.cos(yaw) * d + 0.15); cam.lookAt(o.x, 0.93, o.z + 0.15); R.render(S, cam); } });
+window.DONE = true;
+</script>

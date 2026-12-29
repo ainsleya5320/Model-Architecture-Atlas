@@ -15,6 +15,7 @@
     "faces": "node tools/build-faces.mjs",
     "horse": "node tools/build-horse.mjs",
     "sim": "node tools/sim-test.mjs",
+    "moves": "node tools/moves-test.mjs",
     "orders": "node tools/orders-test.mjs",
     "general": "node tools/general-test.mjs",
     "ground": "node tools/ground-test.mjs",

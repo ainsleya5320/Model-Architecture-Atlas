@@ -32,7 +32,7 @@ check(A.concat(H).every((r) => { const n = r.b.agents.filter((a) => a.team === 1
   b.pursuit.end(); check(b.pursuit.over, 'the day can be ended early');
 }
 { // the player kills a man on his knees
-  const b = won(2); chase(b, 'charge'); const a = b.agents.find((o) => o.team === 1 && o.yielded), p = b.player, n = b.pursuit.taken[1]; const trust = b.pursuit.trust;
+  const b = won(2); chase(b, 'charge'); const a = b.agents.find((o) => o.team === 1 && o.yielded && !o.gone), p = b.player, n = b.pursuit.taken[1]; const trust = b.pursuit.trust;
   if (p.mounted) { b.input.mount = true; for (let i = 0; i < 90; i++) step(b); }
   for (let k = 0; k < 6 && !a.dead; k++) { p.x = a.x + Math.sin(a.yaw) * 1.1; p.z = a.z + Math.cos(a.yaw) * 1.1; const yaw = Math.atan2(a.x - p.x, a.z - p.z); p.yaw = yaw; Object.assign(b.input, { aim: yaw, attack: true, attackDir: 'thrust' }); for (let i = 0; i < 25; i++) { step(b); } b.input.attack = false; for (let i = 0; i < 40; i++) step(b); }
   check(a.dead && b.pursuit.slain >= 1 && b.pursuit.taken[1] < n, 'the player can kill him, and he is no longer a prisoner', `slain ${b.pursuit.slain}`);

@@ -37,21 +37,21 @@ class Cloud {
     const quad = new THREE.PlaneGeometry(2, 2), geo = this.geo = new THREE.InstancedBufferGeometry();
     geo.index = quad.index; geo.setAttribute('position', quad.attributes.position);
     const at = (name, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
-    this.where = at('where', 4); this.how = at('how', 4); this.tone = at('tone', 3); this.lie = at('lie', 2); geo.instanceCount = 0; this.ground = null; // (ground: how high the land is at a place, if anyone knows)
+    this.where = at('where', 4); this.how = at('how', 4); this.tone = at('tone', 3); this.lie = at('lie', 3); geo.instanceCount = 0; this.ground = null; // (ground: how high the land is at a place, if anyone knows)
     this.u = { noise: { value: billows() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, skyCol: { value: new THREE.Color() }, hazeCol: { value: new THREE.Color() }, haze: { value: 0 } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false,
-      // where: middle and half its size; how: thickness, age (0 to 1), a number of its own, how high the ground is under it; lie: which way that slopes
-      vertexShader: `attribute vec4 where, how; attribute vec3 tone; attribute vec2 lie; varying vec2 vC; varying vec4 vHow; varying vec3 vTone, vW; varying float vNear, vUp;
+      // where: middle and half its size; how: thickness, age (0 to 1), a number of its own, how high the ground is under it; lie: which way that slopes, and how high off it the dust hangs
+      vertexShader: `attribute vec4 where, how; attribute vec3 tone; attribute vec3 lie; varying vec2 vC; varying vec4 vHow; varying vec3 vTone, vW; varying float vNear, vUp, vTop;
       void main() {
-        vC = position.xy; vHow = how; vTone = tone;
+        vTop = lie.z; vC = position.xy; vHow = how; vTone = tone;
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         vW = where.xyz + (right * position.x * 1.18 + up * position.y * 0.86) * where.w;
-        vUp = vW.y - how.w - dot(lie, vW.xz - where.xz);
+        vUp = vW.y - how.w - dot(lie.xy, vW.xz - where.xz);
         vec4 mv = viewMatrix * vec4(vW, 1.0); vNear = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
       fragmentShader: `${AUX}
-      uniform sampler2D noise; uniform vec3 sunDir, sunCol, skyCol, hazeCol; uniform float haze; varying vec2 vC; varying vec4 vHow; varying vec3 vTone, vW; varying float vNear, vUp;
+      uniform sampler2D noise; uniform vec3 sunDir, sunCol, skyCol, hazeCol; uniform float haze; varying vec2 vC; varying vec4 vHow; varying vec3 vTone, vW; varying float vNear, vUp, vTop;
       void main() {
         float r = length(vC); if (r > 1.0) discard;
         float t = vHow.y, own = vHow.z, sn = sin(own * 6.28 + t * 0.5), cs = cos(own * 6.28 + t * 0.5); mat2 turn = mat2(cs, sn, -sn, cs);
@@ -60,7 +60,8 @@ class Cloud {
         float n = big.r * 0.7 + small.r * 0.3, body = 1.0 - r * r;
         // thick at first, then the thin places open and it goes to rags
         float a = smoothstep(0.08 + 0.34 * t, 0.86 + 0.34 * t, body * (0.62 + 0.8 * n)) * vHow.x;
-        a *= smoothstep(0.03, 0.5, vUp) * smoothstep(0.5, 2.6, vNear);
+        float over = max(0.0, vUp + (n - 0.5) * 0.9 * min(vTop, 2.0)) / vTop; // (thick about the feet, and less of it the higher up, but not cut off level)
+        a *= smoothstep(0.03, min(0.5, 0.35 * vTop), vUp) * smoothstep(0.5, 2.6, vNear) / (1.0 + over * over * over);
         if (a < 0.004) discard;
         vec2 slope = ((big.gb - 0.5) * 1.1 + (small.gb - 0.5) * 0.4) * turn;
         vec3 N = normalize(vec3(vC * 0.85 + slope, sqrt(max(0.05, 1.0 - r * r))));
@@ -76,10 +77,10 @@ class Cloud {
     });
     this.mesh = new THREE.Mesh(geo, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4;
   }
-  /** c: its colour; low: the height of the ground there; drag: how fast the air stops it. */
-  add(x, y, z, vx, vy, vz, life, s0, s1, a, c, low, drag = 2.2) {
+  /** c: its colour; low: the height of the ground there; drag: how fast the air stops it; top: how high it hangs, more or less. */
+  add(x, y, z, vx, vy, vz, life, s0, s1, a, c, low, drag = 2.2, top = 1e3) {
     const p = this.p[this.at]; this.at = (this.at + 1) % this.n;
-    Object.assign(p, { life, age: 0, x, y, z, vx, vy, vz, s0, s1, a, seed: Math.random(), low, drag }); const k = U(0.88, 1.1); p.r = c.r * k; p.g = c.g * k; p.b = c.b * k;
+    Object.assign(p, { life, age: 0, x, y, z, vx, vy, vz, s0, s1, a, seed: Math.random(), low, drag, top }); const k = U(0.88, 1.1); p.r = c.r * k; p.g = c.g * k; p.b = c.b * k;
     // the slope there, unless it was raised on something that stands on the ground (a walkway, a bank)
     const g = this.ground, h = g ? g(x, z) : 0, on = g && Math.abs(h - low) < 0.35; p.x0 = x; p.z0 = z; p.gx = on ? (g(x + 0.8, z) - h) / 0.8 : 0; p.gz = on ? (g(x, z + 0.8) - h) / 0.8 : 0;
   }
@@ -97,7 +98,7 @@ class Cloud {
     for (const p of list) {
       const t = Math.min(1, p.age / p.life), s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) ** 2.4); // (quick to swell, and then hardly growing)
       W[k * 4] = p.x; W[k * 4 + 1] = p.y + s * 0.42; W[k * 4 + 2] = p.z; W[k * 4 + 3] = s;
-      H[k * 4] = p.a * Math.min(1, p.age * 11) * (1 - t) ** 0.9; H[k * 4 + 1] = t; H[k * 4 + 2] = p.seed; H[k * 4 + 3] = p.low + p.gx * (p.x - p.x0) + p.gz * (p.z - p.z0); L[k * 2] = p.gx; L[k * 2 + 1] = p.gz;
+      H[k * 4] = p.a * Math.min(1, p.age * 11) * (1 - t) ** 0.9; H[k * 4 + 1] = t; H[k * 4 + 2] = p.seed; H[k * 4 + 3] = p.low + p.gx * (p.x - p.x0) + p.gz * (p.z - p.z0); L[k * 3] = p.gx; L[k * 3 + 1] = p.gz; L[k * 3 + 2] = p.top;
       T[k * 3] = p.r; T[k * 3 + 1] = p.g; T[k * 3 + 2] = p.b; k++;
     }
     this.geo.instanceCount = k; this.mesh.visible = k > 0;
@@ -148,7 +149,7 @@ export class Dust {
       const px = x + sx * end * 0.62 + sz * side * 0.2, pz = z + sz * end * 0.62 - sx * side * 0.2, k = Math.min(1.15, v / 8.5), c = this.cloud;
       // a jet out from under the hoof, low and backwards, and the slower cloud it feeds
       if (far < 40 && give > 0.12) c.add(px, y + 0.05, pz, -sx * v * 0.24 + R(0.7), U(0.3, 0.95) * k, -sz * v * 0.24 + R(0.7), U(0.4, 0.75), 0.1, U(0.55, 0.85) * k + 0.1, Math.min(0.62, 0.28 + 0.42 * give) * k, this.earth, y, 3.4);
-      for (let i = far > 40 ? 1 : 2; i > 0; i--) if (Math.random() < 0.35 + 0.65 * give) c.add(px - sx * U(0, 1.7) + R(0.2), y + 0.1, pz - sz * U(0, 1.7) + R(0.2), sx * v * 0.1 + R(0.55), U(0.3, 0.75) * k, sz * v * 0.1 + R(0.55), U(1.6, 3.4) * (0.7 + 0.5 * give), 0.3, (U(1.0, 2.0) + (far > 55 ? 0.6 : 0)) * k, (0.1 + 0.5 * give) * k * (far > 40 ? 0.62 : 1), this.earth, y, 1.5);
+      for (let i = far > 40 ? 1 : 2; i > 0; i--) if (Math.random() < 0.35 + 0.65 * give) c.add(px - sx * U(0, 1.7) + R(0.2), y + 0.1, pz - sz * U(0, 1.7) + R(0.2), sx * v * 0.1 + R(0.55), U(0.3, 0.75) * k, sz * v * 0.1 + R(0.55), U(1.6, 3.4) * (0.7 + 0.5 * give), 0.3, (U(1.0, 2.0) + (far > 55 ? 0.6 : 0)) * k, (0.1 + 0.5 * give) * k * (far > 40 ? 0.62 : 1), this.earth, y, 1.5, 1.9);
       // and turf, thrown up behind
       if (far < 32 && v > 5.5) for (let i = Math.random() < 0.55 ? U(1, 4) | 0 : 0; i > 0; i--) this.clods.add(px, y + 0.08, pz, -sx * v * U(0.05, 0.3) + R(0.9), U(1.4, 3.6) * k, -sz * v * U(0.05, 0.3) + R(0.9), U(0.45, 0.75), U(0.035, 0.085), 0.035, 1);
     }
@@ -156,11 +157,11 @@ export class Dust {
   /** A foot the width of a barrel, with four tons on it: what it does to the ground under it, by how fast it is going. */
   tramp(x, y, z, sx, sz, v, give, far) {
     const k = Math.min(1.2, 0.35 + v / 5), c = this.cloud;
-    for (let i = far > 45 ? 1 : v > 3 ? 4 : 2; i > 0; i--) if (Math.random() < 0.25 + 0.75 * give) c.add(x + R(0.5), y + 0.1, z + R(0.5), sx * v * 0.08 + R(1.1) * k, U(0.2, 0.7) * k, sz * v * 0.08 + R(1.1) * k, U(1.6, 3.6) * (0.6 + 0.5 * k), 0.35, U(1.1, 2.1) * k, (0.14 + 0.34 * give) * k, this.earth, y, 1.8);
+    for (let i = far > 45 ? 1 : v > 3 ? 4 : 2; i > 0; i--) if (Math.random() < 0.25 + 0.75 * give) c.add(x + R(0.5), y + 0.1, z + R(0.5), sx * v * 0.08 + R(1.1) * k, U(0.2, 0.7) * k, sz * v * 0.08 + R(1.1) * k, U(1.6, 3.6) * (0.6 + 0.5 * k), 0.35, U(1.1, 2.1) * k, (0.14 + 0.34 * give) * k, this.earth, y, 1.8, 2.4);
     if (far < 45) for (let i = v > 3 ? U(3, 7) | 0 : U(0, 2) | 0; i > 0; i--) this.clods.add(x + R(0.3), y + 0.08, z + R(0.3), -sx * v * U(0, 0.35) + R(1.6), U(1, 3.4) * k, -sz * v * U(0, 0.35) + R(1.6), U(0.45, 0.8), U(0.04, 0.11), 0.04, 1);
   }
   /** One footfall of a running man. */
-  foot(x, y, z, sx, sz, v, give) { if (Math.random() < 0.25 + give) this.cloud.add(x - sx * 0.15 + R(0.12), y + 0.04, z - sz * 0.15 + R(0.12), -sx * v * 0.06 + R(0.3), U(0.12, 0.34), -sz * v * 0.06 + R(0.3), U(0.7, 1.5), 0.1, U(0.32, 0.62), 0.1 + 0.32 * give, this.earth, y, 2.4); }
+  foot(x, y, z, sx, sz, v, give) { if (Math.random() < 0.25 + give) this.cloud.add(x - sx * 0.15 + R(0.12), y + 0.04, z - sz * 0.15 + R(0.12), -sx * v * 0.06 + R(0.3), U(0.12, 0.34), -sz * v * 0.06 + R(0.3), U(0.7, 1.5), 0.1, U(0.32, 0.62), 0.1 + 0.34 * give, this.earth, y, 2.4, 0.8); }
   /** A foot or a hoof going through water: drops thrown up and forward, and the white of it round the leg. */
   splash(x, y, z, vx, vz, k) {
     for (let i = 0; i < 4 + 7 * k; i++) this.drops.add(x + R(0.3), y + 0.03, z + R(0.3), vx * U(0.15, 0.55) + R(1.6), 1 + Math.random() * 2.4 * (0.5 + k), vz * U(0.15, 0.55) + R(1.6), U(0.4, 0.75), U(0.045, 0.105), 0.05, 0.75);
@@ -185,7 +186,7 @@ export class Dust {
     let due = (this.due[key] || 0) + dt * rate * (0.4 + 0.6 * k); for (; due >= 1; due--) { const g = U(0.055, 0.13) + 0.08 * (1 - k); this.reek.add(x + R(wide), y + U(0, 1), z + R(wide), R(0.4), U(2.6, 3.9) * (0.6 + 0.4 * k), R(0.4), U(12, 18), 1.3 + 0.7 * k, U(6, 9) * (0.6 + 0.4 * k), 0.4 + 0.42 * k, { r: g, g: g * 0.96, b: g * 0.92 }, y - 4, 0.05); } this.due[key] = due;
   }
   /** What hangs over men who have been fighting on one spot: low, thin and slow to clear. */
-  pall(x, y, z, give) { this.cloud.add(x + R(1.2), y + 0.1, z + R(1.2), R(0.25), U(0.08, 0.26), R(0.25), U(4.5, 8), 0.8, U(2.0, 3.6), (0.02 + 0.13 * give) * (1 - 0.7 * this.snow), this.earth, y, 1.2); }
+  pall(x, y, z, give) { this.cloud.add(x + R(1.2), y + 0.1, z + R(1.2), R(0.25), U(0.08, 0.26), R(0.25), U(4.5, 8), 0.8, U(2.0, 3.6), (0.03 + 0.19 * give) * (1 - 0.7 * this.snow), this.earth, y, 1.2, 0.9); }
   /** The light it is seen by. */
   light(world) {
     for (const u of [this.cloud.u, this.reek.u]) { const s = world.scene; u.sunDir.value.copy(world.sunDir); u.sunCol.value.copy(world.sun.color).lerp(new THREE.Color(1, 1, 1), 0.25).multiplyScalar(world.sun.intensity / Math.PI);

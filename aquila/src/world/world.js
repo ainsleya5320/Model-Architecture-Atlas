@@ -162,7 +162,7 @@ function makeTerrain(tex) {
         vec3 cDry = mix(texture2D(tDry, tuv * 0.8).rgb, texture2D(tDry, tuv * 0.17 + 0.6).rgb, 0.45);
         vec3 cDirt = mix(texture2D(tDirt, tuv * 0.7).rgb, texture2D(tDirt, tuv * 0.15 + 0.1).rgb, 0.4);
         cDirt = mix(cDirt, vec3(dot(cDirt, vec3(0.3, 0.5, 0.2))) * vec3(2.35, 2.2, 2.0) * (0.72 + 0.56 * n2), trod * 0.85);
-        vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * mix(vec3(0.6, 0.52, 0.41), vec3(0.56, 0.45, 0.33), smoothstep(0.03, 0.3, mk.r)), wDirt); // (paler and drier where people walk every day)
+        vec3 ground = mix(mix(cGrass * vec3(0.78, 0.98, 0.62), cDry * vec3(0.66, 0.7, 0.5), wDry), cDirt * mix(mix(vec3(0.72, 0.83, 0.93), vec3(0.6, 0.63, 0.66), smoothstep(0.03, 0.3, mk.r)), vec3(0.6, 0.52, 0.41), trod * 0.85), wDirt); // (paler and drier where people walk every day)
         // no two stretches of a meadow are the same green: rank and dark in one place, thin and yellow in the next
         float rank = texture2D(tNoise, tuv * 0.055 + 0.15).b, broad = texture2D(tNoise, tuv * 0.004 + 0.5).r;
         ground *= mix(vec3(0.66, 0.82, 0.62), vec3(1.34, 1.16, 0.92), smoothstep(0.3, 0.7, rank * 0.55 + broad * 0.45)) * (1.0 - wDirt * 0.25);

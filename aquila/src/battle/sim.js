@@ -20,6 +20,7 @@ import { PLAIN } from '../campaign/hero.js';
 import { rampartHeight, gapAt, ladderHeight, climbTime, wallTop, engineAt, RAM_BEAT, ditchAt, DITCH } from './rampart.js';
 import { houseMap, outOf } from './houses.js';
 import { Beasts, BEAST } from './beasts.js';
+import { Fronts, FRONT } from './fronts.js';
 
 export const TEAM = { ROME: 0, GAUL: 1 };
 export const ORDERS = ['hold', 'follow', 'advance', 'charge', 'wall'];
@@ -45,9 +46,9 @@ export const STATS = {
   legionary: { hp: 100, armour: 0.45, guard: 0.62, damage: 34, reach: 1.5, morale: 72, speed: 4.1, mix: [0.62, 0.26, 0.12] },
   centurion: { hp: 135, armour: 0.5, guard: 0.7, damage: 38, reach: 1.62, morale: 88, speed: 4.2, mix: [0.55, 0.3, 0.15] },
   auxiliary: { hp: 90, armour: 0.3, guard: 0.54, damage: 33, reach: 1.9, morale: 62, speed: 4.3, mix: [0.8, 0, 0.2], spear: true },
-  tribesman: { hp: 85, armour: 0.08, guard: 0.4, damage: 39, reach: 1.72, morale: 60, speed: 4.6, mix: [0.18, 0.52, 0.3] },
-  levy: { hp: 80, armour: 0.1, guard: 0.5, damage: 27, reach: 1.9, morale: 52, speed: 4.4, mix: [0.8, 0, 0.2], spear: true },
-  heavy: { hp: 105, armour: 0.4, guard: 0.62, damage: 30, reach: 1.9, morale: 72, speed: 4.1, mix: [0.8, 0, 0.2], spear: true },
+  tribesman: { hp: 85, armour: 0.08, guard: 0.4, damage: 36, reach: 1.72, morale: 60, speed: 4.6, mix: [0.18, 0.52, 0.3] },
+  levy: { hp: 82, armour: 0.1, guard: 0.5, damage: 32, reach: 1.9, morale: 56, speed: 4.4, mix: [0.8, 0, 0.2], spear: true },
+  heavy: { hp: 105, armour: 0.4, guard: 0.62, damage: 35, reach: 1.9, morale: 72, speed: 4.1, mix: [0.8, 0, 0.2], spear: true },
   noble: { hp: 112, armour: 0.33, guard: 0.55, damage: 42, reach: 1.72, morale: 76, speed: 4.4, mix: [0.2, 0.5, 0.3] },
   // hired men (see COMPANIES in campaign/data.js). skirmish: throws and falls back, and will not wait to be caught. cleave: a hooked blade that
   // comes over the rim of a shield and through mail
@@ -156,6 +157,7 @@ export class Battle {
     this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false, call: false, strike: 0 /* seconds a click is still remembered for */, bash: false };
     this.rallyCooldown = 0;
     this.breather = new Breather(this); // spells of fighting, and the pauses between them (see breather.js)
+    this.fronts = new Fronts(this); // which stretch of the enemy each company goes for (see fronts.js)
     this.speech = new Speech(this); this.pursuit = new Pursuit(this); // what the player says to them first (see speech.js)
     this.duel = new Challenge(this); // single combat between the lines (see challenge.js)
     this.missiles = []; // javelins in the air
@@ -548,6 +550,7 @@ export class Battle {
     this.speech.step();
     this.pursuit.step(dt);
     if (this.general && !this.duel.phase) this.general.step(dt);
+    this.fronts.step(dt);
     for (const u of this.units) this.updateUnit(u, dt);
     const ph = this.player && this.player.horse;
     if (ph) { const p = this.player; if (p.mounted) { ph.x = p.x; ph.z = p.z; ph.yaw = p.yaw; ph.speed = Math.abs(p.speed); ph.hAnim = p.hAnim; ph.hT = p.hT; ph.hPrev = p.hPrev; ph.hPrevT = p.hPrevT; ph.hBlend = p.hBlend; } else this.looseHorse(p, ph, dt); }
@@ -609,7 +612,7 @@ export class Battle {
     if (u.routed) return;
     if (u.mates) this.heel(u);
 
-    const enemy = this.nearestEnemyUnit(u);
+    const C = u.course, enemy = C && u.order === 'charge' && C.e.alive > 0 && !C.e.routed ? C.e : this.nearestEnemyUnit(u);
     const dist = enemy ? Math.hypot(enemy.cx - u.cx, enemy.cz - u.cz) : 1e9;
     u.enemyDist = dist;
     this.volley(u, enemy, dist, dt);
@@ -639,6 +642,7 @@ export class Battle {
     if (u.harry && !u.garrison && u.awake && (u.order === 'advance' || (u.order === 'charge' && u.led)) && harry(this, u, dt)) return;
     if (u.beasts && u.order === 'charge') return this.herd.drive(u, dt);
     if (u.mounted && u.order === 'charge') return this.updateCavalry(u, dt);
+    if (u.course && this.fronts.fit(u) && !u.course.e.routed && u.course.e.alive > 0) return this.fronts.move(u, dt);
     const p = this.player;
     if (u.order === 'follow' && p && !p.dead) {
       const idx = this.units.filter((x) => x.team === u.team).indexOf(u), row = u.mates ? 0 : (idx - 1) * 11;
@@ -774,17 +778,18 @@ export class Battle {
   content(a) { return !!this.result && !a.unit.stirred && !this.withdrawn && !(a.climb > 0) && a.team === (this.result === 'victory' ? TEAM.ROME : TEAM.GAUL) && this.time > this.endedAt + 0.5 + a.seed * 1.3; }
 
   updateSoldier(a, dt) {
-    const u = a.unit, st = a.st, L = u.lull, order = L ? 'breathe' : u.order;
+    const u = a.unit, st = a.st, L = u.lull, order = L ? 'breathe' : u.order, C = order === 'charge' ? u.course : null;
     a.stateT += dt; a.cooldown -= dt; a.think -= dt; a.flanked = Math.max(0, a.flanked - dt);
     if (a.state === 'idle') a.stamina = a.speed > 3.5 ? Math.max(Math.min(a.stamina, STAND.blown), a.stamina - STAND.run * (this.ground ? this.ground.toil(a) : 1) * dt) : Math.min(100, a.stamina + 7 * dt);
 
     if (a.routing) return this.flee(a, dt);
     if (a.aloft) return this.tendGun(a, dt);
 
+    const slot = this.slotPos(u, a.slot, a._s || (a._s = {})), slotX = slot.x, slotZ = slot.z; // his place in the ranks
     // --- perception ---
     if (a.think <= 0) {
       a.think = 0.3 + this.rand() * 0.2;
-      const range = L ? 3.2 : a.bearer && !this.rampart ? 2.2 : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
+      const range = L ? 3.2 : a.bearer && !this.rampart ? 2.2 : C ? (C.far ? 5 : FRONT.sight) : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
       let best = null, bd = Infinity;
       const r = Math.min(range, 14), r2 = r * r, ax = a.x, az = a.z, men = this.agents, next = this.next, head = this.cellHead;
       const x0 = clamp(Math.floor((ax - r + HALF) / CELL), 0, GRID - 1), x1 = clamp(Math.floor((ax + r + HALF) / CELL), 0, GRID - 1), z0 = clamp(Math.floor((az - r + HALF) / CELL), 0, GRID - 1), z1 = clamp(Math.floor((az + r + HALF) / CELL), 0, GRID - 1);
@@ -794,7 +799,8 @@ export class Battle {
         if (b.routing && u.enemyDist < 90 && (b.x - u.cx) ** 2 + (b.z - u.cz) ** 2 > 400) continue; // runaways are not chased off the field while there are others still to beat
         if (L && b.unit?.lull && d2 > (L.P.t < 1.2 ? 2.2 : 1)) continue; // they have let go of each other
         if (u.prey && b.unit !== u.prey && d2 > 5) continue; // set on somebody else: only a man in his way will do
-        const score = d2 + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0) + (this.rampart ? 0 : Math.max(0, b.claims - (b === a.target ? 2 : 1)) * 1.6); // (rather a man nobody is seeing to; but at a wall he takes whom he can reach)
+        const wide = C && !C.far ? Math.abs((b.x - slotX) * C.nz - (b.z - slotZ) * C.nx) - FRONT.wide : 0; // (men keep to their own part of the line, if there is anybody there)
+        const score = d2 + (wide > 0 ? wide * 5 : 0) + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0) + (this.rampart ? 0 : Math.max(0, b.claims - (b === a.target ? 2 : 1)) * 1.6); // (rather a man nobody is seeing to; but at a wall he takes whom he can reach)
         if (score < bd) { bd = score; best = b; }
       }
       if (!best && range > 14 && u.awake) {
@@ -810,12 +816,11 @@ export class Battle {
 
     // --- where to stand ---
     let gx, gz, face = u.facing, maxSpeed = 1.5, engaging = false; a.waits = false;
-    const slot = this.slotPos(u, a.slot, a._s || (a._s = {}));
     slot.x += a.jx; slot.z += a.jz;
     if (t) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3;
       face = Math.atan2(dx, dz);
-      const leash = L ? 2.4 : u.order === 'charge' ? 1e9 : u.order === 'advance' ? 7 : u.order === 'wall' ? (u.engaged ? STAND.wallEngaged : STAND.wall) : u.garrison ? 6 : u.engaged ? STAND.holdEngaged : STAND.hold;
+      const leash = L ? 2.4 : C ? FRONT.leash : u.order === 'charge' ? 1e9 : u.order === 'advance' ? 7 : u.order === 'wall' ? (u.engaged ? STAND.wallEngaged : STAND.wall) : u.garrison ? 6 : u.engaged ? STAND.holdEngaged : STAND.hold;
       const fromSlot = Math.hypot(slot.x - t.x, slot.z - t.z);
       if (!u.away && fromSlot < leash + this.reach(a)) {
         engaging = true;
@@ -823,18 +828,21 @@ export class Battle {
         if (t.beast) { const w = this.herd.gap(t, a.x, a.z) - stand; face = this.herd.bearing(t, a); gx = a.x + Math.sin(face) * w; gz = a.z + Math.cos(face) * w; } // (to its nearest side, wherever its middle is)
         else { gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand; }
         // in formation, do not step further from the slot than the leash allows
-        if (order !== 'charge') { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
+        if (order !== 'charge' || C) { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
         maxSpeed = order === 'charge' ? (d > 5 ? st.speed : 2.6) : 2.2;
         if (u.hunting) maxSpeed = st.speed * 1.05;
         else if (d < 6 && d > stand + 0.3 && (!this.rampart || (a.in && a.team === this.home && t.claims > this.rampart.few))) { /* (on a wall the first few of the garrison press in on a man who has got up, and the rest hang back) */ const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
       }
     }
-    if (!engaging && a.bearer && !this.rampart && !L && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
+    if (!engaging && a.bearer && !this.rampart && !L && !C?.far && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
       // the standard goes with the middle of them, a little to the rear, and leaves the front rank to others
       const e = this.nearestEnemyUnit(u), dx = (e ? e.cx : u.cx + Math.sin(u.facing)) - u.cx, dz = (e ? e.cz : u.cz + Math.cos(u.facing)) - u.cz, d = Math.hypot(dx, dz) || 1;
       gx = u.cx - (dx / d) * 0.9; gz = u.cz - (dz / d) * 0.9; face = Math.atan2(dx, dz); maxSpeed = Math.hypot(gx - a.x, gz - a.z) > 2.5 ? st.speed : 1.6;
     } else if (!engaging) {
-      if (order === 'charge' && a.gx !== undefined && !t) { gx = a.gx + (a.seed - 0.5) * 14; gz = a.gz + (a.jx) * 6; maxSpeed = st.speed; face = Math.atan2(gx - a.x, gz - a.z); }
+      if (C) { // in his place in the ranks, going at whatever pace they are going
+        gx = slot.x; gz = slot.z; const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
+        maxSpeed = C.phase === 'form' ? (d > 3 ? 3.4 : 2.2) : Math.min(st.speed * 1.05, C.v + d * 1.4); if (d > 1.4 || C.v > 2) face = C.v > 2 && d < 1.4 ? u.facing : Math.atan2(dx, dz);
+      } else if (order === 'charge' && a.gx !== undefined && !t) { gx = a.gx + (a.seed - 0.5) * 14; gz = a.gz + (a.jx) * 6; maxSpeed = st.speed; face = Math.atan2(gx - a.x, gz - a.z); }
       else {
         gx = slot.x; gz = slot.z;
         const d = Math.hypot(gx - a.x, gz - a.z);
@@ -2057,40 +2065,42 @@ export class Battle {
   updateCavalry(u, dt) {
     const c = u.cav || (u.cav = { phase: 'pick', t: 0 });
     c.t += dt; if (u.hunting) { c.phase = 'pick'; return; }
-    const tg = c.target;
+    const tg = c.target, F = this.rampart ? null : this.fronts;
     if (c.phase !== 'pick' && (!tg || tg.routed || tg.alive === 0)) { c.phase = 'pick'; c.t = 0; }
     if (c.phase === 'pick') {
       let best = null, bd = 1e9;
       for (const e of this.units) {
         if (e.team === u.team || e.alive === 0 || e.routed || (u.prey && !u.prey.routed && u.prey.alive > 0 && e !== u.prey)) continue;
-        const d = Math.hypot(e.cx - u.cx, e.cz - u.cz) - (e.engaged ? 30 : 0) - (e.bow ? 22 : 0) + (e.order === 'wall' ? 25 : 0) + (e.spears && !e.engaged ? 20 : 0) + (e.beasts ? 70 : 0);
+        const d = Math.hypot(e.cx - u.cx, e.cz - u.cz) - (e.engaged ? 30 : 0) - (e.bow ? 22 : 0) + (e.order === 'wall' ? 25 : 0) + (e.spears && !e.engaged ? 20 : 0) + (e.beasts ? 70 : 0) + (F && F.barred(u, u.cx, u.cz, e.cx, e.cz, 4) ? 12 : 0);
         if (d < bd) { bd = d; best = e; }
       }
       if (!best) return;
       c.target = best; c.t = 0;
       // a formed body facing us is not ridden at head on: go round
       const bearing = Math.atan2(u.cx - best.cx, u.cz - best.cz), frontal = Math.abs(wrap(bearing - best.facing)) < 1.0;
-      if (frontal && !best.mounted && !best.bow && !best.engaged) { c.phase = 'flank'; c.side = wrap(bearing - best.facing) >= 0 ? 1 : -1; if (u.id % 2) c.side = -c.side; }
+      const through = F && F.barred(u, u.cx, u.cz, best.cx, best.cz, 4); // (nor is anybody, over the backs of our own men)
+      if (through || (frontal && !best.mounted && !best.bow && !best.engaged)) { c.phase = 'flank'; c.round = null; c.side = wrap(bearing - best.facing) >= 0 ? 1 : -1; if (u.id % 2 && !through) c.side = -c.side; }
       else this.launch(u, c);
       return;
     }
     if (c.phase === 'flank') {
       // a point off the victim's shoulder and a little behind it
       const f = tg.facing, wx = tg.cx + Math.cos(f) * c.side * 30 - Math.sin(f) * 14, wz = tg.cz - Math.sin(f) * c.side * 30 - Math.cos(f) * 14;
-      const d = Math.hypot(wx - u.anchor.x, wz - u.anchor.z);
-      u.facing += clamp(wrap(Math.atan2(wx - u.cx, wz - u.cz) - u.facing), -1.2 * dt, 1.2 * dt);
-      this.moveAnchor(u, wx, wz, 7.5, dt);
-      if (d < 5 || c.t > 16 || tg.engaged) this.launch(u, c);
+      const d = Math.hypot(wx - u.anchor.x, wz - u.anchor.z), by = F && F.round(u, u.anchor.x, u.anchor.z, wx, wz, null, c, true, 5), mx = by ? by.x : wx, mz = by ? by.z : wz;
+      u.facing += clamp(wrap(Math.atan2(mx - u.cx, mz - u.cz) - u.facing), -1.2 * dt, 1.2 * dt);
+      this.moveAnchor(u, mx, mz, 7.5, dt);
+      if (d < 5 || c.t > 18 || (tg.engaged && !(F && F.barred(u, u.cx, u.cz, tg.cx, tg.cz, 4)))) this.launch(u, c);
     } else if (c.phase === 'charge') {
       const along = (u.cx - tg.cx) * c.dx + (u.cz - tg.cz) * c.dz;
       let v = 0; for (const a of u.agents) if (!a.dead && !a.gone) v += a.speed;
-      if (along > 5 || c.t > 10 || (c.t > 2.5 && v / u.alive < 2.6)) { c.phase = 'melee'; c.t = 0; }
+      if (along > Math.min(5, c.on - 1) || c.t > 10 || (c.t > 2.5 && v / u.alive < 2.6)) { c.phase = 'melee'; c.t = 0; }
     } else if (c.phase === 'melee') {
       // the two sides have drifted apart: form up and go in again
       if (tg.mounted) { c.lost = u.agents.some((a) => a.target && !a.dead && !a.gone) ? 0 : (c.lost || 0) + dt; if (c.lost > 2) { c.lost = 0; c.phase = 'pick'; c.t = 0; return; } }
       if (c.t > 7 && !tg.mounted) {
         // out the way we came, or straight on if we are already through
         let ax = u.cx - tg.cx, az = u.cz - tg.cz; const d = Math.hypot(ax, az) || 1; ax /= d; az /= d;
+        if (F && F.barred(u, u.cx, u.cz, u.cx + ax * 30, u.cz + az * 30)) { const w = [[-ax, -az], [az, -ax], [-az, ax]].find(([x, z]) => !F.barred(u, u.cx, u.cz, u.cx + x * 30, u.cz + z * 30)); if (w) [ax, az] = w; } // (not over our own men)
         u.anchor.x = clamp(u.cx + ax * 34, -135, 135); u.anchor.z = clamp(u.cz + az * 34, -135, 135);
         u.facing = Math.atan2(-ax, -az);
         c.phase = 'withdraw'; c.t = 0;
@@ -2102,7 +2112,9 @@ export class Battle {
   launch(u, c) {
     const tg = c.target, d = Math.hypot(tg.cx - u.cx, tg.cz - u.cz) || 1;
     c.dx = (tg.cx - u.cx) / d; c.dz = (tg.cz - u.cz) / d;
-    c.gx = tg.cx + c.dx * 16; c.gz = tg.cz + c.dz * 16;
+    let on = 16; // straight through him and out beyond, unless our own men are at the other side of him
+    if (!this.rampart) for (const v of this.units) if (v.team === u.team && !v.mounted && !v.mates && v.alive > 0 && !v.routed) { const rx = v.cx - tg.cx, rz = v.cz - tg.cz, far = rx * c.dx + rz * c.dz; if (far > 0 && far < 26 && Math.abs(rx * c.dz - rz * c.dx) < this.fronts.reach(v, c.dz, -c.dx) + 4) on = Math.min(on, Math.max(2, far - this.fronts.reach(v, c.dx, c.dz) - 3)); }
+    c.gx = tg.cx + c.dx * on; c.gz = tg.cz + c.dz * on; c.on = on;
     u.facing = Math.atan2(c.dx, c.dz); u.anchor.x = u.cx; u.anchor.z = u.cz; this.frontToCentre(u);
     c.phase = 'charge'; c.t = 0;
     this.events.push({ type: 'cavcharge', unit: u, team: u.team, target: tg });
@@ -2119,7 +2131,7 @@ export class Battle {
       a.think = 0.25 + this.rand() * 0.15;
       const range = ring ? 2.6 : phase === 'flank' || phase === 'withdraw' ? 0 : phase === 'charge' ? 3.2 : phase === 'melee' ? 9 : u.mates ? 10 : u.order === 'advance' ? 9 : 5;
       let best = null, bd = Infinity;
-      if (range) this.near(a.x, a.z, range, (b, d2) => { if (b.team === a.team || b.yielded || b.beast) return; const sc = d2 + (b === a.target ? -2 : 0); if (sc < bd) { bd = sc; best = b; } });
+      if (range) this.near(a.x, a.z, range, (b, d2) => { if (b.team === a.team || b.yielded || b.beast) return; const sc = d2 + (b === a.target ? -2 : b.claims > 1 ? 14 : 0); if (sc < bd) { bd = sc; best = b; } });
       a.target = u.hunting ? this.pursuit.quarry(a) : best;
     }
     let t = a.target;

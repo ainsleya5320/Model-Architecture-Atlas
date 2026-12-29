@@ -10,9 +10,10 @@ export const QUARTER = {
   friends: 3, // so many of his own still fighting within ten metres, and he keeps running to them
   told: 0.6, // what is left of it each time the player cuts down a man on his knees
   longest: 50, // seconds the chase can last
+  road: 0.42, afoot: 0.3, // of those who had left the field before the end, how many are come up with on the road if there are men enough after them, and what a man on foot is worth at that beside a horseman
   foot: 13, rear: 30, share: 0.2, // when the player has lost: how long their foot run after his men before they go back to strip the dead, how long the horse do, and how many go for each man running
   chased: 0.07, minds: 12, // how readily his men kneel then, and the seconds a man stands over the one he has caught
-  him: 45, drawn: 10, beside: 24, shy: 3, // and how near the player has to be before they would rather have him, how many he can draw off at once, how near his own men have to be to keep their heads up, and how many go home for each one he kills
+  him: 45, drawn: 11, idle: 4, beside: 24, shy: 4, // and how near the player has to be before they would rather have him, how many he can draw off at once, how many if he only stands and looks on, how near his own men have to be to keep their heads up, and how many go home for each one he kills
 };
 
 export class Pursuit {
@@ -64,14 +65,14 @@ export class Pursuit {
   after(all) { const horse = all.filter((u) => u.agents.some((a) => a.mounted && !a.dead)), R = this.runners, mid = [0, 0]; for (const o of R) { mid[0] += o.x / R.length; mid[1] += o.z / R.length; } const foot = all.filter((u) => !horse.includes(u)).sort((p, q) => Math.hypot(p.cx - mid[0], p.cz - mid[1]) - Math.hypot(q.cx - mid[0], q.cz - mid[1])); return [...horse, ...foot.slice(0, horse.length ? 1 : 2)]; }
   /** How many of them he has stopped since his line went. */
   get stopped() { return this.lost ? (this.b.player?.kills || 0) - this.kills0 : 0; }
-  loose(u) { if (u.bow) return; u.hunting = true; u.stirred = true; u.order = 'charge'; u.prey = null; for (const a of u.agents) { a.target = null; a.think = b01(a.seed) * 0.4; } }
+  loose(u) { if (u.bow) return; u.hunting = true; u.stirred = true; u.order = 'charge'; u.prey = u.course = null; for (const a of u.agents) { a.target = null; a.think = b01(a.seed) * 0.4; } }
   /** An order given once the day is won. */
   told(name, units) { if (this.on && !this.over && !this.lost) for (const u of units) if (name === 'charge') this.loose(u); else { u.hunting = false; u.stirred = true; } }
   list() { this.runners = this.b.agents.filter((a) => a.team === this.prey && a.routing && !a.isPlayer && !a.dead && !a.gone && !a.yielded); }
   /** The man this one goes after: near, and not already somebody else's. */
   quarry(a) {
     if (a.minds > this.b.time) return null;
-    const p = this.b.player; if (this.lost && p && !p.dead && Math.hypot(p.x - a.x, p.z - a.z) < QUARTER.him && (p === a.target ? this.fray <= QUARTER.drawn : this.fray < QUARTER.drawn && ++this.fray)) return p; // (whoever stands in the road)
+    const p = this.b.player, most = this.bold > 0 ? QUARTER.drawn : QUARTER.idle; if (this.lost && p && !p.dead && Math.hypot(p.x - a.x, p.z - a.z) < QUARTER.him && (p === a.target ? this.fray <= most : this.fray < most && ++this.fray)) return p; // (whoever stands in the road)
     let best = null, bd = 1e9;
     for (const o of this.runners) {
       if (o.dead || o.gone || o.yielded) continue;
@@ -80,13 +81,20 @@ export class Pursuit {
     }
     return best;
   }
+  /** Companies that broke early in the day are off the field by the end of it, but not yet home. Whoever has been sent after the rest comes up with some of them. */
+  road() {
+    const b = this.b, away = b.agents.filter((a) => a.team === this.prey && a.gone && a.routing && !a.dead && !a.yielded && !a.mounted && !a.beast && !a.chief); if (!away.length) return;
+    let after = 0; for (const u of b.units) if (u.hunting) for (const a of u.agents) if (!a.dead && !a.gone) after += a.mounted ? 1 : QUARTER.afoot;
+    const k = QUARTER.road * Math.min(1, after / away.length); for (const a of away) if (b.rand() < k) { a.yielded = b.time; this.taken[a.team]++; }
+  }
   /** `left`: the player has not waited to see. */
-  end(left = false) { if (!this.on || this.over) return; this.over = true; this.left = left; for (const u of this.b.units) if (u.hunting) { u.hunting = false; u.stirred = false; } this.b.events.push({ type: 'pursued', n: this.taken[this.prey], lost: this.lost, stopped: this.stopped }); }
+  end(left = false) { if (!this.on || this.over) return; this.over = true; this.left = left; if (!left && !this.lost) this.road(); for (const u of this.b.units) if (u.hunting) { u.hunting = false; u.stirred = false; } this.b.events.push({ type: 'pursued', n: this.taken[this.prey], lost: this.lost, stopped: this.stopped }); }
 
   step(dt) {
     const b = this.b;
     if (!b.result || !this.on || this.over) return;
     this.t += dt;
+    if (this.lost) { const p = b.player; this.bold = p && (p.speed > 1 || p.state !== 'idle') ? 5 : Math.max(0, (this.bold || 0) - dt); } // (he is doing something about it)
     if ((this.mark -= dt) <= 0) { this.mark = 0.4; this.list(); if (this.lost) this.fray = b.agents.filter((a) => a.target === b.player && a.team === TEAM.GAUL && !a.dead && !(a.minds > b.time)).length; }
     if (this.lost && this.stopped > this.shied) { // the others see it, and there is easier work elsewhere
       this.shied++; const p = b.player; b.agents.filter((a) => a.team === TEAM.GAUL && !a.dead && a.unit.hunting && !(a.minds > b.time)).sort((x, y) => Math.hypot(x.x - p.x, x.z - p.z) - Math.hypot(y.x - p.x, y.z - p.z)).slice(0, QUARTER.shy).forEach((a) => { a.minds = 1e9; a.target = null; });

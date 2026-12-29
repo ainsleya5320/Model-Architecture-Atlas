@@ -298,6 +298,7 @@ Then open the printed address. Other commands:
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run pursuit` | Checks surrender and the chase: that it ends, what it brings in, and that nobody else harms a man on his knees |
 | `npm run lance` | Checks the player's cavalry spear headless: who it reaches, what it does at each pace, how it breaks and is changed, and what the other side's spears do to him |
+| `npm run fronts` | Checks where charging units go: one enemy each, round their friends, standing by when there is no room, falling in again after a win |
 | `npm run rearguard` | Checks what happens when the player loses: who comes after his men, what standing in the road is worth, and that heavy ground slows everybody |
 | `npm run muster` | Checks battles made to order: that the numbers asked for turn up, that nothing impossible can be asked for, and that sieges end |
 | `npm run towns` | Checks the plans of the towns, that every building stands clear of the streets and of the rest, and fights storms through them |
@@ -384,7 +385,7 @@ throw until it is close.
 
 **Standing or charging**: a run at the enemy leaves men short of breath when they arrive. A line told to hold steps up to
 help where it is attacked; a shield wall stops more and tires less, but only thrusts and does not follow. In even test battles
-on Normal with the player standing idle, holding wins about seven times in ten and a plain charge at a waiting enemy about one in three.
+on Normal with the player standing idle, holding wins about seven times in ten and a plain charge at a waiting enemy a little under half.
  Every unit of a dozen men or more carries a standard; losing its bearer
 shakes the unit. The staff stays upright in his fist whatever his arm is doing, and goes down when he does (`upheld` in `src/soldier/crowd.js`).
 
@@ -425,9 +426,9 @@ return to his ranks), or let them go, which he will remember when you want peace
 
 **When they wait for you**, they throw their javelins from a standing line and then go in all together, with their
 horse behind the line until it is at grips. In a fair fight (equal campaign strength, the player standing idle,
-`npm run fair`) a plain charge won 20 of 26 on Easy, 7 on Normal and 4 on Hard; holding against their attack won
-22, 17 and 14. Spearmen, having nothing to throw, stand with their points down until you are close and then go in. A waiting army of tribesmen of equal strength beats the plain charge nearly every time on Normal and Hard. Going round
-them does not: with two cohorts holding in front and the third and the horse sent round the side before anyone charges, Rome won 9 of 10 on Normal and 4 of 10 on Hard.
+`npm run fair`) a plain charge won 16 of 16 on Easy, 7 on Normal and 4 on Hard; holding against their attack won
+15, 11 and 10. Spearmen, having nothing to throw, stand with their points down until you are close and then go in. A waiting army of tribesmen of equal strength beats the plain charge about six times in ten on Normal and Hard. Going round
+them was the better way when it was last measured, before charging units kept their ranks (`fronts.js`): with two cohorts holding in front and the third and the horse sent round the side before anyone charges, Rome won 9 of 10 on Normal and 4 of 10 on Hard.
 
 **Your cavalry, told to hold,** watches theirs: when it charges and comes within 60 m, yours rides out to meet it and goes
 back to its place afterwards.
@@ -463,12 +464,18 @@ meets the blows that come and strikes back now and then, no better than any sold
 sent along it, or down into the street behind (right-click the place); if others hold that stretch the two
 change places. They will not go outside. You can still command from above if you have fallen.
 
+**Where a charge goes** (`src/battle/fronts.js`, `npm run fronts`). Foot told to charge keep their ranks. Each unit takes a stretch of the enemy that
+no other of yours has taken: his front if it is free, a flank or his back if it is not, and it goes round its friends to get there, not through them.
+When there is no more room about an enemy the units left over stand by in their ranks a dozen paces off, and go in when there is. A unit that has
+broken its enemy falls in again before it goes for the next. A unit set on one enemy (right-click him in the commander's view) goes for him and nobody
+else. Foot sent after light horse who will not stand still string out after them, which is what the horsemen want. The enemy's foot do all of this too.
+
 **Archers** shoot at the nearest enemy within about 75 metres, over the heads of their own side,
 and when every enemy in reach is locked in a melee with friends they drop their arrows on its back ranks (`OVER` in `sim.js`),
 as long as some of those stand a good four metres clear of any friend. In a siege they still wait. They carry no shield and fold quickly
 if anyone reaches them. **Cavalry** told to charge choose their own mark (a unit already fighting,
 or archers, before fresh formed infantry), come at it from a flank where they can, ride through,
-pull clear and come round again. Horses lean into their turns and stand to the slope; a man ridden down is flung, and a horse killed at the gallop slides on. A horse at speed knocks men down; men standing in formation facing
+pull clear and come round again; they ride round their own foot, not over them. Horses lean into their turns and stand to the slope; a man ridden down is flung, and a horse killed at the gallop slides on. A horse at speed knocks men down; men standing in formation facing
 it take much less harm, and a shield wall least of all. Being ridden into from behind shakes a unit
 badly. "Charge" given to all troops is read sensibly: the archers close to bowshot and the horse
 keep pace with the foot until it is at grips. Give the order to the cavalry alone to send them at
@@ -536,6 +543,7 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/render/chunks.js` | What all materials share: the second output (movement, share of sunlight), haze, the filmic curve and its inverse. |
 | `src/render/post.js` | From light to picture: shade, contact shadows, temporal anti-aliasing, motion blur, bloom, tone mapping. |
 | `src/game/pace.js` | Watches the frame rate and picks how much to draw; the frame-rate readout. |
+| `src/battle/fronts.js` | Which stretch of the enemy each charging unit takes, how it gets there in its ranks, and when it stands by or falls in again. |
 | `src/battle/ground.js` | What slopes, high ground and water do to pace, blows, charges, bowshot, breath and nerve. |
 | `src/world/shape.js` | The lie of the land for each kind of battlefield (seven), with nothing in it that draws, so that the rules can be tested. |
 | `src/world/water.js` | The stream: its water, ripples and fords. |
@@ -548,7 +556,7 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
 | `src/world/dressing.js` | Outcrops, loose stones, dead wood, reeds, ferns, broom, thorn and tussocks, each country with its own share. For looks only: the rules know nothing of them, so big pieces stand clear of the fighting. |
 | `src/world/fire.js` | Flames on engines, braziers and burning roofs: a pool of soft puffs. Their smoke is in `dust.js`, with the dust that hangs over a melee. |
-| `src/world/dust.js` | What hooves and feet throw up: a jet and clods at each footfall, and dust that hangs, spreads, drifts and catches the sun. How much depends on the ground under it; rain lays it, water splashes, and snow flies white. Also splinters and blood. |
+| `src/world/dust.js` | What hooves and feet throw up: a jet and clods at each footfall, and dust that hangs, spreads, drifts and catches the sun. What feet raise stays about the knees; hooves throw it higher. How much depends on the ground under it; rain lays it, water splashes, and snow flies white. Also splinters and blood. |
 | `src/world/crows.js` | Crows: a few wheel over the field before the fighting, more go up out of the trees when the lines meet, and they come lower as the dead pile up. None at night or in rain. For looks only. `tools/crow.html` shows one close to. |
 | `src/battle/lance.js`, `src/soldier/lancework.js` | The cavalry spear: its rules, and its poses made in code. |
 | `src/campaign/affairs.js` | The affairs of state: when they come up, their options, and what each does. |
@@ -698,13 +706,14 @@ nobody touches him but the player, who can, and is thought the worse of for it b
 
 When the last of the enemy breaks in the open, the day goes on for up to fifty seconds. Horse that were charging go after them by themselves,
 4 sends everybody, 1 calls them back, and Enter ends it. Those on their knees are the prisoners the campaign asks about afterwards, along
-with some of the wounded. In trials, letting them run took 3 to 8 in a hundred of the men the enemy began with, and sending everybody
-about 25, with correspondingly fewer going home to fight again. There is no chase from a wall or after a storm, and battles the computer settles
+with some of the wounded. Companies that broke earlier are off the field by then, but the men you send come up with
+some of them on the road, and with more if you have horse to spare. In trials, letting them run took about 15 in a hundred of the men the enemy
+began with, wounded included, and sending everybody about 32, with correspondingly fewer going home to fight again. There is no chase from a wall or after a storm, and battles the computer settles
 count prisoners as they always did.
 
 When it is your army that has broken, and you are still on your feet, the enemy's horse (or the nearest of their foot) go after your men.
-You can leave them to it with Enter, or stand in the road: riders within 26 m would rather have you, up to six at a time; none of your
-own men give themselves up within 15 m of you; and every pursuer you cut down sends three others home. What is saved is saved in the
+You can leave them to it with Enter, or stand in the road: those within 45 m would rather have you, up to eleven at a time if you go
+at them and four if you only look on; none of your own men give themselves up within 24 m of you; and every pursuer you cut down sends four others home. What is saved is saved in the
 campaign (`npm run rearguard`). On foot, a raised shield and your face to the horse now keep you on your feet, at a cost in wind, and nobody can
 ride you down again for three and a half seconds.
 

@@ -33,12 +33,12 @@ export default async function moves(M) {
   act('blockLow', 0.83, (t) => { const h = stay(t), j = knock(t); move({ hip: V(0, -0.2 * h - 0.03 * j, -0.05 * h) }); lean(V(0.26 * h + 0.08 * j, 0, 0)); }, (t) => { const h = stay(t), j = knock(t); return { shield: { k: 0.15, by: V(-0.04 * h, -0.06 * h, 0.1 * h - 0.08 * j), tilt: axis(X, 0.2 * h + 0.1 * j) }, sword: { k: 0.4, by: V(-0.05 * h, 0.04 * h, -0.12 * h) } }; });
   act('blockTuck', 0.83, (t) => { const h = stay(t), j = knock(t); move({ hip: V(0, -0.09 * h, 0.09 * h - 0.08 * j), l: V(0, 0, 0.05 * h), r: V(0, 0, -0.1 * h) }); lean(V(0.3 * h - 0.05 * j, -0.3 * h, 0)); }, (t) => { const h = stay(t), j = knock(t); return { shield: { k: 0.1, by: V(-0.06 * h, 0.1 * h, -0.03 * h - 0.07 * j), tilt: axis(X, -0.1 * h) }, sword: { k: 0.5, by: V(-0.02, 0, -0.06 * h) }, down: 0.14 }; });
   act('blockGive', 0.83, (t) => { const h = stay(t), j = knock(t), s = ease(t / 0.24) * (1 - ease((t - 0.5) / 0.33)), arc = Math.sin(Math.PI * clamp(t / 0.24)) * 0.05 + Math.sin(Math.PI * clamp((t - 0.5) / 0.33)) * 0.03; move({ hip: V(0, -0.05 * h, -0.14 * s - 0.04 * j), r: V(0, arc, -0.24 * s) }); lean(V(-0.2 * h - 0.1 * j, 0.1 * h, 0)); }, (t) => { const h = stay(t), j = knock(t); return { shield: { k: 0.35, by: V(-0.05 * h, 0.12 * h, -0.05 * h - 0.09 * j), tilt: axis(X, -0.18 * h - 0.15 * j) }, sword: { k: 0.6, by: V(-0.08 * h, 0.03 * h, -0.05 * h) } }; });
-  act('blockOut', 0.83, (t) => { const h = stay(t, 0.34), j = knock(t); move({ hip: V(0.03 * h, -0.07 * h, 0), turn: 0.12 * h }); lean(V(0.08 * h, 0.35 * h + 0.12 * j, -0.06 * h)); }, (t) => { const h = stay(t, 0.34), j = knock(t); return { shield: { k: 0.5, by: V(0.16 * h, 0.08 * h, 0.04 * h - 0.05 * j), tilt: axis(Y, 0.5 * h + 0.15 * j) }, sword: { k: 0.7, by: V(0, 0, -0.04 * h) } }; });
-  act('blockIn', 0.83, (t) => { const h = stay(t, 0.36), j = knock(t); move({ hip: V(-0.05 * h, -0.08 * h, -0.02 * h), turn: -0.1 * h }); lean(V(0.1 * h, -0.4 * h - 0.1 * j, 0.08 * h)); }, (t) => { const h = stay(t, 0.36), j = knock(t); return { shield: { k: 0.4, by: V(-0.2 * h, 0.1 * h, -0.02 * h - 0.06 * j), tilt: axis(Y, -0.45 * h - 0.12 * j) }, sword: { k: 0.7, by: V(-0.12 * h, 0, -0.1 * h) } }; });
+  act('blockOut', 0.83, (t) => { const h = stay(t, 0.34), j = knock(t); move({ hip: V(0.03 * h, -0.07 * h, 0), turn: 0.12 * h }); lean(V(0.08 * h, 0.35 * h + 0.12 * j, -0.06 * h)); }, (t) => { const h = stay(t, 0.34), j = knock(t); return { shield: { k: 0.5, by: V(0.16 * h, 0.08 * h, 0.04 * h - 0.05 * j), tilt: axis(Y, 0.5 * h + 0.15 * j) }, sword: { k: 0.3, by: V(0.02 * h, 0, -0.04 * h) } }; });
+  act('blockIn', 0.83, (t) => { const h = stay(t, 0.36), j = knock(t); move({ hip: V(-0.05 * h, -0.08 * h, -0.02 * h), turn: -0.1 * h }); lean(V(0.1 * h, -0.4 * h - 0.1 * j, 0.08 * h)); }, (t) => { const h = stay(t, 0.36), j = knock(t); return { shield: { k: 0.4, by: V(-0.2 * h, 0.1 * h, -0.02 * h - 0.06 * j), tilt: axis(Y, -0.45 * h - 0.12 * j) }, sword: { k: 0.3, by: V(-0.03 * h, 0, -0.08 * h) } }; });
 
   // ---------- hurt ----------
   const back = (t, up_ = 0.07, down = 0.26) => jolt(t, up_, down); const T = 0.7;
-  act('hitLeft', T, (t) => { const j = back(t); move({ hip: V(-0.08 * j, -0.05 * j, -0.05 * j), turn: -0.2 * j, r: V(-0.1 * ease(t / 0.12) * (1 - ease((t - 0.4) / 0.3)), 0.05 * Math.sin(Math.PI * clamp(t / 0.12)), 0) }); lean(V(0.1 * j, -0.55 * j, 0.34 * j)); }, (t) => { const j = back(t); return { shield: { k: 0.75, by: V(-0.04 * j, -0.12 * j, -0.05 * j), tilt: axis(Z, 0.4 * j) }, sword: { k: 0.9, by: V(-0.16 * j, 0.1 * j, 0) }, eyes: 0.6 * (1 - j), side: 0 }; });
+  act('hitLeft', T, (t) => { const j = back(t); move({ hip: V(-0.08 * j, -0.05 * j, -0.05 * j), turn: -0.2 * j, r: V(-0.1 * ease(t / 0.12) * (1 - ease((t - 0.4) / 0.3)), 0.05 * Math.sin(Math.PI * clamp(t / 0.12)), 0) }); lean(V(0.1 * j, -0.55 * j, 0.34 * j)); }, (t) => { const j = back(t); return { shield: { k: 0.75, by: V(-0.04 * j, -0.12 * j, -0.05 * j), tilt: axis(Z, 0.4 * j) }, sword: { k: 0.6, by: V(-0.05 * j, 0.1 * j, 0) }, eyes: 0.6 * (1 - j), side: 0 }; });
   act('hitRight', T, (t) => { const j = back(t); move({ hip: V(0.06 * j, -0.06 * j, -0.07 * j), turn: 0.18 * j }); lean(V(0.16 * j, 0.6 * j, -0.36 * j)); }, (t) => { const j = back(t); return { shield: { k: 0.6, by: V(0.08 * j, -0.05 * j, 0.03 * j), tilt: axis(Y, 0.25 * j) }, sword: { k: 1, by: V(0.05 * j, -0.12 * j, -0.12 * j) }, eyes: 0.6 * (1 - j) }; });
   act('hitGut', T, (t) => { const j = back(t, 0.09, 0.32); move({ hip: V(0, -0.12 * j, -0.17 * j) }); lean(V(0.85 * j, -0.1 * j, 0), [0.45, 0.35, 0.2]); }, (t) => { const j = back(t, 0.09, 0.32); return { shield: { k: 0.3, by: V(-0.04 * j, 0.02 * j, -0.04 * j), tilt: axis(X, 0.2 * j) }, sword: { k: 0.5, by: V(0.05 * j, 0.03 * j, 0.1 * j) }, eyes: 0.5 * (1 - j) }; });
   act('hitLeg', T + 0.1, (t) => { const j = back(t, 0.12, 0.36); move({ hip: V(-0.07 * j, -0.27 * j, -0.04 * j), turn: -0.12 * j }); lean(V(0.34 * j, 0.1 * j, 0.24 * j)); }, (t) => { const j = back(t, 0.12, 0.36); return { shield: { k: 0.3, by: V(0.08 * j, 0.02 * j, 0.05 * j), tilt: axis(X, 0.15 * j) }, sword: { k: 0.4, by: V(-0.16 * j, -0.03 * j, 0.02 * j) }, eyes: 0.6 * (1 - 0.6 * j) }; });
@@ -50,27 +50,27 @@ export default async function moves(M) {
   act('staggerBack', 1.07, (t) => { // two long steps back, his shield flung up
     const r = step(t, 0.03, 0.24), l = step(t, 0.24, 0.46), home = ease((t - 0.68) / 0.36), j = jolt(t, 0.12, 0.42);
     move({ hip: V(0, -0.1 * j, -0.3 * ease(t / 0.44) * (1 - home)), r: V(-0.03, r.h + 0.03 * Math.sin(Math.PI * home), -0.36 * r.k * (1 - home)), l: V(0.02, l.h + 0.03 * Math.sin(Math.PI * home), -0.3 * l.k * (1 - home)) }); lean(V(-0.5 * j + 0.2 * bell(t, 0.35, 0.55, 0.65, 1), 0.2 * j, 0));
-  }, (t) => { const j = jolt(t, 0.12, 0.42); return { shield: { k: 0.7, by: V(0.14 * j, 0.22 * j, 0.02 * j), tilt: axis(X, -0.55 * j) }, sword: { k: 0.8, by: V(-0.26 * j, 0.16 * j, 0), w: 1 }, eyes: 0.6 * (1 - j) }; });
+  }, (t) => { const j = jolt(t, 0.12, 0.42); return { shield: { k: 0.7, by: V(0.14 * j, 0.22 * j, 0.02 * j), tilt: axis(X, -0.55 * j) }, sword: { k: 0.7, by: V(-0.14 * j, 0.16 * j, 0), w: 1 }, eyes: 0.6 * (1 - j) }; });
   act('staggerSide', 1.07, (t) => { // wrenched round by his own shield
     const j = jolt(t, 0.13, 0.4), s = step(t, 0.05, 0.27), home = ease((t - 0.62) / 0.4);
     move({ hip: V(0.2 * ease(t / 0.3) * (1 - home), -0.12 * j, -0.12 * ease(t / 0.3) * (1 - home)), turn: 0.45 * j, l: V(0.32 * s.k * (1 - home), s.h + 0.03 * Math.sin(Math.PI * home), -0.18 * s.k * (1 - home)) }); lean(V(0.1 * j, 0.55 * j, -0.38 * j));
   }, (t) => { const j = jolt(t, 0.13, 0.4); return { shield: { k: 0.8, by: V(0.18 * j, -0.05 * j, -0.05 * j), tilt: axis(Z, -0.35 * j) }, sword: { k: 0.9, by: V(-0.05 * j, 0.12 * j, 0.1 * j) }, eyes: 0.7 * (1 - 0.8 * j) }; });
   act('staggerKnee', 1.07, (t) => { // down on one knee behind it, and up again
     const d = bell(t, 0, 0.26, 0.5, 1), s = ease(t / 0.22) * (1 - ease((t - 0.66) / 0.4)); move({ hip: V(0, -0.42 * d, -0.1 * d), r: V(0, 0.04 * d, -0.2 * s) }); lean(V(0.3 * d + 0.1 * jolt(t - 0.22, 0.05, 0.12), -0.1 * d, 0));
-  }, (t) => { const d = bell(t, 0, 0.26, 0.5, 1); return { shield: { k: 0.2, by: V(-0.06 * d, 0.14 * d, -0.02 * d), tilt: axis(X, -0.25 * d) }, sword: { k: 0.5, by: V(-0.12 * d, -0.02 * d, 0.05 * d) }, down: -0.1 * d }; });
+  }, (t) => { const d = bell(t, 0, 0.26, 0.5, 1); return { shield: { k: 0.2, by: V(-0.06 * d, 0.14 * d, -0.02 * d), tilt: axis(X, -0.25 * d) }, sword: { k: 0.5, by: V(-0.12 * d, -0.02 * d, -0.04 * d) }, aim: [V(-0.16, 0.95, 0.12), 0.9 * d], down: -0.1 * d }; });
 
   // ---------- on his guard: boxers between rounds of blows, who never keep still ----------
-  const shift = async (name, id, from, secs, { mirror = false, slow = 1, calm = 0.75, sink = 0.02 } = {}) => {
+  const shift = async (name, id, from, secs, { mirror = false, slow = 1, calm = 0.75, sink = 0.02, blade = [0, 0, 0] } = {}) => { // (blade: how he holds it otherwise than the next man)
     const lap = 0.7, src = await piece(id, from, from + secs + lap, 'fists', { mirror }), body = reader(src), n = secs / slow;
     record(name, n, (t) => {
       const s = t * slow, w = ease((s - (secs - lap)) / lap), g = guardAt(0); let p = body(s + lap * 0); if (s > secs - lap) p = mix(p, body(s - secs + 0), w); // (its end runs into its beginning)
       p = mix(p, g, 1 - calm, (b) => (LEGS.test(b) ? 1 : 0.6)); put(p); lower(sink); regard(0.85); const sway = Math.sin((t / n) * Math.PI * 2);
-      keep(SHIELD, { k: 0.3, by: V(0, 0.015 * sway, 0) }); keep(SWORD, { k: 0.45, by: V(0, 0.02 * Math.sin((t / n) * Math.PI * 4 + 1), 0) });
+      keep(SHIELD, { k: 0.3, by: V(0, 0.015 * sway, 0) }); keep(SWORD, { k: 0.45, by: V(0, 0.02 * Math.sin((t / n) * Math.PI * 4 + 1), 0) }); aim(V(-0.1 + blade[0], 0.9 + blade[1], 0.42 + blade[2] + 0.08 * Math.sin((t / n) * Math.PI * 4)), 0.9);
     }, { loop: true, shift: true });
   };
-  await shift('shift1', '13_17', 33.6, 2.8, { slow: 0.75 });
-  await shift('shift2', '14_01', 42.9, 2.8, { slow: 0.7 });
-  await shift('shift3', '15_13', 23.3, 3.2, { mirror: true, slow: 0.8 });
+  await shift('shift1', '13_17', 33.6, 2.8, { slow: 0.75, blade: [-0.03, 0, -0.04] });
+  await shift('shift2', '14_01', 42.9, 2.8, { slow: 0.7, blade: [-0.1, 0, -0.2] });
+  await shift('shift3', '15_13', 23.3, 3.2, { mirror: true, slow: 0.8, blade: [-0.05, 0, -0.02] });
   await shift('shift4', '13_17', 24, 2.9, { slow: 0.68, calm: 0.7 });
 
   // ---------- falls: students getting up off a mat, run backwards and faster; and one whose mat was pulled from under him ----------

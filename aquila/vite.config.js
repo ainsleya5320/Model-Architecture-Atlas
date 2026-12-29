@@ -33,4 +33,6 @@ export default defineConfig(({ mode }) => ({
     ...(mode === 'artifact' && { rollupOptions: { output: { entryFileNames: 'assets/[name].js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]' } } }),
   },
   server: { host: '127.0.0.1', port: 5173 },
+  // (left to itself it reads every .html here for imports, the hundred-megabyte builds included, and hangs)
+  optimizeDeps: { entries: ['index.html', 'tools/*.html'] },
 }));

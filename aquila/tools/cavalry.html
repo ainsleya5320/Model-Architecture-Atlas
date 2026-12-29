@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Dev page: horsemen up close, drawn through the crowd renderer exactly as in a battle.
-     ?types=eques,horseman  &clip=hIdle|hWalk|hGallop|hDeath  &t=seconds  &pose=stand|slash|…  &pt=seconds  &view=side|front|back|q3  &bare=1 (no riders)  &dist= -->
+     ?types=eques,horseman  &clip=hIdle|hWalk|hGallop|hDeath  &t=seconds  &pose=stand|slash|…  &pt=seconds  &view=side|front|back|q3  &bare=1 (no riders)  &dist=  &coat=n  &at=yaw,pitch,distance,x,y,z -->
 <meta charset="utf-8">
 <title>Cavalry</title>
 <style>html, body { margin: 0; height: 100%; background: #8f9aa8; } canvas { display: block; width: 100%; height: 100%; }</style>
@@ -30,7 +30,7 @@ scene.add(new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), 
 const [rig, maps, horse] = await Promise.all([loadRig(), loadSoldierMaps(), loadHorse(), Crowd.ready()]);
 const clips = buildActionClips(rig);
 const bake = bakeAnimations(rig, clips, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }]);
-const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 16, geometry: horse.geometry }, ...Object.fromEntries(types.map((t) => [t, 4])) });
+const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 16, geometry: horse.geometry, hide: true }, ...Object.fromEntries(types.map((t) => [t, 4])) });
 scene.add(crowd.group);
 const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const looks = [[0x8a2a22, 0x7d2a22], [0x6b7a4a, 0x4a6a8a], [0x7a5a3a, 0xb09050], [0x4a5a70, 0x9a4a3a]];
@@ -42,13 +42,15 @@ const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 10
 const half = Math.tan((camera.fov * Math.PI) / 360), d = +(q.get('dist') || Math.max(span / 2 / (half * camera.aspect), tall / 2 / half) * 1.1);
 const n = Math.hypot(dir[0], dir[2]);
 camera.position.set((dir[0] / n) * d, y + 0.5, (dir[2] / n) * d); camera.lookAt(0, y, 0);
-camera.updateMatrixWorld();
-crowd.begin(camera);
-const o = {};
+const o = {}, first = +(q.get('coat') || 0);
+/** at: 'yaw,pitch,distance,x,y,z', from any side at any point */
+window.shoot = (at, coat0 = first) => {
+if (at) { const [yaw, pitch, far, ax, ay, az] = at.split(',').map(Number); camera.position.set(ax + Math.sin(yaw) * Math.cos(pitch) * far, ay + Math.sin(pitch) * far, az + Math.cos(yaw) * Math.cos(pitch) * far); camera.lookAt(ax, ay, az); }
+camera.updateMatrixWorld(); crowd.begin(camera);
 for (const [i, type] of types.entries()) {
-  const x = (i - (types.length - 1) / 2) * gap, [coat, mane] = COATS[(i * 3) % COATS.length], [cloth, accent] = looks[i % looks.length];
+  const x = (i - (types.length - 1) / 2) * gap, [coat, mane] = COATS[(coat0 + i * 3) % COATS.length], [cloth, accent] = looks[i % looks.length];
   const row = clipRow(C[clip], t);
-  crowd.add('horse', x, 0, 0, 0, row, row, 0, HORSE_SCALE, { cloth: lin(cloth), accent: lin(mane), skin: lin(coat) });
+  crowd.add('horse', x, 0, 0, 0, row, row, 0, HORSE_SCALE, { cloth: lin(cloth), accent: lin(mane), skin: lin(coat), face: +(q.get('mark') || 0) });
   if (q.get('bare')) continue;
   seatOffset(C, clip, clipFrame(C[clip], t), 0, HORSE_SCALE, 1, o);
   const r = clipRow(C[pose], pt);
@@ -56,5 +58,7 @@ for (const [i, type] of types.entries()) {
 }
 crowd.end();
 renderer.render(scene, camera);
+};
+shoot(q.get('at'));
 window.DONE = true;
 </script>

@@ -592,7 +592,7 @@ folders plus `death_pain_grunts.wav`, `crowd_shouting.ogg` and `gallop/gallop_01
 
 The horse is `Horse.gltf` from Quaternius's "Ultimate Animated Animals" pack, in `assets-src/horse/`;
 `npm run horse` trims it to the clips the game uses. The coat is worked out in the material (`COAT` in
-`src/soldier/material.js`); the mane, tail, tack and saddle are built in `src/soldier/horse.js` when the game loads.
+`src/soldier/material.js`); the mane, tail, tack, saddle, eyes and eyelids are built, and the head reshaped, in `src/soldier/horse.js` when the game loads; nostrils, lips and muscles are painted and shaded by `COAT` in `src/soldier/material.js`.
 
 The soldiers' bodies are MakeHuman's, which its authors gave to the public domain. `tools/build-body.mjs` shapes a fit man from
 it, lays him over the animation library's skeleton limb by limb and closes his fingers round a grip, and writes `src/assets/body.glb`;
@@ -785,7 +785,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee.
 - Elephants: an animal's skin does not wrinkle as it bends, its tower stays whole however it falls, and men clear out of its way or are thrown, but never climb it or cut its harness.
   The player cannot ride one.
-- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and shields and lunging arms still pass through the man next door. At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
+- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and now and then a blade or the edge of a shield still passes through the man next door (men in close order carry the sword tucked in and lap their shields, `src/soldier/guards.js` and `Elbows` in `src/battle/repertoire.js`). At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes or bridges. A camp shows only when it is attacked, not on the map, and is always the same size. Roads take the easiest ground and are not the
   real Roman ones. A long march cannot pass a town that is not

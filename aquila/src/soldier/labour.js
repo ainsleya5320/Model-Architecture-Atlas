@@ -4,6 +4,7 @@
 // hands his shield is on his back (see `stow` in crowd.js).
 import * as THREE from 'three';
 import { poser, recorder, rotX } from './ik.js';
+import { shieldMatrix } from './types.js';
 
 const V3 = THREE.Vector3;
 const LEGS = ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
@@ -134,11 +135,19 @@ const h = worldP(B('Head')); // hands behind his head, elbows out
   }
   // a spear levelled: the fist beside and above the shoulder, the shaft over it; and the two thrusts with it
   const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  // (his own shield is held high by some of what he does: then the shaft goes higher still, or it would run through the boards)
+  const boards = shieldMatrix(rig).elements, axisOf = (turn, i) => new V3(boards[i], boards[i + 1], boards[i + 2]).applyQuaternion(turn), RIM = 0.56, HALF = 0.36;
+  const overRim = (dip) => {
+    const turn = worldQ(B('hand_l')).multiply(rig.boneQuat.hand_l.clone().invert()), x = axisOf(turn, 0), y = axisOf(turn, 4), z = axisOf(turn, 8), c = new V3(boards[12], boards[13], boards[14]).sub(rig.bonePos.hand_l).applyQuaternion(turn).add(worldP(B('hand_l')));
+    const h = worldP(B('hand_r')), way = new V3(0.03, -dip, 1).normalize(); let up = 0;
+    for (let k = 0; k < 3; k++) { const n = way.dot(z), t = Math.abs(n) < 0.1 ? -1 : c.clone().sub(h).dot(z) / n; if (t < 0 || t > 1.7) break; const p = h.clone().addScaledVector(way, t).sub(c), u = p.dot(x) / HALF, v = p.dot(y), top = RIM * Math.sqrt(Math.max(0, 1 - u * u)); if (Math.abs(u) >= 1 || v >= top || v < -0.1) break; let by = (top - v) / Math.max(0.5, y.y) + 0.01; const most = 0.18 - up; if (by > most) { way.y += (by - most) / t; way.normalize(); by = most; } up += by; h.y += by; } // (as high as his arm goes; and for the rest the point comes up)
+    if (up > 0) { limb(...arm('r'), worldP(B('hand_r')).add(new V3(0, up, 0)), new V3(-1, -0.1, -0.35)); aim(way); }
+  };
   /** `fwd`: how far the arm is driven out (0 at the ready, 1 at full stretch). `dip`: how steeply the point looks down. */
   const level = (o, fwd, dip, high = 0) => {
     const s = worldP(B('upperarm_r'));
     limb(...arm('r'), new V3(Math.min(s.x, o.x - 0.12) - 0.1 + 0.1 * fwd, s.y + 0.17 + high - 0.1 * fwd, s.z - 0.02 + 0.5 * fwd), new V3(-1, -0.25 + 0.2 * fwd, -0.35));
-    aim(new V3(0.03, -dip, 1).normalize());
+    aim(new V3(0.03, -dip, 1).normalize()); overRim(dip);
   };
   const made = Object.keys(rig.moves || {}), of = (key) => key.match(/^(thrust|overhead|slash|backhand|block|hit|stagger|shift|death)/)?.[0]; // (the made moves do for a spearman too, all but the cuts)
   for (const key of [...Object.keys(LEVEL), ...made.filter((n) => !/^(slash|backhand|death)/.test(n))]) {

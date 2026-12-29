@@ -21,11 +21,13 @@ const TAKES = {
   arrow: { block: ['blockTuck', 'blockUp', 'block'], hurt: ['hitBack', 'hitLeft', 'hitRight', 'hitGut', 'hitLeg'] }, stone: { block: ['blockUp'], hurt: ['hitHead', 'hitFace'] },
 };
 const KIND = (n) => (/^[a-z]+/.exec(n) || [''])[0], MADE = /^(block|hit|stagger)[A-Z]/, SLOW = 0.9; // (SLOW: faster than this and his feet would slide, so he shakes it off)
+/** Those that want elbow room on the right: how much seldomer he does them with a comrade there. */
+const WIDE = { slash: 0.1, slashRise: 0.4, backhandShort: 0.6, overheadLeap: 0.3, blockOut: 0.7, hitLeft: 0.6, staggerBack: 0.5 };
 export const EASE = 0.24; // seconds a man takes to come out of one
 
 export class Repertoire {
-  /** clips: the baked table; warrior(a): whether he fights as the tribes do. */
-  constructor(clips, warrior) { this.C = clips; this.warrior = warrior; this.of = []; }
+  /** clips: the baked table; warrior(a): whether he fights as the tribes do; tight(a): whether there is somebody at his right elbow. */
+  constructor(clips, warrior, tight = () => false) { this.C = clips; this.warrior = warrior; this.tight = tight; this.of = []; }
   clear() { this.of.length = 0; }
   one(a) { return (this.of[a.id] ||= { name: '', way: '', was: '', wasWay: '', at: 0, n: 0, hint: null, last: {}, after: null, began: 0, t0: 0, wasT0: 0, free: 0 }); }
 
@@ -42,7 +44,7 @@ export class Repertoire {
       list = name === 'block' ? of.block : name === 'hitHead' ? ['hitHead', 'hitFace'] : h.side === 'rear' ? ['hit', 'hitBack'] : h.side === 'flank' ? ['hitLeft', 'hitRight'] : of.hurt; list = list.map((n) => [n, 1, 1]);
     } else list = WAYS[name];
     if (!list) return name;
-    list = list.filter(([n]) => !seat || n === name || this.C['m_' + n]); if (!list.length) return name; let sum = 0; const w = list.map((l) => { const v = l[wild] * (l[0] === r.last[name] && list.length > 1 ? 0.12 : 1); sum += v; return v; });
+    list = list.filter(([n]) => !seat || n === name || this.C['m_' + n]); if (!list.length) return name; let sum = 0; const tight = !seat && this.tight(a), w = list.map((l) => { const v = l[wild] * (l[0] === r.last[name] && list.length > 1 ? 0.12 : 1) * (tight ? WIDE[l[0]] || 1 : 1); sum += v; return v; });
     let x = u * sum, i = 0; while (i < w.length - 1 && (x -= w[i]) > 0) i++;
     return (r.last[name] = list[i][0]);
   }
@@ -77,6 +79,27 @@ export class Repertoire {
   }
 }
 const STILL = { way: '', t: 0, left: 0 };
+
+const LAP = { wide: 0.72, deep: 0.24, back: 0.66, most: 0.14 };
+/** Who has room at his right elbow: looked into for each man a couple of times a second. */
+export class Elbows {
+  clear(n) { this.at = new Float32Array(n).fill(-1); this.free = new Uint8Array(n); this.k = new Float32Array(n); this.fore = new Float32Array(n); this.side = new Float32Array(n); this.want = new Float32Array(n * 2); }
+  room(battle, a) {
+    const i = a.id, t = battle.time; if (this.at[i] >= 0 && t - this.at[i] < 0.45 && t >= this.at[i]) return !!this.free[i];
+    this.at[i] = t; const s = Math.sin(a.yaw), c = Math.cos(a.yaw); let free = 1, fore = 0, side = 0;
+    battle.near(a.x, a.z, 1.5, (o) => {
+      if (o === a || o.dead || o.gone || o.mounted || o.beast || o.team !== a.team) return; const dx = o.x - a.x, dz = o.z - a.z, right = -(dx * c - dz * s), ahead = dx * s + dz * c, w = Math.abs(right), d = Math.abs(ahead);
+      if (right > 0.15 && right < 1.25 && ahead > -0.95 && ahead < 0.75) free = 0;
+      if (w > 0.25 && w < LAP.wide && d < LAP.deep) { fore += (ahead > 0.02 || (d <= 0.02 && o.id > a.id) ? -1 : 1) * (LAP.deep - d) * 0.5; side += Math.sign(right) * (LAP.wide - w) * 0.3; } // (shoulder to shoulder: one shield laps over the other)
+      else if (w <= 0.4 && ahead > 0.2 && ahead < LAP.back) fore -= (LAP.back - ahead) * 0.5; else if (w <= 0.4 && ahead < -0.2 && ahead > -LAP.back) fore += (LAP.back + ahead) * 0.3; // (and off the back of the man in front)
+    });
+    const k = Math.min(1, LAP.most / (Math.hypot(fore, side) || 1)); this.want[i * 2] = fore * k; this.want[i * 2 + 1] = side * k; this.free[i] = free; return !!free;
+  }
+  /** How far he is drawn from where the rules have him, so that his shield does not run through the next man's: this.fore metres ahead and this.side to his left. */
+  give(battle, a, dt, busy = false) { this.room(battle, a); const i = a.id, k = Math.min(1, dt * 3.5), on = busy ? 0 : 1; this.fore[i] += (this.want[i * 2] * on - this.fore[i]) * k; this.side[i] += (this.want[i * 2 + 1] * on - this.side[i]) * k; }
+  /** The same, eased: 0 (none) to 1. */
+  ease(battle, a, dt) { const to = +this.room(battle, a); return (this.k[a.id] += (to - this.k[a.id]) * Math.min(1, dt * 4)); }
+}
 
 /** Ways for the player's own figure: what he does himself he does the same way often enough to know it by, so there are fewer of them. */
 export const MINE = { thrust: ['thrust', 'thrustStab', 'thrustHigh'], slash: ['slash', 'slashShort', 'slashChop'], overhead: ['overheadChop', 'overhead'], backhand: ['backhand', 'backhandShort'] };

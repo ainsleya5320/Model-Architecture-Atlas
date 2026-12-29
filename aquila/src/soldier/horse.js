@@ -32,11 +32,21 @@ export const COATS = [
 ];
 
 const GIRTH = 1.13; // the model is a little narrow through the barrel
+/** Where his left eye is, which way it looks, and the line through its two corners. */
+const EYE = { at: new V3(0.279, 4.135, 2.925), out: new V3(0.84, 0.12, 0.53).normalize(), along: new V3(-0.3, -0.42, 0.86) };
+/** The head as the model has it is wide and blunt in front: slimmer below the eyes, which are turned more to the sides, and wider at the nostrils. */
+function mould(P, i) {
+  const x = P[i], y = P[i + 1], z = P[i + 2], s = Math.abs(x); if (z < 2.8 || y < 3.3 || s < 0.05) return;
+  const ramp = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, near = (cy, cz, r) => Math.exp(-((y - cy) ** 2 + (z - cz) ** 2) / (r * r));
+  let k = s * (1 - 0.13 * ramp(2.94, 3.06, z) * ramp(3.32, 3.2, z)) - 0.035 * ramp(2.88, 3.0, z) * ramp(3.95, 4.08, y) * ramp(4.34, 4.22, y);
+  if (s > 0.08) k += 0.022 * near(3.62, 3.35, 0.1) - 0.02 * near(3.5, 3.33, 0.07) + 0.02 * near(3.88, 2.62, 0.2);
+  P[i] = Math.sign(x) * k;
+}
 
 // How each of the model's materials is treated: [shade, tint channel]
 const PARTS = {
   Main: [1, TINT.skin], Main_Dark: [1, TINT.skin], Main_Light: [1, TINT.skin], Muzzle: [1, TINT.skin],
-  Hair: [0.85, TINT.accent], Hooves: [0.3, TINT.none], Eye_White: [0.05, TINT.none], Eye_Black: [0.03, TINT.none],
+  Hair: [0.42, TINT.accent], Hooves: [0.3, TINT.none], Eye_White: [0.05, TINT.none], Eye_Black: [0.03, TINT.none],
 };
 
 export async function loadHorse(url = ASSETS.horse) {
@@ -65,6 +75,8 @@ export async function loadHorse(url = ASSETS.horse) {
     for (let i = 0; i < g.index.count; i++) index[oi + i] = g.index.getX(i) + o;
     o += c; oi += g.index.count;
   }
+
+  for (let i = 0; i < n; i++) mould(position, i * 3);
 
   // The model is faceted: every face has its own vertices. Join those at the same place (hair and hide
   // apart, as they are coloured differently) and share the normal between them, so that it shades as a smooth animal.
@@ -111,10 +123,10 @@ export async function loadHorse(url = ASSETS.horse) {
   for (let t = 0; t < coarse.length; t += 3) { const [i, j, k] = coarse.slice(t, t + 3), ij = half(i, j), jk = half(j, k), ki = half(k, i); fine.push(i, ij, ki, ij, j, jk, ki, jk, k, ij, jk, ki); }
 
   const skin = mb.pos.slice(), cast = caster(skin, fine, mb), hide = caster(skin, fine.filter((_, i) => corner[coarse[Math.floor(i / 12) * 3]].kind === 'hide'), mb);
-  const cloth = added(mb, () => saddle(mb, cast)), tack = added(mb, () => { bridle(mb, cast); harness(mb, hide); }), hair = added(mb, () => locks(mb, cast, skin.length / 3));
-  mb.idx = [...fine, ...cloth, ...tack, ...hair];
+  const cloth = added(mb, () => saddle(mb, cast)), sight = added(mb, () => eyes(mb, cast)), tack = added(mb, () => { bridle(mb, cast); harness(mb, hide); }), hair = added(mb, () => locks(mb, cast, skin.length / 3));
+  mb.idx = [...fine, ...sight, ...cloth, ...tack, ...hair];
   const geometry = mb.toGeometry();
-  geometry.userData.lods = [mb.idx, [...coarse, ...cloth, ...tack, ...hair], [...coarse, ...cloth]].map((l) => new THREE.BufferAttribute(new Uint32Array(l), 1));
+  geometry.userData.lods = [mb.idx, [...coarse, ...sight, ...cloth, ...tack, ...hair], [...coarse, ...cloth]].map((l) => new THREE.BufferAttribute(new Uint32Array(l), 1));
   geometry.boundingSphere.radius = 3.5; geometry.boundingSphere.center.set(0, 2.4, 0.5);
   const rest = bones[boneIndex[SEAT.bone]].getWorldPosition(new V3()).toArray();
   for (const a of Object.values(HORSE_ACTIONS)) a.rest = rest; // the seat bone's place when the horse stands square
@@ -239,6 +251,29 @@ function boss(mb, q, size) {
 
 const smoothLine = (line) => line.map((q, i) => { const a = line[i - 1], b = line[i + 1]; if (!a || !b) return q; return { ...q, p: q.p.clone().multiplyScalar(2).add(a.p).add(b.p).multiplyScalar(0.25).addScaledVector(q.n, 0.006) }; });
 
+/** Eyeballs that stand out of the head, each under a pair of lids that run out into the hide round about. (The rims are painted dark in material.js.) */
+function eyes(mb, cast) {
+  const head = (y, z) => Math.min(...z) > 2.5 && Math.min(...y) > 3.6, R = 0.082, DEEP = 0.056, q = new V3(), nn = new V3();
+  for (const s of [1, -1]) {
+    const flip = new V3(s, 1, 1), at = EYE.at.clone().multiply(flip), n = EYE.out.clone().multiply(flip), a = EYE.along.clone().multiply(flip); a.addScaledVector(n, -a.dot(n)).normalize();
+    const up = new V3().crossVectors(n, a); if (up.y < 0) up.negate(); const c = at.clone().addScaledVector(n, -DEEP), skin = (o) => cast(q.copy(o).addScaledVector(n, -0.22).clone(), n, { test: head, reach: 0.5 }), own = skin(at), w = own ? own.w : mb.nearestWeights(at);
+    mb.add(new THREE.SphereGeometry(R, 14, 10).translate(c.x, c.y, c.z), () => w, 'skin', TINT.none, [0.05, 0.05], [0.006, 0.0035, 0.002]);
+    // from the ball outwards: the wet edge, the thick of the lid, and where it has run out into the cheek or the brow
+    const N = 22, base = mb.count, rows = [];
+    for (let k = 0; k < 4; k++) for (let i = 0; i < N; i++) {
+      const f = (i / N) * Math.PI * 2, cf = Math.cos(f), sf = Math.sin(f), top = sf > 0, wide = [0.062, 0.07, 0.094, 0.135][k], tall = (top ? [0.036, 0.047, 0.076, 0.115] : [0.034, 0.042, 0.062, 0.1])[k];
+      q.copy(at).addScaledVector(a, cf * wide).addScaledVector(up, sf * tall * (1 - 0.18 * cf * (top ? 1 : -1))); const o = q.clone(), r2 = o.clone().sub(c), flat = r2.addScaledVector(n, -r2.dot(n)).length(), ball = Math.sqrt(Math.max(0, R * R - flat * flat)) - DEEP;
+      const h = skin(o), hide = h ? h.p.clone().sub(o).dot(n) : 0, out = k === 0 ? ball + 0.002 : k === 1 ? Math.max(ball + 0.012, hide * 0.5) + (top ? 0.008 : 0.002) : k === 2 ? Math.max(hide + 0.007, (Math.max(hide, ball) + ball + (top ? 0.034 : 0.012)) * 0.5) : hide - 0.002;
+      rows.push(o.addScaledVector(n, out));
+    }
+    // (how the hide lies at a place, for the lids to be lit as it is where they meet it)
+    const slope = (p) => { const D = 0.03, l = [[a, D], [a, -D], [up, D], [up, -D]].map(([v, d]) => skin(p.clone().addScaledVector(v, d))); if (l.some((h) => !h)) return null; const m = l[0].p.clone().sub(l[1].p).cross(l[2].p.clone().sub(l[3].p)).normalize(); return m.dot(n) < 0 ? m.negate() : m; };
+    const at4 = (k, i) => rows[Math.max(0, Math.min(3, k)) * N + ((i + N) % N)], u = new V3(), v = new V3();
+    for (let k = 0; k < 4; k++) for (let i = 0; i < N; i++) { nn.crossVectors(u.subVectors(at4(k, i + 1), at4(k, i - 1)), v.subVectors(at4(k + 1, i), at4(k - 1, i))).normalize(); if (nn.dot(n) < 0) nn.negate(); const p = at4(k, i); if (k > 1) { const lies = slope(p); if (lies) nn.lerp(lies, k > 2 ? 1 : 0.4).normalize(); } mb.vertex(p, nn, tileUV('skin', p.z * 0.4, p.y * 0.4), w, TINT.skin); }
+    for (let k = 0; k < 3; k++) for (let i = 0; i < N; i++) { const j = (i + 1) % N, A = base + k * N + i, B = base + k * N + j; if (u.crossVectors(a, up).dot(n) > 0) mb.quad(A, A + N, B + N, B); else mb.quad(A, B, B + N, A + N); }
+  }
+}
+
 /** Noseband, headstall, browband, cheek straps, bit and reins. */
 function bridle(mb, cast) {
   const head = (y, z) => Math.min(...z) > 1.9 && Math.min(...y) > 3.3;
@@ -251,12 +286,12 @@ function bridle(mb, cast) {
   };
   strap(mb, ring([0, 3.8, 3.06], [0, 0.73, 0.68]), 0.075, { closed: true }); // noseband
   strap(mb, ring([0, 4.08, 2.5], [0, 1, -0.06], 0, Math.PI * 2, 26), 0.06, { closed: true }); // over the poll behind the ears, and under the throat
-  strap(mb, ring([0, 4.12, 2.62], [0, 0.72, 0.69], -1.35, 1.35, 16), 0.07); // across the brow
+  strap(mb, ring([0, 4.12, 2.62], [0, 0.72, 0.69], -1.62, 1.62, 20), 0.07); // across the brow
   for (const s of [1, -1]) {
     const side = (y, z, up = 0) => { const n = new V3(s, up, 0).normalize(), h = cast(new V3(0, y, z), n, { test: head, reach: 0.8 }); return h && { p: h.p, n, w: h.w }; };
-    const line = []; for (let i = 0; i <= 9; i++) { const t = i / 9, q = side(4.12 - 0.52 * t, 2.56 + 0.56 * t); if (q) line.push(q); }
+    const line = []; for (let i = 0; i <= 9; i++) { const t = i / 9, q = side(4.14 - 0.54 * t, 2.5 + 0.62 * t); if (q) line.push(q); }
     strap(mb, smoothLine(line), 0.065);
-    const brow = side(4.2, 2.6), bit = side(3.57, 3.13);
+    const brow = side(4.16, 2.5), bit = side(3.57, 3.13);
     if (brow) boss(mb, brow, 0.05);
     if (!bit) continue;
     mb.add(new THREE.TorusGeometry(0.06, 0.014, 5, 12).rotateY(Math.PI / 2).translate(bit.p.x + s * 0.02, bit.p.y, bit.p.z), () => bit.w, 'steel', TINT.none, [0.3, 0.3]);
@@ -279,7 +314,15 @@ function bridle(mb, cast) {
 
 /** The breast strap and breeching that keep the saddle from sliding, hung with bosses. */
 function harness(mb, cast) {
-  const round = (c, from, to, steps, drop) => { const out = []; for (let i = 0; i <= steps; i++) { const f = from + ((to - from) * i) / steps, n = new V3(Math.sin(f), 0, Math.cos(f)), o = new V3(c[0], c[1] - drop * Math.cos(((i / steps) - 0.5) * Math.PI), c[2]), h = cast(o, n, { test: TRUNK, reach: 1.7 }); if (h) out.push({ p: h.p, n, w: h.w }); } return smoothLine(smoothLine(out)); };
+  const round = (c, from, to, steps, drop) => {
+    const out = [], opt = { test: TRUNK, reach: 1.7 };
+    for (let i = 0; i <= steps; i++) { // (it lies flat against whatever slope is under it)
+      const f = from + ((to - from) * i) / steps, n = new V3(Math.sin(f), 0, Math.cos(f)), o = new V3(c[0], c[1] - drop * Math.cos(((i / steps) - 0.5) * Math.PI), c[2]), h = cast(o, n, opt); if (!h) continue;
+      const over = cast(o.clone().setY(o.y + 0.07), n, opt), under = cast(o.clone().setY(o.y - 0.07), n, opt), lean = over && under ? Math.max(-0.7, Math.min(0.7, (under.r - over.r) / 0.14)) : 0;
+      out.push({ p: h.p.addScaledVector(n, over && under ? Math.max(0, (over.r + under.r) / 2 - h.r) : 0), n: new V3(n.x, lean, n.z).normalize(), w: h.w });
+    }
+    return smoothLine(smoothLine(out));
+  };
   const breast = round([0, 3.05, 0.75], -1.75, 1.75, 26, 0.22), rump = round([0, 3.0, -0.6], Math.PI - 1.7, Math.PI + 1.7, 28, 0.3);
   strap(mb, breast, 0.1, { lift: 0.014 }); strap(mb, rump, 0.085, { lift: 0.014 });
   for (const f of [0.22, 0.36, 0.5, 0.64, 0.78]) boss(mb, breast[Math.round(f * (breast.length - 1))], f === 0.5 ? 0.085 : 0.06);
@@ -309,10 +352,10 @@ function locks(mb, cast, body) {
     lock(line, along, 0.15 + rnd() * 0.07);
   }
   const brow = (y, z) => Math.min(...z) > 2.2 && Math.min(...y) > 3.7 && Math.max(...y) < 4.62;
-  for (let i = 0; i < 8; i++) {
-    const x0 = (i - 3.5) * 0.03, x1 = 0.05 + x0 * 0.55 + (rnd() - 0.5) * 0.05, len = 0.8 + (1 - Math.abs(i - 3.5) / 3.5) * 0.5 + rnd() * 0.2, line = [];
+  for (let i = 0; i < 17; i++) { // the forelock, thrown a little to one side
+    const x0 = (i - 8) * 0.016, x1 = 0.05 + x0 * 0.9 + (rnd() - 0.5) * 0.08, len = 0.62 + (1 - Math.abs(i - 8) / 8) * 0.52 + rnd() * 0.3, line = [];
     for (let k = 0; k <= 5; k++) { const f = 1.45 - (k / 5) * len, x = x0 + ((x1 - x0) * k) / 5, n = new V3(0, Math.sin(f), Math.cos(f)), h = cast(new V3(x, 4.12, 2.6), n, { test: brow, reach: 0.9 }); if (h) line.push({ p: h.p.addScaledVector(n, 0.03 + rnd() * 0.012), n, w: h.w }); }
-    if (line.length > 2) lock(line, X, 0.085);
+    if (line.length > 2) lock(line, X, 0.05 + rnd() * 0.03);
   }
   const names = ['Tail1', 'Tail2', 'Tail3', 'Tail4', 'Tail5', 'Tail6', 'Tail7'], J = names.map((k) => mb.rig.bones[mb.rig.boneIndex[k]].getWorldPosition(new V3()));
   const curve = new THREE.CatmullRomCurve3(J), end = J[6].clone(), tail = (y, z) => Math.max(...z) < -1.35;

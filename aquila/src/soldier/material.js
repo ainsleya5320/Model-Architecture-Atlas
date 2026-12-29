@@ -94,24 +94,63 @@ const LIVED_IN = `
 
 // A horse's hide, worked out from the place on the animal. Its legs, muzzle and ears take the colour of its mane, as a
 // bay's do; greys are dappled; and `mark` says which feet are white and whether there is a star or a blaze on the face.
+// `relief` (in the model's units) is what stands up from it and lies in it that the model leaves out: muscles, nostrils, lips, the folds about the eyes.
+const SEAMS = `
+float seam(vec2 p, vec2 a, vec2 b, float w) { vec2 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0), r = length(p - a - d * t) / w, e = 2.0 * t - 1.0; return exp(-r * r) * (1.0 - 0.8 * e * e * e * e); }`;
 const COAT = `
+  float relief = 0.0, bare = 0.0, pit = 0.0; // (pit: how far down a hole it lies, where no light comes)
   if (vHide > 0.5) {
-    vec3 h = vRest; float fur = soil(h * vec3(46.0, 13.0, 34.0)), broad = soil(h * 1.9 + 3.0), side = abs(h.x);
+    vec3 h = vRest; float fur = soil(h * vec3(46.0, 13.0, 34.0)), broad = soil(h * 1.9 + 3.0), side = abs(h.x), fine = 1.0 - smoothstep(0.012, 0.045, length(fwidth(h)));
     vec3 coat = mix(vec3(dot(vHideC, vec3(0.3, 0.59, 0.11))), vHideC, 0.86) * 0.86 * (0.84 + 0.32 * broad) * (0.9 + 0.2 * fur);
     float pale = smoothstep(0.16, 0.34, vHideC.g) * (1.0 - smoothstep(0.1, 0.3, vHideC.r - vHideC.b));
     float dapple = smoothstep(0.32, 0.62, soil(h * 5.2) * 0.75 + soil(h * 11.0) * 0.25);
     coat *= mix(1.0, 0.62 + 0.55 * dapple, pale * smoothstep(1.5, 2.2, h.y) * smoothstep(2.6, 1.6, h.z));
     coat *= 1.0 + 0.28 * smoothstep(2.35, 1.95, h.y) * smoothstep(1.5, 1.8, h.y); // paler under the belly
-    float points = max(max(smoothstep(1.75, 0.95, h.y + (broad - 0.5) * 0.5) * 0.86, smoothstep(3.0, 3.42, h.z) * 0.72), smoothstep(4.45, 4.8, h.y) * 0.7);
+    float down = dot(vec2(h.y - 4.35, h.z - 2.5), vec2(-0.644, 0.765)), head = step(2.25, h.z) * step(3.25, h.y), nose = head * smoothstep(0.92, 1.16, down);
+    float points = max(max(smoothstep(1.75, 0.95, h.y + (broad - 0.5) * 0.5) * 0.86, nose * 0.8), smoothstep(4.45, 4.8, h.y) * 0.7);
     coat = mix(coat, vManeC * (0.8 + 0.5 * fur), points);
     float mark = floor(vMark + 0.5), face = mod(mark, 4.0), feet = floor(mark / 4.0), foot = (h.x > 0.0 ? 1.0 : 0.0) + (h.z > 0.3 ? 2.0 : 0.0);
     float white = mod(floor(feet / exp2(foot)), 2.0) * smoothstep(0.05, -0.05, h.y - 0.62 - foot * 0.09 + (soil(h * 9.0) - 0.5) * 0.35);
-    float brow = step(3.6 + (3.4 - h.z) * 1.02, h.y) * step(2.7, h.z), edge = (soil(h * 14.0) - 0.5) * 0.07;
-    if (face > 2.5) white = max(white, brow * smoothstep(0.02, -0.02, side - 0.075 + edge) * step(h.y, 4.42));
+    float brow = smoothstep(-0.04, 0.03, h.y - 3.62 - (3.4 - h.z) * 1.02 + (soil(h * 12.0) - 0.5) * 0.07) * step(2.7, h.z), edge = (soil(h * 14.0) - 0.5) * 0.07;
+    if (face > 2.5) white = max(white, brow * smoothstep(0.02, -0.02, side - 0.085 + 0.034 * down + 0.02 * soil(h * 4.0) + edge) * step(h.y, 4.42));
     else if (face > 1.5) white = max(white, brow * smoothstep(0.02, -0.02, length(vec2(side, (h.y - 4.28) * 0.8)) - 0.075 + edge));
     coat = mix(coat, vec3(0.5, 0.475, 0.43) * (0.8 + 0.25 * fur), white);
+    if (fine > 0.0) {
+      vec2 p = h.yz; float deep = 0.0, skull = smoothstep(2.2, 2.36, h.z) * smoothstep(3.2, 3.34, h.y); vec3 dark = mix(vec3(0.021, 0.016, 0.014), coat, 0.16);
+      if (skull > 0.0) {
+        // the eye: dark bare skin about it, a fold above, and the bone that runs from under it down the cheek
+        vec3 e = vec3(side, p) - vec3(0.279, 4.135, 2.925); float along = dot(e, vec3(-0.3, -0.42, 0.86)), up = dot(e.yz, vec2(0.9, 0.44)), ring = length(vec2(along / 1.3, up)), out1 = smoothstep(0.1, 0.17, side);
+        bare = smoothstep(0.083, 0.052, ring + (soil(h * 30.0) - 0.5) * 0.012) * out1; pit = 0.55 * bare; float fold = exp(-pow((ring - 0.112) / 0.012, 2.0)) * smoothstep(0.0, 0.06, up) * out1; relief -= 0.007 * fold; deep += 0.3 * fold;
+        relief += (0.016 * seam(p, vec2(4.0, 2.83), vec2(3.8, 3.1), 0.042) - 0.014 * seam(p, vec2(3.92, 2.82), vec2(3.71, 3.08), 0.06)) * out1;
+        relief += 0.02 * seam(p, vec2(4.27, 2.93), vec2(4.2, 2.8), 0.05) * out1 - 0.012 * seam(p, vec2(4.33, 2.76), vec2(4.27, 2.68), 0.075) * out1;
+        relief -= 0.02 * seam(p, vec2(4.2, 2.46), vec2(3.72, 2.42), 0.07); // behind the jaw
+        // the nostril: a comma, open below and drawn out above, with a rim to it
+        vec2 q = p - vec2(3.635, 3.378); q = vec2(q.x * 0.94 - q.y * 0.34, q.x * 0.34 + q.y * 0.94); q.y += 5.0 * q.x * q.x - 0.012; float hole = length(vec2(q.x / 0.066, q.y / (0.034 - 0.2 * q.x))), here = smoothstep(0.06, 0.095, side);
+        float open = smoothstep(1.06, 0.78, hole) * here; relief -= 0.03 * smoothstep(1.3, 0.5, hole) * here; relief += 0.01 * exp(-pow((hole - 1.6) / 0.4, 2.0)) * here; pit = max(pit, 0.94 * open);
+        // the lips, and where they part
+        float part = p.x - (3.452 + 0.6 * (3.345 - p.y) - 0.5 * (3.345 - p.y) * (p.y - 3.16)), lip = step(3.15, p.y) * smoothstep(0.06, 0.09, side), line = exp(-pow(part / 0.011, 2.0)) * lip;
+        relief -= 0.008 * line; relief += 0.01 * exp(-pow((abs(part) - 0.034) / 0.024, 2.0)) * lip; deep += 0.75 * line; pit = max(pit, 0.8 * line);
+        float skin1 = max(bare, max(smoothstep(1.7, 1.15, hole) * here, max(nose * smoothstep(1.08, 1.2, down), exp(-pow(part / 0.03, 2.0)) * lip * 0.8))); bare = skin1;
+        coat = mix(coat, dark * (0.8 + 0.5 * fur), skin1 * 0.72 * (1.0 - 0.75 * white)); coat = mix(coat, vec3(0.006, 0.003, 0.003), open);
+        relief += (soil(h * 34.0) - 0.5) * 0.004 * nose; // (creased at the muzzle)
+      }
+      if (skull < 1.0) {
+        // under the skin: the groove down the neck, the shoulder blade and the arm behind it, the flank, the thigh, ribs, and the tendons of the legs
+        float neck = seam(p, vec2(3.72, 2.3), vec2(2.72, 1.62), 0.085), blade = seam(p, vec2(3.52, 1.16), vec2(2.68, 1.66), 0.075), arm = seam(p, vec2(3.3, 0.72), vec2(2.42, 0.98), 0.085), chest = seam(p, vec2(2.55, 1.2), vec2(2.3, 0.82), 0.07);
+        float flank = seam(p, vec2(3.02, -0.62), vec2(2.34, -0.6), 0.09), thigh = seam(p, vec2(3.25, -1.18), vec2(2.1, -1.42), 0.075), hip = seam(p, vec2(3.34, -0.55), vec2(2.86, -1.0), 0.1);
+        float ribs = (sin(p.y * 34.0 + p.x * 5.0) * 0.5) * smoothstep(-0.6, -0.25, p.y) * smoothstep(0.62, 0.3, p.y) * smoothstep(2.2, 2.45, p.x) * smoothstep(3.2, 2.9, p.x), shin = smoothstep(1.35, 1.15, p.x) * smoothstep(0.42, 0.6, p.x);
+        float cuts = min(1.0, neck * 0.8 + blade * 0.8 + arm + chest * 0.7 + flank + thigh * 0.9 + hip * 0.6) * smoothstep(0.1, 0.24, side); relief = mix(0.004 * ribs - 0.036 * cuts + 0.03 * (soil(h * 3.4 + 7.0) - 0.5) * smoothstep(1.4, 2.0, p.x), relief, skull); deep = mix(0.22 * cuts, deep, skull); // (and nothing on him is quite even)
+      }
+      relief *= fine; pit *= fine; coat *= 1.0 - deep * fine;
+    }
     diffuseColor.rgb = coat;
   }`;
+const MUSCLED = `
+      if (vHide > 0.5 && relief != 0.0) {
+        vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), across = cross(dy, normal), down = cross(normal, dx); float det = dot(dx, across);
+        vec2 slope = vec2(dFdx(relief), dFdy(relief)) * 0.42;
+        normal = normalize(abs(det) * normal - sign(det) * (slope.x * across + slope.y * down));
+      }`;
 
 // An elephant's: grey, dusty along the back, and creased all over, in rings round the trunk and a net of cracks elsewhere. What a point is
 // made of comes in the same number as "hide" does: 1 for hide, less for ivory, and less again for an eye or a hair of the tail.
@@ -244,7 +283,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     // how far this point has moved on the screen since the last frame
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNowAt = (uNowVP * modelMatrix * vec4(transformed, 1.0)).xyw; vWasAt = (uWasVP * wasAt).xyw;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn, uFrost; uniform sampler2D faceMap, skinMap;' + (instanced && !far ? 'varying float vFade; uniform float uTick;' : '') + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying vec3 vNowAt, vWasAt; varying float vOwn; uniform float uMoving, uWet, uWorn, uFrost; uniform sampler2D faceMap, skinMap;' + (instanced && !far ? 'varying float vFade; uniform float uTick;' : '') + (hide ? 'varying float vHide, vMark; varying vec3 vHideC, vManeC;' : '') + SOIL + LIDS + (hide && hide !== 'elephant' ? SEAMS : ''))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, shut);')
       .replace('#include <map_fragment>', `${instanced && !far ? 'if (vFade > 0.02 && fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTick * 5.588238, vec2(0.06711056, 0.00583715)))) < vFade * 0.76) discard;' : ''}
 vec4 atlasColor = mix(texture2D(map, vMapUv), texture2D(faceMap, vFace.xy), step(0.5, vFace.z));
@@ -268,7 +307,7 @@ ${hide ? '' : LIVED_IN}
         float sky = (vec4(normal, 0.0) * viewMatrix).y, lies = smoothstep(0.42, 0.86, sky + (sn - 0.5) * 0.75 + (sf - 0.5) * 0.45 - 0.22 * (1.0 - uFrost)) * uFrost * (vFace.z > 0.5 ? 0.12 : vSkin.z > 0.5 ? 0.2 : ${hide ? '0.62' : '0.94'});
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.6, 0.66), lies); roughnessFactor = mix(roughnessFactor, 0.92, lies); metalnessFactor *= 1.0 - lies;
       }`);
-    if (hide === 'elephant') sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + RUCKED);
+    if (hide) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (hide === 'elephant' ? RUCKED : MUSCLED));
     // Mail: rows of rings, each row leaning the other way from the last, and here and there one that catches the light. Farther off, where
     // single rings are lost, it is worked out for patches of them, so that it never smooths out into plain cloth. It sags in folds of its own.
     // And steel is greyer than the sky it reflects.
@@ -309,7 +348,7 @@ ${hide ? '' : LIVED_IN}
           diffuseColor.rgb *= mix(1.0, 0.72 + 0.4 * fold, cloth);
         } }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide === 'elephant' ? 'if (vHide > 0.87) roughnessFactor = 0.82; else if (vHide > 0.62) roughnessFactor = 0.42; else if (vHide > 0.37) roughnessFactor = 0.2;\n' : hide ? 'if (vHide > 0.5) roughnessFactor = 0.56; else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = min(1.0, roughnessFactor + dull); roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore) * (1.0 - 0.45 * uWet);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (hide === 'elephant' ? 'if (vHide > 0.87) roughnessFactor = 0.82; else if (vHide > 0.62) roughnessFactor = 0.42; else if (vHide > 0.37) roughnessFactor = 0.2;\n' : hide ? 'if (vHide > 0.5) roughnessFactor = mix(0.56, 0.7, bare); else if (vColor.r < 0.01) roughnessFactor = 0.12;\n' : '') + 'roughnessFactor = min(1.0, roughnessFactor + dull); roughnessFactor = mix(mix(roughnessFactor, 0.95, mud), 0.55, gore) * (1.0 - 0.45 * uWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (hide ? 'if (vHide > 0.2) metalnessFactor = 0.0;\n' : '') + 'metalnessFactor *= (1.0 - mud) * (1.0 - gore);');
     if (!hide) sh.fragmentShader = sh.fragmentShader
       .replace('#include <lights_fragment_begin>', () => GLEAM + THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', COMBED + 'RE_Direct( directLight,'))
@@ -319,6 +358,7 @@ ${hide ? '' : LIVED_IN}
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       float up = normalize((vec4(normal, 0.0) * viewMatrix).xyz).y;
       outgoingLight += diffuseColor.rgb * (1.0 - metalnessFactor * 0.8) * mix(vec3(0.62, 0.58, 0.44), vec3(0.34, 0.4, 0.5), up * 0.5 + 0.5) * 0.85 * uBounce;
+      ${hide && hide !== 'elephant' ? 'outgoingLight *= 1.0 - pit;' : ''}
       if (vFace.z > 0.5) { float in1 = 1.0 - smoothstep(0.17, 0.75, vColor.r); outgoingLight = mix(outgoingLight, outgoingLight.r * vec3(0.3, 0.09, 0.08), in1); } // the inside of his mouth: dark, red and dull
       #include <opaque_fragment>
       auxOut.xy = (vNowAt.xy / vNowAt.z - vWasAt.xy / vWasAt.z) * 0.5 * uMoving; auxOut.w = 1.0;`);

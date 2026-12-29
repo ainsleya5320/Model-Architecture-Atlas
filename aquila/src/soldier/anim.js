@@ -9,6 +9,7 @@ import { mirrored } from './mirror.js';
 import { climbClip } from './climb.js';
 import { labourClips } from './labour.js';
 import { fallClips } from './falls.js';
+import { guardClips } from './guards.js';
 
 const SHIELD_ARM = ['clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l'];
 const LOWER = /^(root|pelvis|thigh_|calf_|foot_|ball_)/;
@@ -175,6 +176,7 @@ export function buildActionClips(rig) {
   }
   for (const name of WATCHFUL) if (out[name]) out[name] = eyesUp(rig, out[name]);
   for (const name in RUN_LEAN) out[name] = upright(rig, out[name], RUN_LEAN[name]);
+  Object.assign(out, guardClips(rig, out));
   Object.assign(out, rig.moves); // (more ways of doing what those do: see tools/build-moves.mjs. Without them he does it always the same way.)
   out.shoot = shootClip(rig, out.b_stand);
   out.sling = slingClip(rig, out.b_stand);

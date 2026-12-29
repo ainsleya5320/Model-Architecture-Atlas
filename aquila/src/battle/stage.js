@@ -30,7 +30,7 @@ import { Marks } from './marks.js';
 import { HerdArt, dressed } from './herdart.js';
 import { loadElephant, elephantClips } from '../soldier/elephant.js';
 import { Jolts } from './jolt.js';
-import { Repertoire, fallOf, EASE } from './repertoire.js';
+import { Repertoire, Elbows, fallOf, EASE } from './repertoire.js';
 import { Poise } from './poise.js';
 import { Lens } from '../game/lens.js';
 import { Opening, Staging, closing, clearest } from '../game/opening.js';
@@ -675,7 +675,7 @@ export async function createStage() {
   const JOLT = 0.045;
   /** Where a horse's saddle is just now (into `seat`), carried smoothly through a change of gait. */
   // Horses lean into a turn, the more the faster they go, and stand to the slope of the ground.
-  const tilt = { roll: 0, pitch: 0 }, lens = new Lens(), ways = new Repertoire(bake.clips, (a) => TYPES[models[a.id]]?.faction === 'gaul'), poise = new Poise(), under = (a, w, row) => { ways.busy(a, battle.time); return poise.under(a, w, row); }; let took = null /* the last blow the player caught on his shield */, jolts = new Jolts(1), tremble = 0, faint = 0, calm = 1, calmT = 0, calmTo = 1;
+  const tilt = { roll: 0, pitch: 0 }, lens = new Lens(), warrior = (a) => TYPES[models[a.id]]?.faction === 'gaul', elbows = new Elbows(), ways = new Repertoire(bake.clips, warrior, (a) => !elbows.room(battle, a)), poise = new Poise(), under = (a, w, row) => { ways.busy(a, battle.time); return poise.under(a, w, row); }; let took = null /* the last blow the player caught on his shield */, jolts = new Jolts(1), tremble = 0, faint = 0, calm = 1, calmT = 0, calmTo = 1;
   /** Time drags for a moment: for so many seconds, at such a pace. */
   function linger(secs, pace) { if (skipping || !settings.slow || command.on) return; if (calmT > 0 && calmTo < pace) return; calmT = secs; calmTo = pace; }
   function lie(h, t, dt, most) {
@@ -857,9 +857,9 @@ export async function createStage() {
       if (a.target && !a.routing && turn < 0.35) return (0.4 + 0.5 * loud) * swell;
       return a.speed > 2.4 || a.routing ? 0.16 + 0.12 * Math.sin(battle.time * 7 + a.id) : 0;
     };
-    const show = (a, x, y, z, rowA, rowB, blend, stow) => { poise.shown(a.id, rowA, rowB, blend); crowd.look = glance(a); crowd.lid = lid(a); crowd.mouth = mouth(a); const J = jolts.read(a), yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw + J.twist; if (!rider) { x += J.dx; z += J.dz; if (a.dead && !a.aloft && !battle.town) y += heightAt(x, z) - heightAt(x - J.dx, z - J.dz); } crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : J.roll, rider ? tilt.pitch : J.pitch); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch, hand.torch); if (hand.dropped && !skipping) fire.drop(a.x + Math.cos(a.yaw) * 0.4, a.y, a.z - Math.sin(a.yaw) * 0.4); };
+    const show = (a, x, y, z, rowA, rowB, blend, stow) => { poise.shown(a.id, rowA, rowB, blend); crowd.look = glance(a); crowd.lid = lid(a); crowd.mouth = mouth(a); const J = jolts.read(a), yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw + J.twist; if (!rider) { const f = elbows.fore[a.id], d = elbows.side[a.id]; if (f || d) { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); x += f * s + d * c; z += f * c - d * s; } x += J.dx; z += J.dz; if (a.dead && !a.aloft && !battle.town) y += heightAt(x, z) - heightAt(x - J.dx, z - J.dz); } crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : J.roll, rider ? tilt.pitch : J.pitch); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch, hand.torch); if (hand.dropped && !skipping) fire.drop(a.x + Math.cos(a.yaw) * 0.4, a.y, a.z - Math.sin(a.yaw) * 0.4); };
     const spearAt = (a) => a.st.spear && !a.bearer && !a.sword && hand.low >= 0.5;
-    const C = bake.clips, STANCES = { guard: ['shift1', 'ready', 'shift2', 'crouch', 'shift3', '', 'shift4', 'shift2', 'shift1'], stand: ['ready', '', '', ''] };
+    const C = bake.clips, STANCES = { guard: ['shift1', 'ready', 'shift2', 'crouch', 'shift3', '', 'shift4', 'shift2', 'shift1'], stand: ['ready', '', '', ''], wild: ['shift1', 'guardLoose', 'shift2', 'guardLoose', 'crouch', 'shift3', 'guardLoose', 'shift4', '', 'shift1'] }; // (wild: a warrior lets his sword swing, if there is room for it)
     // foot who see horse coming at them set their shields and get down behind them (only to look at: what it is worth is in rideDown)
     ridden.clear();
     for (const u of battle.units) { const c = u.cav, g = c && c.phase === 'charge' && !u.routed && c.target; if (g && !g.mounted && !g.bow && !g.spears && !g.routed && (u.cx - g.cx) ** 2 + (u.cz - g.cz) ** 2 < 30 ** 2) ridden.add(g); }
@@ -874,6 +874,7 @@ export async function createStage() {
       }
       hand = hands.step(a, mode === 'play' ? dt * calm : 0); rider = a.mounted && !a.dead;
       if (rider && a.speed > 5) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 11) tremble = Math.max(tremble, 0.5 * (1 - d / 11) * Math.min(1, a.speed / 9)); }
+      if (!a.dead && !a.mounted) elbows.give(battle, a, AUTO && dt < 0.004 ? 1 : mode === 'play' ? dt * calm : 0, a.climb > 0 || a.crew || a.work || a.carry || a.aloft || a.raise != null || (battle.town && a.y > heightAt(a.x, a.z) + 0.3));
       poise.look(a); const way = ways.now(a, a.anim, battle.time, a.mounted), before = ways.was(a, a.prevAnim), nowT = ways.t(a, battle.time), wasT = ways.wasT(a, battle.time);
       let x = a.x, y = a.y, z = a.z, now = C[way], was = C[before];
       if (a.mounted) {
@@ -945,8 +946,8 @@ export async function createStage() {
       }
       if (stance && (!a.st.bow || hand.knife)) {
         // (on his guard he shifts his feet and weighs his man up for most of the time; standing in the ranks he eases his weight now and then)
-        const o = own(a.id, 31), name = stance[Math.floor(o * stance.length)], alt = name && C[(spearAt(a) ? 'l_' : '') + name], moves = name.startsWith('shift'), s = Math.sin(battle.time * (0.3 + 0.35 * own(a.id, 32)) + o * 40);
-        const w = alt ? Math.max(0, Math.min(1, (s + (moves ? 0.85 : 0.35)) * 1.6)) * (name === 'crouch' ? 0.5 : moves ? 1 : 0.92) * ways.settled(a, battle.time) : 0, altT = moves ? battle.time * (0.85 + 0.3 * own(a.id, 5)) + own(a.id, 6) * 9 : a.animT;
+        const o = own(a.id, 31), of = stance === STANCES.guard && warrior(a) ? STANCES.wild : stance, name = of[Math.floor(o * of.length)], alt = name && C[(spearAt(a) ? 'l_' : '') + name], moves = name.startsWith('shift'), s = Math.sin(battle.time * (0.3 + 0.35 * own(a.id, 32)) + o * 40);
+        const w = alt ? Math.max(0, Math.min(1, (s + (moves ? 0.85 : 0.35)) * 1.6)) * (name === 'crouch' ? 0.5 : moves ? 1 : name === 'guardLoose' ? elbows.ease(battle, a, dt || 0.016) : 0.92) * ways.settled(a, battle.time) : 0, altT = moves ? battle.time * (0.85 + 0.3 * own(a.id, 5)) + own(a.id, 6) * 9 : a.animT;
         if (w > 0.02 && a.blend <= 0) { show(a, x, y, z, clipRow(alt, altT), rowA, 1 - w * w * (3 - 2 * w), stow); continue; }
       }
       show(a, x, y, z, rowA, a.blend > 0 ? poise.prior(a, clipRow(was, wasT)) : rowA, a.blend, stow);
@@ -1048,7 +1049,7 @@ export async function createStage() {
     hud.reset(battle); tips.reset(); command.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
     watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; tremble = 0; faint = 0; calm = 1; calmT = 0; lens.reset(); jolts = new Jolts(battle.agents.length); took = null; ways.clear(); poise.clear(battle.agents.length); chargeAnnounced = false; beastSaid = {}; opening?.drop(); talk = opening = ending = null; still = 0; staging.clear(); caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = harrySaid = false; fire.clear(); rubble.length = 0; pins.clear(); herdart.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); joyHow = new Uint8Array(battle.agents.length); bluster.clear(); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance, (a) => battle.weather.night && !a.isPlayer && !a.mounted && !a.st.bow && !a.bearer && !a.crew && !a.chief && !a.mate && own(a.id, 41) < 0.18); lightUp();
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; tremble = 0; faint = 0; calm = 1; calmT = 0; lens.reset(); jolts = new Jolts(battle.agents.length); took = null; ways.clear(); poise.clear(battle.agents.length); elbows.clear(battle.agents.length); chargeAnnounced = false; beastSaid = {}; opening?.drop(); talk = opening = ending = null; still = 0; staging.clear(); caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = harrySaid = false; fire.clear(); rubble.length = 0; pins.clear(); herdart.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); joyHow = new Uint8Array(battle.agents.length); bluster.clear(); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance, (a) => battle.weather.night && !a.isPlayer && !a.mounted && !a.st.bow && !a.bearer && !a.crew && !a.chief && !a.mate && own(a.id, 41) < 0.18); lightUp();
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace
     if (params.get('order')) for (const part of params.get('order').split(',')) { const [o, g] = part.split(':').reverse(); if (o === 'open') battle.openRanks(null, g || 'all'); else battle.order(o, null, g || 'all'); } // test: order=charge or order=foot:hold,horse:charge

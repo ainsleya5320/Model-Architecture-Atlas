@@ -21,7 +21,7 @@ export const CUTS = {
   limed: { long: [0.1, 0.115, 0.075, 0.12], lift: 0.009, wide: 0.0115, messy: 0.22, n: 200, rows: 4, way: 'up' }, // washed in lime till it stands up like a horse's mane
   knot: { long: [0.3, 0.26, 0.2, 0.17], lift: 0.004, wide: 0.013, messy: 0.08, n: 120, rows: 5, way: 'knot' }, // gathered and tied behind the crown
   nape: { long: [0, 0, 0, 0], lift: 0, wide: 0, messy: 0, n: 0, rows: 0, way: 'shorn' }, // close-cropped, under a helmet
-  under: { long: [0, 0, 0.17, 0.18], lift: 0.007, wide: 0.0135, messy: 0.16, n: 64, rows: 4, way: 'down', below: 0.008 }, // what a helmet leaves to be seen of it
+  under: { long: [0, 0, 0.13, 0.15], lift: 0.007, wide: 0.0098, messy: 0.24, n: 96, rows: 5, way: 'down', below: 0.008 }, // what a helmet leaves to be seen of it
 };
 
 function headOf(mb) {

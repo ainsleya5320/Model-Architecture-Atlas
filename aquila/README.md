@@ -298,6 +298,8 @@ Then open the printed address. Other commands:
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run pursuit` | Checks surrender and the chase: that it ends, what it brings in, and that nobody else harms a man on his knees |
 | `npm run lance` | Checks the player's cavalry spear headless: who it reaches, what it does at each pace, how it breaks and is changed, and what the other side's spears do to him |
+| `npm run whirl` | Checks cavalry against cavalry: that the lines ride through, the riders pair off and keep moving, the units share out the enemy, and horses do not heap up |
+| `npm run strays` | Checks horses that have lost their riders: that they bolt, keep clear of people, quiet down, and change nothing in the battle |
 | `npm run fronts` | Checks where charging units go: one enemy each, round their friends, standing by when there is no room, falling in again after a win |
 | `npm run rearguard` | Checks what happens when the player loses: who comes after his men, what standing in the road is worth, and that heavy ground slows everybody |
 | `npm run muster` | Checks battles made to order: that the numbers asked for turn up, that nothing impossible can be asked for, and that sieges end |
@@ -426,8 +428,8 @@ return to his ranks), or let them go, which he will remember when you want peace
 
 **When they wait for you**, they throw their javelins from a standing line and then go in all together, with their
 horse behind the line until it is at grips. In a fair fight (equal campaign strength, the player standing idle,
-`npm run fair`) a plain charge won 16 of 16 on Easy, 7 on Normal and 4 on Hard; holding against their attack won
-15, 11 and 10. Spearmen, having nothing to throw, stand with their points down until you are close and then go in. A waiting army of tribesmen of equal strength beats the plain charge about six times in ten on Normal and Hard. Going round
+`npm run fair`) a plain charge won 16 of 16 on Easy, 16 of 32 on Normal and 8 of 32 on Hard; holding against their attack won
+15, 11 and 10 of 16 when that was last measured in full. Spearmen, having nothing to throw, stand with their points down until you are close and then go in. A waiting army of tribesmen of equal strength beats the plain charge about six times in ten on Normal and Hard. Going round
 them was the better way when it was last measured, before charging units kept their ranks (`fronts.js`): with two cohorts holding in front and the third and the horse sent round the side before anyone charges, Rome won 9 of 10 on Normal and 4 of 10 on Hard.
 
 **Your cavalry, told to hold,** watches theirs: when it charges and comes within 60 m, yours rides out to meet it and goes
@@ -469,6 +471,15 @@ no other of yours has taken: his front if it is free, a flank or his back if it 
 When there is no more room about an enemy the units left over stand by in their ranks a dozen paces off, and go in when there is. A unit that has
 broken its enemy falls in again before it goes for the next. A unit set on one enemy (right-click him in the commander's view) goes for him and nobody
 else. Foot sent after light horse who will not stand still string out after them, which is what the horsemen want. The enemy's foot do all of this too.
+
+**Horse against horse** (`src/battle/whirl.js`, `npm run whirl`). The two lines open out as they near each other, meet, and ride on through. Then each man
+wheels and picks an enemy nobody else has taken; two who meet strike in passing or, where there is room, circle and cut at each other for a while before one
+of them breaks off. Units share out the enemy between them, and go round the open end of a body of foot and not the end another company has taken.
+Standard-bearers keep out at the edge. You are picked out like anybody else: sit still among enemy horse and you will be hit every few seconds.
+
+**Loose horses** (`src/battle/strays.js`, `npm run strays`). About six in ten horses outlive a rider who is cut down in the open. They kick out and bolt, find a way clear of the
+press, and end up grazing in twos and threes at the edge of the field until somebody comes too near. They are only to look at: the battle
+goes the same with them or without, nobody can catch one, and nobody bumps into one.
 
 **Archers** shoot at the nearest enemy within about 75 metres, over the heads of their own side,
 and when every enemy in reach is locked in a melee with friends they drop their arrows on its back ranks (`OVER` in `sim.js`),
@@ -544,6 +555,8 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/render/post.js` | From light to picture: shade, contact shadows, temporal anti-aliasing, motion blur, bloom, tone mapping. |
 | `src/game/pace.js` | Watches the frame rate and picks how much to draw; the frame-rate readout. |
 | `src/battle/fronts.js` | Which stretch of the enemy each charging unit takes, how it gets there in its ranks, and when it stands by or falls in again. |
+| `src/battle/whirl.js` | Horse against horse: who rides at whom, passing, wheeling, circling, and how a horse bends its line round the ones in front. |
+| `src/battle/strays.js` | Loose horses, which are only to look at. |
 | `src/battle/ground.js` | What slopes, high ground and water do to pace, blows, charges, bowshot, breath and nerve. |
 | `src/world/shape.js` | The lie of the land for each kind of battlefield (seven), with nothing in it that draws, so that the rules can be tested. |
 | `src/world/water.js` | The stream: its water, ripples and fords. |
@@ -790,11 +803,11 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   riderless.
 - The trot is made out of the walk and the canter out of the gallop (`regait` in `horse.js`); a horse backs up by playing the walk in
   reverse. Riders lean into the gallop but do not rise to the stride; a rider who is killed slides
-  off beside his horse. The whistle is synthesised.
+  off beside his horse, or it goes on without him. The whistle is synthesised.
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee.
 - Elephants: an animal's skin does not wrinkle as it bends, its tower stays whole however it falls, and men clear out of its way or are thrown, but never climb it or cut its harness.
   The player cannot ride one.
-- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and now and then a blade or the edge of a shield still passes through the man next door (men in close order carry the sword tucked in and lap their shields, `src/soldier/guards.js` and `Elbows` in `src/battle/repertoire.js`). At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies, and riders with no room wait behind the others; in the thick of a cavalry fight some still overlap.
+- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and now and then a blade or the edge of a shield still passes through the man next door (men in close order carry the sword tucked in and lap their shields, `src/soldier/guards.js` and `Elbows` in `src/battle/repertoire.js`). At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies. In a cavalry fight about three in a hundred are inside another at any moment (it was thirteen), and more where a company is squeezed against foot.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes or bridges. A camp shows only when it is attacked, not on the map, and is always the same size. Roads take the easiest ground and are not the
   real Roman ones. A long march cannot pass a town that is not

@@ -31,6 +31,8 @@
     "lance": "node tools/lance-test.mjs",
     "rearguard": "node tools/rearguard-test.mjs",
     "fronts": "node tools/fronts-test.mjs",
+    "whirl": "node tools/whirl-test.mjs",
+    "strays": "node tools/strays-test.mjs",
     "breather": "node tools/breather-test.mjs",
     "storm": "node tools/storm-test.mjs",
     "siege": "node tools/siege-test.mjs && node tools/roof-test.mjs",

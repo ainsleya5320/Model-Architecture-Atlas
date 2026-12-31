@@ -22,7 +22,8 @@ export const HORSE_ACTIONS = {
   hGallop: { src: 'Gallop', loop: true, speed: 8.2, follow: SEAT.bone },
   hDeath: { src: 'Death', follow: SEAT.bone },
   hHit: { src: 'Idle_HitReact1', follow: SEAT.bone },
-  hRear: { src: 'Attack_Kick', follow: SEAT.bone },
+  hRear: { src: 'Attack_Kick', follow: SEAT.bone }, // (it is the hind legs that go up)
+  hGraze: { src: 'Eating', loop: true, follow: SEAT.bone },
 };
 
 /** [coat, mane] pairs, sRGB. */

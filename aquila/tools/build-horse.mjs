@@ -4,7 +4,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { prune, dedup, resample, unpartition } from '@gltf-transform/functions';
 import fs from 'node:fs';
 
-const KEEP = new Set(['Idle', 'Idle_2', 'Walk', 'Gallop', 'Death', 'Idle_HitReact1', 'Attack_Kick']);
+const KEEP = new Set(['Idle', 'Idle_2', 'Walk', 'Gallop', 'Death', 'Idle_HitReact1', 'Attack_Kick', 'Eating']);
 const io = new NodeIO();
 const doc = await io.read('assets-src/horse/Horse.gltf');
 for (const anim of doc.getRoot().listAnimations()) {

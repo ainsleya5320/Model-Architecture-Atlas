@@ -35,7 +35,7 @@ import { Poise } from './poise.js';
 import { Lens } from '../game/lens.js';
 import { Opening, Staging, closing, clearest } from '../game/opening.js';
 import { Hands, UPRIGHT } from './hands.js';
-import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN } from '../soldier/anim.js';
+import { buildActionClips, bakeAnimations, plainClips, clipRow, clipFrame, BOWMAN, OWN } from '../soldier/anim.js';
 import { CARRY, STOW, LEVEL } from '../soldier/labour.js';
 import { waits } from '../soldier/waiting.js';
 import { does, theirs } from './names.js';
@@ -110,7 +110,8 @@ export async function createStage() {
   const clips = buildActionClips(rig);
   status('Drilling…', 0.6); await nextFrame();
   const spears = lanceClips(rig, clips); // the player's, and what the ranks need of it
-  const bake = bakeAnimations(rig, { ...clips, x_carry: spears.x_carry, x_couch: spears.x_couch }, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }, { rig: elephant, clips: elephantClips() }]);
+  const ranks = { ...clips }; for (const n of OWN) delete ranks[n];
+  const bake = bakeAnimations(rig, { ...ranks, x_carry: spears.x_carry, x_couch: spears.x_couch }, [{ rig: horse, clips: plainClips(horse, HORSE_ACTIONS) }, { rig: elephant, clips: elephantClips() }]);
   status('Issuing arms…', 0.75); await nextFrame();
   const crowd = new Crowd(rig, maps, bake, { horse: { capacity: 260, geometry: horse.geometry, hide: true }, elephant: { capacity: 48, geometry: elephant.geometry, hide: 'elephant', big: 5 }, ...Object.fromEntries(Object.keys(TYPES).map((t) => [t, t === 'mahout' ? 48 : t === 'crewman' ? 96 : t === 'centurion' || t.startsWith('chief') ? 12 : TYPES[t].standard ? 24 : settings.quality === 'low' ? 420 : 640])) });
   world.scene.add(crowd.group); crowd.shadows(renderer, world.sun, world.far);
@@ -609,7 +610,7 @@ export async function createStage() {
         case 'pursuit': resultTimer = 60; if (e.lost) { hud.say(e.horse ? 'Your line has gone, and their horse are riding your men down. Stand in their road and more will get away. ' + say('Enter to save yourself.', 'Or save yourself.') : 'Your line has gone, and they are after your men. Stand in their road and more will get away. ' + say('Enter to save yourself.', 'Or save yourself.'), 'bad'); break; } hud.say(`${e.horse ? 'Your horse are after them. ' : ''}${say('4 sends the rest: whoever is caught is a prisoner. Enter to call it a day.', 'Order a charge to send the rest: whoever is caught is a prisoner.')}`, 'good'); break;
         case 'pursued': resultTimer = Math.min(resultTimer, 3.5); if (e.lost) { hud.say(battle.player.dead ? 'You are down, and there is nobody left to stand.' : e.stopped ? `The rest are clear. You stopped ${e.stopped} of them on the road.` : 'It is over. Those who could run have run.', e.stopped && !battle.player.dead ? 'good' : ''); break; } hud.say(e.n ? `The chase is over. ${Math.round(e.n * (battle.scale || 1))} of them are on their knees.` : 'The chase is over. They have got clean away.', e.n ? 'good' : ''); break;
         case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${theirs(e.unit)} ${does(e.unit, 'breaks and runs', 'break and run')}.` : `${e.unit.name} ${does(e.unit, 'is', 'are')} routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
-        case 'rallied': hud.say(`${e.unit.name} ${does(e.unit, 'rallies', 'rally')}.`, e.unit.team === TEAM.ROME ? 'good' : ''); break;
+        case 'rallied': hud.say(e.foe ? `The enemy ${theirs(e.unit)} ${does(e.unit, 'has', 'have')} rallied, and ${does(e.unit, 'is', 'are')} coming back!` : `${e.unit.name} ${does(e.unit, 'rallies', 'rally')}.`, e.unit.team === TEAM.ROME ? 'good' : e.foe ? 'bad' : ''); break;
         case 'charge': if (!chargeAnnounced) { chargeAnnounced = true; hud.say('The enemy breaks into a charge.'); } break;
         case 'rally': hud.say('The men take heart at your call.', 'good'); break;
         case 'wound': if (battle.duel.on) for (const a of battle.agents) if (e.a && a.team === e.a.team && !a.dead && own(a.id + Math.floor(battle.time) * 3.1, 12) < 0.4) joyT[a.id] = Math.max(joyT[a.id], battle.time + 0.7 + own(a.id, 13)); mark(e); if (e.b === p) { shake = Math.min(1, shake + 0.25 + e.dmg / 60); hurtFrom(e); } break;
@@ -636,7 +637,11 @@ export async function createStage() {
         case 'shove': if (e.refused) hud.say('They are too near the top. Fight them off first.'); break;
         case 'flanking': hud.say(`They are working round our ${e.side}!`, 'bad'); break;
         case 'reserve': hud.say('The enemy sends in his reserve.', 'bad'); break;
-        case 'gun': hud.say(e.up ? say('Look where you want the bolt to go, and loose with the left button. E takes you down again.', 'Look where you want the bolt to go, and strike to loose it.') : 'Back on the wall.'); break;
+        case 'gun': hud.say(e.up ? say('Look where you want the bolt to go, and loose with the left button. E leaves it; C takes up your bow.', 'Look where you want the bolt to go, and strike to loose it.') : 'You are still on the tower.'); break;
+        case 'perch': if (!(wallHint & 64)) { wallHint |= 64; hud.say(say(`${e.gun ? 'E works the bolt-thrower, C takes up your bow' : 'C takes up your bow'}. The ladder at the back takes you down.`, 'You can shoot from here. The ladder at the back takes you down.')); } break;
+        case 'rung': if (e.ladder) hud.say(say('Down you go. S or a blow stops you; Space lets go.', 'Down you go. Pull back to stop.')); break;
+        case 'land': shake = Math.min(1, shake + Math.min(0.6, e.h * 0.09)); if (e.harm > 0) hud.hurt?.(Math.PI, Math.min(0.8, e.harm / 60)); break;
+        case 'doors': hud.say(e.refused === 'broken' ? 'There is no gate left to shut.' : e.refused === 'foes' ? 'They are in the gateway! Clear it, and it will shut.' : e.word ? (e.open ? 'Open the gate!' : 'Shut the gate!') : e.open ? 'The gate is open. Your men can go out by it, and theirs can come in.' : 'The gate is shut and barred.', e.refused ? 'bad' : e.word ? undefined : 'good'); break;
         case 'bolt': if (e.mine) shake = Math.min(1, shake + 0.25); else if (e.team === TEAM.GAUL && !boltSaid) { boltSaid = true; hud.say('Bolt-throwers on the gate towers! Do not stand about in the open.', 'bad'); } break;
         case 'bridge': hud.say(e.team === TEAM.ROME ? 'The tower is at the wall. The bridge is down!' : 'Their tower is at the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); break;
         case 'ram': { if (!skipping) dust.splinters(e.x, heightAt(e.x, e.z) + 1.5, e.z - battle.town.side * 0.2, -battle.town.side, e.left > 0 ? 14 : 60); const near = Math.hypot(e.x - p.x, e.z - p.z); if (near < 16) shake = Math.min(1, shake + 0.3 * (1 - near / 16)); if (!ramSaid) { ramSaid = true; hud.say(e.team === TEAM.ROME ? 'The ram is at the gate.' : 'The ram is at our gate!', e.team === TEAM.ROME ? 'good' : 'bad'); } break; }
@@ -647,7 +652,7 @@ export async function createStage() {
     if (battle.rampart && !p.dead && p.team === battle.home) {
       // and, holding a wall, the first time there is a ladder to heave away or an engine to burn
       if (!(wallHint & 8) && battle.ladderBy(p)) { wallHint |= 8; hud.say('E puts your shoulder to the ladder and heaves it off the wall.'); }
-      if (!(wallHint & 32) && battle.gunBy(p)) { wallHint |= 32; hud.say(`There is a bolt-thrower on this tower. ${say('E takes you up to it.', 'You can go up to it.')}`); }
+      if (!(wallHint & 32) && battle.walls.offer(p)?.what === 'up') { wallHint |= 32; hud.say(battle.walls.offer(p).T.gun ? `There is a bolt-thrower on this tower. ${say('E takes you up to it.', 'You can go up to it.')}` : `${say('E takes you up this tower.', 'You can go up this tower.')} It is a good place to shoot from.`); }
       if (!(wallHint & 16) && battle.potMark(p, battle.input.aim)) { wallHint |= 16; hud.say('F throws a pot of burning pitch at the engine you are looking at.'); }
     }
     if (battle.rampart && wallHint < 7 && !p.dead && p.team !== battle.home) {
@@ -738,6 +743,7 @@ export async function createStage() {
         }
         if (code === 'KeyG' && !command.deploying && !p.dead && !battle.duel.call()) hud.say(battle.duel.done ? 'That has been settled for today.' : battle.melee ? 'It is too late for that. The lines have met.' : battle.rampart ? battle.rampart.camp ? 'Nobody leaves his camp for that.' : 'Nobody comes out from behind a wall for that.' : !battle.chief || battle.chief.dead ? 'There is nobody over there to call out.' : 'The lines are too close for that now.');
         if (battle.pursuit.on && !battle.pursuit.over && (code === 'Enter' || code === 'NumpadEnter')) { battle.pursuit.end(battle.pursuit.lost); resultTimer = 0.05; }
+        if (code === 'KeyO') battle.input.gate = true;
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
         if (code === 'KeyF') battle.input.throw = true;
@@ -780,7 +786,7 @@ export async function createStage() {
 
     if (AUTO && params.get('pstate')) { const [st, kind, t] = params.get('pstate').split(','); p.state = st; p.kind = kind; p.stateT = p.animT = +t; } // test: hold a pose
     // camera: over the right shoulder, or circling the body once the player is down
-    camLift += ((p.mounted ? 1 : p.aloft ? 0.55 : 0) - camLift) * Math.min(1, (dt || 0.016) * 5); // higher and further back in the saddle
+    camLift += ((p.mounted ? 1 : p.aloft || p.perch ? 0.55 : 0) - camLift) * Math.min(1, (dt || 0.016) * 5); // higher and further back in the saddle
     let yaw = input.yaw, pitch = input.pitch, dist = 3.5 + camLift * 1.6 + (fovNow - 58) * 0.12, side = 0.5 + camLift * 0.25 + (camLance += ((p.couched ? 1 : 0) - camLance) * Math.min(1, (dt || 0.016) * 4)) * 0.5; if (AUTO && !dt) camLance = p.couched ? 1 : 0; // (with the spear down, from further out to the side, along the shaft)
     const drawn = battle && !p.dead && battle.archer?.drawing; camBow += ((drawn ? 1 : 0) - camBow) * Math.min(1, (dt || 0.016) * 5); if (AUTO && !dt) camBow = drawn ? 1 : 0; side += camBow * 0.3; dist -= camBow * 0.7; // (from closer behind his shoulder, and clear of the bow)
     if (camLance > 0.01) dist -= 0.5 * camLance; // and it falls back a little more at the gallop
@@ -862,7 +868,7 @@ export async function createStage() {
       if (a.target && !a.routing && turn < 0.35) return (0.4 + 0.5 * loud) * swell;
       return a.speed > 2.4 || a.routing ? 0.16 + 0.12 * Math.sin(battle.time * 7 + a.id) : 0;
     };
-    const show = (a, x, y, z, rowA, rowB, blend, stow) => { poise.shown(a.id, rowA, rowB, blend); crowd.look = glance(a); crowd.lid = lid(a); crowd.mouth = mouth(a); const J = jolts.read(a), yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw + J.twist; if (!rider) { const f = elbows.fore[a.id], d = elbows.side[a.id]; if (f || d) { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); x += f * s + d * c; z += f * c - d * s; } x += J.dx; z += J.dz; if (a.dead && !a.aloft && !battle.town) y += heightAt(x, z) - heightAt(x - J.dx, z - J.dz); } crowd.who = a.id; crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : J.roll, rider ? tilt.pitch : J.pitch); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch, hand.torch); if (hand.dropped && !skipping) fire.drop(a.x + Math.cos(a.yaw) * 0.4, a.y, a.z - Math.sin(a.yaw) * 0.4); };
+    const show = (a, x, y, z, rowA, rowB, blend, stow) => { poise.shown(a.id, rowA, rowB, blend); crowd.look = glance(a); crowd.lid = lid(a); crowd.mouth = mouth(a); const J = jolts.read(a), yw = a.dead ? a.yaw + (own(a.id, 1) - 0.5) * 1.3 * Math.min(1, a.stateT * 1.4) : a.yaw + J.twist; if (!rider) { const f = elbows.fore[a.id], d = elbows.side[a.id]; if (f || d) { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); x += f * s + d * c; z += f * c - d * s; } x += J.dx; z += J.dz; if (a.dead && !a.aloft && !battle.town) y += heightAt(x, z) - heightAt(x - J.dx, z - J.dz); } crowd.who = a.id; crowd.up = (a.climb > 0 && !a.span) || (a.aloft && a.rise < 1); crowd.add(models[a.id], x, y, z, yw, rowA, rowB, blend, a.scale, tints[a.id], stow, marks.dirt[a.id], marks.bloodOn(a.id), rider ? tilt.roll : J.roll, rider ? tilt.pitch : J.pitch); if (hand.pitch !== null || pins.has(a.id)) pins.crowd(a.id, camera.position, x, y, z, yw, rowA, rowB, blend, a.scale, stow, hand.pitch, hand.torch); if (hand.dropped && !skipping) fire.drop(a.x + Math.cos(a.yaw) * 0.4, a.y, a.z - Math.sin(a.yaw) * 0.4); };
     const spearAt = (a) => a.st.spear && !a.bearer && !a.sword && hand.low >= 0.5;
     const C = bake.clips, STANCES = { guard: ['shift1', 'ready', 'shift2', 'crouch', 'shift3', '', 'shift4', 'shift2', 'shift1'], stand: ['ready', '', '', ''], wild: ['shift1', 'guardLoose', 'shift2', 'guardLoose', 'crouch', 'shift3', 'guardLoose', 'shift4', '', 'shift1'] }; // (wild: a warrior lets his sword swing, if there is room for it)
     // foot who see horse coming at them set their shields and get down behind them (only to look at: what it is worth is in rideDown)
@@ -973,7 +979,7 @@ export async function createStage() {
     // (the sun's shadow maps are laid out first: who is drawn on them depends on where they lie)
     if (V) focus.set(mix3(camera.position.x, look.x), 0, mix3(camera.position.z, look.z)); else if (command.k > 0.5) focus.set(command.x, 0, command.z); else focus.set((testCam ? fx : watch ? watch.x : p.x) + sy * 16, 0, (testCam ? fz : watch ? watch.z : p.z) + cy * 16);
     world.update(camera, focus, !!FREEZE);
-    crowd.end(); { const U = figure.userData.mesh.material.userData.uniforms, u = U.pace, go = Math.min(1, Math.abs(p.speed) / 9); U.uSeat.value = p.mounted && !p.dead ? 1 : 0; u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
+    crowd.end(); { const U = figure.userData.mesh.material.userData.uniforms, u = U.pace, go = Math.min(1, Math.abs(p.speed) / 9); U.uSeat.value = p.mounted && !p.dead ? 1 : 0; const up = !p.dead && (p.rung || (p.climb > 0 && !p.span)) ? 1 : 0; U.uUp.value += (up - U.uUp.value) * Math.min(1, AUTO && !dt ? 1 : (mode === 'play' ? dt : 0) * 7); u.value += (go - u.value) * Math.min(1, (mode === 'play' ? dt : 0) * 3); }
     marks.send(performance.now() / 1000); shadeGround(battle.agents, [p.horse], camera, onGround);
     figure.userData.mesh.material.userData.uniforms.wear.value.set(marks.dirt[p.id], marks.bloodOn(p.id));
     drawFire(mode === 'play' ? Math.min(dt, 0.1) : 0);

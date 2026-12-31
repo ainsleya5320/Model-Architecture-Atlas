@@ -9,11 +9,13 @@ import { LANCE } from '../battle/lance.js';
 import { BOWMAN } from '../soldier/anim.js';
 import { DRAW, OUT } from '../battle/hands.js';
 import { MINE } from '../battle/repertoire.js';
+import { CLIMB } from '../battle/rampart.js';
 
 const CHANGE = 0.5, BEHIND = 2.75; // seconds to change bow for sword; which way he faces to shoot over the tail
 const SHEATHE = 0.24; // seconds to put the sword up when he reaches for a javelin
 const FADE = 0.14, VAULT = 0.42; // seconds: blending between clips; getting into or out of the saddle
 const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3();
+const SPRING = { from: 0.5, time: 0.4, up: 1 }; // where in the recorded jump his feet leave the ground, how long he is seen springing, and how much of the landing it takes him to get up
 const WAY = {}, HERE = new THREE.Vector3();
 const FULL_BODY = new Set(['hit', 'hitHead', 'stagger', 'death', 'deathBack']);
 
@@ -62,7 +64,7 @@ export class PlayerView {
   /** seat: where the saddle is relative to the horse's feet, when the player is mounted. aim: where he is looking. */
   update(p, dt, enemyNear, seat = null, aim = 0, tilt = null, perch = null) {
     // getting up or down (or being thrown) carries the body between the ground and the saddle in a short arc
-    const up = !!seat || !!p.aloft;
+    const up = !!seat;
     if (this.seated !== null && this.seated !== up) { this.from.copy(this.root.position); this.fromYaw = this.root.rotation.y; this.vault = 0; this.leap = null;
       if (p.saddling > 0 && perch && !p.dead) { // from whichever side of the horse he is on
         const side = up ? Math.sign(Math.cos(perch.yaw) * (this.from.x - perch.x) - Math.sin(perch.yaw) * (this.from.z - perch.z)) || 1 : 1;
@@ -112,8 +114,16 @@ export class PlayerView {
     if (seat && !p.dead) { lower = 'm_stand'; lowerT = 0; if (upper === 'walk' || upper === 'jog' || upper === 'sprint') { upper = enemyNear ? 'guard' : 'stand'; } }
     // on a ladder: hand over hand, facing it, unless he has a blow or his guard in hand
     if (p.climb > 0 && !p.span && !p.dead && !seat) { if (upper === lower) { upper = 'climb'; upperT = p.climbT; } lower = 'climb'; lowerT = p.climbT; this.root.rotation.y = p.wallYaw; }
+    // up the back of a tower: that ladder stands straight up, and he with it
+    if (p.rung && !p.dead) { if (p.climb > 0) this.root.rotation.x = -CLIMB.lean * 0.8; else { lower = upper = 'walk'; lowerT = upperT = this.legT; this.root.rotation.y = p.wallYaw; } }
+    // over the edge, and down
+    if (!p.dead && !seat && (p.leap || p.landT > 0)) {
+      if (p.leap) { const t = p.leap.t; if (t < SPRING.time && !p.leap.off) { lower = upper = 'leapUp'; lowerT = upperT = SPRING.from + t; } else { lower = upper = 'leapAir'; lowerT = upperT = t * 1.2; } this.landed = 0; }
+      else { lower = upper = 'leapDown'; this.landed = (this.landed || 0) + dt; lowerT = upperT = Math.min(SPRING.up, this.landed * (SPRING.up / Math.max(0.3, p.landH + 0.12))); }
+    }
     // working a bolt-thrower, or with his shoulder to a ladder
     if (!p.dead && !seat && p.state === 'idle') {
+      if (p.hauling && Math.abs(p.speed) < 0.6) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.haulYaw; }
       if (p.aloft) { lower = upper = 'serve'; this.workT = p.aloft.t > 0.3 && p.aloft.bolts > 0 ? (this.workT || 0) + dt : 0; lowerT = upperT = this.workT; this.root.rotation.y = p.aloft.yaw; }
       else if (p.shove) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.shoveYaw; }
     }
@@ -132,7 +142,7 @@ export class PlayerView {
     const threw = (p.state === 'attack' || p.state === 'chamber') && p.kind === 'throw';
     if (threw && !this.threw && !(this.drawT < DRAW * OUT)) this.sheathT = SHEATHE;
     this.threw = threw; this.sheathT = threw && p.state === 'chamber' ? Math.max(0, (this.sheathT || 0) - dt) : 0; // the sword goes home before the javelin comes up
-    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || this.leap || upper === 'serve' || upper === 'heave' || upper === 'climb' || p.work || p.lance) this.drawT = 9;
+    if (threw) this.drawT = 0; else if (p.dead || p.state !== 'idle' || this.leap || upper === 'serve' || upper === 'heave' || upper === 'climb' || p.leap || p.rung || p.work || p.lance) this.drawT = 9;
     const drawing = this.drawT < DRAW && !threw;
     if (this.sheathT > 0) { upper = 'drawR'; upperT = DRAW * (OUT + 0.35 * (this.sheathT / SHEATHE)); }
     else if (drawing) { upper = 'drawR'; upperT = this.drawT; this.drawT += dt; }

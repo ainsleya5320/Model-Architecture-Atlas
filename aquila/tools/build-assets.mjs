@@ -40,6 +40,8 @@ const KEEP = process.argv.includes('--all')
       'Idle_Shield_Loop', 'Idle_Shield_Break', 'Shield_OneShot', 'Shield_Dash_RM', 'Sword_Block', 'Sword_Dash_RM',
       'Sword_Regular_A', 'Sword_Regular_A_Rec', 'Sword_Regular_B', 'Sword_Regular_B_Rec', 'Sword_Regular_C',
       'Sword_Regular_Combo', 'Hit_Knockback', 'OverhandThrow', 'Melee_Hook', 'Melee_Hook_Rec', 'LayToIdle',
+      // (UAL1) off a wall
+      'Jump_Start', 'Jump_Loop', 'Jump_Land',
     ]);
 
 const baseNodes = new Map(base.getRoot().listNodes().map((n) => [n.getName(), n]));

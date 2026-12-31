@@ -11,6 +11,8 @@ import { labourClips } from './labour.js';
 import { fallClips } from './falls.js';
 import { guardClips } from './guards.js';
 
+/** Movements that only the player's own figure makes, and the ranks need not carry about with them. */
+export const OWN = ['leapUp', 'leapAir', 'leapDown'];
 const SHIELD_ARM = ['clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l'];
 const LOWER = /^(root|pelvis|thigh_|calf_|foot_|ball_)/;
 
@@ -37,6 +39,8 @@ export const ACTIONS = {
   block: { src: 'Shield_OneShot' },
   bash: { src: 'Shield_Dash_RM', hit: 0.13, pin: true }, // a lunge behind the shield
   hit: { src: 'Hit_Chest', shield: true },
+  // off a wall, or down from a ladder (the player's only: see OWN)
+  leapUp: { src: 'Jump_Start', shield: true, pin: true }, leapAir: { src: 'Jump_Loop', shield: true, loop: true, pin: true }, leapDown: { src: 'Jump_Land', shield: true, pin: true },
   hitHead: { src: 'Hit_Head', shield: true },
   stagger: { src: 'Idle_Shield_Break' },
   death: { src: 'Death01' },

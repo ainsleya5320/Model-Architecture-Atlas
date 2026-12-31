@@ -17,6 +17,7 @@ for (let s = first; s < first + seeds; s++) {
   const side = mode === 'attack' ? 1 : -1, front = side > 0 ? 60 : -30;
   const town = { side, front, gate: 3.6, walled: true, rampart: makeRampart({ walls, gate: 3.6, half: 108, breach, works, defences, seed: s }) };
   const b = battleFromArmies({ seed: s, heightAt: () => 0, mine: mode === 'attack' ? romans(N) : romans(M), theirs: mode === 'attack' ? gauls(M) : gauls(N), enemyAttacks: mode !== 'attack', moraleBonus: mode === 'attack' ? [0, 8] : [8, 0], town });
+  if (process.env.LEVEL) b.setLevel(+process.env.LEVEL); // LEVEL=0|1|2: as hard as the player asked for
   if (mode === 'attack') b.order(order);
   b.player.hp = b.player.maxHp = 1e9;
   let t = 0; const tell = { alight: 0, shoved: 0, pot: 0, hit: 0, bolt: 0 }, log = [], causes = [{}, {}];

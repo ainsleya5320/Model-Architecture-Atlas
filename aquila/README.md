@@ -186,8 +186,13 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   little by themselves; pots of pitch do the harm (`FIRE` in `src/battle/sim.js`). Two men at the head of a ladder heave it off if none of the enemy is near the
   top, and it is a while before it goes up again. You do the same with E, and throw fire pots with F.
   Each bolt-thrower has a crew of two from the garrison, who can be shot down (two more come up from
-  the wall in their place) and sixteen bolts. E behind a gate tower puts you at it: it is laid on
-  whatever is in the middle of your view and loosed with the left button.
+  the wall in their place) and sixteen bolts. A ladder goes up the back of each gate tower (E), and on top you can walk
+  about, shoot your bow over the battlements, or take over the bolt-thrower (E): it is laid on
+  whatever is in the middle of your view and loosed with the left button. E again leaves it, and you are still up there.
+- **The gate, and the way down** (`src/battle/walls.js`). Defending, O has the gate opened or shut from wherever you stand: the two men
+  nearest go and do it. In the gateway, E does it with your own hands. While it stands open your men go out when ordered to, and the enemy
+  makes for it; it cannot be shut on a man standing between the leaves. Space at the outer edge of a wall, or the front or back of a tower, jumps down (the town side of a wall is a bank, and is walked). It costs nothing off a
+  palisade, roughly a quarter of your health off a stone wall and most of it off a tower, and the button says so first; where a ladder of theirs stands against the wall, Space climbs down that instead.
 - **Generals** ride with one unit and steady every unit beside them, on the field and when a battle
   is settled off it; in a town they govern it (better order, more tax). They gain command by
   winning hard fights, die in lost ones, of old age, and sometimes when you fall leading them
@@ -297,6 +302,8 @@ Then open the printed address. Other commands:
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
 | `npm run pursuit` | Checks surrender and the chase: that it ends, what it brings in, and that nobody else harms a man on his knees |
+| `npm run nerve` | Checks what the difficulty does on the field: how long the enemy stands, and that a broken company of his rallies once and only once |
+| `npm run walls` | Checks everything the player does on a wall: the gate, the towers and their ladders, the bow and the bolt-thrower up there, and the jump down |
 | `npm run lance` | Checks the player's cavalry spear headless: who it reaches, what it does at each pace, how it breaks and is changed, and what the other side's spears do to him |
 | `npm run whirl` | Checks cavalry against cavalry: that the lines ride through, the riders pair off and keep moving, the units share out the enemy, and horses do not heap up |
 | `npm run strays` | Checks horses that have lost their riders: that they bolt, keep clear of people, quiet down, and change nothing in the battle |
@@ -412,8 +419,9 @@ and shoot. Defending, he waits for you with a reserve in hand. If you rush him b
 place, everybody goes in at once. His bowmen fall back from a charge.
 
 **Settings** (from the menu or a paused battle): battle difficulty, mouse speed and inversion, volume, sound,
-blood and graphics, kept in this browser. Easy battles have no enemy general, weaker enemy nerve and a
-tougher you; Hard ones steadier enemies and a frailer you. Campaign difficulty is chosen when a campaign
+blood and graphics, kept in this browser. Easy battles have no enemy general, an enemy who loses heart sooner and hits less hard, and a
+tougher you; Hard ones an enemy who stands to it longest and a frailer you. On Normal and Hard he comes at you oftener, and a broken company of his that has got clear, with two
+men in five left, rallies once and comes back (`LEVELS` and `MEND` in `src/battle/sim.js`). Campaign difficulty is chosen when a campaign
 starts and kept in its save: Easy gives Rome 600 more to start with, rivals 12% less income and a longer peace;
 Hard gives rivals 18% more income and has them turn on Rome sooner. The rules and dice are the same at every level.
 
@@ -428,9 +436,9 @@ return to his ranks), or let them go, which he will remember when you want peace
 
 **When they wait for you**, they throw their javelins from a standing line and then go in all together, with their
 horse behind the line until it is at grips. In a fair fight (equal campaign strength, the player standing idle,
-`npm run fair`) a plain charge won 16 of 16 on Easy, 16 of 32 on Normal and 8 of 32 on Hard; holding against their attack won
-15, 11 and 10 of 16 when that was last measured in full. Spearmen, having nothing to throw, stand with their points down until you are close and then go in. A waiting army of tribesmen of equal strength beats the plain charge about six times in ten on Normal and Hard. Going round
-them was the better way when it was last measured, before charging units kept their ranks (`fronts.js`): with two cohorts holding in front and the third and the horse sent round the side before anyone charges, Rome won 9 of 10 on Normal and 4 of 10 on Hard.
+`npm run fair`) a plain charge won 13 of 16 on Easy, 9 of 32 on Normal and 4 of 30 on Hard; holding against their attack won
+12 of 16 on Normal and 3 of 8 on Hard. On Normal their companies break having lost about half their men, as yours do (it used to be about a third). Spearmen, having nothing to throw, stand with their points down until you are close and then go in. Going round
+a waiting enemy was the better way when it was last measured, before charging units kept their ranks (`fronts.js`): with two cohorts holding in front and the third and the horse sent round the side before anyone charges, Rome won 9 of 10 on Normal and 4 of 10 on Hard.
 
 **Your cavalry, told to hold,** watches theirs: when it charges and comes within 60 m, yours rides out to meet it and goes
 back to its place afterwards.
@@ -815,9 +823,8 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   real Roman ones. A long march cannot pass a town that is not
   yours, so it only reaches as far as your own territory, your allies' and its edges. A power has one army in a
   place at most, of eight units.
-- On a wall: the climbing and work poses are made in code (the animation library has none). The crew of a
-  bolt-thrower climb the back of their tower, but the player does not: he goes behind it and is on top. Only the two gate towers can
-  be manned. Fire takes only on engines, never on a palisade; a gate is only charred, by your own fire arrows. Only walled towns are
+- On a wall: the climbing and work poses are made in code (the animation library has none). Only the two gate towers can
+  be climbed and manned, and only you ever jump: soldiers use the ladders and the bank. The enemy never opens his own gate to come out at you. Fire takes only on engines, never on a palisade; a gate is only charred, by your own fire arrows. Only walled towns are
   stormed this way; an open town, and an assault without a siege are still fought
   in front of the town, and a sally or a relief at the besiegers' camp, with the town out of sight. A siege by sea is treated like one by land.
 - Allies lean towards fighting where a friend is fighting,

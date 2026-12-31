@@ -78,7 +78,10 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, defen
   }
   R.ladders = R.lanes.filter((l) => !l.tower).length; // (tower lanes come last)
   R.pots = defences?.pitch ? 12 : 0;
+  // the two towers of the gate, which a man can go up: by a ladder at the back (at depth `back`) onto a platform `half` to every side of its middle
+  R.towers = [-1, 1].map((k) => ({ x: k * (gate + (stone ? 2.7 : 1.6)), d: stone ? 0.4 : 0.6, y: stone ? 10.2 : 4.6, half: stone ? 2.05 : 1.25, back: stone ? 3.72 : 2.95, gun: null }));
   R.scorpions = defences?.scorpion ? [-1, 1].map((k) => ({ x: k * (gate + (stone ? 2.7 : 1.6)), d: stone ? -0.6 : -0.5, y: stone ? 10.2 : 4.6, yaw: 0, pitch: 0, t: 4 + (k > 0 ? 3.5 : 0), kick: 0, bolts: 16, by: null })) : [];
+  R.scorpions.forEach((s, i) => { R.towers[i].gun = s; s.tower = R.towers[i]; });
   return R;
 }
 

@@ -349,7 +349,7 @@ export function makeTown(t) {
       for (const y of [h * 0.62, h - 0.28]) B.add('stone', box(w + 0.26, 0.24, w + 0.26, 0, y + 1.2, 0), { matrix: m, tint: pale, grime: 0 });
       // loopholes, towards the field and to either side
       for (const [y, off] of [[h * 0.36, 0], [h * 0.76, -1.1], [h * 0.76, 1.1]]) for (const [ox, oz, bw, bd] of [[off, -side * e, 0.17, 0.05], [e, off, 0.05, 0.17], [-e, off, 0.05, 0.17]]) B.add('stone', box(bw, 1.05, bd, ox, y + 1.2, oz), { matrix: m, tint: [0.05, 0.05, 0.05], grime: 0 });
-      for (let k = 0; k < 3; k++) for (const [ox, oz, bw, bd] of [[(k - 1) * (e - 0.5), e - 0.25, 1.0, 0.5], [(k - 1) * (e - 0.5), -(e - 0.25), 1.0, 0.5], [e - 0.25, (k - 1) * (e - 0.5), 0.5, 1.0], [-(e - 0.25), (k - 1) * (e - 0.5), 0.5, 1.0]]) { B.add('stone', box(bw, 0.82, bd, ox, h + 1.2, oz), { matrix: m, grime: 0 }); B.add('stone', box(bw + 0.1, 0.1, bd + 0.1, ox, h + 2.02, oz), { matrix: m, tint: pale, grime: 0 }); }
+      for (let k = 0; k < 3; k++) for (const [ox, oz, bw, bd] of [[(k - 1) * (e - 0.5), e - 0.25, 1.0, 0.5], [(k - 1) * (e - 0.5), -(e - 0.25), 1.0, 0.5], [e - 0.25, (k - 1) * (e - 0.5), 0.5, 1.0], [-(e - 0.25), (k - 1) * (e - 0.5), 0.5, 1.0]]) { if (R && ox === 0 && oz * side > 0) continue; /* (where the ladder comes up) */ B.add('stone', box(bw, 0.82, bd, ox, h + 1.2, oz), { matrix: m, grime: 0 }); B.add('stone', box(bw + 0.1, 0.1, bd + 0.1, ox, h + 2.02, oz), { matrix: m, tint: pale, grime: 0 }); }
     };
     /** The front of the gatehouse: an arch from tower to tower with its ring of wedge-shaped stones, a moulding and battlements. */
     const archway = (hw, spring, crown, top, d0, deep) => {
@@ -403,7 +403,7 @@ export function makeTown(t) {
       const m = place(k * (gate + 1.6), 0.6, 0, 0.3);
       for (const [x, z] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) B.add('timber', new THREE.CylinderGeometry(0.17, 0.2, 7.4, 7).translate(x, 3.7, z), { matrix: m, mapping: 'round', su: 1.2, sv: 7.4 });
       B.add('timber', box(3.6, 0.22, 3.6, 0, 4.3, 0), { matrix: m, grime: 0 });
-      for (const [x, z, w, d] of [[0, -1.75, 3.6, 0.1], [0, 1.75, 3.6, 0.1], [-1.75, 0, 0.1, 3.6], [1.75, 0, 0.1, 3.6]]) B.add('timber', box(w, 1.1, d, x, 4.5, z), { matrix: m, tint: [0.9, 0.88, 0.84], grime: 0 });
+      for (const [x, z, w, d] of [[0, -1.75 * side, 3.6, 0.1], [-1.15, 1.75 * side, 1.3, 0.1], [1.15, 1.75 * side, 1.3, 0.1] /* (between them the ladder comes up) */, [-1.75, 0, 0.1, 3.6], [1.75, 0, 0.1, 3.6]]) B.add('timber', box(w, 1.1, d, x, 4.5, z), { matrix: m, tint: [0.9, 0.88, 0.84], grime: 0 });
       if (!t.camp) B.add('thatch', new THREE.ConeGeometry(3.3, 2.1, 4, 1, true).rotateY(Math.PI / 4).translate(0, 7.4 + 1.0, 0), { matrix: m, mapping: 'round', su: 14, sv: 3.4, grime: 0 });
       if (!R) B.add('timber', box(0.2, 3.3, gate - 0.3, 0, 0, 0), { matrix: place(k * (gate - 0.2), 2.4 + gate / 2, 0, 0.1), tint: [0.8, 0.76, 0.7] });
     }
@@ -546,11 +546,11 @@ export function makeTown(t) {
       for (const { o, hide } of e.burn) { o.material.color.setRGB(v, v * (1 - 0.08 * k), v * (1 - 0.12 * k)); if (hide && k >= 0.85) o.visible = false; }
       m.group.scale.y = 1 - (E.kind === 'ram' ? 0.5 : 0.38) * f; m.group.rotation.z = (E.x > 0 ? -1 : 1) * 0.09 * f;
     };
-    // the way up to a bolt-thrower: a ladder at the back of its tower
-    if (R.stone && R.scorpions.length) for (const s of R.scorpions) {
-      const z = front + side * 3.45, y0 = heightAt(s.x, z) + rampartHeight(R, s.x, 3.45), top = heightAt(s.x, front + side * s.d) + s.y + 0.9, n = Math.floor((top - y0) / 0.32), bits = [box(0.07, top - y0, 0.07, -0.26, 0, 0), box(0.07, top - y0, 0.07, 0.26, 0, 0)];
-      for (let k = 1; k < n; k++) bits.push(box(0.56, 0.045, 0.045, 0, k * 0.32, 0));
-      const g = mergeGeometries(bits), mesh = new THREE.Mesh(g, wood); mesh.position.set(s.x, y0, z); mesh.castShadow = true; group.add(mesh);
+    // the way up the towers of the gate: a ladder at the back of each
+    for (const T of R.towers) {
+      const z = front + side * (T.back - 0.27), y0 = heightAt(T.x, z) + rampartHeight(R, T.x, T.back - 0.27), top = heightAt(T.x, front + side * T.d) + T.y + 0.95, n = Math.floor((top - y0) / 0.32), bits = [box(0.07, top - y0, 0.07, -0.26, 0, 0), box(0.07, top - y0, 0.07, 0.26, 0, 0)];
+      for (let k = 1; k < n - 2; k++) bits.push(box(0.56, 0.045, 0.045, 0, k * 0.32, 0));
+      const g = mergeGeometries(bits), mesh = new THREE.Mesh(g, wood); mesh.position.set(T.x, y0, z); mesh.castShadow = true; group.add(mesh);
     }
     const scorpions = R.scorpions.map((s) => { const m = makeScorpion(() => new Builder()); m.group.position.set(s.x, heightAt(s.x, front + side * s.d) + s.y, front + side * s.d); group.add(m.group); return { s, m }; });
     const settle = ({ E, m, pivot }) => {
@@ -583,8 +583,10 @@ export function makeTown(t) {
       // shaken by each stroke of the ram
       const ram = R.engines.find((e) => e.kind === 'ram' && e.at && !e.done), jar = ram && ram.t % 1 < 0.09 ? 0.035 * side : 0;
       for (const { mesh } of leaves) mesh.position.z = front + side * gd + jar;
-      swing += Math.max(-dt / 1.3, Math.min(dt / 1.3, (gap.open ? 1 : 0) - swing));
-      const e = swing * swing * (3 - 2 * swing) * 0.93;
+      // worked by hand it goes as they push it, once the bar is out of the way; thrown open, all at once
+      const work = gap.want !== undefined && gap.want !== gap.open ? gap.turn || 0 : 0, goal = gap.open ? 1 - work * 0.96 : Math.max(0, (work - 0.3) / 0.7) * 0.96;
+      swing += Math.max(-dt / 1.3, Math.min(dt / 1.3, goal - swing));
+      const e = swing * swing * (3 - 2 * swing) * 0.93; // (see goal)
       for (const { k, mesh } of leaves) mesh.rotation.y = k < 0 ? -side * (Math.PI / 2) * e : Math.PI + side * (Math.PI / 2) * e;
     };
     group.tick();

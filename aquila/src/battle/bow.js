@@ -61,7 +61,8 @@ export class Bow {
   /** Takes the bow in place of whatever he has in hand, or puts it back. */
   swap() {
     const p = this.p; if (p.bow) return this.away(true);
-    if (this.swapT > 0 || p.saddling > 0 || p.aloft || p.work || p.climb > 0 || (p.state !== 'idle' && p.state !== 'guard' && p.state !== 'chamber')) return;
+    if (p.aloft) this.b.takeGun(p, null); // (he lets go of the bolt-thrower for it)
+    if (this.swapT > 0 || p.saddling > 0 || p.work || p.climb > 0 || p.rung || p.leap || p.landT > 0 || (p.state !== 'idle' && p.state !== 'guard' && p.state !== 'chamber')) return;
     if (this.b.duel.on) return this.say('duel'); if (!this.left) return this.say('none');
     const L = this.b.lance; this.spear = !!p.lance; if (L) { L.off = false; L.asked = -9; } p.lance = p.couched = false;
     p.bow = true; p.state = 'idle'; p.stateT = 0; this.swapT = ARCHER.swap; this.lit = false; this.eased = this.b.input.block; this.say('out');

@@ -16,7 +16,7 @@ export class Touch {
     hud.el.prepend(el); const q = (s) => el.querySelector(s); this.knob = q('.stick'); this.ground = q('.ground'); this.back = q('.back'); this.time = q('.time');
     // what he does himself sits by the right thumb; what he tells others to do is behind "Orders"
     this.barge = document.createElement('div'); this.barge.className = 'order own'; this.barge.innerHTML = '<kbd>Space</kbd><span>Barge</span>';
-    q('#acts').append(this.barge, hud.pila, hud.bow, hud.arms, hud.mount);
+    q('#acts').append(this.barge, hud.pila, hud.bow, hud.arms, hud.mount); hud.over.remove(); // (the barge button says it)
 
     const own = (node, down, move, up) => {
       const mine = new Set(), end = (e) => { if (mine.delete(e.pointerId)) up(e); };
@@ -102,7 +102,7 @@ export class Touch {
     const I = this.input, p = battle.player, C = this.command, cl = this.hud.el.classList; this.resting = resting || p.dead; this.fine = !!p.bow && I.attack;
     if (I.block && this.coming()) I.blockDir = this.coming();
     const above = C.on; if (above !== this.was) { this.was = above; this.drop(); }
-    const text = p.dead ? (this.hurry ? 'Usual pace' : 'Hurry on') : p.mounted ? 'Horse’s shoulder' : 'Barge', B = this.barge.lastChild; if (B.textContent !== text) B.textContent = text;
+    const text = p.dead ? (this.hurry ? 'Usual pace' : 'Hurry on') : p.mounted ? 'Horse’s shoulder' : battle.walls?.edge(p)?.text || 'Barge', B = this.barge.lastChild; if (B.textContent !== text) B.textContent = text;
     if (above) { const t = C.deploying ? 'Begin the battle' : C.paused ? 'Let time run' : 'Stop time'; if (this.time.textContent !== t) this.time.textContent = t; this.back.style.display = C.deploying ? 'none' : ''; cl.toggle('deploying', C.deploying); }
     // a thumb is not a mouse: as he strikes on foot, the view comes round to the man he is all but facing
     this.eager = I.attack ? 0.35 : Math.max(0, this.eager - dt);

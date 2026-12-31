@@ -28,6 +28,8 @@
     "duel": "node tools/duel-test.mjs",
     "speech": "node tools/speech-test.mjs",
     "pursuit": "node tools/pursuit-test.mjs",
+    "nerve": "node tools/nerve-test.mjs",
+    "walls": "node tools/walls-test.mjs",
     "lance": "node tools/lance-test.mjs",
     "rearguard": "node tools/rearguard-test.mjs",
     "fronts": "node tools/fronts-test.mjs",

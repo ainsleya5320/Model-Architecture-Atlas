@@ -98,7 +98,7 @@ function patchSkinning(mat, uniforms, far, depth = false) {
     sh.uniforms.animTex = uniforms.animTex; sh.uniforms.uWide = uniforms.uWide; sh.uniforms.uBreeze = BREEZE; sh.uniforms.uHead = uniforms.uHead; sh.uniforms.uStaff = uniforms.uStaff; sh.uniforms.uStaffInv = uniforms.uStaffInv;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + (far ? '#define CROWD_FAR\n' : '') + (depth ? '#define CROWD_DEPTH\n' : '') + SKIN_PARS)
-      .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat(); vec3 facing = vec3(0.0);\n' : '') + '#include <begin_vertex>\n{ ' + (depth ? 'faceAbout(transformed, facing);' : 'transformed = turned;') + ' float worn = ' + STOWED('floor(iAnim.w * 0.25)') + '; ' + (depth ? '' : 'wasAt = vec4(crowdWas(turned).xyz * worn, 1.0); ') + 'transformed = (crowdM * vec4(transformed, 1.0)).xyz * worn;\n' + ('float lw = looseOf(held); if (lw > 0.01) { vec3 blown = looseTo(lw, vec3(sin(iPosYaw.w), 0.0, cos(iPosYaw.w)), uBreeze, floor(iWear.x * 0.5) / 63.0, iPosYaw.x * 0.7 + iPosYaw.z * 0.9, capeOf(held)); transformed += blown; ' + (depth ? '' : 'wasAt.xyz += blown; ') + '} }'));
+      .replace('#include <begin_vertex>', (depth ? 'mat4 crowdM = crowdMat(); vec3 facing = vec3(0.0);\n' : '') + '#include <begin_vertex>\n{ ' + (depth ? 'faceAbout(transformed, facing);' : 'transformed = turned;') + ' float rate = floor(iWear.x * 0.5), up = step(63.5, rate); rate -= 64.0 * up; { vec3 g = gathered(' + (depth ? 'transformed' : 'turned') + ', held, up); transformed += g;' + (depth ? '' : ' turned += g;') + ' } float worn = ' + STOWED('floor(iAnim.w * 0.25)') + '; ' + (depth ? '' : 'wasAt = vec4(crowdWas(turned).xyz * worn, 1.0); ') + 'transformed = (crowdM * vec4(transformed, 1.0)).xyz * worn;\n' + ('float lw = looseOf(held); if (lw > 0.01) { vec3 blown = looseTo(lw, vec3(sin(iPosYaw.w), 0.0, cos(iPosYaw.w)), uBreeze, rate / 63.0 * (1.0 - up), iPosYaw.x * 0.7 + iPosYaw.z * 0.9, capeOf(held)); transformed += blown; ' + (depth ? '' : 'wasAt.xyz += blown; ') + '} }'));
     if (!depth) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 crowdM = crowdMat(); vec3 turned = position; ' + (far ? '' : 'openMouth(turned, objectNormal, iTintSkin.w, tintMask.y); ') + 'faceAbout(turned, objectNormal);\nobjectNormal = normalize(mat3(crowdM) * objectNormal);');
   };
   const key = mat.customProgramCacheKey?.() ?? mat.type;
@@ -146,7 +146,7 @@ export class Crowd {
     this.sets = {};
     this.camPos = new THREE.Vector3();
     this.queue = []; this.n = 0;
-    this.who = -1; this.turn = 0; this.past = new Float32Array(4096 * 7); this.seen = new Int32Array(4096).fill(-9); this.pace = new Float32Array(4096); this.look = 0; this.lid = 0; this.mouth = 0; this.dt = 0; // place and pose of each man and horse a frame ago
+    this.who = -1; this.turn = 0; this.past = new Float32Array(4096 * 7); this.seen = new Int32Array(4096).fill(-9); this.pace = new Float32Array(4096); this.look = 0; this.lid = 0; this.up = false /* the next man to be drawn is on a ladder */; this.mouth = 0; this.dt = 0; // place and pose of each man and horse a frame ago
     const depthNear = patchSkinning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.uniforms, false, true);
     const depthFar = patchSkinning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.uniforms, true, true);
     const matNear = patchSkinning(makeSoldierMaterial(maps, { instanced: true }), this.uniforms, false);
@@ -211,7 +211,7 @@ export class Crowd {
     const i = this.n++;
     if (i >= this.queue.length) this.queue.push({});
     const q = this.queue[i];
-    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2 / this.sets[type].big; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who; q.look = this.look; q.lid = this.lid; q.mouth = this.mouth; this.look = this.lid = this.mouth = 0;
+    q.type = type; q.x = x; q.y = y; q.z = z; q.yaw = yaw; q.rowA = rowA; q.rowB = rowB; q.blend = blend; q.scale = scale; q.stow = stow; q.tint = tint; q.d2 = d2 / this.sets[type].big; q.dirt = dirt; q.blood = blood; q.roll = roll; q.pitch = pitch; q.who = this.who; q.up = this.up; this.up = false; q.look = this.look; q.lid = this.lid; q.mouth = this.mouth; this.look = this.lid = this.mouth = 0;
   }
 
   /** Sorts the queue by distance and hands out detail levels: a budget for each level as well as a range. Whoever is out of view is left out. */
@@ -234,7 +234,7 @@ export class Crowd {
     let tris = 0;
     for (let r = 0; r < list.length; r++) {
       const q = list[r], set = this.sets[q.type], k = q.scale > 1.3 || q.scale < 0.7 ? 1 : q.scale;
-      const pace = 2 * Math.round(63 * (q.who >= 0 ? this.pace[q.who] : 0)), look = 2 * Math.max(0, Math.min(62, 31 + Math.round(q.look * 25)));
+      const pace = 2 * (Math.round(63 * (q.who >= 0 ? this.pace[q.who] : 0)) + (q.up ? 64 : 0)), look = 2 * Math.max(0, Math.min(62, 31 + Math.round(q.look * 25)));
       if (L) {
         // his shadow: on the near map or the far one, or both, if he stands where that map is looked at, and if it falls where it can be seen
         const long = Math.min(24, set.tall * k * fall) / 2; B.center.set(q.x - S.x / (fall * S.y || 1) * long, q.y + set.tall * 0.4, q.z - S.z / (fall * S.y || 1) * long); B.radius = long + set.wide * k;

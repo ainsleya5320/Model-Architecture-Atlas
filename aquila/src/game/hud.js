@@ -15,6 +15,7 @@ const svg = (d) => `<svg viewBox="0 0 16 16"><path d="${d}"/></svg>`;
 const GLYPH = { // what each key does, small enough to leave on the screen when its name is not
   ...DOING, rally: svg('M3 1h1.500v14H3zM5.500 2c3-1.200 5 1.200 8.500 0v6.500c-3.500 1.200-5.500-1.200-8.500 0z'), open: svg('M2 3h2v2H2zM7 3h2v2H7zM12 3h2v2h-2zM4.500 7.500h2v2h-2zM9.500 7.500h2v2h-2zM2 12h2v2H2zM7 12h2v2H7zM12 12h2v2h-2z'), fire: KEPT,
   defy: svg('M2 1l5 5.800L5.700 8 1 2.500zM14 1l1 1.500-9 10L7 14l-1 1-1.600-1.700L2.300 15 1 13.700l1.800-2L1.200 10l1-1 1.500 1zM9.500 9.300l1.300-1.200 1.500 1.700L14 9l.9 1-1.600 1.600 1.800 2L13.700 15l-2-1.800L10 15l-1-1 1.500-1.500z'),
+  gate: svg('M2 15V7a6 6 0 0 1 12 0v8h-1.500V7.200a4.500 4.500 0 0 0-3.700-4.400V15H7.200V2.800A4.500 4.500 0 0 0 3.500 7.200V15zM5.200 8.500h1V10h-1zM9.800 8.500h1V10h-1z'), over: svg('M1 5h6v10H1zM8.200 3.600c2.800-1.400 4.900.4 4.900 3.700v3h2.100L12.400 14 9.600 10.300h2.100v-3c0-2-1-3-2.800-2.200z'),
   pilum: svg('M15 1l-2.200 4.700-1.200-.2L2 15l-1-1 9.500-9.600-.2-1.200z'), arms: svg('M14.500 1.500 7 9l1.200 1.200-1 1-1.500-1.400L2.500 13 3 14l-1 1-1-1 1-1 3-3.300L3.600 8.200l1-1L6 8.300l7-7.300z'), bow: svg('M4 1c6 2 9 5 9 7s-3 5-9 7l-.5-1C8 12 11 9.800 11 8S8 4 3.500 2zM3.600 2h.8v12h-.8zM1 7.500h12v1H1z'),
   horse: svg('M4 15c0-4 2-5 2-7-1 .5-2.500 1-3.500.8L1.500 7.500 4 4l1-2.500 1.200 1C10 2.500 13 5.500 13 10v5z'), who: svg('M8 1.500a2.300 2.300 0 1 1 0 4.600 2.300 2.300 0 0 1 0-4.600zM3 5a1.800 1.800 0 1 1 0 3.600A1.800 1.800 0 0 1 3 5zm10 0a1.800 1.800 0 1 1 0 3.600A1.800 1.800 0 0 1 13 5zM4 14c0-4.500 1.500-6.800 4-6.800s4 2.300 4 6.800zM0 14c0-3 1-4.600 2.900-4.600.3 0 .5 0 .7.1C3 10.800 2.800 12.300 2.800 14zM13.200 14c0-1.700-.2-3.200-.8-4.500.2-.1.400-.1.700-.1 1.900 0 2.900 1.600 2.900 4.600z'),
 };
@@ -26,12 +27,13 @@ export class Hud {
     this.orders = {};
     $('orders').innerHTML = ''; const own = this.kit = $('kit') || $('orders').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'kit' })); own.innerHTML = '';
     ORDERS.forEach((o, i) => $('orders').appendChild(this.orders[o] = chip(i + 1, o, ORDER_LABEL[o])));
-    this.ranks = chip(6, 'open', 'Open order'); this.fire = chip('T', 'fire', 'Hold fire'); this.rally = chip('R', 'rally', 'Rally'); this.defy = chip('G', 'defy', 'Challenge'); this.defy.style.display = 'none';
-    $('orders').append(this.ranks, this.fire, this.rally, this.defy);
+    this.ranks = chip(6, 'open', 'Open order'); this.fire = chip('T', 'fire', 'Hold fire'); this.rally = chip('R', 'rally', 'Rally'); this.defy = chip('G', 'defy', 'Challenge'); this.gate = chip('O', 'gate', 'Open the gate'); this.defy.style.display = this.gate.style.display = 'none';
+    $('orders').append(this.ranks, this.fire, this.rally, this.defy, this.gate);
     this.foe = $('foe') || $('chief').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'foe', hidden: true, innerHTML: '<b></b><div class="bar"><i></i></div>' }));
     // what he does himself: what is in his hands, and his horse
     this.pila = chip('F', 'pilum', 'Pilum', ' own'); this.arms = chip('X', 'arms', '', ' own'); this.bow = chip('C', 'bow', '', ' own'); this.mount = chip('E', 'horse', 'Dismount', ' own'); this.arms.style.display = this.bow.style.display = 'none';
-    own.append(this.mount, this.pila, this.arms, this.bow);
+    this.over = chip('Space', 'over', 'Jump down', ' own now'); this.over.style.display = 'none'; // at the edge of a wall
+    own.append(this.mount, this.over, this.pila, this.arms, this.bow);
     this.awake = 0; // seconds for which the names of the orders stay up
     this.group = 'all';
     this.groupEl = chip('Tab', 'who', '', ' group');
@@ -63,7 +65,7 @@ export class Hud {
     let h = '';
     for (const E of R.engines) {
       const ram = E.kind === 'ram', hands = E.hands, few = hands < 3;
-      const how = E.burning ? 'on fire and lost' : ram && gate.open ? 'the gate is down' : !ram && E.done ? 'at the wall, bridge down' : few ? (mine ? (E.mate ? 'men are coming to help you' : `nobody pushing: order Advance, or push it${say(' (E)', '')}`) : 'nobody pushing it') : E.at ? 'breaking the gate' : `${hands} of ${E.want || E.need} pushing, ${Math.max(1, Math.round(E.stop - E.d))} m to go`;
+      const how = E.burning ? 'on fire and lost' : ram && gate.open ? (gate.broken ? 'the gate is down' : 'the gate stands open') : !ram && E.done ? 'at the wall, bridge down' : few ? (mine ? (E.mate ? 'men are coming to help you' : `nobody pushing: order Advance, or push it${say(' (E)', '')}`) : 'nobody pushing it') : E.at ? 'breaking the gate' : `${hands} of ${E.want || E.need} pushing, ${Math.max(1, Math.round(E.stop - E.d))} m to go`;
       h += `<p class="${E.burning ? 'gone' : ''}"><b>${mine ? '' : 'Their '}${ram ? 'Ram' : 'Siege tower'}</b> ${how}</p>`;
       if (!E.burning && E.heat > 0.05) h += `<div>Fire ${bar(E.heat, 'fire')}</div>`;
       if (ram && E.at && !gate.open && !E.burning) h += `<div>Gate ${bar(gate.hp / full, 'gate')}</div>`;
@@ -144,7 +146,7 @@ export class Hud {
     }
     this.foe.hidden = !D.phase || !battle.chief; this.el.classList.toggle('duel', !this.foe.hidden);
     if (D.phase) { const C = battle.chief; this.foe.firstChild.textContent = C.name; this.foe.querySelector('i').style.width = Math.max(0, (C.hp / C.maxHp) * 100) + '%'; }
-    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), gun = p.dead ? null : p.aloft || battle.gunBy(p), task = p.dead ? null : p.work || battle.taskBy(p);
+    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), wall = battle.walls, gun = lad || !wall ? null : wall.offer(p), edge = wall && !p.dead ? wall.edge(p) : null, task = p.dead ? null : p.work || battle.taskBy(p);
     this.siege(battle, dt);
     this.pila.lastChild.textContent = mark ? `Fire pot × ${battle.rampart.pots}` : `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', !mark && p.ammo === 0);
     { // spear or sword, which is a rider's choice: the chip says what X would put in his hand
@@ -155,6 +157,11 @@ export class Hud {
       const A = battle.archer; this.bow.style.display = A && !p.dead ? '' : 'none';
       if (A) { const text = p.bow ? `Bow × ${A.left}` : A.left ? 'Take up bow' : 'No arrows'; if (this.bow.lastChild.textContent !== text) this.bow.lastChild.textContent = text; this.bow.classList.toggle('on', !!p.bow); this.bow.classList.toggle('cool', !A.left);
         const lit = p.bow && !mark && (A.pitch > 0 || A.lit); if (lit) { this.pila.lastChild.textContent = `${A.lit ? 'Burning' : 'Fire'} arrows × ${A.pitch}`; this.pila.classList.remove('cool'); } this.pila.classList.toggle('on', lit && A.lit); }
+    }
+    if (this.edgeText !== (edge?.text || '')) { this.edgeText = edge?.text || ''; this.over.style.display = edge ? '' : 'none'; if (edge) this.over.lastChild.textContent = edge.text; }
+    { // the gate, for whoever is holding the town
+      const on = !!wall && wall.works && p.team === battle.home && !p.dead; if (this.gateOn !== on) { this.gateOn = on; this.gate.style.display = on ? '' : 'none'; }
+      if (on) { const g = wall.gate, busy = wall.wanted !== g.open, text = busy ? (wall.wanted ? 'Opening the gate…' : 'Shutting the gate…') : g.open ? 'Shut the gate' : 'Open the gate'; if (this.gate.lastChild.textContent !== text) this.gate.lastChild.textContent = text; this.gate.classList.toggle('on', g.open); }
     }
     // the horse: how it is, and what E would do just now
     const h = p.horse;
@@ -171,7 +178,7 @@ export class Hud {
       if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
       this.mount.classList.remove('cool');
     } else if (gun) {
-      const text = p.aloft ? 'Leave bolt-thrower' : 'Man bolt-thrower';
+      const text = gun.text;
       if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
       if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
       this.mount.classList.remove('cool');

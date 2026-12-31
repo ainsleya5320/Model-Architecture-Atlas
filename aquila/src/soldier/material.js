@@ -22,6 +22,12 @@ export async function loadSoldierMaps(urls = ASSETS) {
 export const LOOSE_CLOTH = `
   float looseOf(float h) { return max(0.0, fract(h + 0.02) - 0.02) / 0.45; }
   float capeOf(float h) { return step(9.5, h) * step(h, 10.9); }
+  // on a ladder he has his cloak gathered up over his right shoulder, clear of his legs (up: how far, 0 to 1)
+  vec3 gathered(vec3 p, float h, float up) {
+    if (up < 0.01 || capeOf(h) < 0.5) return vec3(0.0);
+    float w = looseOf(h), k = smoothstep(0.02, 0.55, w) * up;
+    return vec3((-0.05 + p.x * 0.34) - p.x, w * 0.46, 0.05 * w) * vec3(k, up, up);
+  }
   vec3 looseTo(float w, vec3 fwd, vec3 wind, float pace, float own, float cape) {
     float T = wind.z, side = sin(T * 5.2 + own - w * 5.0) + 0.45 * sin(T * 7.3 + own * 2.7 - w * 9.0), beat = sin(T * 10.4 - w * 5.0 + own * 1.7);
     float gust = 0.55 + 0.45 * sin(T * 0.83 + own * 0.35);
@@ -244,6 +250,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     stow: { value: 0 },
     pace: { value: 0 }, // how fast he goes, for his loose cloth: 0 to 1
     uSeat: { value: 0 }, // whether he sits a horse
+    uUp: { value: 0 }, // whether he is on a ladder
     wear: { value: new THREE.Vector2(0, 0) }, // how dirty, how bloodied
     uWorn: { value: worn }, // how far his kit shows its age: 0 to 1
   };
@@ -255,7 +262,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 tintMask;
-        ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held; uniform float pace, uSeat; uniform vec3 uBreeze;' + LOOSE_CLOTH + JAW}
+        ${instanced ? 'attribute vec3 iTintCloth; attribute vec3 iTintAccent; attribute vec4 iTintSkin;' : 'uniform vec3 tintCloth; uniform vec3 tintAccent; uniform vec3 tintSkin; uniform float faceIndex; uniform float stow; attribute float held; uniform float pace, uSeat, uUp; uniform vec3 uBreeze;' + LOOSE_CLOTH + JAW}
         varying vec3 vTint; varying vec3 vFace; varying vec3 vRest; varying vec3 vWear; varying vec3 vSkin; varying float vOwn;
         uniform mat4 uNowVP, uWasVP; varying vec3 vNowAt, vWasAt; vec4 wasAt;${instanced && !far ? ' uniform vec4 uClear; varying float vFade;' : ''}
         ${instanced ? '' : 'uniform highp sampler2D wasBones; mat4 wasBone(float i) { int w = textureSize(wasBones, 0).x, j = int(i) * 4, x = j % w, y = j / w; return mat4(texelFetch(wasBones, ivec2(x, y), 0), texelFetch(wasBones, ivec2(x + 1, y), 0), texelFetch(wasBones, ivec2(x + 2, y), 0), texelFetch(wasBones, ivec2(x + 3, y), 0)); }'}
@@ -272,7 +279,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
         vSkin = vec3(uv.x - 2.0, uv.y, 1.0); if (uv.x > 1.5) vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('skin', 0.5, 0.5).map((x) => x.toFixed(5))}); else vSkin = vec3(0.5, 0.5, 0.0); // the body has a picture of its own
         if (uv.x < -0.5) { float lock = floor(uv.x / 32.0); vSkin = vec3(uv.x - lock * 32.0 - 0.5, uv.y, lock); vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('hair', 0.5, 0.5).map((x) => x.toFixed(5))}); } // hair: across the lock, along it, and which lock it is (see locks.js)`);
     if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 turned = vec3(0.0); openMouth(transformed, turned, faceIndex, tintMask.y); }').replace('#include <project_vertex>', `transformed *= ${STOWED('stow')}; if (held > 9.5 && uSeat > 0.0) { float lies = max(0.0, 1.05 - transformed.y) * uSeat; transformed.y += lies * 0.88 - max(0.0, abs(transformed.x) - 0.07) * 1.15 * smoothstep(0.0, 0.14, lies); transformed.z -= lies * 0.9; } // (in the saddle his cloak lies back over the horse)
-      vec3 blown = looseTo(looseOf(held), vec3(0.0, 0.0, 1.0), vec3(0.0, -0.3, uBreeze.z), pace, 1.0, capeOf(held)); transformed += blown;
+      vec3 blown = looseTo(looseOf(held), vec3(0.0, 0.0, 1.0), vec3(0.0, -0.3, uBreeze.z), pace, 1.0, capeOf(held)) * (1.0 - 0.7 * uUp) + gathered(transformed, held, uUp); transformed += blown;
       if (held > 9.5 && held < 10.9 && uSeat > 0.0) { float off = transformed.x / 0.38, aft = max(0.0, -0.49 - transformed.z) / 0.48, in2 = 1.0 - off * off - aft * aft; if (in2 > 0.0) transformed.y = max(transformed.y, 0.55 + 0.475 * sqrt(in2)); } // (and never sinks into it: the shape of the horse's quarters, from where the rider sits)
       #ifdef USE_SKINNING
       { vec4 at = bindMatrix * vec4(position, 1.0); wasAt = vec4((wasBone(skinIndex.x) * at * skinWeight.x + wasBone(skinIndex.y) * at * skinWeight.y + wasBone(skinIndex.z) * at * skinWeight.z + wasBone(skinIndex.w) * at * skinWeight.w).xyz + blown, 1.0); }

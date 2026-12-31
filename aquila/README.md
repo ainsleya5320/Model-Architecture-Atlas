@@ -161,8 +161,13 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   throw the gate open. Nobody rides at a wall, so the horse of both sides fight on foot. You can
   climb too: get down (E), then E at a ladder on its way carries it to the wall, and E at one that is
   up climbs it (E again, or a step back, stops; one thrown down can be taken up again at once); when you hold the wall
-  you start on the walkway with your horse in the street. By the headless test, ladders alone
-  want about a third more men than an even fight in the open, and a great deal of nerve.
+  you start on the walkway with your horse in the street.
+- **How a garrison fights for its town** (`src/battle/walls.js`, both sides). As a ladder comes up, the three men nearest to its head step
+  into it and bar it (two at a tower's bridge); when one is cut down it is some seconds before another takes his place, and that is the moment to
+  get over. Men climb one behind another, and those who come over a tower's bridge push on instead of stopping to fight on it, so a tower puts
+  about three times as many men on the wall as a ladder does. With a ram at the gate the reserve stays in the street behind it. On Normal
+  and Hard a company of the enemy's that is driven off the wall with a quarter of its men left runs for the town and draws up once more before the main street;
+  kill their chief first and it does not. Behind his own wall the enemy also hits a little harder on Normal and Hard (`HOMEARM` in `src/battle/sim.js`).
 - **Siege engines.** Each season in the lines the besiegers' engineers build one thing, chosen in the
   siege panel: a **ram** (one season), a **siege tower** (one season, stone walls only, up to two) or
   a **mine** (two seasons under stone, one against a palisade). The ram and the towers have to be
@@ -172,8 +177,10 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   their orders are to hold. A panel at the top right says how each engine, the gate and the ladders stand. The
   ram beats the gate in, a stroke every two and a half seconds, while the garrison drops stones on
   its crew. A tower drops a bridge on the wall and lets two files climb inside under cover; you can
-  go up it too. A mine has opened its breach before the storm begins. By the headless test, at even
-  numbers against stone, ladders alone lose every time, and adding a ram wins four or five in six.
+  go up it too. A mine has opened its breach before the storm begins. By the headless test, with three men to
+  their two against stone on Normal and the player idle, ladders alone lost all of eight storms, a ram alone won two of six, and a ram and a tower
+  together won all twelve, at a cost of four men in ten; on Hard the two together won eight of twelve. With seven men to six, even both engines
+  mostly fail (one in five). Against a palisade three to two is enough with ladders alone.
   Rival powers build ram, tower and mine in that order.
 - **Defences against engines.** Each season under siege the garrison of a walled town makes one thing
   ready, chosen in the same panel when the town is yours: **pitch** (fire pots for the men on the
@@ -314,6 +321,7 @@ Then open the printed address. Other commands:
 | `npm run breather` | Checks the pauses in a fight: that the lines part, rest, hold where told to, and go in again |
 | `npm run speech` | Checks what each speech before a battle does, and the promise kept and broken |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
+| `npm run garrison` | Checks how a garrison fights for its town: the ladder heads barred, the reserve behind a rammed gate, the last stand in the street, and what a siege tower is worth |
 | `npm run siege` | Checks what the player can do with his own hands in a storm (pushing an engine, carrying a ladder, climbing), and the shields, stones and ladders under a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
 | `npm run campaign` | Plays whole campaigns headless, every power run by the AI, and checks the state stays sane |

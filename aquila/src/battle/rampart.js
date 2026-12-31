@@ -48,7 +48,7 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, defen
   R.walls = walls; R.half = half; R.gate = gate; R.breach = breach;
   // ladders either side of the gate, where the best of the garrison stands: a palisade is low enough to be rushed in more places
   R.slope = Math.hypot(R.run, R.H) / R.H; // metres of ladder for each metre of height
-  R.lanes = (stone ? [13.5, 20.5, 27.5] : [8.5, 13.5, 18.5, 23.5, 28.5]).flatMap((x) => [x, -x]).map((x) => ({ x, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null, run: R.run, foot: R.d0 - R.run, cap: R.cap, pace: R.pace, tower: null }));
+  R.lanes = (stone ? [13.5, 20.5, 27.5] : [8.5, 13.5, 18.5, 23.5, 28.5]).flatMap((x) => [x, -x]).map((x) => ({ x, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null, men: [], next: [], run: R.run, foot: R.d0 - R.run, cap: R.cap, pace: R.pace, tower: null }));
   // a ladder is carried up by two men (lane.b0 at its foot end, lane.b1 further back) and lies where it is dropped if they fall:
   // fx, fz = where its foot end is, yaw = the way it points, lift = 1 while it is off the ground in their hands
   R.ladder = Math.hypot(R.run, R.H) + 0.8; // its length
@@ -74,7 +74,7 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, defen
     const x = 20.5 * sign * (i ? 1 : -1), E = engine('tower', x, R.d0 - 0.3 - ENGINES.tower.hl); // (the first on the side away from the mine)
     R.lanes = R.lanes.filter((l) => l.x !== x);
     // two ladders side by side inside it, up to the floor the bridge drops from
-    for (const k of [-0.65, 0.65]) R.lanes.push({ x: x + k, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null, run: R.run, foot: R.d0 - R.run - SPAN, cap: 5, pace: 0.62, tower: E });
+    for (const k of [-0.65, 0.65]) R.lanes.push({ x: x + k, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null, men: [], next: [], run: R.run, foot: R.d0 - R.run - SPAN, cap: 7, pace: 0.62, tower: E });
   }
   R.ladders = R.lanes.filter((l) => !l.tower).length; // (tower lanes come last)
   R.pots = defences?.pitch ? 12 : 0;

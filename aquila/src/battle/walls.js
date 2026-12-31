@@ -4,6 +4,7 @@
 // He is in one of these states, or none: p.rung (on the ladder at the back of a tower), p.perch (up on it; p.aloft as well while he
 // works its bolt-thrower), p.leap (in the air), p.landT (getting up from it).
 import { climbTime } from './rampart.js';
+import { TUNE } from './sim.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
@@ -14,12 +15,61 @@ export const LEAP = { up: 2.6, out: 3.3, off: 1.7, safe: 2.8, hurt: 9.5, daze: 3
 /** The gate: seconds for two men to lift the bar and swing the leaves; how far off men are called from; the orders that take men out through it. */
 export const GATE = { turn: 2.6, call: 70, SALLY: new Set(['charge', 'advance', 'follow', 'go']) };
 
+/** The head of a ladder: how far along the wall the men who bar it come from, and where each stands (how many: `keep` and `keepTower` in TUNE). */
+export const HEAD = { call: 11, spots: [[0, 0.16], [0.82, 0.02], [-0.82, 0.02], [0.2, 1.1]] };
+
+/** A garrison driven off its wall does not melt away among the houses: it draws up once more on the open ground before the main street. */
+export const LAST = { deep: 9, apart: 11, after: 4, most: 13, left: 0.25, rally: 30, sally: 40 };
+
 export class Walls {
   constructor(battle) { this.b = battle; this.R = battle.rampart; this.gate = this.R.gaps[0]; this.porters = [null, null]; this.seekT = 0; }
   Z(d) { const t = this.b.town; return t.front + d * t.side; }
   /** Which way a man on the wall faces to look out over the field. */
   get out() { return this.b.town.side > 0 ? Math.PI : 0; }
   say(type, more) { this.b.events.push({ type, ...more }); }
+
+  // ---------- the heads of the ladders ----------
+  /** Where the k-th man at the head of the i-th ladder stands: right at the lip, so that nobody can step off it past him. */
+  head(w) { const R = this.R, l = R.lanes[w >> 2], s = HEAD.spots[w & 3], o = this._head || (this._head = { x: 0, z: 0 }); o.x = l.x + s[0]; o.z = this.Z(R.d0 + (R.stone ? 0.75 : 0.4) + s[1] + (l.tower ? TUNE.backTower : TUNE.back)); return o; }
+  /** Is his company still minding the wall? (Not if it has been told to follow, or to go somewhere, or to go out and fight.) */
+  minds(u) { return u.garrison && !u.routed && (u.order === 'hold' || u.order === 'wall' || (u.order === 'charge' && u.auto)); }
+  /** As a ladder comes up, the men of the garrison nearest to its head go and stand in it; as they fall others take their places. */
+  keepHeads() {
+    const b = this.b, R = this.R; if (R.camp) return; let list = null;
+    for (let i = 0; i < R.lanes.length; i++) {
+      const l = R.lanes[i], keep = l.keep || (l.keep = [null, null, null, null]), open = l.up && l.k > 0.15;
+      for (let k = 0; k < 4; k++) {
+        const a = keep[k], w = i * 4 + k;
+        if (a) { if (open && a.ward === w && !a.dead && !a.gone && !a.routing && this.minds(a.unit) && Math.abs(a.x - l.x) < HEAD.call + 3) continue; if (a.ward === w) a.ward = null; keep[k] = null; if (a.dead) l.spent = b.time + TUNE.relief * (0.6 + 0.8 * b.rand()); }
+        if (!open || b.time < l.spent || k >= (l.tower ? TUNE.keepTower : TUNE.keep)) continue; // (when one of them is cut down it is a while before anybody steps into his place: that is the moment to get over)
+        if (!list) { list = []; for (const a of b.agents) if (a.team === b.home && a.in && !a.dead && !a.gone && !a.routing && !a.yielded && !a.isPlayer && !a.mounted && !a.aloft && !a.toGun && a.porter == null && !a.bearer && !a.st.bow && this.minds(a.unit) && b.depth(a.z) < R.d1 + 1.6) list.push(a); }
+        let best = null, bd = HEAD.call;
+        for (const a of list) { if (a.ward != null) continue; const t = a.target; if (t && t.in && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 6) continue; const d = Math.abs(a.x - l.x); if (d < bd) { bd = d; best = a; } }
+        if (best) { best.ward = w; keep[k] = best; }
+      }
+    }
+  }
+
+  // ---------- the last stand ----------
+  /** A company of the enemy's garrison has broken. Has it another fight in it? (Once; not if their chief is down; and on Easy they have not.) */
+  fallBack(u) {
+    const b = this.b, t = b.town;
+    if (!b.levelMend || !u.garrison || u.team !== b.home || u.team !== 1 || u.stood || u.refuge || u.bow || b.result || b.chief?.dead || u.alive < Math.max(6, u.start * LAST.left)) return false;
+    const k = this.stands = (this.stands ?? 0) + 1; u.refuge = { x: (k % 2 ? -1 : 1) * Math.floor(k / 2) * LAST.apart, z: t.front + t.side * (this.R.inside + LAST.deep), t: b.time };
+    b.events.push({ type: 'fallback', unit: u, team: u.team }); return true;
+  }
+  /** On their way there, and once enough of them have come in, back in their ranks. */
+  drawUp(u) {
+    const b = this.b, r = u.refuge, gone = b.time - r.t; if (gone < LAST.after || b.result) return;
+    const men = u.agents.filter((a) => !a.dead && !a.gone && !a.yielded), here = men.filter((a) => Math.hypot(a.x - r.x, a.z - r.z) < 7).length;
+    if (here < men.length * 0.7 && gone < LAST.most) return;
+    u.refuge = null; u.stood = true; if (men.length < 5 || b.chief?.dead) return;
+    u.routed = false; u.rally = LAST.rally; u.shock *= 0.3; u.morale = 50; u.alive = men.length; u.prey = u.dest = u.cav = null; u.order = 'hold'; u.auto = false; u.posted = true; u.stoodAt = b.time;
+    u.cols = Math.max(4, Math.min(10, Math.ceil(men.length / 3))); u.anchor.x = u.cx = r.x; u.anchor.z = u.cz = r.z; u.facing = this.out; for (const a of men) a.routing = false; b.frontToCentre(u);
+    b.events.push({ type: 'laststand', unit: u, team: u.team });
+  }
+  /** Those who have made a stand and been left alone in it come out after a while and settle the matter. */
+  settle() { const b = this.b; for (const u of b.units) if (u.stoodAt && !u.routed && u.order === 'hold' && b.time - u.stoodAt > LAST.sally && !u.engaged) { u.order = 'charge'; } else if (u.engaged && u.stoodAt) u.stoodAt = b.time; }
 
   // ---------- the gate ----------
   /** A gate that can still be opened and shut. */

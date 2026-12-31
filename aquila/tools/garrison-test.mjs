@@ -4,6 +4,9 @@
 import { TEAM } from '../src/battle/sim.js';
 import { battleFromArmies } from '../src/battle/scenario.js';
 import { makeRampart } from '../src/battle/rampart.js';
+import { SORTIE } from '../src/battle/sortie.js';
+
+SORTIE.chance = [0, 0, 0]; // (a reserve sent out with torches is not in the street when the gate goes down: tools/sortie-test.mjs has those)
 
 let bad = 0; const check = (name, ok, more = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more !== '' ? `  (${more})` : ''}`); if (!ok) bad++; };
 const army = (name, list, bearer) => ({ name, colour: '#888', units: list.map(([type, men, fury], i) => ({ type, men, xp: 0, name: `${type} ${i + 1}`, fury: !!fury, look: { bearer } })) });

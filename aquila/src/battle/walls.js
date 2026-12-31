@@ -5,6 +5,7 @@
 // works its bolt-thrower), p.leap (in the air), p.landT (getting up from it).
 import { climbTime } from './rampart.js';
 import { TUNE } from './sim.js';
+import { Sortie } from './sortie.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
@@ -22,7 +23,7 @@ export const HEAD = { call: 11, spots: [[0, 0.16], [0.82, 0.02], [-0.82, 0.02], 
 export const LAST = { deep: 9, apart: 11, after: 4, most: 13, left: 0.25, rally: 30, sally: 40 };
 
 export class Walls {
-  constructor(battle) { this.b = battle; this.R = battle.rampart; this.gate = this.R.gaps[0]; this.porters = [null, null]; this.seekT = 0; }
+  constructor(battle) { this.b = battle; this.R = battle.rampart; this.gate = this.R.gaps[0]; this.porters = [null, null]; this.seekT = 0; this.sortie = new Sortie(this); }
   Z(d) { const t = this.b.town; return t.front + d * t.side; }
   /** Which way a man on the wall faces to look out over the field. */
   get out() { return this.b.town.side > 0 ? Math.PI : 0; }
@@ -137,7 +138,7 @@ export class Walls {
       this.porters[k] = null; if (k < alone) continue;
       let best = null, bd = GATE.call ** 2;
       for (const a of b.agents) {
-        if (a.team !== b.home || !a.in || a.dead || a.gone || a.routing || a.yielded || a.isPlayer || a.mounted || a.beast || a.aloft || a.toGun || a.bearer || a.porter != null || a.heaveT > b.time) continue;
+        if (a.team !== b.home || !a.in || a.dead || a.gone || a.routing || a.yielded || a.isPlayer || a.mounted || a.beast || a.aloft || a.toGun || a.bearer || a.porter != null || a.heaveT > b.time || a.unit?.sortie) continue;
         if (a.target && (a.target.x - a.x) ** 2 + (a.target.z - a.z) ** 2 < 12) continue; // (he has his hands full)
         const d2 = a.x * a.x + (b.depth(a.z) - this.R.gateAt - 1) ** 2; if (d2 < bd) { bd = d2; best = a; }
       }
@@ -243,6 +244,7 @@ export class Walls {
   turn(p, dt, bash) {
     const b = this.b, I = b.input;
     if (I.gate) { I.gate = false; this.order(p); }
+    if (I.sortie) { const list = I.sortie; I.sortie = false; if (p.team === b.home) this.sortie.send(Array.isArray(list) ? list : null); }
     if (p.leap) { I.mount = I.call = I.throw = false; this.flying(p, dt); return true; }
     if (p.landT > 0) { p.landT -= dt; I.mount = I.call = I.throw = false; p.vx = p.vz = 0; p.speed = 0; p.state = 'idle'; p.stateT = 0; return true; }
     const over = bash && this.edge(p); if (over) { this.over(p, over); return true; }

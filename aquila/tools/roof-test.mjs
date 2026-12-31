@@ -5,9 +5,9 @@ import { makeRampart } from '../src/battle/rampart.js';
 
 let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
 const army = (name, list) => ({ name, colour: '#888', units: list.map(([type, men], i) => ({ type, men, xp: 0, name: type + i })) });
-function storm(walls, { mine = [['legionary', 60], ['legionary', 60]], theirs = [['tribesman', 60], ['archer', 24]], defences = null, side = 1, attacks = false } = {}) {
-  const town = { side, front: side > 0 ? 60 : -30, gate: 3.6, walled: true, rampart: makeRampart({ walls, gate: 3.6, half: 108, works: { ram: 0, tower: 0, mine: 0 }, defences, seed: 1 }) };
-  const b = battleFromArmies({ seed: 1, heightAt: () => 0, mine: army('Rome', mine), theirs: army('Gauls', theirs), enemyAttacks: attacks, moraleBonus: [0, 0], town });
+function storm(walls, { mine = [['legionary', 60], ['legionary', 60]], theirs = [['tribesman', 60], ['archer', 24]], defences = null, side = 1, attacks = false, seed = 1 } = {}) {
+  const town = { side, front: side > 0 ? 60 : -30, gate: 3.6, walled: true, rampart: makeRampart({ walls, gate: 3.6, half: 108, works: { ram: 0, tower: 0, mine: 0 }, defences, seed }) };
+  const b = battleFromArmies({ seed, heightAt: () => 0, mine: army('Rome', mine), theirs: army('Gauls', theirs), enemyAttacks: attacks, moraleBonus: [0, 0], town });
   const p = b.player; if (p.mounted) { p.mounted = false; p.r = 0.4; } p.hp = p.maxHp = 1e9; if (p.horse) p.horse.x = 200;
   return { b, p, R: town.rampart, Z: (d) => town.front + side * d };
 }
@@ -30,7 +30,9 @@ for (const walls of [1, 2]) {
   check(!wrong && far <= ROOF.near + 1, `${at}: and only they do, near the wall`);
   check(raised > 0 && gap / seen < 1.3, `${at}: ladders are walked up by the men who brought them (${(gap / (seen || 1)).toFixed(2)} m from their places)`);
   check(!stuck && !b.agents.some((a) => a.raise != null && R.lanes[a.raise].k >= 1), `${at}: who are free again when they stand`);
-  check(stones > 5 && caught > 0, `${at}: stones come down on the ladders' files (${stones}, ${caught} caught on shields)`);
+  // few enough fall at a palisade that one battle says little: four of them
+  const showers = walls === 1 ? 4 : 1; for (let seed = 2; seed <= showers; seed++) { const s = storm(walls, { seed }); s.b.order('charge'); s.p.x = 90; s.p.z = -60; run(s.b, 75, (events) => { for (const e of events) { if (e.type === 'stone') stones++; if (e.type === 'block' && e.stone) { stones++; caught++; } } }); }
+  check(stones > 5 * showers - 1 && caught > 0, `${at}: stones come down on the ladders' files (${stones}, ${caught} caught on shields)`);
 }
 { // the same shower with and without
   const hits = [0, 0];

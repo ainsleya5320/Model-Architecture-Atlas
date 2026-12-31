@@ -220,6 +220,7 @@ export class BattleAudio {
       case 'pot': this.play('block', e.x, e.z, 0.8, { rate: 1.6, must: true }); this.play('swing', e.x, e.z, 1.1, { rate: 0.4, delay: 0.03, must: true }); break;
       case 'alight': for (let i = 0; i < 4; i++) this.play(i % 2 ? 'cry' : 'hurt', e.x + (Math.random() - 0.5) * 6, e.z, 1, { delay: i * 0.2, must: true }); break;
       case 'burnt': this.play('block', e.x, e.z, 1.2, { rate: 0.35, must: true }); this.play('block', e.x, e.z, 0.9, { rate: 0.5, delay: 0.3, must: true }); break;
+      case 'sortie': if (e.what === 'out') { for (let i = 0; i < 5; i++) this.play('cry', e.x + (Math.random() - 0.5) * 6, e.z, 1, { delay: 0.25 + i * 0.18, must: true }); } else if (e.what === 'form' && !e.team) this.play('shout', undefined, undefined, 0.8, { must: true }); else if (e.what === 'lit') this.play('swing', e.x, e.z, 1.1, { rate: 0.4, must: true }); break;
       case 'doors': if (e.refused || e.word) { if (e.word) { this.play('shout', undefined, undefined, 0.8, { must: true }); this.play('effort', 0, e.z, 0.6, { delay: 0.7 }); } break; }
         this.play('block', e.x, e.z, 1.2, { rate: 0.4, must: true }); this.play('block', e.x, e.z, 0.9, { rate: e.open ? 0.62 : 0.34, delay: 0.35, must: true }); break; // the bar, and the leaves home
       case 'rung': case 'perch': this.play('step', undefined, undefined, 0.6, { rate: 0.8, must: true }); this.play('armour', undefined, undefined, 0.3, { must: true }); break;

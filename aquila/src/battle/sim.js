@@ -23,6 +23,7 @@ import { Beasts, BEAST } from './beasts.js';
 import { Whirl } from './whirl.js';
 import { Fronts, FRONT } from './fronts.js';
 import { Walls, GATE } from './walls.js';
+import { SORTIE } from './sortie.js';
 
 export const TEAM = { ROME: 0, GAUL: 1 };
 export const ORDERS = ['hold', 'follow', 'advance', 'charge', 'wall'];
@@ -116,7 +117,7 @@ const RAISE = 1.7; // seconds for two men to walk a ladder up
 const BOLT = 42, GUN_FOOT = 2.4; // how fast a bolt flies (m/s, level); how far behind the wall line men gather to go up a gate tower
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 // Overall deadliness of a landed blow; lower means longer battles.
-export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, friends: 6 /* what a warband of our own running does to the rest */, fright: 3 /* how fast a unit's nerve can go, points a second */, stood: 6 /* an enemy who stands to be attacked in the open is this much less steady */, pace: 1.5, melee: 0.5 /* the same between men on foot, of whom only the front rank can reach; at a wall it is few against few, and the old one */, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.7, keep: 3 /* men of the garrison told off to bar the head of a ladder, and of each file up a siege tower */, keepTower: 2, relief: 8 /* seconds */, back: 0.8 /* how far from the edge they stand */, backTower: 0.8, bridge: 1.2, rungs: 0.4 /* how hard a man pushes on into the fight at the top (metres a second): over a bridge, and off a ladder */, queue: 5, reserve: 14 /* attackers inside before the men kept back in the street leave it */ };
+export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, friends: 6 /* what a warband of our own running does to the rest */, fright: 3 /* how fast a unit's nerve can go, points a second */, stood: 6 /* an enemy who stands to be attacked in the open is this much less steady */, pace: 1.5, melee: 0.5 /* the same between men on foot, of whom only the front rank can reach; at a wall it is few against few, and the old one */, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.7, keep: 3 /* men of the garrison told off to bar the head of a ladder, and of each file up a siege tower */, keepTower: 2, relief: 8 /* seconds */, back: 0.8 /* how far from the edge they stand */, backTower: 0.8, fan: 4 /* how many of those who have got in go for one man before the next looks farther along the wall */, elbow: 0.3 /* how much of his full room a man takes on top of a wall */, bridge: 1.2, rungs: 0.4 /* how hard a man pushes on into the fight at the top (metres a second): over a bridge, and off a ladder */, queue: 5, reserve: 14 /* attackers inside before the men kept back in the street leave it */ };
 // Standing orders in a fight. hold, wall: how far a man goes from his place to get at somebody; in a line at grips the rear
 // ranks step up. A shield wall stops a blow for a share of the usual effort (cost) and strikes from behind cover (cover:
 // how much of his guard a man keeps while he does). steady: what keeping their ranks, holding or advancing, adds to men's guard to the front.
@@ -131,7 +132,8 @@ const SURGE = { time: 0.5, pace: 4.1, gain: 24, reach: 1.9, arc: 0.7, men: 2, sh
 /** What the difficulty asked for changes about the enemy: nerve, arm, how long between tries at the player, second wind. */
 export const LEVELS = [[-4, 0.76, 1.1, false], [13, 0.84, 0.8, true], [16, 0.86, 0.65, true]], MEND = { after: 4, clear: 16, left: 0.4, still: 0.3, rally: 34 }; // (MEND: seconds they have been running, how far from any foe, what must be left of them, and of the army still standing)
 const FILE = 0.5; // how close behind one another men go up a ladder, and stand on the upper floor of a tower (metres in towards the wall)
-const HOMEARM = [0.86, 1.08, 1.28]; // the same, for a garrison on its own wall
+const HOMEARM = [0.86, 1.12, 1.2]; // the same, for a garrison on its own wall
+const STORMARM = [0.8, 1.08, 1.2]; // and for those who come over ours
 const KIND_GUARD_COST = { thrust: 13, slash: 18, overhead: 26, backhand: 18 };
 
 const CELL = 2, GRID = 160, HALF = (GRID * CELL) / 2;
@@ -160,7 +162,7 @@ export class Battle {
     this.result = null; // 'victory' | 'defeat'
     this.endedAt = 0;
     this.melee = false; // set once the lines first meet
-    this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false, call: false, gate: false /* the gate to be opened, or shut */, strike: 0 /* seconds a click is still remembered for */, bash: false };
+    this.input = { mx: 0, mz: 0, fwd: 0, turn: 0, sprint: false, aim: 0, attack: false, attackDir: 'slash', block: false, blockDir: 'down', rally: false, mount: false, call: false, gate: false /* the gate to be opened, or shut */, sortie: false /* men to go out and burn an engine: true, or which units */, strike: 0 /* seconds a click is still remembered for */, bash: false };
     this.rallyCooldown = 0;
     this.breather = new Breather(this); // spells of fighting, and the pauses between them (see breather.js)
     this.whirl = new Whirl(this); this.tick = 0; // horse against horse (see whirl.js)
@@ -545,7 +547,7 @@ export class Battle {
     if (p) p.hp = p.maxHp = Math.round(p.maxHp * k);
     // how long the enemy stands to it, how hard his men hit ours, how soon the next of them has a go at the player, and whether he
     // can get a broken company back once (what all that is worth in a fair fight: see fair-test.mjs)
-    [this.levelNerve, this.levelArm, this.levelPress, this.levelMend] = LEVELS[n]; if (this.rampart && this.home === TEAM.GAUL) this.levelArm = HOMEARM[n]; // (behind his own wall he hits harder)
+    [this.levelNerve, this.levelArm, this.levelPress, this.levelMend] = LEVELS[n]; if (this.rampart && this.home === TEAM.GAUL) this.levelArm = TUNE.home || HOMEARM[n]; else if (this.rampart && !this.rampart.camp) this.levelArm = TUNE.storm || STORMARM[n]; // (behind his own wall he hits harder)
     if (n > 0) this.lead();
   }
 
@@ -554,7 +556,7 @@ export class Battle {
     dt = Math.min(dt, 0.05);
     this.time += dt;
     this.rebuildGrid();
-    if (this.rampart) { this.stormStep(dt); this.walls.gateStep(dt); }
+    if (this.rampart) { this.stormStep(dt); this.walls.gateStep(dt); this.walls.sortie.step(dt); }
     this.duel.step(dt);
     this.breather.step(dt); this.ground?.step(dt);
     this.speech.step();
@@ -814,7 +816,8 @@ export class Battle {
     if (a.think <= 0) {
       a.think = 0.3 + this.rand() * 0.2;
       const range = L ? 3.2 : a.bearer && !this.rampart ? 2.2 : C ? (C.far ? 5 : FRONT.sight) : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
-      let best = null, bd = Infinity;
+      const behind = !!this.rampart && a.in && a.ward == null && !this.rampart.camp && this.depth(a.z) > this.rampart.d1 + 1; // he is down behind the wall
+      let best = null, bd = Infinity; a.fan = 0;
       const r = Math.min(range, 14), r2 = r * r, ax = a.x, az = a.z, men = this.agents, next = this.next, head = this.cellHead;
       const x0 = clamp(Math.floor((ax - r + HALF) / CELL), 0, GRID - 1), x1 = clamp(Math.floor((ax + r + HALF) / CELL), 0, GRID - 1), z0 = clamp(Math.floor((az - r + HALF) / CELL), 0, GRID - 1), z1 = clamp(Math.floor((az + r + HALF) / CELL), 0, GRID - 1);
       for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) for (let i = head[cz * GRID + cx]; i >= 0; i = next[i]) { // (as in near(), but this one is asked too often to be called back for every man)
@@ -822,6 +825,7 @@ export class Battle {
         if (b.team === a.team || b.yielded || Math.abs(b.y - a.y) > 1.9) continue; // a man up on the wall is out of reach of one at its foot
         if (b.routing && u.enemyDist < 90 && (b.x - u.cx) ** 2 + (b.z - u.cz) ** 2 > 400) continue; // runaways are not chased off the field while there are others still to beat
         if (L && b.unit?.lull && d2 > (L.P.t < 1.2 ? 2.2 : 1)) continue; // they have let go of each other
+        if (behind && d2 > 6 && b.claims - (b === a.target ? 1 : 0) >= TUNE.fan) continue; // there are enough at that one: he goes along and finds another
         if (u.prey && b.unit !== u.prey && d2 > 5) continue; // set on somebody else: only a man in his way will do
         const wide = C && !C.far ? Math.abs((b.x - slotX) * C.nz - (b.z - slotZ) * C.nx) - FRONT.wide : 0; // (men keep to their own part of the line, if there is anybody there)
         const score = d2 + (wide > 0 ? wide * 5 : 0) + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0) + (this.rampart ? 0 : Math.max(0, b.claims - (b === a.target ? 2 : 1)) * 1.6); // (rather a man nobody is seeing to; but at a wall he takes whom he can reach)
@@ -830,7 +834,7 @@ export class Battle {
       if (!best && range > 14 && u.awake) {
         // nobody close: head for the nearest enemy unit and pick someone when we get there
         const e = this.nearestEnemyUnit(u);
-        if (e) { a.gx = e.cx; a.gz = e.cz; }
+        if (e) { a.gx = e.cx; a.gz = e.cz; if (behind) a.fan = Math.max(4, ((e.cols - 1) * e.spacing) / 2 + 1); }
       }
       a.target = u.hunting ? this.pursuit.quarry(a) : best;
     }
@@ -855,7 +859,7 @@ export class Battle {
         if (order !== 'charge' || C) { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
         maxSpeed = order === 'charge' ? (d > 5 ? st.speed : 2.6) : 2.2;
         if (u.hunting) maxSpeed = st.speed * 1.05;
-        else if (d < 6 && d > stand + 0.3 && (!this.rampart || (a.in && a.team === this.home && t.claims > this.rampart.few))) { /* (on a wall the first few of the garrison press in on a man who has got up, and the rest hang back) */ const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
+        else if (d < 6 && d > stand + 0.3 && (!this.rampart || (a.in && a.ward == null && t.claims > this.rampart.few))) { /* (on a wall and behind it the first few press in on a man, and the rest hang back) */ const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
       }
     }
     if (!engaging && a.bearer && !this.rampart && !L && !C?.far && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
@@ -866,7 +870,12 @@ export class Battle {
       if (C) { // in his place in the ranks, going at whatever pace they are going
         gx = slot.x; gz = slot.z; const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
         maxSpeed = C.phase === 'form' ? (d > 3 ? 3.4 : 2.2) : Math.min(st.speed * 1.05, C.v + d * 1.4); if (d > 1.4 || C.v > 2) face = C.v > 2 && d < 1.4 ? u.facing : Math.atan2(dx, dz);
-      } else if (order === 'charge' && a.gx !== undefined && !t) { gx = a.gx + (a.seed - 0.5) * 14; gz = a.gz + (a.jx) * 6; maxSpeed = st.speed; face = Math.atan2(gx - a.x, gz - a.z); }
+      } else if (order === 'charge' && a.gx !== undefined && !t) { gx = a.gx + (a.seed - 0.5) * 14; gz = a.gz + (a.jx) * 6; maxSpeed = st.speed;
+        if (a.fan) { // along behind the wall first, each to a place of his own, and then up the bank: they come at the men on it all along, and not in a heap by the gate
+          const R = this.rampart; gx = clamp(a.gx + (a.seed - 0.5) * 2 * a.fan, -R.half + 2, R.half - 2); gz = a.gz;
+          if (Math.abs(gx - a.x) > 3 && this.depth(gz) < R.inside) gz = this.town.front + this.town.side * (R.inside + 0.6 + (a.id % 4) * 0.9);
+        }
+        face = Math.atan2(gx - a.x, gz - a.z); }
       else {
         gx = slot.x; gz = slot.z;
         const d = Math.hypot(gx - a.x, gz - a.z);
@@ -900,6 +909,10 @@ export class Battle {
 
     if (a.porter != null && !(t && engaging && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 9)) { // called to the gate, to open it or shut it
       const w = this.walls.post(a.porter); gx = w.x; gz = w.z; engaging = false; const d = Math.hypot(gx - a.x, gz - a.z); maxSpeed = d > 2 ? 4.2 : 1.8; face = d > 0.7 ? Math.atan2(gx - a.x, gz - a.z) : this.walls.out;
+    }
+    const pyre = u.sortie ? this.walls.sortie.bound(a) : null;
+    if (pyre && !(t && engaging && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < SORTIE.free ** 2)) { // out of the gate with a torch: round the engine with the rest of them, and he fights only whoever is on top of him
+      const w = this.walls.sortie.post(a, pyre); gx = w.x; gz = w.z; engaging = false; const d = Math.hypot(gx - a.x, gz - a.z); maxSpeed = d > 1.2 ? st.speed : 1.6; face = d > 0.8 ? Math.atan2(gx - a.x, gz - a.z) : Math.atan2(pyre.x - a.x, this.town.front + this.town.side * pyre.d - a.z);
     }
     if (a.ward != null && !(t && t.in && this.depth(t.z) > this.depth(a.z) + 0.3 && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 6)) { // told off to bar the head of a ladder: he fights from there, giving no ground, unless one of them has got past him
       const w = this.walls.head(a.ward), d = Math.hypot(w.x - a.x, w.z - a.z); gx = w.x; gz = w.z; if (d > 0.9) { engaging = false; maxSpeed = 3.8; face = Math.atan2(gx - a.x, gz - a.z); } else { maxSpeed = 2.4; if (!engaging) face = this.walls.out; }
@@ -1235,12 +1248,12 @@ export class Battle {
     for (const q of lines) { q.sort((a, b) => a.qd - b.qd); for (let k = 0; k < q.length; k++) q[k].q = k; }
     // hands for the engines first, then ladders: one for every seven or so of the foot, the lanes nearest the gate first; and hands to carry each
     if (this.ladders === undefined && free.length) { this.ladders = clamp(Math.floor(free.length / 7), 2, R.ladders); for (const E of R.engines) E.want = clamp(Math.floor(free.length * 0.16), 4, E.need); }
-    const nearest = (x, z, within) => { let best = null, bd = within * within; for (const a of free) { if (a.bear != null || a.crew) continue; const d2 = (a.x - x) ** 2 + (a.z - z) ** 2; if (d2 < bd) { bd = d2; best = a; } } return best; };
+    const nearest = (x, z, within, calm = false) => { let best = null, bd = within * within; for (const a of free) { if (a.bear != null || a.crew || (calm && a.target && !a.target.in && (a.target.x - a.x) ** 2 + (a.target.z - a.z) ** 2 < 30)) continue; const d2 = (a.x - x) ** 2 + (a.z - z) ** 2; if (d2 < bd) { bd = d2; best = a; } } return best; };
     for (const E of R.engines) {
       if (E.done) continue;
       for (let k = 0; k < E.want; k++) {
         if (E.crew[k] || (E.mate && E.kind === 'tower' && k === HAND.tower.post)) continue;
-        const s = E.stations[k], a = nearest(E.x + s[0], Z(E.d + s[1]), 70);
+        const s = E.stations[k], a = nearest(E.x + s[0], Z(E.d + s[1]), 70, true);
         if (!a) break;
         // (men told to hold where they are do not go and push; the engine waits for the order to go in)
         if (!E.mate && a.unit.order !== 'advance' && a.unit.order !== 'charge') break;
@@ -1305,7 +1318,8 @@ export class Battle {
       for (let k = 0; k < E.crew.length; k++) {
         const a = E.crew[k];
         if (!a) continue;
-        if (a.dead || a.gone || a.routing || a.in || (!E.mate && a.unit.order !== 'advance' && a.unit.order !== 'charge')) { a.crew = null; a.station = false; E.crew[k] = null; }
+        const t = a.target, at = t && !t.in && !t.dead && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < SORTIE.lets ** 2; // (there is somebody at him with a sword: he lets go of the bar)
+        if (at || a.dead || a.gone || a.routing || a.in || (!E.mate && a.unit.order !== 'advance' && a.unit.order !== 'charge')) { a.crew = null; a.station = false; E.crew[k] = null; }
         else if (a.station) E.hands++;
       }
       // the player at it is worth three: enough to start it by himself, and men come to help him whatever their orders are
@@ -1574,13 +1588,14 @@ export class Battle {
 
   /** How much of his full room a man takes near a wall: none in the crush about it, all of it well clear on either side. */
   elbowRoom(a) {
-    const R = this.rampart, d = this.depth(a.z), out = a.in && a.y > 0.8 ? 0 : Math.max(R.d0 - R.run - d, d - R.d1) - 1.5;
-    return a.climb > 0 ? 0 : clamp(out / 2, 0, 1);
+    const R = this.rampart, d = this.depth(a.z); if (a.climb > 0) return 0;
+    if (a.in && a.y > 0.8) { for (const l of R.lanes) if (l.up && Math.abs(a.x - l.x) < 1.3 && d < R.d0 + 1.9) return 0; return TUNE.elbow; } // (where a ladder comes up nobody gives anybody room)
+    return clamp((Math.max(R.d0 - R.run - d, d - R.d1) - 1.5) / 2, 0, 1);
   }
 
   /** How hard the neighbours are shouldering this one aside (each body has a radius; a horse's is larger). */
   crowding(a, out = this._push || (this._push = { x: 0, z: 0, cx: 0, cz: 0 })) {
-    let px = 0, pz = 0, cx = 0, cz = 0; const R = this.rampart;
+    let px = 0, pz = 0, cx = 0, cz = 0, room = -1; const R = this.rampart;
     // (this is asked of every man at every step, so the search of the grid is written out here and not left to near())
     if (a.beast) { out.x = out.z = out.cx = out.cz = 0; return this.herd.press(a, out); } // (it makes way for nothing smaller than itself)
     const x = a.x, z = a.z, r = a.mounted ? 2.4 : this.hasMounted ? 1.65 : a.r + 0.64, r2 = r * r, men = this.agents, next = this.next, head = this.cellHead;
@@ -1606,7 +1621,7 @@ export class Battle {
       }
       const near = Math.max((a.r + b.r) * 1.18, 2 * BODY.deep * BODY.foe); if (d2 >= near * near) continue; // (too far apart to touch, however they stand)
       const dd = Math.sqrt(d2), afoot = dd > 1e-3, ux = afoot ? (a.x - b.x) / dd : 0, uz = afoot ? (a.z - b.z) / dd : 0;
-      const foe = b.team !== a.team, slim = (a.r + b.r) * (foe ? 1.18 : 1), k0 = R && afoot ? this.elbowRoom(a) : 1; // (they squeeze up at the foot of a wall and on top of it, or nobody would ever get over)
+      const foe = b.team !== a.team, slim = (a.r + b.r) * (foe ? 1.18 : 1), k0 = !R || !afoot ? 1 : room < 0 ? (room = this.elbowRoom(a)) : room; // (they squeeze up at the foot of a wall and on top of it, or nobody would ever get over)
       const min = !afoot || k0 <= 0 ? slim : slim + ((girth(a, ux, uz) + girth(b, ux, uz)) * (foe ? BODY.foe : 1) - slim) * k0;
       if (dd >= min) continue;
       if (afoot) { const m = (min - dd) * (b.isPlayer ? 0.8 : a.isPlayer ? 0.2 : 0.5); cx += ux * m; cz += uz * m; }

@@ -178,9 +178,9 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   ram beats the gate in, a stroke every two and a half seconds, while the garrison drops stones on
   its crew. A tower drops a bridge on the wall and lets two files climb inside under cover; you can
   go up it too. A mine has opened its breach before the storm begins. By the headless test, with three men to
-  their two against stone on Normal and the player idle, ladders alone lost all of eight storms, a ram alone won two of six, and a ram and a tower
-  together won all twelve, at a cost of four men in ten; on Hard the two together won eight of twelve. With seven men to six, even both engines
-  mostly fail (one in five). Against a palisade three to two is enough with ladders alone.
+  their two against stone on Normal and the player idle, ladders alone lost all of three storms, a ram alone won two of six, and a ram and a tower
+  together won seven of nine, at a cost of four men in ten; on Hard the two together won six of nine. With seven men to six, even both engines
+  mostly fail (none of three). Against a palisade three to two is enough with ladders alone.
   Rival powers build ram, tower and mine in that order.
 - **Defences against engines.** Each season under siege the garrison of a walled town makes one thing
   ready, chosen in the same panel when the town is yours: **pitch** (fire pots for the men on the
@@ -196,6 +196,11 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   the wall in their place) and sixteen bolts. A ladder goes up the back of each gate tower (E), and on top you can walk
   about, shoot your bow over the battlements, or take over the bolt-thrower (E): it is laid on
   whatever is in the middle of your view and loosed with the left button. E again leaves it, and you are still up there.
+- **Sorties** (`src/battle/sortie.js`, both sides). Defending, Y sends men out by the gate with torches to burn the engine that is furthest on: those
+  waiting in the street, or the units picked in the commander's view. The gate is shut behind them, and is not opened to them again while more than a
+  few of the enemy stand near it (O overrules that). Ten men sent when the ram is thirty metres off usually burn it, and seldom come home. A
+  whole company does it faster and some of it may, but that is a company off the wall. Outside the wall you can burn an engine yourself: stand
+  still beside it. Storming a town, expect the same: on Normal and Hard the garrison often comes out for your ram, early or not at all, and the men pushing it let go to fight.
 - **The gate, and the way down** (`src/battle/walls.js`). Defending, O has the gate opened or shut from wherever you stand: the two men
   nearest go and do it. In the gateway, E does it with your own hands. While it stands open your men go out when ordered to, and the enemy
   makes for it; it cannot be shut on a man standing between the leaves. Space at the outer edge of a wall, or the front or back of a tower, jumps down (the town side of a wall is a bank, and is walked). It costs nothing off a
@@ -321,6 +326,7 @@ Then open the printed address. Other commands:
 | `npm run breather` | Checks the pauses in a fight: that the lines part, rest, hold where told to, and go in again |
 | `npm run speech` | Checks what each speech before a battle does, and the promise kept and broken |
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
+| `npm run sortie` | Checks the sorties: the party formed, sent out, the gate shut behind it and not opened with the enemy on its heels, engines burnt, refusals, the player's own torch, the enemy's sorties; and that men on a wall and behind it do not stand inside one another |
 | `npm run garrison` | Checks how a garrison fights for its town: the ladder heads barred, the reserve behind a rammed gate, the last stand in the street, and what a siege tower is worth |
 | `npm run siege` | Checks what the player can do with his own hands in a storm (pushing an engine, carrying a ladder, climbing), and the shields, stones and ladders under a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
@@ -825,7 +831,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 - Archers sling the bow and draw a long knife when the enemy reaches them, but it makes them no better at it: they are still the first to die in a melee.
 - Elephants: an animal's skin does not wrinkle as it bends, its tower stays whole however it falls, and men clear out of its way or are thrown, but never climb it or cut its harness.
   The player cannot ride one.
-- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and now and then a blade or the edge of a shield still passes through the man next door (men in close order carry the sword tucked in and lap their shields, `src/soldier/guards.js` and `Elbows` in `src/battle/repertoire.js`). At the foot of a wall and on top of it men squeeze up closer, and around a gate or a palisade some still overlap. Horses are long solid bodies. In a cavalry fight about three in a hundred are inside another at any moment (it was thirteen), and more where a company is squeezed against foot.
+- Men on foot are solid ovals, deeper than they are wide, and rear ranks wait behind the front one or go round it. In a big press they still brush against each other, and now and then a blade or the edge of a shield still passes through the man next door (men in close order carry the sword tucked in and lap their shields, `src/soldier/guards.js` and `Elbows` in `src/battle/repertoire.js`). At the foot of a wall men squeeze up closer, and around a gate or a palisade some still overlap; on top of a wall about one in a hundred is inside another at any moment (it was eleven), and in a town's streets up to eight. Horses are long solid bodies. In a cavalry fight about three in a hundred are inside another at any moment (it was thirteen), and more where a company is squeezed against foot.
 - Armies keep to the roads: they move from halt to halt, not freely across country, and there are
   no ambushes or bridges. A camp shows only when it is attacked, not on the map, and is always the same size. Roads take the easiest ground and are not the
   real Roman ones. A long march cannot pass a town that is not

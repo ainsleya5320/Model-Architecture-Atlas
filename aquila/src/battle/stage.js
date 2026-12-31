@@ -643,7 +643,14 @@ export async function createStage() {
         case 'perch': if (!(wallHint & 64)) { wallHint |= 64; hud.say(say(`${e.gun ? 'E works the bolt-thrower, C takes up your bow' : 'C takes up your bow'}. The ladder at the back takes you down.`, 'You can shoot from here. The ladder at the back takes you down.')); } break;
         case 'rung': if (e.ladder) hud.say(say('Down you go. S or a blow stops you; Space lets go.', 'Down you go. Pull back to stop.')); break;
         case 'land': shake = Math.min(1, shake + Math.min(0.6, e.h * 0.09)); if (e.harm > 0) hud.hurt?.(Math.PI, Math.min(0.8, e.harm / 60)); break;
-        case 'doors': hud.say(e.refused === 'broken' ? 'There is no gate left to shut.' : e.refused === 'foes' ? 'They are in the gateway! Clear it, and it will shut.' : e.word ? (e.open ? 'Open the gate!' : 'Shut the gate!') : e.open ? 'The gate is open. Your men can go out by it, and theirs can come in.' : 'The gate is shut and barred.', e.refused ? 'bad' : e.word ? undefined : 'good'); break;
+        case 'sortie': {
+          const ours = e.team === TEAM.ROME, what = e.kind === 'ram' ? 'ram' : 'tower';
+          const text = ours
+            ? { form: `Torches, and form up behind the gate! ${e.n > 1 ? `${e.n} of you` : 'You'} for that ${what}.`, out: `Out! Burn it, and get back.`, lit: `They are at the ${what} with their torches.`, back: e.how === 'done' ? 'It will burn. Back to the gate!' : e.how === 'late' ? 'There is nothing left out there to burn. Stand easy.' : 'They cannot hold out there any longer. Back!', barred: `The enemy is at the gate, and your men are outside it. ${say('O opens it to them all the same.', 'You can open it to them all the same.')}`, in: e.how === 'done' ? 'They are in, and the gate is shut behind them.' : '', cut: 'The gate stays shut on them. They will sell themselves dear.', dead: 'None of them will be coming back.', refused: { out: 'They are out there already.', gate: 'There is no gate to send them out by.', nothing: 'There is nothing out there to burn.', nobody: 'There is nobody free to go.' }[e.why] }[e.what]
+            : { out: `Their gate is open! They are coming out with torches, for the ${what}!`, lit: `They are burning the ${what}! Cut them down!`, back: e.how === 'done' ? '' : 'They have had enough. They are running for the gate.', cut: 'Their own gate is shut on them.' }[e.what];
+          if (text) hud.say(text, ours ? (e.what === 'back' && e.how === 'done') || e.what === 'in' ? 'good' : ['barred', 'cut', 'dead', 'refused'].includes(e.what) || (e.what === 'back' && e.how === 'failed') ? 'bad' : undefined : ['back', 'cut'].includes(e.what) ? 'good' : 'bad'); break;
+        }
+        case 'doors': if (battle.walls.sortie.party && !e.refused) break; hud.say(e.refused === 'broken' ? 'There is no gate left to shut.' : e.refused === 'foes' ? 'They are in the gateway! Clear it, and it will shut.' : e.word ? (e.open ? 'Open the gate!' : 'Shut the gate!') : e.open ? 'The gate is open. Your men can go out by it, and theirs can come in.' : 'The gate is shut and barred.', e.refused ? 'bad' : e.word ? undefined : 'good'); break;
         case 'bolt': if (e.mine) shake = Math.min(1, shake + 0.25); else if (e.team === TEAM.GAUL && !boltSaid) { boltSaid = true; hud.say('Bolt-throwers on the gate towers! Do not stand about in the open.', 'bad'); } break;
         case 'bridge': hud.say(e.team === TEAM.ROME ? 'The tower is at the wall. The bridge is down!' : 'Their tower is at the wall!', e.team === TEAM.ROME ? 'good' : 'bad'); break;
         case 'ram': { if (!skipping) dust.splinters(e.x, heightAt(e.x, e.z) + 1.5, e.z - battle.town.side * 0.2, -battle.town.side, e.left > 0 ? 14 : 60); const near = Math.hypot(e.x - p.x, e.z - p.z); if (near < 16) shake = Math.min(1, shake + 0.3 * (1 - near / 16)); if (!ramSaid) { ramSaid = true; hud.say(e.team === TEAM.ROME ? 'The ram is at the gate.' : 'The ram is at our gate!', e.team === TEAM.ROME ? 'good' : 'bad'); } break; }
@@ -655,6 +662,7 @@ export async function createStage() {
       // and, holding a wall, the first time there is a ladder to heave away or an engine to burn
       if (!(wallHint & 8) && battle.ladderBy(p)) { wallHint |= 8; hud.say('E puts your shoulder to the ladder and heaves it off the wall.'); }
       if (!(wallHint & 32) && battle.walls.offer(p)?.what === 'up') { wallHint |= 32; hud.say(battle.walls.offer(p).T.gun ? `There is a bolt-thrower on this tower. ${say('E takes you up to it.', 'You can go up to it.')}` : `${say('E takes you up this tower.', 'You can go up this tower.')} It is a good place to shoot from.`); }
+      if (p.torching && !(wallHint & 128)) { wallHint |= 128; hud.say(`You have a torch to the ${p.torching.kind === 'ram' ? 'ram' : 'tower'}. Stand still beside it until it catches.`); }
       if (!(wallHint & 16) && battle.potMark(p, battle.input.aim)) { wallHint |= 16; hud.say('F throws a pot of burning pitch at the engine you are looking at.'); }
     }
     if (battle.rampart && wallHint < 7 && !p.dead && p.team !== battle.home) {
@@ -746,6 +754,7 @@ export async function createStage() {
         if (code === 'KeyG' && !command.deploying && !p.dead && !battle.duel.call()) hud.say(battle.duel.done ? 'That has been settled for today.' : battle.melee ? 'It is too late for that. The lines have met.' : battle.rampart ? battle.rampart.camp ? 'Nobody leaves his camp for that.' : 'Nobody comes out from behind a wall for that.' : !battle.chief || battle.chief.dead ? 'There is nobody over there to call out.' : 'The lines are too close for that now.');
         if (battle.pursuit.on && !battle.pursuit.over && (code === 'Enter' || code === 'NumpadEnter')) { battle.pursuit.end(battle.pursuit.lost); resultTimer = 0.05; }
         if (code === 'KeyO') battle.input.gate = true;
+        if (code === 'KeyY' && battle.walls) { const up = command.on && command.picked(); battle.input.sortie = up && up.length ? up : true; }
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
         if (code === 'KeyF') battle.input.throw = true;
@@ -806,7 +815,7 @@ export async function createStage() {
     const sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     shake = Math.max(Math.min(0.5, tremble), shake - dt * 2.2);
     let fx = watch ? watch.x : p.x, fy = watch ? watch.y : p.y, fz = watch ? watch.z : p.z;
-    if (testCam && testCam.length > 5) { fx = testCam[4]; fz = testCam[5]; fy = heightAt(fx, fz); } // test: look from somewhere other than the player
+    if (testCam && testCam.length > 5) { fx = testCam[4]; fz = testCam[5]; fy = heightAt(fx, fz) + (testCam[6] || 0); } // test: look from somewhere other than the player
     if (testCam && params.get('follow')) { const u = battle.units.find((v) => v.name.toLowerCase().includes(params.get('follow'))), m = u?.agents.filter((x) => !x.gone); if (m?.length) { fx = m.reduce((t, x) => t + x.x, 0) / m.length; fz = m.reduce((t, x) => t + x.z, 0) / m.length; fy = heightAt(fx, fz); } } // test: look at a unit
     if (!testCam || testCam.length < 6) fy += camLift * 0.9 - camLance * 0.22;
     const sways = !testCam || params.has('lens'), o = sways ? lens.move(watch ? { speed: 0 } : p, fx, fy, fz, yaw, shake, p.dead || watch ? undefined : p.mounted && p.horse ? p.horse.hT / (bake.clips[p.horse.hAnim]?.duration || 1) : null, mode === 'play' ? dt : 0) : null; if (o) { fx += o.x; fy += o.y; fz += o.z; }
@@ -885,6 +894,7 @@ export async function createStage() {
         lie(a, coats[a.id].tilt ||= { roll: 0, pitch: 0 }, mode === 'play' ? dt : 0, 0.05); herdart.draw(a, mode === 'play' ? dt * calm : 0, tilt, coats[a.id], marks, battle.time + still, camera.position);
         const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 17 && a.speed > 0.8 && !a.dead) tremble = Math.max(tremble, 0.62 * (1 - d / 17) * Math.min(1, a.speed / 4)); continue;
       }
+      if (a.unit?.sortie) hands.tor[a.id] ||= 1; else if (hands.tor[a.id] && !battle.weather.night) hands.tor[a.id] = 0; // (men going out to burn an engine have torches, whatever the hour)
       hand = hands.step(a, mode === 'play' ? dt * calm : 0); rider = a.mounted && !a.dead;
       if (rider && a.speed > 5) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 11) tremble = Math.max(tremble, 0.5 * (1 - d / 11) * Math.min(1, a.speed / 9)); }
       if (!a.dead && !a.mounted) elbows.give(battle, a, AUTO && dt < 0.004 ? 1 : mode === 'play' ? dt * calm : 0, a.climb > 0 || a.crew || a.work || a.carry || a.aloft || a.raise != null || (battle.town && a.y > heightAt(a.x, a.z) + 0.3));

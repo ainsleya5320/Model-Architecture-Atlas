@@ -31,6 +31,7 @@
     "nerve": "node tools/nerve-test.mjs",
     "walls": "node tools/walls-test.mjs",
     "garrison": "node tools/garrison-test.mjs",
+    "sortie": "node tools/sortie-test.mjs",
     "lance": "node tools/lance-test.mjs",
     "rearguard": "node tools/rearguard-test.mjs",
     "fronts": "node tools/fronts-test.mjs",

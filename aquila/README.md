@@ -683,6 +683,8 @@ a new `ShaderMaterial` in the scene must declare the second output (`AUX`) or th
 - **Men** come in five degrees of detail, and each is drawn only where the camera, or the shadow map, can see him (`crowd.js`). Shadows are cast by plainer models than the ones on show.
 - **Grass** is planted in squares, and a square out of view is not drawn. Dirt, wear and cloth patterns are looked up in one small block of noise made at the start (`makeSoil`).
 - **The rules** move on by just the time each frame stands for, at most 1/28 s at once. Every man is given all his fields at once in `spawn`, in one order: leaving a new one out costs a good deal of speed.
+- **Fewer dots, but not a soft picture.** The fewer dots are drawn, the harder the finished picture is sharpened (`fine` in `post.js`), and surfaces are read as finely as for the whole screen (`MIP` in
+  `chunks.js`). While your bow is drawn, which brings what is far off closer, a machine that has been keeping up draws up to a third more dots each way (`aim` in `pace.js`), and goes back a moment after the shot.
 - **Settings**: “If a battle runs slowly” says whether smoothness or sharpness goes first, and “Frame rate” shows the frames a second in the battle.
 - **For tests**: with `auto` the watcher is off unless `pace` is given; `fine=0.67` draws two thirds of the dots each way, and `less=0` to `3` leaves things out. `?settle=0` (with `auto` and `freeze`) shows a
   test frame as it was in motion; otherwise a still picture is left to settle first.

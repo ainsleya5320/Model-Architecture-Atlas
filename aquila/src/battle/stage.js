@@ -116,11 +116,12 @@ export async function createStage() {
   world.scene.add(crowd.group); crowd.shadows(renderer, world.sun, world.far);
   // What a slow machine gives up, a rung at a time: first dots, each way so much of what the screen has, and then other things (0 none, 3 the most).
   const RUNGS = post ? [[1, 0], [0.88, 0], [0.77, 0], [0.67, 0], [0.58, 1], [0.5, 2], [0.5, 3]] : [[1, 0], [0.88, 0], [0.78, 1], [0.68, 2], [0.6, 3]], AMPLE = 1.7e6; // (AMPLE: so many dots any machine that is not yet known may begin with)
-  const useRung = (i) => {
-    const [k, less] = RUNGS[i]; world.ease(less); crowd.thrift = Math.min(2, less);
+  let paced = null; // (the watcher itself, once there is one)
+  const useRung = (i, more = 1) => { // (more: so many times the dots each way, while he aims: see pace.js)
+    const less = RUNGS[i][1], k = post ? Math.min(1, RUNGS[i][0] * more) : RUNGS[i][0]; world.ease(less); if (paced) paced.drawn = k; crowd.thrift = Math.min(2, less);
     if (post) { post.fine(k); post.ease(Math.max(0, less - 1)); FRONT.uPart.value = k; } else if (part !== k) { part = k; resize(); }
   };
-  const seen = renderer.getDrawingBufferSize(new THREE.Vector2()), pace = new Pace({ rungs: RUNGS.map(([k, less]) => k * k * (1 - less * 0.08)), first: post ? Math.max(0, RUNGS.findIndex(([k]) => k * k * seen.x * seen.y <= AMPLE)) : 0, about: `${LOW ? 'low' : 'high'} ${seen.x} ${seen.y}`, gl: AUTO && !params.has('pace') ? null : renderer.getContext(), set: useRung });
+  const seen = renderer.getDrawingBufferSize(new THREE.Vector2()), pace = new Pace({ rungs: RUNGS.map(([k, less]) => k * k * (1 - less * 0.08)), first: post ? Math.max(0, RUNGS.findIndex(([k]) => k * k * seen.x * seen.y <= AMPLE)) : 0, about: `${LOW ? 'low' : 'high'} ${seen.x} ${seen.y}`, gl: AUTO && !params.has('pace') ? null : renderer.getContext(), set: useRung }); paced = pace; pace.drawn = RUNGS[pace.at][0];
   if (AUTO && !params.has('pace')) { RUNGS[0][0] = +params.get('fine') || 1; RUNGS[0][1] = +params.get('less') || 0; useRung(0); } // (test: fine=0.67, less=2)
   const meter = new Meter(); onSettings((s) => { pace.sharp = s.pace === 'sharp'; meter.on = s.meter; });
   let worn = outfit(newHero()), myHorse = horseOf(worn.horse);
@@ -1000,7 +1001,7 @@ export async function createStage() {
       figure.userData.keep();
     }
 
-    if (mode === 'play' && (!AUTO || params.has('pace'))) { pace.frame(now); meter.show(pace, dt); } else pace.rest(0.5);
+    if (mode === 'play' && (!AUTO || params.has('pace'))) { if (post) pace.aim(!!drawn, dt); pace.frame(now); meter.show(pace, dt); } else pace.rest(0.5);
     if (++frames === (FREEZE || 3)) window.DONE = true;
   }
 

@@ -11,7 +11,7 @@
 // Rain and falling snow are drawn last, over the finished picture, or step 3 would wipe them out.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { FILMIC, MOTION } from './chunks.js';
+import { FILMIC, MIP, MOTION } from './chunks.js';
 
 const VERT = 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const HEAD = 'precision highp float; precision highp sampler2D; in vec2 vUv; layout(location = 0) out vec4 o;\n';
@@ -141,7 +141,7 @@ const TILE = HEAD + BLURRED + `uniform sampler2D tDepth; uniform vec2 uCell, uPx
 const SPREAD = HEAD + `uniform sampler2D tNow; uniform vec2 uCell, uPx;
   void main() { vec2 best = vec2(0.0); float l = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 m = textureLod(tNow, vUv + vec2(x, y) * uCell, 0.0).xy; float k = dot(m / uPx, m / uPx); if (k > l) { l = k; best = m; } } o = vec4(best, 0.0, 1.0); }`;
 const FINISH = HEAD + NOISE + FILMIC + BLURRED + `
-  uniform sampler2D tNow, tDepth, tBloom, tTile; uniform vec2 uPx, uRange, uCell; uniform float uTick, uBloom, uBlur, uWound, uNight; uniform vec2 uFocus;
+  uniform sampler2D tNow, tDepth, tBloom, tTile; uniform vec2 uPx, uRange, uCell; uniform float uTick, uBloom, uBlur, uWound, uNight; uniform vec2 uFocus, uCrisp;
   float zOf(float d) { return uRange.x * uRange.y / (uRange.y - d * (uRange.y - uRange.x)); }
   float out1(float z) { return uFocus.y * clamp(abs(1.0 - uFocus.x / z) * 1.15 - 0.06, 0.0, 1.0); } // how far from sharp, in heights of the picture
   vec3 soft(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
@@ -149,9 +149,9 @@ const FINISH = HEAD + NOISE + FILMIC + BLURRED + `
   float reach(float speed, float off) { return smoothstep(off * 0.8, off * 1.2 + 0.7, speed) * smoothstep(1.2, 3.0, speed); }
   void main() {
     vec3 c = textureLod(tNow, vUv, 0.0).rgb; float n = ign(gl_FragCoord.xy + 5.588238 * uTick);
-    { // put back the edge that steadying takes off
+    { // put back the edge that steadying takes off, and more of it the fewer dots were drawn; what is thinner than a dot (a spear, a man far off) may stand out a little further than anything about it
       vec3 a = soft(textureLod(tNow, vUv + vec2(uPx.x, 0.0), 0.0).rgb), b = soft(textureLod(tNow, vUv - vec2(uPx.x, 0.0), 0.0).rgb), e = soft(textureLod(tNow, vUv + vec2(0.0, uPx.y), 0.0).rgb), f = soft(textureLod(tNow, vUv - vec2(0.0, uPx.y), 0.0).rgb), m = soft(c);
-      m = clamp(m + (m - (a + b + e + f) * 0.25) * 0.8, min(m, min(min(a, b), min(e, f))), max(m, max(max(a, b), max(e, f)))); c = m / max(1e-3, 1.0 - max(m.r, max(m.g, m.b)));
+      vec3 lo = min(m, min(min(a, b), min(e, f))), hi = max(m, max(max(a, b), max(e, f))), over = (hi - lo) * uCrisp.y; m = clamp(m + (m - (a + b + e + f) * 0.25) * uCrisp.x, max(lo - over, 0.0), min(hi + over, 0.998)); c = m / max(1e-3, 1.0 - max(m.r, max(m.g, m.b)));
     }
     if (uBlur > 0.0) {
       vec2 v = textureLod(tTile, vUv + (n - 0.5) * 0.5 * uCell, 0.0).xy; float px = length(v / uPx);
@@ -202,7 +202,7 @@ export class Post {
       steady: [{}, { RISE: 1 }].map((defines) => pass(STEADY, { tNow: { value: this.lit.texture }, tOld: { value: null }, uKeep: { value: 0.9 } }, { defines })),
       down: pass(DOWN, { tNow: { value: null }, uPx: v2(), uFirst: { value: 0 } }), up: pass(UP, { tNow: { value: null }, uPx: v2(), uGain: { value: 1 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true }),
       tile: pass(TILE, { uPx: U.uOut }), wide: pass(SPREAD, { uPx: U.uOut, tNow: { value: this.tile.texture } }),
-      finish: pass(FINISH, { uPx: U.uOut, tNow: { value: null }, tBloom: { value: this.down[0].texture }, tTile: { value: this.wide.texture }, uBloom: { value: 0.09 }, uBlur: { value: 1 }, uWound: { value: 0 }, uNight: { value: 0 }, uFocus: { value: new THREE.Vector2() } }),
+      finish: pass(FINISH, { uPx: U.uOut, tNow: { value: null }, tBloom: { value: this.down[0].texture }, tTile: { value: this.wide.texture }, uBloom: { value: 0.09 }, uBlur: { value: 1 }, uWound: { value: 0 }, uNight: { value: 0 }, uFocus: { value: new THREE.Vector2() }, uCrisp: { value: new THREE.Vector2(0.8, 0) } }),
     };
     this.depth = depth; this.last = new THREE.Matrix4(); this.lastEye = new THREE.Vector3(); this.lastWay = new THREE.Vector3();
   }
@@ -217,7 +217,7 @@ export class Post {
     this.u.uOut.value.set(1 / w, 1 / h); this.u.uCell.value.set(1 / tw, 1 / th);
   }
   /** From now on the scene is drawn at so much of the screen's size each way, 0.5 to 1; the rest is made up from frame to frame. */
-  fine(k) { this.k = k; }
+  fine(k) { this.k = k; const less = Math.min(1, (1 - k) * 2); this.m.finish.uniforms.uCrisp.value.set(0.9 + 0.6 * less, 0.06 + 0.2 * less); }
   /** How many dots high the scene is drawn. */
   get tall() { if (!this.sh) this.resize(); return this.sh; }
   /** A lens focused at this distance, its blur in heights of the picture (none: all is sharp). */
@@ -246,7 +246,7 @@ export class Post {
     U.uRange.value.set(camera.near, camera.far); U.uTick.value = this.tick; U.uHaze.value = scene.fog?.density || 0; U.uSun.value.copy(this.sun).transformDirection(camera.matrixWorldInverse);
     if (dt > 0) this.dt += (Math.min(0.05, dt) - this.dt) * 0.1; U.uShutter.value = Math.min(0.75, 0.0095 / this.dt); // as long as a cine camera's, whatever the frame rate
 
-    r.setRenderTarget(this.scene); r.render(scene, camera);
+    MIP.value[0] = Math.log2(this.k); r.setRenderTarget(this.scene); r.render(scene, camera); MIP.value[0] = 0;
     P.elements[8] = e8; P.elements[9] = e9; camera.projectionMatrixInverse.copy(P).invert();
     if (this.level < 2) this.pass(M.shade[this.level], this.shade); M.join.uniforms.uShade.value = this.level < 2 ? 1 : 0;
     this.pass(M.join, this.lit);

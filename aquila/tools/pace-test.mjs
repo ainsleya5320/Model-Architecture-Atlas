@@ -34,4 +34,19 @@ for (const tells of [true, false]) {
 // a card that counts wrongly: a third of the truth, and twice the truth
 const low = play({ card: 34, lies: 0.33 }), high = play({ card: 12, lies: 2 }); console.log('cards that lie |', [low, high].map(rough).join(' | '));
 assert.ok(low.ms < 20, `one that says it is idle: ${rough(low)}`); assert.ok(low.moves.length < 16, `without going up and down for ever: ${low.moves}`); assert.ok(high.ms < 18 && high.at <= 1, `one that says it is overworked: ${rough(high)}`);
+// the bow: more dots while he aims, on whatever can stand it, and back to what it was a moment after
+function shoot({ card, screen = 60, tells = true }) {
+  localStorage.d = {}; let gpu = 0, dots = 1; const pace = new Pace({ rungs: RUNGS, first: 1, about: 'x', set: (i, more = 1) => { dots = Math.min(1, RUNGS[i] * more * more); }, clock: tells ? { begin() {}, end() {}, read: () => gpu } : null });
+  let now = 1000, done = 1000; const tick = 1000 / screen, held = [], loose = [];
+  while (now < 76000) {
+    const t = (now - 1000) / 1000, aims = t > 40 && t < 70 && t % 5 < 3, need = card * (0.25 + 0.75 * dots); gpu += (need - gpu) * 0.12; done = Math.max(done, now - tick) + Math.max(need, 5);
+    const shown = Math.max(tick, Math.ceil((done - now) / tick - 1e-6) * tick); now += shown; pace.aim(aims, shown / 1000); pace.frame(now); if (t > 35 && t < 40) loose.push(dots, shown); if (aims && t > 41) held.push([dots, shown]);
+  }
+  const mid = (l, i) => l.reduce((a, b) => a + b[i], 0) / l.length; return { before: loose[0], held: mid(held, 0), ms: mid(held, 1), after: dots, up: pace.up, most: pace.most };
+}
+for (const tells of [true, false]) {
+  const fast = shoot({ card: 6, tells }), fair = shoot({ card: 26, tells }), weak = shoot({ card: 60, tells }), poor = shoot({ card: 110, tells }); console.log('the bow drawn |', [fast, fair, weak, poor].map((r) => `${r.before.toFixed(2)} -> ${r.held.toFixed(2)} of the dots, ${(1000 / r.ms).toFixed(0)} a second`).join(' | '));
+  assert.ok(fast.held === 1, 'a fast card has nothing to add'); assert.ok(fair.held > fair.before * 1.25, 'a fair one adds'); assert.ok(fair.ms < 30 && weak.ms < 42, 'and none is dragged down by it');
+  for (const r of [fast, fair, weak, poor]) assert.equal(r.up, 0, 'and it is given back'); assert.ok(poor.held <= poor.before * 1.05, 'a poor one is left alone');
+}
 console.log('ok: battles keep their pace');

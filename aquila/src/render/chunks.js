@@ -33,6 +33,13 @@ export const LAMPAT = { value: new Float32Array(4) }, LAMPS = { value: new THREE
 /** The camera's unjittered view-projection now and a frame ago, and 0 when movement is to be ignored (a picture being left to settle). */
 export const MOTION = { now: { value: new THREE.Matrix4() }, was: { value: new THREE.Matrix4() }, on: { value: 1 } };
 
+/**
+ * How much finer than it would by itself the graphics card is to read every picture on every surface, in halvings (0 as it comes, -1 twice as fine). When the
+ * scene is drawn with fewer dots than the screen has, the card takes coarser pictures to match, and what they have lost cannot be gathered again from frame to
+ * frame (see post.js); so then they are read as finely as for the whole screen. (Four numbers, as an array is what three.js does not copy for each material.)
+ */
+export const MIP = { value: new Float32Array(4) };
+
 // ---------- the filmic curve (three.js's ACES fit) and its inverse ----------
 const IN = [0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777], OUT = [1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602];
 const inverse = (m) => new THREE.Matrix3().set(...m).invert(), toIN = inverse(IN), toOUT = inverse(OUT);
@@ -78,6 +85,13 @@ export const AUX = 'layout(location = 1) out highp vec4 outAux;\n';
 export const SUNMAPS = [0, 1].map(() => { const t = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); t.compareFunction = THREE.LessEqualCompare; t.minFilter = t.magFilter = THREE.LinearFilter; t.clone = () => t; return { value: t }; });
 
 const C = THREE.ShaderChunk;
+// (`attribute` is a word that three.js gives only to vertex shaders, where a picture has no finer or coarser)
+C.common += `
+#ifndef attribute
+  uniform vec4 uMip;
+  #undef texture2D
+  #define texture2D(s, uv) texture(s, uv, uMip.x)
+#endif`;
 // (for shaders of our own whose colours are meant as seen on the screen)
 C.display_pars_fragment = HDR ? UNFILMIC : '';
 C.display_fragment = HDR ? 'gl_FragColor.rgb = unfilmic(gl_FragColor.rgb);' : '#include <colorspace_fragment>';
@@ -178,7 +192,7 @@ C.lights_fragment_begin += `
       }
     }
   #endif`;
-for (const lib of Object.values(THREE.ShaderLib)) if (lib.fragmentShader?.includes('<fog_pars_fragment>')) { lib.uniforms.uAtmo = ATMO; lib.uniforms.uLamps = LAMPS; lib.uniforms.uLampAt = LAMPAT; lib.uniforms.uSunMap0 = SUNMAPS[0]; lib.uniforms.uSunMap1 = SUNMAPS[1]; }
+for (const lib of Object.values(THREE.ShaderLib)) if (lib.fragmentShader?.includes('<fog_pars_fragment>')) { lib.uniforms.uMip = MIP; lib.uniforms.uAtmo = ATMO; lib.uniforms.uLamps = LAMPS; lib.uniforms.uLampAt = LAMPAT; lib.uniforms.uSunMap0 = SUNMAPS[0]; lib.uniforms.uSunMap1 = SUNMAPS[1]; }
 // how much of the light on this point is the sun's: shade from what is around it takes from the rest, contact shadows from this
 for (const k of ['physical', 'standard']) THREE.ShaderLib[k].fragmentShader = THREE.ShaderLib[k].fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
   { const vec3 W = vec3(0.21, 0.72, 0.07); auxOut.z = clamp(dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, W) / max(1e-4, dot(outgoingLight, W)), 0.0, 1.0); }`);

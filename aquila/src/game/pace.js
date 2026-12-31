@@ -2,6 +2,7 @@
 // one above: first the scene is drawn with fewer dots (and made up to full size again, see render/post.js), and only when that is not enough are things
 // left out. This watches how long the frames take and picks the rung: down within a second when they are too long, up again when there is time to spare.
 const GOAL = 16.7, LATE = 18.8; // milliseconds a frame should take, and what is too long
+const AIMS = [1, 1.16, 1.34], BEARS = 25; // how many more dots each way while he aims at something far off, by steps, and how long a frame may take meanwhile
 const KEY = 'aquila.pace.v1';
 
 export class Pace {
@@ -15,6 +16,7 @@ export class Pace {
     this.good = 0; this.wait = 6; this.missed = 0; // for how long there has been time to spare; how long that must last before trying a better picture; how often that was a mistake
     this.doubt = 0; this.run = null; this.tried = null; // for how many looks the card and the clock have disagreed; a run of steps down: where it began, and how slow it was then; and the last step up
     let kept = null; try { kept = JSON.parse(localStorage.getItem(KEY)); } catch { /* nothing kept */ }
+    this.mean = 0; this.up = 0; this.most = AIMS.length - 1; this.after = 0; // how long a frame took when last looked at; the steps up he has just now, and the most this machine has turned out to stand; and how long yet before they are taken back
     this.at = kept && kept.about === about && rungs[kept.at] !== undefined ? kept.at : first; set(this.at);
   }
   go(at) {
@@ -22,6 +24,14 @@ export class Pace {
     this.at = at; this.set(at); this.rest(0.4); this.good = 0;
     try { localStorage.setItem(KEY, JSON.stringify({ at, about: this.about })); } catch { /* not kept */ }
   }
+  /**
+   * Whether he is aiming at something far off, once a frame. What he looks at then is small and drawn large, so there are more dots for as long as it lasts, if this
+   * machine has shown that it can stand it; and they are left for a moment after, so as not to come and go with every arrow.
+   */
+  aim(on, dt) {
+    if (on) { this.after = 1.6; if (!this.up && this.most && this.at > 0 && this.mean > 0 && this.mean < LATE + 1.5) this.lift(this.most); } else if (this.up && (this.after -= dt) <= 0) this.lift(0);
+  }
+  lift(up) { this.up = up; this.set(this.at, AIMS[up]); this.rest(0.25); this.good = 0; }
   /** Leaves the next so many seconds out of account: the picture has been away, or has just changed. */
   rest(s = 1) { this.still = Math.max(this.still, s); this.last = this.n = this.t = 0; }
   begin() { this.clock?.begin(); }
@@ -37,6 +47,8 @@ export class Pace {
   }
   judge(mean, span) {
     // (who would rather have it sharp gives up less, as long as it can be played at all)
+    if (this.up) { if (mean > BEARS) { this.most = this.up - 1; this.lift(this.most); } return; } // (too much for it: a step less, now and from now on)
+    this.mean = mean;
     const { rungs, at, gpu } = this, end = this.sharp && mean < 36 ? Math.max(at, rungs.findLastIndex((r) => r > 0.4)) : rungs.length - 1, tried = this.tried; this.tried = null;
     const cost = (to) => gpu * (0.3 + 0.7 * rungs[to] / rungs[at]); // what the card would need on another rung, about
     if (mean > LATE) {
@@ -79,7 +91,7 @@ export class Meter {
   constructor() { this.el = document.createElement('div'); this.el.id = 'fps'; this.el.hidden = true; document.body.append(this.el); this.on = false; this.t = 0; }
   show(pace, dt) {
     if (this.el.hidden === this.on) this.el.hidden = !this.on; if (!this.on || (this.t -= dt) > 0) return; this.t = 0.5;
-    const dots = Math.round(100 * Math.sqrt(pace.rungs[pace.at])); this.el.textContent = `${Math.round(pace.fps)} frames a second · drawn at ${dots}%${pace.gpu ? ` · graphics ${pace.gpu.toFixed(0)} ms` : ''}`;
+    const dots = Math.round(100 * (pace.drawn || Math.sqrt(pace.rungs[pace.at]))); this.el.textContent = `${Math.round(pace.fps)} frames a second · drawn at ${dots}%${pace.gpu ? ` · graphics ${pace.gpu.toFixed(0)} ms` : ''}`;
   }
   hide() { this.el.hidden = true; }
 }

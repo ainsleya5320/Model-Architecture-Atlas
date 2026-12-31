@@ -593,7 +593,7 @@ export function makeTown(t) {
   }
 
   group.dispose = () => group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.own) o.userData.own[1].dispose(); } });
-  group.houses = houses; group.fires = fires.map(([x, d, up = 0]) => { const z = front + side * d; return { x, y: heightAt(x, z) + up, z, hot: up > 0 }; });
+  group.houses = houses; group.heart = plan?.heart || null; group.fires = fires.map(([x, d, up = 0]) => { const z = front + side * d; return { x, y: heightAt(x, z) + up, z, hot: up > 0 }; });
   group.blazes = (plan?.blazes || []).map(({ lot: l, at }) => { const z = front + side * l.d; return { x: l.x, y: heightAt(l.x, z), z, yaw: l.yaw, hw: l.r ? l.r * 0.7 : l.hw, hd: l.r ? l.r * 0.7 : l.hd, h: l.h, at }; });
   group.grove = (plan?.trees || []).map(({ x, d, kind }) => { const z = front + side * d; return { x, y: heightAt(x, z), z, tall: kind === 'tall' }; });
   return group;

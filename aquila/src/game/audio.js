@@ -212,6 +212,7 @@ export class BattleAudio {
       case 'flanking': this.warn(/left/.test(e.side) ? 'left' : 'right', battle, 30); break;
       // a ladder thumps against the wall; a gate's bar is thrown down and the leaves groan open
       case 'ladder': this.play('block', e.x, e.z, 0.9, { rate: 0.55, delay: 0.9, must: true }); this.play('effort', e.x, e.z, 0.7, { delay: 0.2 }); break;
+      case 'retire': if (e.n) { this.play('shout', undefined, undefined, 0.9, { must: true }); this.horn([[294, 0.15, 0.4], [220, 0.6, 0.5], [165, 1.15, 0.9]]); } break;
       case 'laststand': for (let i = 0; i < 4; i++) this.play('cry', e.unit.cx + (Math.random() - 0.5) * 8, e.unit.cz, 0.9, { delay: 0.3 + i * 0.2, must: true }); break;
       case 'overwall': for (let i = 0; i < 3; i++) this.play('cry', e.x + (Math.random() - 0.5) * 6, e.z, 0.9, { delay: i * 0.22, must: true }); break;
       case 'engine': this.play('effort', e.x, e.z, 0.9, { must: true }); this.play('effort', e.x + 2, e.z, 0.7, { delay: 0.35 }); break;

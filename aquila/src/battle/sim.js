@@ -19,6 +19,7 @@ import { General } from './general.js';
 import { PLAIN } from '../campaign/hero.js';
 import { rampartHeight, gapAt, ladderHeight, climbTime, wallTop, engineAt, RAM_BEAT, ditchAt, DITCH } from './rampart.js';
 import { houseMap, outOf } from './houses.js';
+import { Ways } from './ways.js';
 import { Beasts, BEAST } from './beasts.js';
 import { Whirl } from './whirl.js';
 import { Fronts, FRONT } from './fronts.js';
@@ -117,7 +118,7 @@ const RAISE = 1.7; // seconds for two men to walk a ladder up
 const BOLT = 42, GUN_FOOT = 2.4; // how fast a bolt flies (m/s, level); how far behind the wall line men gather to go up a gate tower
 const KIND_DAMAGE = { thrust: 1.0, slash: 0.9, overhead: 1.3, backhand: 0.9 };
 // Overall deadliness of a landed blow; lower means longer battles.
-export const TUNE = { shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, friends: 6 /* what a warband of our own running does to the rest */, fright: 3 /* how fast a unit's nerve can go, points a second */, stood: 6 /* an enemy who stands to be attacked in the open is this much less steady */, pace: 1.5, melee: 0.5 /* the same between men on foot, of whom only the front rank can reach; at a wall it is few against few, and the old one */, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.7, keep: 3 /* men of the garrison told off to bar the head of a ladder, and of each file up a siege tower */, keepTower: 2, relief: 8 /* seconds */, back: 0.8 /* how far from the edge they stand */, backTower: 0.8, fan: 4 /* how many of those who have got in go for one man before the next looks farther along the wall */, elbow: 0.3 /* how much of his full room a man takes on top of a wall */, bridge: 1.2, rungs: 0.4 /* how hard a man pushes on into the fight at the top (metres a second): over a bridge, and off a ladder */, queue: 5, reserve: 14 /* attackers inside before the men kept back in the street leave it */ };
+export const TUNE = { file: 1.25, row: 1.35 /* metres between men waiting behind a ladder, across and along */, shove: 6 /* seconds two men take to heave a ladder off, unhindered */, lethality: 0.4, shockPerDeath: 1.4, lossWeight: 95, friends: 6 /* what a warband of our own running does to the rest */, fright: 3 /* how fast a unit's nerve can go, points a second */, stood: 6 /* an enemy who stands to be attacked in the open is this much less steady */, pace: 1.5, melee: 0.5 /* the same between men on foot, of whom only the front rank can reach; at a wall it is few against few, and the old one */, guardBonus: 0.18, missile: 0.7, standardShock: 8, arrow: 1, impact: 1, ladderGuard: 0.5, ladderHurt: 1.15, ladderBlow: 0.7, keep: 3 /* men of the garrison told off to bar the head of a ladder, and of each file up a siege tower */, keepTower: 2, relief: 8 /* seconds */, back: 0.8 /* how far from the edge they stand */, backTower: 0.8, fan: 4 /* how many of those who have got in go for one man before the next looks farther along the wall */, elbow: 0.3 /* how much of his full room a man takes on top of a wall */, bridge: 1.2, rungs: 0.4 /* how hard a man pushes on into the fight at the top (metres a second): over a bridge, and off a ladder */, queue: 5, reserve: 14 /* attackers inside before the men kept back in the street leave it */ };
 // Standing orders in a fight. hold, wall: how far a man goes from his place to get at somebody; in a line at grips the rear
 // ranks step up. A shield wall stops a blow for a share of the usual effort (cost) and strikes from behind cover (cover:
 // how much of his guard a man keeps while he does). steady: what keeping their ranks, holding or advancing, adds to men's guard to the front.
@@ -132,8 +133,8 @@ const SURGE = { time: 0.5, pace: 4.1, gain: 24, reach: 1.9, arc: 0.7, men: 2, sh
 /** What the difficulty asked for changes about the enemy: nerve, arm, how long between tries at the player, second wind. */
 export const LEVELS = [[-4, 0.76, 1.1, false], [13, 0.84, 0.8, true], [16, 0.86, 0.65, true]], MEND = { after: 4, clear: 16, left: 0.4, still: 0.3, rally: 34 }; // (MEND: seconds they have been running, how far from any foe, what must be left of them, and of the army still standing)
 const FILE = 0.5; // how close behind one another men go up a ladder, and stand on the upper floor of a tower (metres in towards the wall)
-const HOMEARM = [0.86, 1.12, 1.2]; // the same, for a garrison on its own wall
-const STORMARM = [0.8, 1.08, 1.2]; // and for those who come over ours
+const HOMEARM = [0.88, 1.2, 1.28]; // the same, for a garrison on its own wall
+const STORMARM = [0.76, 0.98, 1.1]; // and for those who come over ours
 const KIND_GUARD_COST = { thrust: 13, slash: 18, overhead: 26, backhand: 18 };
 
 const CELL = 2, GRID = 160, HALF = (GRID * CELL) / 2;
@@ -178,6 +179,7 @@ export class Battle {
     this.town = town || null;
     this.rampart = town?.rampart || null; this.walls = this.rampart ? new Walls(this) : null;
     this.houses = town?.houses?.length ? houseMap(town.houses) : null; if (this.rampart) this.ground = null;
+    this.ways = this.houses && this.rampart ? new Ways(this.houses, -110, 110, Math.min(town.front, town.front + town.side * 78), Math.max(town.front, town.front + town.side * 78)) : null;
     this.home = town ? (town.side > 0 ? TEAM.GAUL : TEAM.ROME) : -1;
     const R = this.rampart;
     if (!R) return;
@@ -757,7 +759,7 @@ export class Battle {
     if (C && u.team === C.team) { if (C.dead) m -= CHIEF.loss; else if (!C.routing && !C.gone && (C.x - u.cx) ** 2 + (C.z - u.cz) ** 2 < CHIEF.near ** 2) m += CHIEF.heart; }
     if (u.fury && this.melee && this.time - this.meleeStart < 25) m += 10; // the fury of the first rush
     if (this.herd) m -= this.herd.dread(u);
-    m += u.rally + (u.heart || 0); if (this.ground) m += this.ground.heart(u);
+    m += u.rally + (u.heart || 0); if (this.ground) m += this.ground.heart(u); if (this.walls) m += this.walls.hearth(u);
     if (this.rampart && u.team !== this.home) {
       m -= THROWN.each * Math.max(0, this.thrown - THROWN.bear);
       if (u.team === TEAM.GAUL && !u.routed) { let left = 0, all = 0; for (const o of this.units) if (o.team === u.team) { all += o.start; if (!o.routed) left += o.alive; } if (left < all * THROWN.rest) m = 0; } // (the last few do not go on alone)
@@ -817,12 +819,13 @@ export class Battle {
       a.think = 0.3 + this.rand() * 0.2;
       const range = L ? 3.2 : a.bearer && !this.rampart ? 2.2 : C ? (C.far ? 5 : FRONT.sight) : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
       const behind = !!this.rampart && a.in && a.ward == null && !this.rampart.camp && this.depth(a.z) > this.rampart.d1 + 1; // he is down behind the wall
+      const below = !!this.rampart && a.in === false && a.ladder == null && !(a.climb > 0);
       let best = null, bd = Infinity; a.fan = 0;
       const r = Math.min(range, 14), r2 = r * r, ax = a.x, az = a.z, men = this.agents, next = this.next, head = this.cellHead;
       const x0 = clamp(Math.floor((ax - r + HALF) / CELL), 0, GRID - 1), x1 = clamp(Math.floor((ax + r + HALF) / CELL), 0, GRID - 1), z0 = clamp(Math.floor((az - r + HALF) / CELL), 0, GRID - 1), z1 = clamp(Math.floor((az + r + HALF) / CELL), 0, GRID - 1);
       for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) for (let i = head[cz * GRID + cx]; i >= 0; i = next[i]) { // (as in near(), but this one is asked too often to be called back for every man)
         const b = men[i]; if (b.team === a.team) continue; const bx = b.x - ax, bz = b.z - az, d2 = bx * bx + bz * bz; if (d2 > r2) continue;
-        if (b.team === a.team || b.yielded || Math.abs(b.y - a.y) > 1.9) continue; // a man up on the wall is out of reach of one at its foot
+        if (b.yielded || Math.abs(b.y - a.y) > 1.9 || (below && b.in && b.y - a.y > 0.8)) continue; // a man up on the wall is out of reach of one at its foot (even a palisade: he gets in his place behind a ladder, and does not stand there hacking at the stakes)
         if (b.routing && u.enemyDist < 90 && (b.x - u.cx) ** 2 + (b.z - u.cz) ** 2 > 400) continue; // runaways are not chased off the field while there are others still to beat
         if (L && b.unit?.lull && d2 > (L.P.t < 1.2 ? 2.2 : 1)) continue; // they have let go of each other
         if (behind && d2 > 6 && b.claims - (b === a.target ? 1 : 0) >= TUNE.fan) continue; // there are enough at that one: he goes along and finds another
@@ -930,6 +933,7 @@ export class Battle {
       else gz = g.z;
       if (a.ladder != null && engaging && !a.descend) { const l = R.lanes[a.ladder], v = l.tower ? TUNE.bridge : TUNE.rungs; if (v) { gx = l.x; gz = this.town.front + this.town.side * (R.d0 + 1.8); maxSpeed = v; } } // (with men behind him on the rungs he does not stop to fight at the top: he fights his way off it)
     }
+    if (this.ways && a.in && !a.crew && a.ladder == null) { const w = this.street(a, gx, gz); if (w) { gx = w.x; gz = w.z; if (!engaging || Math.hypot(t.x - a.x, t.z - a.z) > 3) face = Math.atan2(gx - a.x, gz - a.z); if (order === 'charge') maxSpeed = Math.max(maxSpeed, st.speed * 0.9); } } // (round the houses)
     a.roof = !!this.rampart && !engaging && this.roofed(a, u.order === 'wall' && a.slot >= u.cols);
     if (a.roof) maxSpeed = Math.min(maxSpeed, this.rampart.stone ? ROOF.pace : ROOF.pace * 1.4);
     // walking a ladder up: hands on its rails, in towards its foot as it rises
@@ -988,6 +992,7 @@ export class Battle {
     if (this.rampart) {
       const g = this.route(a, gx, gz); gx = g.x; gz = g.z;
       if (a.team === this.home && !a.in && a.via < 0) { gx = a.x + (a.x < 0 ? -40 : 40); gz = a.z; } // the gate has been shut on him: along the wall, and away
+      else if (this.ways && a.in) { if (a.team === this.home && !home) { gx = clamp(a.flight ??= a.x * 0.8 + (a.seed - 0.5) * 34, -96, 96); gz = t.front + t.side * 80; } const w = this.street(a, gx, gz); if (w) { gx = w.x; gz = w.z; } } // and off through the streets
     }
     else if (t && t.walled && t.side === dir && (t.front - a.z) * dir > -6) { gx = clamp(a.x, -t.gate + 1.3, t.gate - 1.3); gz = t.front + dir * 8; }
     if (a.mounted) { this.ride(a, gx, gz, a.st.speed, a.yaw, dt, 0.5); this.gait(a, dt); if (a.state === 'idle') this.setAnim(a, 'stand', a.animT); }
@@ -998,6 +1003,14 @@ export class Battle {
     if (Math.abs(a.z) > 150 || Math.abs(a.x) > 150) a.gone = true;
   }
 
+  /** The next place for him to make for on his way to (gx, gz) through the streets of the town, or null if there is nothing between. */
+  street(a, gx, gz) {
+    const W = this.ways, o = a.way || (a.way = { x: 0, z: 0, gx: 0, gz: 0, t: 0, on: false });
+    if (this.time < o.t && (gx - o.gx) ** 2 + (gz - o.gz) ** 2 < 4 && !(o.on && (o.x - a.x) ** 2 + (o.z - a.z) ** 2 < 0.8)) return o.on ? o : null;
+    if (this.wayAt !== this.tick) { this.wayAt = this.tick; this.wayLeft = 2; } // (working out the way to a new place takes a while: no more than two in one step)
+    const made = W.made, r = W.next(a.x, a.z, gx, gz, this.wayLeft > 0, o); this.wayLeft -= W.made - made;
+    o.on = r === true; o.gx = gx; o.gz = gz; o.t = this.time + (r === null ? 0.05 : 0.35 + 0.3 * a.seed); return o.on ? o : null;
+  }
   /** Nobody walks through a house. A man who runs up against one goes along its wall, towards whichever end is nearer his way. */
   houseEdge(a, dt = 0) {
     if (a.climb > 0 || a.gone) return;
@@ -1035,7 +1048,7 @@ export class Battle {
   wallEdge(a, d, dt) {
     const t = this.town, R = this.rampart, lip = R.d0 + (R.stone ? 0.75 : 0.4);
     if (a.in === undefined) a.in = d >= R.d0;
-    if (a.routing && !a.isPlayer && a.team === this.home && d > R.inside + 4 && !a.unit?.refuge) { a.gone = true; return; }
+    if (a.routing && !a.isPlayer && a.team === this.home && d > (this.ways ? 66 : R.inside + 4) && !a.unit?.refuge) { a.gone = true; return; }
     const was = a.in;
     if (R.engines.length && a.ladder == null) d = this.engineEdge(a, d, dt);
     if (a.ladder != null) {
@@ -1154,7 +1167,7 @@ export class Battle {
         else if (k === 0) o.z = l.up && dx < 0.5 && da > foot - 1.3 ? Z(foot + 0.2) : Z(foot - 0.6); // onto the bottom rung when there is room (not on past it, under the ladder)
         else if (l.tower) { const s = R.lanes.some((q) => q.tower && q !== l && Math.abs(q.x - l.x) < 2 && q.x < l.x) ? 1 : -1; o.x = l.x + s * ((k - 1) % 2) * 1.05; o.z = Z(foot - 0.75 - Math.min(16, Math.ceil(k / 2)) * 1.05); } // (two ladders stand side by side in it, each with a file of its own)
         else if (k <= 4) { o.x = l.x + (k % 2 ? -0.5 : 0.5); o.z = Z(foot - 0.75 - Math.ceil(k / 2) * 0.95); }
-        else { const j = k - 5, row = Math.floor(j / 4); o.x = l.x + ((j % 4) - 1.5) * 1.05 + (row % 2) * 0.3; o.z = Z(foot - 3.7 - Math.min(12, row) * 1.1); } // farther back they stand four abreast
+        else { const j = k - 5, row = Math.floor(j / 4), q = (a.seed * 9.7) % 1; o.x = l.x + ((j % 4) - 1.5) * TUNE.file + (row % 2) * 0.55 + (q - 0.5) * 0.5; o.z = Z(foot - 3.9 - Math.min(12, row) * TUNE.row - a.seed * 0.5); } // farther back they stand four abreast, with room to lift a shield
       }
       else { a.descend = true; o.z = dx < 0.35 && da < R.d0 + 1.4 ? Z(foot - 3) : Z(R.d0 + 0.9); }
     } else {
@@ -2245,6 +2258,7 @@ export class Battle {
   /** A horse goes where it is pointed: it turns through an arc, gathers and loses speed gradually, and cannot sidestep. */
   ride(a, gx, gz, maxSpeed, face, dt, arrive) {
     if (this.heavy.deep) maxSpeed = this.going(maxSpeed, true);
+    if (this.ways && a.in) { const w = this.street(a, gx, gz); if (w) { gx = w.x; gz = w.z; } }
     const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
     let want = 0, heading = face;
     if (this.ground) maxSpeed = this.ground.pace(a.x, a.z, Math.sin(a.yaw), Math.cos(a.yaw), maxSpeed, true);

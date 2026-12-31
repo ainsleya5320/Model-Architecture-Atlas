@@ -29,6 +29,11 @@ export class Radar {
       c.fillStyle = 'rgba(190, 160, 110, 0.16)'; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.lineTo(...d); c.lineTo(...e); c.fill();
       c.strokeStyle = '#cbb48a'; c.lineWidth = 3; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke();
       if (battle.rampart.camp) { c.strokeStyle = '#0d0b08'; c.lineWidth = 5; for (const g of battle.rampart.gaps) { c.beginPath(); c.moveTo(...at(g.x - g.half, t.front)); c.lineTo(...at(g.x + g.half, t.front)); c.stroke(); } }
+      if (battle.houses) { // its houses, and where its people would make a stand
+        c.fillStyle = 'rgba(203, 178, 132, 0.34)'; c.beginPath();
+        for (const q of battle.houses.list) { if (q.h < 1.4 || (q.x - eye.x) ** 2 + (q.z - eye.z) ** 2 > (REACH + 9) ** 2) continue; const e = Math.cos(q.yaw || 0), f = Math.sin(q.yaw || 0), w = q.r ? q.r * 0.88 : q.hw, l = q.r ? q.r * 0.88 : q.hd; [[-w, -l], [w, -l], [w, l], [-w, l]].forEach(([u, v], i) => { const p = at(q.x + u * e + v * f, q.z - u * f + v * e); if (i) c.lineTo(...p); else c.moveTo(...p); }); c.closePath(); }
+        c.fill(); const H = t.heart; if (H) { const [x, y] = at(H.x[0], t.front + t.side * H.d); c.strokeStyle = 'rgba(240, 207, 116, 0.75)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 5, y); c.lineTo(x, y + 5); c.lineTo(x - 5, y); c.closePath(); c.stroke(); }
+      }
       for (const E of battle.rampart.engines) { const [x, y] = at(E.x, t.front + t.side * E.d); c.fillStyle = E.burning ? '#d8622a' : '#e8d6a4'; c.strokeStyle = '#1a140a'; c.lineWidth = 1; c.save(); c.translate(x, y); c.rotate(eye.yaw); c.beginPath(); c.rect(-3.2, -5.5, 6.4, 11); c.fill(); c.stroke(); c.restore(); }
     }
     for (const u of battle.units) {

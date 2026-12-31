@@ -19,8 +19,11 @@ export const GATE = { turn: 2.6, call: 70, SALLY: new Set(['charge', 'advance', 
 /** The head of a ladder: how far along the wall the men who bar it come from, and where each stands (how many: `keep` and `keepTower` in TUNE). */
 export const HEAD = { call: 11, spots: [[0, 0.16], [0.82, 0.02], [-0.82, 0.02], [0.2, 1.1]] };
 
-/** A garrison driven off its wall does not melt away among the houses: it draws up once more on the open ground before the main street. */
-export const LAST = { deep: 9, apart: 11, after: 4, most: 13, left: 0.25, rally: 30, sally: 40 };
+/**
+ * A garrison driven off its wall does not melt away among the houses: it draws up once more in the square, or before the chief's hall (in a place
+ * with neither, on the open ground behind the gate). `home`: what it does for men's hearts to be fighting there, and `round`, how near is near.
+ */
+export const LAST = { deep: 9, apart: 11, after: 4, most: 17, left: 0.25, rally: 30, sally: 40, home: 9, round: 24 };
 
 export class Walls {
   constructor(battle) { this.b = battle; this.R = battle.rampart; this.gate = this.R.gaps[0]; this.porters = [null, null]; this.seekT = 0; this.sortie = new Sortie(this); }
@@ -52,11 +55,37 @@ export class Walls {
   }
 
   // ---------- the last stand ----------
-  /** A company of the enemy's garrison has broken. Has it another fight in it? (Once; not if their chief is down; and on Easy they have not.) */
+  /** Where the k-th company to come in draws up. */
+  ground(k) {
+    const H = this.b.town.heart; if (H) return { x: H.x[k % H.x.length], z: this.Z(H.d - 5.5 * Math.floor(k / H.x.length)) }; // (more than there is room for abreast stand in front of the others)
+    return { x: (k % 2 ? -1 : 1) * Math.ceil(k / 2) * LAST.apart, z: this.Z(this.R.inside + LAST.deep) };
+  }
+  /** What it is worth to a company that it stands in the middle of its own town. */
+  hearth(u) { return this.b.town.heart && u.team === this.b.home && !u.routed && this.atHeart(u) ? LAST.home : 0; }
+  atHeart(u) { const g = this.ground(0); return Math.hypot(u.cx - g.x, u.cz - g.z) < LAST.round; }
+  /**
+   * The word to give up the wall while there is still somebody to give it to: the foot and the bowmen go back to the square, or to where they would
+   * otherwise make their last stand, and draw up across it. For the player, who holds the town; `list`: only these. Returns how many went.
+   */
+  retire(list = null) {
+    const b = this.b; if (this.R.camp || b.result || b.duel.on) return 0;
+    const go = (list || b.units).filter((u) => u.team === b.home && !u.mates && !u.mounted && !u.beasts && !u.routed && !u.sortie && u.alive > 0); if (!go.length) { this.say('retire', { n: 0 }); return 0; }
+    const D = (u) => { const g = this.ground(0); return (u.cx - g.x) ** 2 + (u.cz - g.z) ** 2; }, foot = go.filter((u) => !u.bow).sort((a, c) => D(a) - D(c)), bows = go.filter((u) => u.bow);
+    const spots = [...foot, ...bows].map((u, k) => ({ k, ...this.ground(k) })).sort((a, c) => (Math.abs(a.z - c.z) < 1 ? a.k - c.k : (a.z - c.z) * b.town.side)); // (the foot in front, if they stand in two lines)
+    for (const [k, u] of [...foot, ...bows].entries()) {
+      const g = spots[k], n = u.alive;
+      u.prey = u.cav = u.guard = null; u.escort = false; u.auto = false; u.posted = true; u.cols = Math.max(4, Math.min(10, Math.ceil(n / 3)));
+      u.anchor.x = u.cx; u.anchor.z = u.cz; b.frontToCentre(u); u.order = 'go'; u.dest = { x: g.x, z: g.z, facing: this.out, run: true };
+    }
+    this.say('retire', { n: go.length }); return go.length;
+  }
+  /** Is the man they would do it for still on his feet? Their chief, or the player. */
+  led(team) { const b = this.b; return team === 1 ? !!b.levelMend && !b.chief?.dead : !!b.player && !b.player.dead; }
+  /** A company of the garrison has broken. Has it another fight in it? (Once; not if whoever commands them is down; and on Easy the enemy's have not.) */
   fallBack(u) {
     const b = this.b, t = b.town;
-    if (!b.levelMend || !u.garrison || u.team !== b.home || u.team !== 1 || u.stood || u.refuge || u.bow || b.result || b.chief?.dead || u.alive < Math.max(6, u.start * LAST.left)) return false;
-    const k = this.stands = (this.stands ?? 0) + 1; u.refuge = { x: (k % 2 ? -1 : 1) * Math.floor(k / 2) * LAST.apart, z: t.front + t.side * (this.R.inside + LAST.deep), t: b.time };
+    if (!u.garrison || u.team !== b.home || u.stood || u.refuge || u.bow || u.mates || b.result || this.atHeart(u) /* (they are making it already) */ || !this.led(u.team) || u.alive < Math.max(6, u.start * LAST.left)) return false;
+    this.stands = (this.stands ?? 0) + 1; u.refuge = { ...this.ground(this.stands - 1), t: b.time };
     b.events.push({ type: 'fallback', unit: u, team: u.team }); return true;
   }
   /** On their way there, and once enough of them have come in, back in their ranks. */
@@ -64,13 +93,13 @@ export class Walls {
     const b = this.b, r = u.refuge, gone = b.time - r.t; if (gone < LAST.after || b.result) return;
     const men = u.agents.filter((a) => !a.dead && !a.gone && !a.yielded), here = men.filter((a) => Math.hypot(a.x - r.x, a.z - r.z) < 7).length;
     if (here < men.length * 0.7 && gone < LAST.most) return;
-    u.refuge = null; u.stood = true; if (men.length < 5 || b.chief?.dead) return;
+    u.refuge = null; u.stood = true; if (men.length < 5 || !this.led(u.team)) return;
     u.routed = false; u.rally = LAST.rally; u.shock *= 0.3; u.morale = 50; u.alive = men.length; u.prey = u.dest = u.cav = null; u.order = 'hold'; u.auto = false; u.posted = true; u.stoodAt = b.time;
     u.cols = Math.max(4, Math.min(10, Math.ceil(men.length / 3))); u.anchor.x = u.cx = r.x; u.anchor.z = u.cz = r.z; u.facing = this.out; for (const a of men) a.routing = false; b.frontToCentre(u);
     b.events.push({ type: 'laststand', unit: u, team: u.team });
   }
   /** Those who have made a stand and been left alone in it come out after a while and settle the matter. */
-  settle() { const b = this.b; for (const u of b.units) if (u.stoodAt && !u.routed && u.order === 'hold' && b.time - u.stoodAt > LAST.sally && !u.engaged) { u.order = 'charge'; } else if (u.engaged && u.stoodAt) u.stoodAt = b.time; }
+  settle() { const b = this.b; for (const u of b.units) if (u.stoodAt && u.team === 1 && !u.routed && u.order === 'hold' && b.time - u.stoodAt > LAST.sally && !u.engaged) { u.order = 'charge'; } else if (u.engaged && u.stoodAt) u.stoodAt = b.time; }
 
   // ---------- the gate ----------
   /** A gate that can still be opened and shut. */
@@ -244,6 +273,7 @@ export class Walls {
   turn(p, dt, bash) {
     const b = this.b, I = b.input;
     if (I.gate) { I.gate = false; this.order(p); }
+    if (I.retire) { const list = I.retire; I.retire = false; if (p.team === b.home) this.retire(Array.isArray(list) ? list : null); }
     if (I.sortie) { const list = I.sortie; I.sortie = false; if (p.team === b.home) this.sortie.send(Array.isArray(list) ? list : null); }
     if (p.leap) { I.mount = I.call = I.throw = false; this.flying(p, dt); return true; }
     if (p.landT > 0) { p.landT -= dt; I.mount = I.call = I.throw = false; p.vx = p.vz = 0; p.speed = 0; p.state = 'idle'; p.stateT = 0; return true; }

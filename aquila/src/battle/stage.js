@@ -538,6 +538,8 @@ export async function createStage() {
   }
 
   let beastSaid = {};
+  /** The middle of the town, in words: 'the square'; with `how`, where men stand in it: 'in the square'. `or`: what to say where there is none. */
+  const heartOf = (or, how) => { const H = battle.town?.heart; return !H ? or : H.name === 'hall' ? (how ? 'before the hall' : 'the hall') : how ? 'in the square' : 'the square'; };
   /** What is said about elephants: ours or theirs, and not every time. */
   function beastly(e) {
     const p = battle.player, theirs = e.team !== p.team, a = e.a, near = Math.hypot(a.x - p.x, a.z - p.z), once = (key, rest) => { if (battle.time - (beastSaid[key] ?? -99) < rest) return false; beastSaid[key] = battle.time; return true; };
@@ -610,8 +612,9 @@ export async function createStage() {
         case 'pursuit': resultTimer = 60; if (e.lost) { hud.say(e.horse ? 'Your line has gone, and their horse are riding your men down. Stand in their road and more will get away. ' + say('Enter to save yourself.', 'Or save yourself.') : 'Your line has gone, and they are after your men. Stand in their road and more will get away. ' + say('Enter to save yourself.', 'Or save yourself.'), 'bad'); break; } hud.say(`${e.horse ? 'Your horse are after them. ' : ''}${say('4 sends the rest: whoever is caught is a prisoner. Enter to call it a day.', 'Order a charge to send the rest: whoever is caught is a prisoner.')}`, 'good'); break;
         case 'pursued': resultTimer = Math.min(resultTimer, 3.5); if (e.lost) { hud.say(battle.player.dead ? 'You are down, and there is nobody left to stand.' : e.stopped ? `The rest are clear. You stopped ${e.stopped} of them on the road.` : 'It is over. Those who could run have run.', e.stopped && !battle.player.dead ? 'good' : ''); break; } hud.say(e.n ? `The chase is over. ${Math.round(e.n * (battle.scale || 1))} of them are on their knees.` : 'The chase is over. They have got clean away.', e.n ? 'good' : ''); break;
         case 'rout': gladden(1 - e.unit.team, e.unit.cx, e.unit.cz, 26, 3); hud.say(e.team === TEAM.GAUL ? `The enemy ${theirs(e.unit)} ${does(e.unit, 'breaks and runs', 'break and run')}.` : `${e.unit.name} ${does(e.unit, 'is', 'are')} routing!`, e.team === TEAM.GAUL ? 'good' : 'bad'); break;
-        case 'fallback': gladden(TEAM.ROME, e.unit.cx, e.unit.cz, 26, 3); hud.say(`The enemy ${theirs(e.unit)} ${does(e.unit, 'gives up the wall and runs', 'give up the wall and run')} for the town.`, 'good'); break;
-        case 'laststand': hud.say(`They are not finished: the ${theirs(e.unit)} ${does(e.unit, 'is', 'are')} drawn up again in the street${battle.chief && !battle.chief.dead ? ', and their chief is still on his feet' : ''}.`, 'bad'); break;
+        case 'retire': hud.say(e.n ? `Leave the wall! Back to ${heartOf('the open ground behind the gate')}, and stand there!` : 'There is nobody left on the wall to call back.', e.n ? '' : 'bad'); break;
+        case 'fallback': if (e.team === TEAM.ROME) { gladden(TEAM.GAUL, e.unit.cx, e.unit.cz, 26, 3); hud.say(`${e.unit.name} ${does(e.unit, 'is', 'are')} driven off the wall, and ${does(e.unit, 'runs', 'run')} for ${heartOf('the town')}.`, 'bad'); break; } gladden(TEAM.ROME, e.unit.cx, e.unit.cz, 26, 3); hud.say(`The enemy ${theirs(e.unit)} ${does(e.unit, 'gives up the wall and runs', 'give up the wall and run')} for the town.`, 'good'); break;
+        case 'laststand': if (e.team === TEAM.ROME) { hud.say(`${e.unit.name} ${does(e.unit, 'has', 'have')} turned about, and ${does(e.unit, 'stands', 'stand')} ${heartOf('in the street', 'in')}. Go to them!`, 'good'); break; } hud.say(`They are not finished: the ${theirs(e.unit)} ${does(e.unit, 'is', 'are')} drawn up again ${heartOf('in the street', 'in')}${battle.chief && !battle.chief.dead ? ', and their chief is still on his feet' : ''}.`, 'bad'); break;
         case 'rallied': hud.say(e.foe ? `The enemy ${theirs(e.unit)} ${does(e.unit, 'has', 'have')} rallied, and ${does(e.unit, 'is', 'are')} coming back!` : `${e.unit.name} ${does(e.unit, 'rallies', 'rally')}.`, e.unit.team === TEAM.ROME ? 'good' : e.foe ? 'bad' : ''); break;
         case 'charge': if (!chargeAnnounced) { chargeAnnounced = true; hud.say('The enemy breaks into a charge.'); } break;
         case 'rally': hud.say('The men take heart at your call.', 'good'); break;
@@ -755,6 +758,7 @@ export async function createStage() {
         if (battle.pursuit.on && !battle.pursuit.over && (code === 'Enter' || code === 'NumpadEnter')) { battle.pursuit.end(battle.pursuit.lost); resultTimer = 0.05; }
         if (code === 'KeyO') battle.input.gate = true;
         if (code === 'KeyY' && battle.walls) { const up = command.on && command.picked(); battle.input.sortie = up && up.length ? up : true; }
+        if (code === 'KeyH' && battle.walls && battle.home === TEAM.ROME) { const up = command.on && command.picked(); battle.input.retire = up && up.length ? up : true; }
         if (code === 'KeyR') battle.input.rally = true;
         if (code === 'Space') { if (p.dead) hurry = !hurry; else battle.input.bash = true; }
         if (code === 'KeyF') battle.input.throw = true;

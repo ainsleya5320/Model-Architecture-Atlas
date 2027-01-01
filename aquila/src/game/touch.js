@@ -106,7 +106,7 @@ export class Touch {
     if (above) { const t = C.deploying ? 'Begin the battle' : C.paused ? 'Let time run' : 'Stop time'; if (this.time.textContent !== t) this.time.textContent = t; this.back.style.display = C.deploying ? 'none' : ''; cl.toggle('deploying', C.deploying); }
     // a thumb is not a mouse: as he strikes on foot, the view comes round to the man he is all but facing
     this.eager = I.attack ? 0.35 : Math.max(0, this.eager - dt);
-    if (this.eager > 0 && !p.dead && !p.bow && !p.mounted && !p.aloft) {
+    if (this.eager > 0 && !p.dead && !p.bow && !p.mounted && !p.aloft && !p.piece) {
       let turn = 0, best = 0.95; battle.near(p.x, p.z, 3.2, (a, d2) => { if (a.team === p.team || a.dead || a.routing) return; let w = Math.atan2(a.x - p.x, a.z - p.z) - I.yaw; w = Math.atan2(Math.sin(w), Math.cos(w)); const s = Math.abs(w) + Math.sqrt(d2) * 0.08; if (Math.abs(w) < 0.95 && s < best) { best = s; turn = w; } });
       I.yaw += turn * Math.min(1, dt * 7);
     }

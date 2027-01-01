@@ -82,7 +82,7 @@ export class Command {
     let near = null, bd = 12, blow = null;
     this.battle.near(p.x, p.z, 3.5, (a, d2) => { if (a.team === p.team || a.routing) return; if (d2 < bd) { bd = d2; near = a; } if (a.state === 'attack' && a.victim === p && !a.struck) blow = a; });
     if (!near) { I.aim = p.yaw; return; }
-    const to = blow || near, d = Math.hypot(to.x - p.x, to.z - p.z), afoot = !p.mounted && !p.aloft && !(p.climb > 0);
+    const to = blow || near, d = Math.hypot(to.x - p.x, to.z - p.z), afoot = !p.mounted && !p.aloft && !p.piece && !(p.climb > 0);
     I.aim = Math.atan2(to.x - p.x, to.z - p.z);
     if (blow) { I.block = true; I.blockDir = BLOCK_FOR[blow.kind] || 'down'; }
     else if (now >= this.next && p.stamina > 35 && d < p.st.reach + (p.mounted ? 0.4 : 0.1)) { I.attackDir = BLOWS[Math.floor(Math.random() * BLOWS.length)]; I.strike = 0.4; this.next = now + 1.7 + Math.random() * 0.8; }

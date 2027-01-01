@@ -930,8 +930,9 @@ export const WORKS = {
   ram: { name: 'Ram', max: [0, 1, 1], turns: [0, 1, 1], worth: [0, 0.2, 0.2], text: 'Beats in the gate on the day of the storm, if its crew live to do it.' },
   tower: { name: 'Siege tower', max: [0, 0, 2], turns: [0, 0, 1], worth: [0, 0, 0.2], text: 'Rolls up to the wall and drops a bridge onto it. Two files of men climb inside, under cover.' },
   mine: { name: 'Mine', max: [0, 1, 1], turns: [0, 1, 2], worth: [0, 0.3, 0.4], text: 'Brings a length of the wall down before the storm begins.' },
+  onager: { name: 'Stone-thrower', max: [0, 1, 2], turns: [0, 1, 1], worth: [0, 0.15, 0.12], text: 'Breaks down the battlements, and the cover with them. On the day it goes on throwing at the men on the wall, their bolt-throwers and the gate, from too far off for them to do much about it.' },
 };
-const WORK_ORDER = ['ram', 'tower', 'mine', 'tower']; // what is built when nobody says otherwise
+const WORK_ORDER = ['ram', 'tower', 'mine', 'onager', 'tower', 'onager']; // what is built when nobody says otherwise
 const buildable = (works, k, walls) => works[k] < WORKS[k].max[walls];
 /** What the besiegers of a town with these walls are building this season, or null when there is nothing left to build. */
 export function nextWork(siege, walls) {
@@ -953,13 +954,13 @@ function workSeason(siege, walls) {
 /** Another season's work on the player's siege of a town, for a clever engineer. Returns what it finished, or null. */
 export function hurryWorks(state, i) {
   const t = state.towns[i]; if (t.siege?.by !== PLAYER || !t.b.walls) return null; worksOf(t.siege, t.b.walls); const built = workSeason(t.siege, t.b.walls);
-  if (built) note(state, { ram: `Sabinus has a ram ready before ${TOWNS[i].name}, a season before anybody expected it.`, tower: `Sabinus has a siege tower standing before ${TOWNS[i].name}, a season early.`, mine: `Sabinus has brought down a length of the wall of ${TOWNS[i].name}, a season early.` }[built], 'good', i);
+  if (built) note(state, { ram: `Sabinus has a ram ready before ${TOWNS[i].name}, a season before anybody expected it.`, tower: `Sabinus has a siege tower standing before ${TOWNS[i].name}, a season early.`, mine: `Sabinus has brought down a length of the wall of ${TOWNS[i].name}, a season early.`, onager: `Sabinus has a stone-thrower at work before ${TOWNS[i].name}, a season early.` }[built], 'good', i);
   return built;
 }
-/** What has been built: { ram, tower, mine }. A siege saved before there was a choice has what its seasons would have built. */
+/** What has been built: { ram, tower, mine, onager }. A siege saved before there was a choice has what its seasons would have built. */
 export function worksOf(siege, walls) {
-  if (siege.works) return siege.works;
-  siege.works = { ram: 0, tower: 0, mine: 0 };
+  if (siege.works) { siege.works.onager ??= 0; return siege.works; } // (there were no stone-throwers when the oldest saves were made)
+  siege.works = { ram: 0, tower: 0, mine: 0, onager: 0 };
   for (let n = 0; walls && n < siege.turns; n++) workSeason(siege, walls);
   return siege.works;
 }
@@ -1029,8 +1030,8 @@ function besieged(state, i) {
   s.turns++;
   // (an ally's men in the lines are twice as many hands for the works)
   const built = workSeason(s, t.b.walls) || (crowd.length ? workSeason(s, t.b.walls) : null);
-  if (built && s.by === PLAYER) note(state, { ram: `Your engineers have a ram ready before ${name}.`, tower: `A siege tower stands ready before ${name}.`, mine: `Your miners have brought down a length of the wall of ${name}.` }[built], 'good', i);
-  else if (built && t.owner === PLAYER) note(state, { ram: `The besiegers have built a ram before ${name}.`, tower: `The besiegers have raised a siege tower before ${name}.`, mine: `A length of the wall of ${name} has fallen in: it was undermined.` }[built], 'bad', i);
+  if (built && s.by === PLAYER) note(state, { ram: `Your engineers have a ram ready before ${name}.`, tower: `A siege tower stands ready before ${name}.`, mine: `Your miners have brought down a length of the wall of ${name}.`, onager: `Your engineers have a stone-thrower at work on the battlements of ${name}.` }[built], 'good', i);
+  else if (built && t.owner === PLAYER) note(state, { ram: `The besiegers have built a ram before ${name}.`, tower: `The besiegers have raised a siege tower before ${name}.`, mine: `A length of the wall of ${name} has fallen in: it was undermined.`, onager: `The besiegers have a stone-thrower at work on the battlements of ${name}.` }[built], 'bad', i);
   const ready = t.b.walls && t.units.length ? guardSeason(s, t.b.walls) : null;
   if (ready && t.owner === PLAYER) note(state, { pitch: `The garrison of ${name} has pitch on the boil and fire pots stacked along the wall.`, scorpion: `Bolt-throwers stand on the gate towers of ${name}.`, countermine: `The garrison of ${name} has dug a countermine.` }[ready], 'good', i);
   else if (ready && s.by === PLAYER) note(state, { pitch: `Smoke over ${name}: the garrison is boiling pitch.`, scorpion: `The garrison of ${name} has mounted bolt-throwers on the gate towers.`, countermine: `The garrison of ${name} is digging a countermine. A mine there will take a season longer.` }[ready], 'bad', i);

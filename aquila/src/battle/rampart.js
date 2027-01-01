@@ -33,7 +33,7 @@ export function ditchAt(x, d, gate, half, short = 1e9) {
 /**
  * camp: the wall is that of a marching camp, thrown up in an evening: a palisade behind a ditch, and for a gate a gap that is kept by whoever stands in it.
  * walls: 1 = palisade with a fighting step, 2 = stone curtain backed by an earth bank.
- * works = { ram, tower, mine }: what the besiegers have built. A ram has still to break the gate and a tower to reach
+ * works = { ram, tower, mine, onager }: what the besiegers have built. A ram has still to break the gate and a tower to reach
  * the wall; a mine has already brought a length of the wall down. (breach, 0 to 0.6, is an older way of saying how far
  * the siege had got, kept for tests: 0.4 has broken the gate before the battle, 0.6 has also opened the wall.)
  * defences = { pitch, scorpion }: what the garrison has made ready: fire pots to throw at the engines, and bolt-throwers
@@ -77,6 +77,18 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, defen
     for (const k of [-0.65, 0.65]) R.lanes.push({ x: x + k, up: false, t: 0, k: 0, n: 0, low: 9, was: 0, wasLow: 9, has: false, placed: false, grip: false, fx: 0, fz: 0, yaw: 0, lift: 0, b0: null, b1: null, men: [], next: [], run: R.run, foot: R.d0 - R.run - SPAN, cap: 7, pace: 0.62, tower: E });
   }
   R.ladders = R.lanes.filter((l) => !l.tower).length; // (tower lanes come last)
+  // stone-throwers, behind where the assault forms up (see throwers.js); they can be burnt like any other engine
+  R.throwers = Array.from({ length: camp ? 0 : Math.min(2, works?.onager || 0) }, (_, i) => ({ kind: 'onager', hl: 2.1, hw: 1.15, x: (i ? -1 : 1) * sign * 32, d: -62, stones: 16, heat: 0, burning: false, burn: 0, burnt: false }));
+  // the battlements, a length for every two paces, each there until a stone takes it away; and where the face of the wall has been struck: { x, y, d (how far out), k (how big) }
+  R.merlons = []; R.scars = []; R.fallen = R.marred = 0;
+  const G = stone ? gate + 2.7 : gate + 0.2;
+  for (const [a, b] of [[-half, -G], [G, half]]) { const n = Math.round((b - a) / 1.9), w = (b - a) / n; for (let i = 0; i < n; i++) { const x = a + (i + 0.5) * w; if (wallTop(R, x) >= 1 && !(stone && R.lanes.some((l) => Math.abs(l.x - x) < 1.0))) R.merlons.push({ x, w, down: false, at: -99 }); } }
+  // what they have done already in the weeks before
+  if (R.throwers.length) {
+    let q = seed * 7.13 + 3.1; const rnd = () => { q = Math.sin(q * 91.7 + 1.3) * 9341.7; q -= Math.floor(q); return q; };
+    const near = R.merlons.filter((m) => Math.abs(m.x) < 58); for (let i = R.throwers.length * 3; i > 0; i--) { const m = near[Math.floor(rnd() * near.length)]; if (!m.down) { m.down = true; R.fallen++; } }
+    if (stone) for (let i = R.throwers.length * 13; i > 0; i--) { const x = (rnd() + rnd() - 1) * 58; if (Math.abs(x) > gate + 6 && !R.blocks.some((b) => Math.abs(b.x - x) < 3.4) && wallTop(R, x) >= 1) R.scars.push({ x, y: 1.2 + 3.9 * rnd(), d: R.face, k: 0.6 + 0.6 * rnd() }); }
+  }
   R.pots = defences?.pitch ? 12 : 0;
   // the two towers of the gate, which a man can go up: by a ladder at the back (at depth `back`) onto a platform `half` to every side of its middle
   R.towers = [-1, 1].map((k) => ({ x: k * (gate + (stone ? 2.7 : 1.6)), d: stone ? 0.4 : 0.6, y: stone ? 10.2 : 4.6, half: stone ? 2.05 : 1.25, back: stone ? 3.72 : 2.95, gun: null }));
@@ -101,6 +113,10 @@ export function wallTop(R, x) {
   for (const g of R.gaps) { if (g.gate) continue; const ax = Math.abs(x - g.x) - g.half; if (ax < R.Rx) k = Math.min(k, ax <= 0 ? 0 : ax / R.Rx); }
   return k;
 }
+
+/** The length of battlement at x, if there is meant to be one there; and how high the wall stops a missile, whether it is still standing or not. */
+export function merlonAt(R, x) { for (const m of R.merlons) if (Math.abs(m.x - x) < m.w / 2) return m; return null; }
+export function stopsAt(R, x) { return R.fallen && merlonAt(R, x)?.down ? (R.stone ? R.H + 0.02 : 2.5) : R.top * wallTop(R, x); }
 
 /** The opening a point on the wall line lies in, if it is one a man can walk through. */
 export function gapAt(R, x, margin = 0.2) {
@@ -130,5 +146,6 @@ export function engineAt(R, x, d, margin) {
     if (E.kind === 'tower' && E.done && !E.burning && ax < 1.3) continue;
     return E;
   }
+  for (const E of R.throwers) if (Math.abs(x - E.x) < E.hw + margin && Math.abs(d - E.d) < E.hl + margin) return E;
   return null;
 }

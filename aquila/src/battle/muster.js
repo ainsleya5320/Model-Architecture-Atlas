@@ -12,7 +12,7 @@ export const KINDS = {
   field: { name: 'Open field', walls: false, defend: null },
 };
 export const FOES = [1, 2, 3, 4]; // Celts, Carthage, Greeks, frontier tribes (see FACTIONS)
-export const WORKS = { ladders: { name: 'Ladders only' }, ram: { name: 'A ram', engine: true }, tower: { name: 'Ram and towers', stone: true, engine: true }, breach: { name: 'Wall already down' } };
+export const WORKS = { ladders: { name: 'Ladders' }, ram: { name: 'A ram', engine: true }, tower: { name: 'Ram and towers', stone: true, engine: true }, stones: { name: 'Ram and stones', engine: true }, all: { name: 'Everything', stone: true, engine: true }, breach: { name: 'Wall down' } };
 export const GUARDS = { none: { name: 'Nothing' }, pots: { name: 'Fire pots', engine: true }, all: { name: 'Pots and bolts' } };
 /** Who has brought elephants. (Nobody does to a wall.) */
 export const HERDS = { none: { name: 'Nobody' }, theirs: { name: 'They have' }, ours: { name: 'You have' }, both: { name: 'Both sides' } };
@@ -56,7 +56,7 @@ export function settle(choice, most = MOST.desk) {
 /** Everything the battle needs that the choices decide: { mine, theirs, attack, moraleBonus, town, storm }. */
 export function muster(choice) {
   const c = settle(choice, 1e9), K = KINDS[c.kind], attack = c.kind !== 'hold', nerve = K.walls ? 3 + 5 * c.walls : 0;
-  const works = { ram: +(c.works === 'ram' || c.works === 'tower'), tower: c.works === 'tower' ? 2 : 0, mine: +(c.works === 'breach') };
+  const all = c.works === 'all', works = { ram: +(!!WORKS[c.works].engine), tower: c.works === 'tower' || all ? 2 : 0, mine: +(c.works === 'breach'), onager: c.works === 'stones' ? c.walls : all ? 2 : 0 };
   const ready = { pitch: +(c.guards !== 'none'), scorpion: +(c.guards === 'all') };
   return {
     mine: host(0, c.men, { most: 10, beasts: /ours|both/.test(c.beasts) }), theirs: host(c.foe, c.foes, { most: 14, beasts: /theirs|both/.test(c.beasts) }), attack, moraleBonus: attack ? [0, nerve] : [nerve, 0],

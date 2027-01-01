@@ -93,7 +93,8 @@ export function makeTrees(maps, count, { F, heightAt, rng, wind, country = 0, wo
   group.rebuild = () => {
     const rnd = rng(4242 + F.ox), t = F.town;
     const inTown = (x, z, pad) => { if (!t) return false; const d = (z - t.front) * t.side; return d > -75 && d < t.depth + 18 + pad && Math.abs(x) < (d > -14 ? t.half + 14 + pad : 9 + pad); };
-    const clear = (x, z) => !(F.stream && fromStream(x, z) < F.stream.half + 3) && !(Math.abs(x) < 52 && z > -62 && z < 88) && !inTown(x, z, 0);
+    const lines = (x, z) => { if (!t?.besieged) return false; const d = (z - t.front) * t.side; return d < -110 && d > -164 && Math.abs(x) < 92; }; // (the besiegers have had every stick of it)
+    const clear = (x, z) => !lines(x, z) && !(F.stream && fromStream(x, z) < F.stream.half + 3) && !(Math.abs(x) < 52 && z > -62 && z < 88) && !inTown(x, z, 0);
     const copses = [];
     for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = 130 + rnd() * 230; copses.push([Math.cos(a) * r, Math.sin(a) * r, 12 + rnd() * 40]); }
     // woodland: the trees close in on both flanks and behind

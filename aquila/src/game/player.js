@@ -125,6 +125,7 @@ export class PlayerView {
     if (!p.dead && !seat && p.state === 'idle') {
       if (p.hauling && Math.abs(p.speed) < 0.6) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.haulYaw; }
       if (p.aloft) { lower = upper = 'serve'; this.workT = p.aloft.t > 0.3 && p.aloft.bolts > 0 ? (this.workT || 0) + dt : 0; lowerT = upperT = this.workT; this.root.rotation.y = p.aloft.yaw; }
+      else if (p.piece) { lower = upper = 'serve'; this.workT = p.piece.t > 0.4 && p.piece.stones > 0 ? (this.workT || 0) + dt : 0; lowerT = upperT = this.workT; this.root.rotation.y = p.piece.yaw; }
       else if (p.shove) { lower = upper = 'heave'; this.workT = (this.workT || 0) + dt; lowerT = upperT = this.workT; this.root.rotation.y = p.shoveYaw; }
     }
     // pushing an engine, or with a ladder on his arm

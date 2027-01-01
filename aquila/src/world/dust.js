@@ -121,7 +121,8 @@ export class Dust {
     this.clods = new Pool(420, hard, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.1, 0.078, 0.045), fall: 9.8, hard: true });
     this.drops = new Pool(700, soft, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.55, 0.6, 0.6), fall: 8 });
     this.flakes = new Pool(160, hard, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.42, 0.27, 0.16), fall: 9, hard: true }); this.sparks = new Pool(140, hard, THREE.NormalBlending, 5, 0, { tone: new THREE.Color(5.5, 3.1, 1.1), fall: 7, hard: true });
-    this.pools = [this.spray, this.chaff, this.clods, this.drops, this.flakes, this.sparks];
+    this.grit = new Pool(320, hard, THREE.NormalBlending, 4, 0, { tone: new THREE.Color(0.46, 0.42, 0.35), fall: 9.8, hard: true });
+    this.pools = [this.grit, this.spray, this.chaff, this.clods, this.drops, this.flakes, this.sparks];
     this.group = new THREE.Group(); this.group.add(this.reek.mesh, this.cloud.mesh, ...this.pools.map((p) => p.points));
     this.earth = new THREE.Color(); this.col = new THREE.Color(); this.snow = this.rain = 0; this.last = new Map();
   }
@@ -175,6 +176,12 @@ export class Dust {
   }
   /** Splinters off a gate. `dz`: the way they fly. */
   splinters(x, y, z, dz, n) { for (let i = 0; i < n; i++) this.chaff.add(x + R(0.7), y + R(0.5), z, R(2.6), U(0.5, 3.5), dz * U(0.5, 3.5), U(0.6, 1.1), U(0.05, 0.13), 0.05, 1); this.thud(x, y - 0.4, z, 1.4); }
+  /** A heavy stone striking masonry (or timber): pale dust that bursts out along the face and back off it, and chips of it flying. (nx, nz): out of the wall; k: how hard. */
+  shatter(x, y, z, nx, nz, k, wood) {
+    const c = wood ? { r: 0.5, g: 0.42, b: 0.32 } : { r: 0.56, g: 0.51, b: 0.44 }, wet = 1 - 0.55 * this.rain, low = y - 40;
+    for (let i = 0; i < 13 * k; i++) { const a = Math.random() * 6.28, v = U(0.6, 3.2) * k, s = Math.cos(a) * v; this.cloud.add(x + nz * s * 0.12 + nx * 0.2, y + Math.sin(a) * v * 0.1, z - nx * s * 0.12 + nz * 0.2, nz * s + nx * U(0.6, 3.4), Math.sin(a) * v * 0.7 + R(0.6), -nx * s + nz * U(0.6, 3.4), U(1.1, 3.0), 0.25, U(0.9, 2.5) * k, U(0.14, 0.34) * wet, c, low, 2.1); }
+    for (let i = 0; i < 24 * k; i++) (wood ? this.chaff : this.grit).add(x + R(0.35), y + R(0.3), z + R(0.35), nx * U(0.5, 5) + R(2.8), U(0.2, 4.6), nz * U(0.5, 5) + R(2.8), U(0.6, 1.3), U(0.03, 0.13), 0.03, 1);
+  }
   /** Off the face of a shield: flakes of paint and wood; and where iron has met iron, sparks. (dx, dz): back towards whoever struck it. */
   chips(x, y, z, dx, dz, n, iron) {
     for (let i = 0; i < n; i++) this.flakes.add(x + R(0.1), y + R(0.16), z + R(0.1), dx * U(0.3, 1.8) + R(1.1), U(0.2, 1.9), dz * U(0.3, 1.8) + R(1.1), U(0.3, 0.6), U(0.012, 0.034), 0.01, 1);

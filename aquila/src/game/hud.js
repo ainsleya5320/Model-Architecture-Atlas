@@ -72,6 +72,10 @@ export class Hud {
       if (!E.burning && E.heat > 0.05) h += `<div>Fire ${bar(E.heat, 'fire')}</div>`;
       if (ram && E.at && !gate.open && !E.burning) h += `<div>Gate ${bar(gate.hp / full, 'gate')}</div>`;
     }
+    if (R.throwers.length) {
+      const all = R.throwers, live = all.filter((T) => !T.burning && T.stones > 0), two = all.length > 1, burnt = all.filter((T) => T.burning).length, left = live.reduce((n, T) => n + T.stones, 0), held = battle.player.piece;
+      h += `<p class="${live.length ? '' : 'gone'}"><b>${mine ? '' : 'Their '}Stone-thrower${two ? 's' : ''}</b> ${!live.length ? (burnt === all.length ? (two ? 'both burnt' : 'on fire and lost') : 'out of stones') : `${held ? (two ? 'one in your hands, ' : 'in your hands, ') : live.some((T) => T.hands) ? '' : 'nobody at work, '}${two && burnt ? 'one burnt, ' : ''}${left} stone${left === 1 ? '' : 's'} left`}</p>`;
+    }
     const all = R.lanes.filter((l) => !l.tower && l.placed), up = all.filter((l) => l.up).length;
     if (all.length) h += `<p><b>${mine ? '' : 'Their '}Ladders</b> ${up} up, ${all.length - up} ${battle.player.work?.bear != null ? 'to come, one of them in your hands' : mine && !up && battle.units.every((u) => u.team !== TEAM.ROME || u.bow || u.order === 'hold') ? 'waiting for Advance' : 'to come'}</p>`;
     if (this.siegeWas !== h) { this.siegeWas = h; el.innerHTML = h; }
@@ -171,7 +175,7 @@ export class Hud {
     // the horse: how it is, and what E would do just now
     const h = p.horse;
     $('horseMeter').style.display = h && !h.dead ? '' : 'none';
-    this.mount.style.display = (h || lad || gun || task) && !p.dead ? '' : 'none'; this.mount.classList.toggle('now', !!(lad || gun || task) || (!!h && !h.dead && !p.mounted && Math.hypot(h.x - p.x, h.z - p.z) < 3));
+    this.mount.style.display = (h || lad || gun || task) && !p.dead ? '' : 'none'; this.mount.classList.toggle('now', !!(lad || (gun && gun.what !== 'unpiece') || task) || (!!h && !h.dead && !p.mounted && Math.hypot(h.x - p.x, h.z - p.z) < 3));
     if (lad) {
       const text = p.shove ? 'Heaving…' : 'Throw down ladder';
       if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
@@ -217,7 +221,8 @@ export class Hud {
     else if (p.state === 'chamber' || p.state === 'attack') { const way = ATTACK_ARROW[p.kind]; aim.className = way ? 'on' : ''; if (way) this.arrow(aim, way, 26); stance = p.kind === 'shoot' ? '' : p.couched ? 'spear couched · keep him in front of you' : p.lance ? (p.kind === 'overhead' ? 'spear, overarm' : 'spear') : ATTACK_NAME[p.kind]; aim.classList.toggle('lance', !!p.couched); }
     else {
       aim.className = '';
-      if (p.aloft) { const s = p.aloft; stance = s.bolts <= 0 ? 'no bolts left' : (s.t > 0 ? `winding back, ${Math.ceil(s.t)}` : 'ready to loose') + ` · ${s.bolts} bolts`; }
+      if (p.piece) { const T = p.piece; stance = T.stones <= 0 ? 'no stones left' : (T.t > 0 ? `winding down, ${Math.ceil(T.t / Math.min(1.9, Math.max(1, T.hands) / 3))}` : 'ready to loose') + ` · ${T.stones} stones`; }
+      else if (p.aloft) { const s = p.aloft; stance = s.broken ? 'smashed' : s.bolts <= 0 ? 'no bolts left' : (s.t > 0 ? `winding back, ${Math.ceil(s.t)}` : 'ready to loose') + ` · ${s.bolts} bolts`; }
       else if (p.state === 'stagger') stance = 'guard broken';
       else if (p.mounted) { const v = p.speed; stance = v < -0.2 ? 'backing' : v < 0.3 ? (p.rein > 0.3 ? 'moving off' : 'halted') : p.hAnim === 'hWalk' ? 'at a walk' : p.hAnim === 'hTrot' ? 'at a trot' : p.hAnim === 'hCanter' ? 'at a canter' : 'at the gallop'; }
     }

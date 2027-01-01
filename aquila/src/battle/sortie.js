@@ -16,7 +16,7 @@ export class Sortie {
   constructor(walls) { this.w = walls; this.b = walls.b; this.R = walls.R; this.party = null; this.gone = 0; this.plan = null; this.t = 0; }
   live(E) { return !E.burning && !(E.kind === 'ram' && (E.done || this.w.gate.open && !this.w.gate.ours)); }
   /** The engine to go for: the nearest to the wall of those that can still be burnt. */
-  mark() { return this.R.engines.filter((E) => this.live(E)).sort((p, q) => q.d + q.hl - (p.d + p.hl))[0] || null; }
+  mark() { return [...this.R.engines, ...this.R.throwers].filter((E) => this.live(E)).sort((p, q) => q.d + q.hl - (p.d + p.hl))[0] || null; }
   /** Those who could go: men kept back in the street before men off the wall. */
   hands() {
     const b = this.b, fit = b.units.filter((u) => u.garrison && u.team === b.home && !u.bow && !u.routed && !u.mates && u.alive >= 6 && !u.engaged);
@@ -56,7 +56,7 @@ export class Sortie {
     if (this.party) this.lead(dt); else this.consider(dt);
     // the player with a torch of his own, if it is his town and he has got out to one of them
     const p = b.player; if (p) p.torching = null;
-    if (p && !p.dead && p.team === b.home && !p.in && !p.mounted && !p.bow) for (const E of R.engines) if (this.live(E) && this.gap(E, p.x, b.depth(p.z)) < SORTIE.reach && p.state === 'idle' && p.speed < 0.8) { p.torching = E; b.scorch(E, SORTIE.burn * SORTIE.player * dt); break; }
+    if (p && !p.dead && p.team === b.home && !p.in && !p.mounted && !p.bow) for (const E of [...R.engines, ...R.throwers]) if (this.live(E) && this.gap(E, p.x, b.depth(p.z)) < SORTIE.reach && p.state === 'idle' && p.speed < 0.8) { p.torching = E; b.scorch(E, SORTIE.burn * SORTIE.player * dt); break; }
   }
   /** Will the enemy's garrison try it? Decided once, the first time an engine of ours is on its way. */
   consider(dt) {

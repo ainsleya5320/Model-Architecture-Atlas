@@ -41,7 +41,7 @@ export function openQuick({ start, phone = false }) {
     el.querySelectorAll('[data-key]').forEach((g) => { const now = g.dataset.key === 'battle' ? settings.battle : c[g.dataset.key]; g.querySelectorAll('button').forEach((b) => { const on = b.dataset.v === String(now); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); });
     for (const key of ['walls', 'works', 'guards']) el.querySelector(`[data-row="${key}"]`).hidden = !walls;
     el.querySelector('[data-row="beasts"]').hidden = walls;
-    el.querySelector('[data-key="works"] [data-v="tower"]').disabled = c.walls < 2; el.querySelector('[data-key="guards"] [data-v="pots"]').disabled = !WORKS[c.works].engine;
+    for (const v of ['tower', 'all']) el.querySelector(`[data-key="works"] [data-v="${v}"]`).disabled = c.walls < 2; el.querySelector('[data-key="guards"] [data-v="pots"]').disabled = !WORKS[c.works].engine;
     for (const t of ['ridge', 'stream']) el.querySelector(`[data-key="terrain"] [data-v="${t}"]`).disabled = walls;
     el.querySelector('.who').textContent = c.kind === 'hold' ? 'They bring' : 'You bring'; el.querySelector('.whose').textContent = c.kind === 'hold' ? 'You have ready' : 'They have ready';
     el.querySelector('.about').textContent = SAY[c.kind];

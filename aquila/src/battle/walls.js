@@ -187,6 +187,7 @@ export class Walls {
   /** What E would do for him where he is, if it has to do with the wall: { what, text }. */
   offer(p) {
     const b = this.b; if (p.dead || p.mounted || p.leap || p.landT > 0 || p.work) return null;
+    const piece = b.throwers?.offer(p); if (piece) return piece;
     if (p.rung) return p.rung.over !== undefined ? null : { what: 'turn', text: p.rung.dir > 0 ? 'Climb back down' : 'Climb back up' };
     if (p.aloft) return { what: 'leave', text: 'Leave bolt-thrower' };
     if (p.perch) {
@@ -200,7 +201,8 @@ export class Walls {
     return null;
   }
   take(p, o) {
-    if (o.what === 'gate') this.order(p);
+    if (o.what === 'piece') this.b.throwers.take(p, o.T); else if (o.what === 'unpiece') this.b.throwers.leave(p);
+    else if (o.what === 'gate') this.order(p);
     else if (o.what === 'up') { p.rung = { T: o.T, h: 0, dir: 1, k: 0, x: p.x, z: p.z, y: p.y }; this.busy(p); this.say('rung', { up: true }); }
     else if (o.what === 'down') { const T = p.perch; p.rung = { T, h: this.top(T) - this.foot(T), dir: -1, over: 0, k: 1, x: p.x, z: p.z, y: p.y }; p.perch = null; this.busy(p); this.say('rung', { up: false }); }
     else if (o.what === 'turn') p.rung.dir *= -1;
@@ -232,7 +234,7 @@ export class Walls {
   // ---------- over the edge ----------
   /** What Space would do for him at an edge he is looking over: { what: 'ladder', i } or { what: 'jump', text, h }. Null with an enemy in front of him: then it barges. */
   edge(p) {
-    const b = this.b, R = this.R; if (p.mounted || p.dead || p.leap || p.landT > 0 || p.aloft || p.work || p.shove || p.goDown || (p.state !== 'idle' && p.state !== 'guard') || (p.isPlayer && b.duel?.on)) return null;
+    const b = this.b, R = this.R; if (p.mounted || p.dead || p.leap || p.landT > 0 || p.aloft || p.piece || p.work || p.shove || p.goDown || (p.state !== 'idle' && p.state !== 'guard') || (p.isPlayer && b.duel?.on)) return null;
     if (p.rung) return p.rung.over !== undefined ? null : this.drop(p, 'Let go', p.rung.h, this.out + Math.PI, true);
     if (p.ladder != null) return p.climb > 0.8 ? this.drop(p, 'Let go', p.climb, this.out, true) : null;
     if (!p.in) return null;

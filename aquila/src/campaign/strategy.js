@@ -281,7 +281,7 @@ async function besiege(state, f, army, hooks) {
   }
   if (force < 0.8 * sum(t.units) || coming > 1.35) { await goHome(state, f, army, hooks); return; }
   // engines for a wall whose garrison has nothing to burn them with, a mine for one that has; a palisade is quickest cut through
-  if (walls && !s.next) { const w = R.worksOf(s, walls), g = R.guardsOf(s, walls); if (!w.mine && !g.countermine && (walls === 1 || (g.pitch && left > 2))) s.next = 'mine'; }
+  if (walls && !s.next) { const w = R.worksOf(s, walls), g = R.guardsOf(s, walls); if (!w.mine && !g.countermine && (walls === 1 || (g.pitch && left > 2))) s.next = 'mine'; if ((!s.next || (i + state.turn) % 2) && g.scorpion && !w.onager) s.next = 'onager'; } // (or something to knock their bolt-throwers off the towers)
 }
 
 // ---------- armies ----------

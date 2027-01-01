@@ -53,7 +53,7 @@ export class Hands {
   }
   /** By night: a man with a torch holds it up until there is somebody at him, or he has a ladder to climb. Then it goes on the ground. */
   torch(a, i, dt, o) {
-    const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.climb > 0 || a.raise != null || a.mounted, near = a.target && (a.target.x - a.x) ** 2 + (a.target.z - a.z) ** 2 < 10;
+    const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.piece || a.climb > 0 || a.raise != null || a.mounted, near = a.target && (a.target.x - a.x) ** 2 + (a.target.z - a.z) ** 2 < 10;
     const quiet = !a.dead && a.state === 'idle' && !near && !a.routing && !busy;
     if (this.tor[i] === 1) {
       if (quiet) { o.stow = 1; o.pitch = -1.12 - 0.12 * Math.sin(i * 7.3); o.carry = o.torch = true; return true; }
@@ -95,7 +95,7 @@ export class Hands {
       o.stow = 1; if (poised(a)) o.pitch = -0.22;
       return o;
     }
-    const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.climb > 0 || a.raise != null;
+    const busy = !!STOW[a.anim] || a.carry || a.crew || a.aloft || a.piece || a.climb > 0 || a.raise != null;
     const quiet = a.ammo > 0 && !a.target && !a.routing && !busy && a.state !== 'attack';
     if (this.jav[i] && !quiet) { this.jav[i] = 0; this.calm[i] = 0; if (!busy && !a.routing) this.begin(a, i); }
     else if (!this.jav[i] && quiet) { if ((this.calm[i] += dt) > CALM) { this.jav[i] = 1; this.t[i] = this.from[i] = -1; } } else this.calm[i] = 0;

@@ -1,5 +1,5 @@
-// The besiegers' engines as they stand on the field: a ram under a hide-covered shed, and a siege tower
-// with ladders inside and a bridge at the top. Built from boxes and cylinders in metres, with the
+// The besiegers' engines as they stand on the field: a ram under a hide-covered shed, a siege tower
+// with ladders inside and a bridge at the top, and a stone-thrower with its single arm. Built from boxes and cylinders in metres, with the
 // middle of the engine at the origin, its base on the ground and the wall towards +z.
 import * as THREE from 'three';
 import { BAR } from '../soldier/labour.js';
@@ -101,6 +101,46 @@ export function makeScorpion(make) {
     const drawn = Math.max(0, Math.min(1, 1 - (s.t - 0.8) / 5)), z = -0.05 - 0.75 * drawn;
     for (const { k, g } of cords) { const dx = -k * 0.86, dz = z - 0.02; g.rotation.y = Math.atan2(dx, dz); g.scale.z = Math.hypot(dx, dz); }
     bolt.visible = drawn > 0.95 && s.bolts > 0; bolt.position.z = z + 0.42;
+  } };
+}
+
+/**
+ * A stone-thrower on its four small wheels: an arm set in a thick hank of twisted cord, wound down behind by hand and stopped by a padded
+ * beam when it is let go. T = { t, loosed, stones, yaw, x } from the battle rules. The group is turned to T.yaw by whoever places it.
+ */
+export const ONAGER = { arm: 2.15, rest: 0.14, wound: -1.2, pivot: 0.66, drum: -2.16, wind: 14 };
+export function makeOnager(make) {
+  const B = make(), O = ONAGER;
+  for (const k of [-1, 1]) {
+    B.add('timber', box(0.24, 0.27, 4.0, k * 0.74, 0.34, -0.25), { tint: DARK, grime: 0.3 });
+    B.add('timber', box(0.2, 0.5, 0.62, k * 0.74, 0.55, 0), { tint: PALE, grime: 0 });
+    B.add('timber', new THREE.CylinderGeometry(0.25, 0.25, 0.08, 14).rotateZ(Math.PI / 2).translate(k * 0.9, O.pivot, 0), { tint: IRON, grime: 0 });
+    B.add('timber', new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8).rotateZ(Math.PI / 2).translate(k * 0.97, O.pivot, 0), { tint: [0.2, 0.2, 0.21], grime: 0 });
+    B.add('timber', beam([k * 0.66, 0.55, 0.42], [k * 0.58, 2.42, 0.62], 0.17), { tint: DARK, grime: 0 }); B.add('timber', beam([k * 0.7, 0.55, 1.62], [k * 0.58, 2.2, 0.68], 0.14), { tint: DARK, grime: 0 });
+    B.add('timber', beam([k * 0.66, 0.55, O.drum], [k * 0.66, 1.08, O.drum], 0.14), { tint: DARK, grime: 0 });
+  }
+  for (const z of [-1.9, -0.95, 0.75, 1.55]) B.add('timber', box(1.7, 0.18, 0.2, 0, 0.36, z), { tint: DARK, grime: 0 });
+  // the cords, and the beam that stops the arm with a sack of chaff lashed to it
+  B.add('timber', new THREE.CylinderGeometry(0.19, 0.19, 1.5, 14, 6).rotateZ(Math.PI / 2).translate(0, O.pivot, 0), { mapping: 'round', su: 3, sv: 0.4, tint: [1.35, 1.18, 0.86], grime: 0 });
+  B.add('timber', box(1.5, 0.2, 0.2, 0, 2.2, 0.66), { tint: DARK, grime: 0 });
+  B.add('hide', new THREE.SphereGeometry(0.3, 14, 10).scale(1.25, 0.92, 0.62).translate(0, 2.27, 0.47), { mapping: 'round', tint: [1.15, 1.02, 0.8], grime: 0 }); for (const x of [-0.2, 0.2]) B.add('timber', box(0.05, 0.5, 0.62, x, 2.03, 0.55), { tint: [1.3, 1.15, 0.85], grime: 0 });
+  const group = B.build(), rolling = wheels(0, [-1.0, 1.0], [-1.5, 1.25], 0.34, make); for (const w of rolling) group.add(w);
+  const A = make(); A.add('timber', box(0.17, O.arm - 0.2, 0.2, 0, 0, 0), { tint: PALE, grime: 0 }); A.add('timber', box(0.13, 0.4, 0.15, 0, O.arm - 0.25, 0), { tint: PALE, grime: 0 });
+  for (const y of [0.3, 0.95, 1.6]) A.add('timber', box(0.2, 0.09, 0.23, 0, y, 0), { tint: [1.3, 1.15, 0.85], grime: 0 }); // (bound with cord, or it would split)
+  A.add('hide', new THREE.SphereGeometry(0.27, 12, 6, 0, 6.2832, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1.1, 0.7).rotateX(Math.PI).translate(0, O.arm + 0.12, -0.1), { mapping: 'round', tint: [0.85, 0.78, 0.68], grime: 0 });
+  const arm = A.build(); arm.position.set(0, O.pivot, 0); group.add(arm);
+  const S = make(); S.add('stone', new THREE.IcosahedronGeometry(0.25, 1), { mapping: 'round', grime: 0 }); const ball = S.build(); ball.position.set(0, O.arm + 0.13, 0.05); arm.add(ball);
+  const D = make(); D.add('timber', new THREE.CylinderGeometry(0.11, 0.11, 1.5, 10).rotateZ(Math.PI / 2), { tint: DARK, grime: 0 }); for (const x of [-0.5, 0.5]) for (const a of [0, Math.PI / 2]) D.add('timber', box(0.05, 0.84, 0.05, x, -0.42, 0).rotateX(a), { tint: PALE, grime: 0 });
+  const drum = D.build(); drum.position.set(0, 1.0, O.drum); group.add(drum);
+  const C = make(); C.add('timber', box(0.045, 0.045, 1, 0, 0, 0.5), { tint: [1.3, 1.2, 0.95], grime: 0 }); const rope = C.build(); rope.position.set(0, 1.0, O.drum); group.add(rope);
+  const tip = new THREE.Vector3(), from = new THREE.Vector3(0, 1.0, O.drum);
+  return { group, tick(T) {
+    const w = Math.max(0, Math.min(1, 1 - (T.t - 0.6) / O.wind)), up = Math.min(1, T.loosed / 0.13), swing = T.loosed < 0.9;
+    // let go it is at the beam before the eye can follow, and shudders there; then it is wound down again, tooth by tooth
+    const a = swing ? O.wound + (O.rest - O.wound) * up * up - (T.loosed > 0.13 ? 0.22 * Math.exp(-(T.loosed - 0.13) * 6) * Math.abs(Math.sin((T.loosed - 0.13) * 17)) : 0) : O.rest + (O.wound - O.rest) * w ** 0.85;
+    arm.rotation.x = a; ball.visible = !swing && T.t < 2.2 && T.stones > 0; drum.rotation.x = -a * 9;
+    tip.set(0, O.pivot + Math.cos(a) * (O.arm - 0.25), Math.sin(a) * (O.arm - 0.25)).sub(from); const far = tip.length(); rope.scale.z = far; rope.rotation.set(-Math.asin(tip.y / far), Math.atan2(tip.x, tip.z), 0, 'YXZ'); rope.visible = !swing || up >= 1;
+    group.rotation.x = T.loosed < 1 ? 0.045 * Math.exp(-T.loosed * 4) * Math.sin(T.loosed * 15) : 0; group.position.y = T.loosed < 0.5 ? 0.07 * Math.sin(Math.min(1, T.loosed / 0.5) * Math.PI) : 0; // (it kicks like a mule, which is what the soldiers call it after)
   } };
 }
 

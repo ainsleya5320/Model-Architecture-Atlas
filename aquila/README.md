@@ -172,7 +172,7 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   the commander's view, go back to the square while they can still walk (`retire` in `walls.js`). Behind his own wall the enemy also hits a little harder on Normal and Hard (`HOMEARM` in `src/battle/sim.js`).
 - **Siege engines.** Each season in the lines the besiegers' engineers build one thing, chosen in the
   siege panel: a **ram** (one season), a **siege tower** (one season, stone walls only, up to two) or
-  a **mine** (two seasons under stone, one against a palisade). The ram and the towers have to be
+  a **mine** (two seasons under stone, one against a palisade), or a **stone-thrower** (below). The ram and the towers have to be
   pushed to the wall on the day by men of the foot, who go to them once ordered to advance or
   charge; fallen men are replaced, and an engine with fewer than three hands on it stands still. E beside
   one, on foot, puts your own shoulder to it: you count for three, and men come to help you even if
@@ -183,7 +183,20 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   their two against stone on Normal and the player idle, a ram alone lost all of four storms, and a ram and a tower
   together won seven of ten, at a cost of four men in ten; on Hard the two together won five of ten. With seven men to six, even both engines
   mostly fail (none of three). Against a palisade three to two with ladders alone won seven of nine, and with a ram five of five.
-  Rival powers build ram, tower and mine in that order.
+  Rival powers build ram, tower and mine in that order, unless the garrison has bolt-throwers: then some of them build a stone-thrower first.
+- **Stone-throwers** (`src/battle/throwers.js`, `npm run throwers`). One season each, two at most against stone and one against a palisade. They stand sixty metres
+  off behind wattle screens, each with a crew of three taken from the rearmost company and sixteen stones, and throw at whatever can hurt
+  them first (bolt-throwers, which a stone smashes), then at the thickest stretch of men on the wall, or at the gate if there is no ram. They never throw where their
+  own men are. A stone kills whom it lands on and knocks down those beside him, frightens the company, bounds on through whoever stands behind, and
+  knocks battlements off the wall: where one is gone, arrows find the men behind it about twice as often. E beside one, on foot, takes it over: it is laid
+  on the middle of your view, drops a good deal closer to the mark than the crew can put it, and is loosed with the left button; your hands at the windlass also wind it
+  faster. Your own stones do not spare your own men. Defending, a sortie can burn them like any other engine. What they
+  do most is silence the garrison's bolt-throwers, which otherwise kill some thirty men in a storm; so the crews only lean towards those, and with the player idle
+  two stone-throwers beside a ram and a tower leave the odds about where they were (on Hard ten storms of sixteen won with them and ten of sixteen without; holding stone
+  walls with two against five, seven of ten held either way). What one is worth in the player's own hands has not been measured.
+- **A town under siege looks it** (`src/world/scars.js`, `siegeLines` in `src/world/town.js`). Before a storm begins the wall has battlements missing and pits where
+  stones have struck, with the pieces lying at its foot; old arrows stand in the field and in the wall, and you can pick them up; the besiegers' tents, cooking fires, stakes and
+  trodden ground lie behind them, and the wood round about has been cut. More breaks as the fight goes on.
 - **Defences against engines.** Each season under siege the garrison of a walled town makes one thing
   ready, chosen in the same panel when the town is yours: **pitch** (fire pots for the men on the
   wall), **bolt-throwers** on the two gate towers, or a **countermine** (an unfinished mine takes a
@@ -330,6 +343,7 @@ Then open the printed address. Other commands:
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run sortie` | Checks the sorties: the party formed, sent out, the gate shut behind it and not opened with the enemy on its heels, engines burnt, refusals, the player's own torch, the enemy's sorties; and that men on a wall and behind it do not stand inside one another |
 | `npm run streets` | Checks the town behind the wall: that there is a way from anywhere to anywhere and never through a house, the stand in the square, the order to fall back to it, that the beaten run off through the streets, and that men waiting for a ladder have room |
+| `npm run throwers` | Checks the stone-throwers headless: the crews, what they aim at and what they spare, what a stone does to men, battlements, bolt-throwers and the gate, and the player at the windlass |
 | `npm run garrison` | Checks how a garrison fights for its town: the ladder heads barred, the reserve behind a rammed gate, the last stand in the street, and what a siege tower is worth |
 | `npm run siege` | Checks what the player can do with his own hands in a storm (pushing an engine, carrying a ladder, climbing), and the shields, stones and ladders under a wall |
 | `npm run storm` | Storms a walled town headless: `npm run storm -- 2 0.2 attack 6` (walls, breach, attack or defend, seeds); `WORKS=ram,tower,mine` in front gives the attackers engines, `READY=pitch,scorpion` the garrison its answers |
@@ -589,8 +603,10 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/game/bluster.js` | Men beating their shields and jeering before the lines meet. |
 | `src/quick.js`, `src/battle/muster.js` | The quick battle page, and the rules behind it: what may be asked for, and the two armies made up to order. |
 | `src/soldier/labour.js`, `ik.js` | Work poses made in code: pushing an engine, swinging the ram, carrying a ladder, heaving one off, serving a bolt-thrower. |
+| `src/battle/throwers.js` | The besiegers' stone-throwers: crews, aim, flight of the stones and what they do. |
 | `src/soldier/mirror.js` | Turns a clip left for right, so that two recorded falls make four. |
-| `src/world/engines.js` | The ram, the siege tower and the bolt-thrower. |
+| `src/world/engines.js` | The ram, the siege tower, the bolt-thrower and the stone-thrower. |
+| `src/world/scars.js` | What stones have done to a wall: pits, broken battlements and the pieces at its foot. For looks only; which battlements are gone is decided in `rampart.js`. |
 | `src/world/trees.js` | Trees and bushes: cards that show the nearest of eight pictures of each model, lit by the sun. |
 | `src/world/dressing.js` | Outcrops, loose stones, dead wood, reeds, ferns, broom, thorn and tussocks, each country with its own share. For looks only: the rules know nothing of them, so big pieces stand clear of the fighting. |
 | `src/world/fire.js` | Flames on engines, braziers and burning roofs: a pool of soft puffs. Their smoke is in `dust.js`, with the dust that hangs over a melee. |
@@ -842,7 +858,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
   yours, so it only reaches as far as your own territory, your allies' and its edges. A power has one army in a
   place at most, of eight units.
 - On a wall: the climbing and work poses are made in code (the animation library has none). Only the two gate towers can
-  be climbed and manned, and only you ever jump: soldiers use the ladders and the bank. Fire takes only on engines, never on a palisade; a gate is only charred, by your own fire arrows. Only walled towns are
+  be climbed and manned, and a stone never brings down the wall itself, only battlements and bolt-throwers; only you ever jump: soldiers use the ladders and the bank. Fire takes only on engines, never on a palisade; a gate is only charred, by your own fire arrows. Only walled towns are
   stormed this way; an open town, and an assault without a siege are still fought
   in front of the town, and a sally or a relief at the besiegers' camp, with the town out of sight. A siege by sea is treated like one by land.
 - Allies lean towards fighting where a friend is fighting,

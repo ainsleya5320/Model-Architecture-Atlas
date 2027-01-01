@@ -3,8 +3,9 @@
 // materials are scans (see loadTownTextures); the rest are painted here, as all are if nobody has loaded the scans.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rampartHeight, wallTop } from '../battle/rampart.js';
-import { makeRam, makeScorpion, makeTower } from './engines.js';
+import { merlonAt, rampartHeight, wallTop } from '../battle/rampart.js';
+import { makeOnager, makeRam, makeScorpion, makeTower } from './engines.js';
+import { makeScars } from './scars.js';
 import { planTown } from '../battle/townplan.js';
 import * as D from './dwellings.js';
 
@@ -288,6 +289,32 @@ function pitch(B, rnd, { half, depth, inside, tidy, facing, place, stand, fires 
   }
 }
 
+/**
+ * The besiegers' own lines, a long bowshot behind where the assault forms up: their tents, a row of stakes with a wide gap in it, carts, and the
+ * screens of wattle they have been working behind.
+ */
+function siegeLines(B, rnd, { R, side, place, stand, fires, tidy, plain }) {
+  const put = (what, x, d, yaw, ...more) => stand(x, d, yaw, what(B, rnd, place(x, d, yaw, 0.04), ...more)), few = plain ? 0.5 : 1;
+  if (tidy) { for (const k of [-1, 1]) for (let row = 0; row < 3; row++) for (let i = 0; i < 7 * few; i++) if (rnd() > 0.06) put(tent, k * (19 + i * 7.4) + (rnd() - 0.5) * 0.3, -131 - row * 8.2 + (rnd() - 0.5) * 0.3, (row % 2 ? 0 : Math.PI) + (rnd() - 0.5) * 0.05, row === 1 && i === 0 ? 1 : 0); }
+  else { const spots = []; for (let n = 0; n < 600 && spots.length < 36 * few; n++) { const x = (rnd() * 2 - 1) * 72, d = -128 - rnd() * 24; if (Math.abs(x) < 12 || spots.some((s) => Math.hypot(s[0] - x, s[1] - d) < 7)) continue; spots.push([x, d]); put(tent, x, d, rnd() * 6.28, rnd() < 0.12 ? 1 : 0); } }
+  for (const [x, d] of [[-24, -125], [31, -124.5], [57, -126], [-55, -125.5]]) { hearth(B, rnd, place(x, d, rnd() * 6, 0)); fires.push([x, d]); }
+  for (const [x, d] of [[-15, -123], [44, -123], [-70, -124]]) stand(x, d, rnd() * 3, cart(B, place(x, d, rnd() * 3, 0.02)));
+  // wattle screens: a pair before each stone-thrower, with its stones by it, and others left standing about where the archers have been
+  for (const T of R.throwers) {
+    for (const k of [-1, 1]) screen(B, rnd, place(T.x + k * 2.1, T.d + 3.5 + rnd() * 0.3, k * side * 0.3, 0.06), side);
+    for (let i = 0; i < 11; i++) { const low = i < 7, a = i * 0.9 + rnd() * 0.3, r = low ? (i ? 0.52 : 0) : 0.25; B.add('stone', new THREE.IcosahedronGeometry(0.2 + 0.07 * rnd(), 1), { matrix: place(T.x + side * 2.95 + Math.cos(a) * r, T.d - 0.7 + Math.sin(a) * r, rnd() * 6, low ? -0.14 : -0.44), mapping: 'round', grime: 0.5 }); }
+  }
+  for (let i = 0; i < 7; i++) { const k = i % 2 ? 1 : -1; screen(B, rnd, place(k * (42 + rnd() * 24), -45 - rnd() * 14, (rnd() - 0.5) * 0.9, 0.06), side); }
+  // stakes, sharpened, leaning towards the town
+  for (const k of [-1, 1]) for (let x = 37; x < 84; x += 0.95 / few) { const h = 1.5 + rnd() * 0.4, m = place(k * (x + (rnd() - 0.5) * 0.3), -119 + (rnd() - 0.5) * 0.4, tidy ? 0 : Math.PI, 0.15), g = new THREE.CylinderGeometry(0.05, 0.085, h, 5).translate(0, h / 2, 0); g.rotateX(0.5 + (rnd() - 0.5) * 0.24).rotateZ((rnd() - 0.5) * 0.4); B.add('timber', g, { matrix: m, mapping: 'round', tint: [0.9, 0.82, 0.7], grime: 0 }); }
+}
+/** A screen of woven withies on a frame, propped from behind, for men to work behind within bowshot of a wall. `to`: which way along z the wall lies. */
+function screen(B, rnd, m, to) {
+  const lean = -0.2 * to, W = 1.9, H = 1.75; for (const x of [-W / 2, 0, W / 2]) B.add('timber', box(0.08, H + 0.12, 0.08, x, 0, 0).rotateX(lean), { matrix: m, tint: [0.66, 0.58, 0.5], grime: 0.4 });
+  for (let i = 0; i < 18; i++) { const v = 0.72 + 0.5 * rnd(); for (const [x, k] of [[-W / 4, i % 2 ? 1 : -1], [W / 4, i % 2 ? -1 : 1]]) B.add('timber', box(W / 2 + 0.06 + 0.07 * rnd(), 0.1, 0.05, x, 0.06 + i * 0.095, 0.035 * k).rotateX(lean), { matrix: m, tint: [v * 1.05, v * 0.94, v * 0.76], grime: 0.3 }); }
+  for (const x of [-0.7, 0.7]) { const g = new THREE.CylinderGeometry(0.035, 0.045, 1.75, 5).translate(0, 0.875, 0); g.rotateX(0.72 * to); g.translate(x, 0, -1.25 * to); B.add('timber', g, { matrix: m, mapping: 'round', tint: [0.8, 0.72, 0.62], grime: 0 }); }
+}
+
 /** The pieces a town is made of, for whoever wants to build a small one (see tools/thumbs.html). */
 export const PIECES = { Builder, box, house, temple, materials, mulberry };
 
@@ -325,7 +352,8 @@ export function makeTown(t) {
     if (q.main && !t.plain) for (const s of [-1, 1]) for (let d = R ? R.inside + 1.5 : 2; d < q.d1 - 1; d += 1.55) { if (plan.streets.some((o) => o !== q && d > Math.min(o.d0, o.d1) - o.half - 0.6 && d < Math.max(o.d0, o.d1) + o.half + 0.6 && (!o.square || Math.sign(o.x1) === s))) continue; const v = 0.86 + rnd() * 0.22; B.add('stone', box(0.34, 0.42, 1.5), { matrix: place(s * (q.half + 0.18) + (rnd() - 0.5) * 0.04, d, (rnd() - 0.5) * 0.03, 0.24), tint: [v, v * 0.98, v * 0.94], grime: 0.5 }); }
   }
   if (paved.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(paved, 3)); g.computeVertexNormals(); B.add('paving', g, { grime: 0 }); }
-  const group = new THREE.Group();
+  const group = new THREE.Group(), stumps = []; // stumps: the lengths of battlement that can be knocked down (see scars.js)
+  if (R && !R.camp) siegeLines(B, rnd, { R, side, place, stand, fires, tidy: side > 0, plain: t.plain });
 
   const span = (x0, x1) => [Math.min(x0, x1), Math.abs(x1 - x0)];
   if (walls >= 2) {
@@ -374,7 +402,7 @@ export function makeTown(t) {
         const m = place(x, 0, 0, 1.2), h = k < 1 ? H * Math.max(0.1, k - rnd() * 0.14) : H;
         B.add('stone', box(w + 0.03, h + 1.2, T), { matrix: m, grime: 1.4 });
         if (k >= 1) B.add('stone', box(w + 0.03, 0.2, 0.16, 0, H + 1.2 - 0.3, -side * (T / 2 + 0.06)), { matrix: m, tint: [1.08, 1.06, 1.02], grime: 0 });
-        if (k >= 1 && !R.lanes.some((l) => Math.abs(l.x - x) < 1.0)) merlon(m, 0, H + 1.2, -side * (T / 2 - 0.25));
+        const own = merlonAt(R, x); if (own) { const from = B.parts.stone.length; merlon(m, 0, H + 1.2, -side * (T / 2 - 0.25)); stumps.push({ m: own, from, to: B.parts.stone.length, y: m.elements[13] + H + 1.2 }); }
       }
     };
     const G = gate + 2.7;
@@ -409,7 +437,16 @@ export function makeTown(t) {
     }
     B.add('timber', box(gate * 2 + 1.2, 0.4, 0.4, 0, 4.0, 0), { matrix: place(0, 0, 0, 0), grime: 0 });
   }
-  group.add(B.build());
+  const solid = B.build(); group.add(solid);
+  if (stumps.length) {
+    // each battlement is a run of points in the one big mesh: to knock it down, its points are brought down to a broken edge
+    const mesh = solid.children.find((o) => o.material === materials().stone), P = mesh.geometry.attributes.position, starts = []; let at = 0; for (const g of B.parts.stone) { starts.push(at); at += g.attributes.position.count; }
+    for (const s of stumps) s.cut = () => {
+      const a = starts[s.from], b = starts[s.to] ?? at, cap = starts[s.to - 1];
+      for (let i = a; i < b; i++) { const x = P.getX(i), z = P.getZ(i), q = Math.sin(Math.round(x * 20) * 12.9 + Math.round(z * 20) * 7.7) * 437.5; P.setY(i, i >= cap ? s.y - 0.3 : Math.min(P.getY(i), s.y + 0.04 + 0.42 * (q - Math.floor(q)))); }
+      P.addUpdateRange(a * 3, (b - a) * 3); P.needsUpdate = true; mesh.geometry.userData.cut = true;
+    };
+  }
 
   if (walls === 1) {
     // the palisade itself: sharpened logs set side by side, each on its own bit of ground
@@ -422,13 +459,14 @@ export function makeTown(t) {
     const mat = materials().timber.clone(); mat.vertexColors = false;
     // under storm: no logs where the palisade has been pulled down, stumps beside that, and a notch where each ladder comes over
     const stand = R ? line.filter(([x, d]) => d !== 0 || wallTop(R, x) > 0.03) : line;
-    const mesh = new THREE.InstancedMesh(log, mat, stand.length), col = new THREE.Color();
+    const mesh = new THREE.InstancedMesh(log, mat, stand.length), col = new THREE.Color(), lengths = new Map();
     stand.forEach(([x, d], i) => {
       const z = front + side * d;
       let k = 0.85 + rnd() * 0.3;
       if (R && d === 0) { const w = wallTop(R, x); if (w < 1) k *= 0.2 + 0.8 * w * (0.6 + rnd() * 0.4); else if (R.lanes.some((l) => Math.abs(l.x - x) < 0.5)) k = 0.68; }
       Q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.06, rnd() * 6.28, (rnd() - 0.5) * 0.06));
       mesh.setMatrixAt(i, M.compose(P.set(x + (rnd() - 0.5) * 0.05, heightAt(x, z) - 0.3, z + (rnd() - 0.5) * 0.05), Q, S.set(1, k, 1)));
+      const own = R && d === 0 ? merlonAt(R, x) : null; if (own) { let s = lengths.get(own); if (!s) { const at = []; lengths.set(own, s = { m: own, at, cut: () => { for (const j of at) { mesh.getMatrixAt(j, M); const e = M.elements, f = 0.6 + 0.16 * Math.sin(j * 12.9); e[4] *= f; e[5] *= f; e[6] *= f; mesh.setMatrixAt(j, M); } mesh.instanceMatrix.needsUpdate = true; } }); stumps.push(s); } s.at.push(i); }
       const v = 0.75 + rnd() * 0.4; mesh.setColorAt(i, col.setRGB(v, v * 0.97, v * 0.92));
     });
     S.set(1, 1, 1);
@@ -558,6 +596,10 @@ export function makeTown(t) {
       pivot.position.set(E.x, (a + b) / 2 + 0.02, z); pivot.rotation.x = -Math.atan2(b - a, E.hl * 1.6) * (E.kind === 'ram' ? 1 : 0.5);
       m.tick(E);
     };
+    // the stone-throwers, each turning to its mark, with a heap of stones beside it and screens in front
+    const throwers = R.throwers.map((T) => { const m = makeOnager(() => new Builder()), pivot = new THREE.Group(), z = front + side * T.d; pivot.rotation.order = 'YXZ'; pivot.position.set(T.x, heightAt(T.x, z) + 0.01, z); pivot.add(m.group); group.add(pivot); return { E: T, m, pivot, burn: null, yaw: null }; });
+    const chunk = (() => { const C = new Builder(); if (R.stone) { const g = new THREE.BoxGeometry(0.5, 0.42, 0.5, 2, 2, 2), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const k = (a) => { const v = Math.sin(P.getX(i) * 71 + P.getY(i) * 37 + P.getZ(i) * 53 + a) * 4375.5; return (v - Math.floor(v) - 0.5) * 0.13; }; P.setXYZ(i, P.getX(i) + k(0), P.getY(i) + k(1), P.getZ(i) + k(2)); } const f = g.toNonIndexed(); f.computeVertexNormals(); C.add('stone', f, { grime: 0, tint: [1.12, 1.08, 1.0] }); } else C.add('timber', new THREE.CylinderGeometry(0.11, 0.15, 1.0, 6), { mapping: 'round', grime: 0 }); return C.build().children[0].geometry; })();
+    const scars = R.camp ? null : makeScars({ R, side, front, heightAt, mats, chunk, stumps }); if (scars) group.add(scars.group);
     let fallen = gap.broken ? 1 : 0;
     let swing = gap.open ? 1 : 0, last = performance.now();
     group.tick = () => {
@@ -572,6 +614,8 @@ export function makeTown(t) {
       }
       for (const e of engines) { settle(e); if (e.E.burning) char(e); }
       for (const { s, m } of scorpions) m.tick(s, side, dt);
+      for (const e of throwers) { const T = e.E, to = T.yaw ?? (side > 0 ? 0 : Math.PI); if (e.yaw === null) e.yaw = to; e.yaw += Math.atan2(Math.sin(to - e.yaw), Math.cos(to - e.yaw)) * Math.min(1, dt * 10); e.pivot.rotation.y = e.yaw; e.m.tick(T.loosed === undefined ? { ...T, t: 0, loosed: 9 } : T); if (T.burning) char(e); }
+      scars?.tick(dt);
       splinter();
       if (gap.broken && gap.ram) {
         // beaten in: the bar gives, and the leaves are torn off their pins and thrown down inside

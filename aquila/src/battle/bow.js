@@ -1,7 +1,7 @@
 // The player's bow. He has it out in place of sword and shield, on foot or in the saddle: held back, the arrow is drawn and
 // his aim settles; let go, it flies to whatever is under his eye. What it does beyond that he has to learn (see TREE in
 // campaign/hero.js). Nothing here happens in a battle where he has not been given one (see Battle.armBow).
-import { gapAt, wallTop } from './rampart.js';
+import { gapAt, stopsAt } from './rampart.js';
 import { outOf } from './houses.js';
 
 export const ARCHER = {
@@ -31,7 +31,7 @@ export function sight(b, ox, oy, oz, dx, dy, dz, past = 4) {
     const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t;
     if (R) {
       const d = b.depth(z);
-      if ((was - R.face) * (d - R.face) < 0 && y < b.heightAt(x, z) + R.top * wallTop(R, x) && !gapAt(R, x, 0)) { stop = t; gate = Math.abs(x) < R.gate + 0.3; break; }
+      if ((was - R.face) * (d - R.face) < 0 && y < b.heightAt(x, z) + stopsAt(R, x) && !gapAt(R, x, 0)) { stop = t; gate = Math.abs(x) < R.gate + 0.3; break; }
       was = d;
       E = R.engines.find((e) => !e.done && Math.abs(x - e.x) < e.hw + 0.3 && Math.abs(d - e.d) < e.hl + 0.3 && y < b.heightAt(e.x, z) + (e.kind === 'ram' ? 2.6 : R.H + 1.3)) || null;
       if (E) { stop = t; break; }
@@ -61,7 +61,7 @@ export class Bow {
   /** Takes the bow in place of whatever he has in hand, or puts it back. */
   swap() {
     const p = this.p; if (p.bow) return this.away(true);
-    if (p.aloft) this.b.takeGun(p, null); // (he lets go of the bolt-thrower for it)
+    if (p.aloft) this.b.takeGun(p, null); if (p.piece) this.b.throwers.leave(p); // (he lets go of the bolt-thrower for it)
     if (this.swapT > 0 || p.saddling > 0 || p.work || p.climb > 0 || p.rung || p.leap || p.landT > 0 || (p.state !== 'idle' && p.state !== 'guard' && p.state !== 'chamber')) return;
     if (this.b.duel.on) return this.say('duel'); if (!this.left) return this.say('none');
     const L = this.b.lance; this.spear = !!p.lance; if (L) { L.off = false; L.asked = -9; } p.lance = p.couched = false;
@@ -80,7 +80,7 @@ export class Bow {
     if (p.worth.glean && this.left < this.most) this.glean();
     if (!p.bow) return;
     if (p.lance) p.lance = false; // (mounting, he would take it up again)
-    if (p.work || p.aloft || p.climb > 0 || p.dead) this.away(); else if (this.b.duel.on) { this.away(); this.say('duel'); }
+    if (p.work || p.aloft || p.piece || p.climb > 0 || p.dead) this.away(); else if (this.b.duel.on) { this.away(); this.say('duel'); }
     else if (!this.left && p.state === 'idle') { this.away(); this.say('spent'); }
   }
   /** He picks up what is sticking in the ground as he goes by. */

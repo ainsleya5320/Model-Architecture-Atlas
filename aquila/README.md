@@ -193,13 +193,20 @@ You are Rome in 280 BC, with two towns. Hold fourteen of the thirty-seven chief 
   faster. Your own stones do not spare your own men. Defending, a sortie can burn them like any other engine. What they
   do most is silence the garrison's bolt-throwers, which otherwise kill some thirty men in a storm; so the crews only lean towards those, and with the player idle
   two stone-throwers beside a ram and a tower leave the odds about where they were (on Hard ten storms of sixteen won with them and ten of sixteen without; holding stone
-  walls with two against five, seven of ten held either way). What one is worth in the player's own hands has not been measured.
+  walls with two against five, seven of ten held either way). In the
+  hands of a player who keeps throwing (a scripted one, aiming at the thickest of them), one kills some eight men more in a storm, and the storm costs him 33 men in a hundred instead of 37.
+- **The streets are fought for** (`src/battle/streets.js`, `npm run barricade`). A garrison with time to spare (its third season's work, or **Barricades** in a quick battle) closes the way
+  to the middle of the town with carts, barrels, doors and roof beams, leaving a few ways through. Men who fall back (H), or are driven off the wall, line it and stand two deep in the openings. Over it only
+  one man at a time can get at each of them. The besiegers hack at it, three to a length; you can do the same, alone, in eight blows or so. When four lengths are down it
+  is an open fight. In towns of stone and plaster the people go up on the flat roofs and throw tiles; arrows bring them down, and they stop when the garrison is beaten. One or two roofs
+  catch as the besiegers get in among the houses. By the headless test, four companies against two on Normal with the player idle won six storms of twelve with all this to face and nine of twelve without.
+  Falling back behind a barricade is worth about as much as falling back to an open square against two to one, and takes more of them with it against five to two; holding the wall, while it can be held, is better than either.
 - **A town under siege looks it** (`src/world/scars.js`, `siegeLines` in `src/world/town.js`). Before a storm begins the wall has battlements missing and pits where
   stones have struck, with the pieces lying at its foot; old arrows stand in the field and in the wall, and you can pick them up; the besiegers' tents, cooking fires, stakes and
   trodden ground lie behind them, and the wood round about has been cut. More breaks as the fight goes on.
 - **Defences against engines.** Each season under siege the garrison of a walled town makes one thing
   ready, chosen in the same panel when the town is yours: **pitch** (fire pots for the men on the
-  wall), **bolt-throwers** on the two gate towers, or a **countermine** (an unfinished mine takes a
+  wall), **bolt-throwers** on the two gate towers, **barricades** in the streets (below), or a **countermine** (an unfinished mine takes a
   season longer). Pitch and bolt-throwers each win back a tenth of what the walls are worth when a
   storm is settled off the field. On it, fire takes hold of an engine bit by bit while the men at it
   beat it out, so a well-manned one lasts longer; patches of its roof burn, and the panel shows how far
@@ -343,6 +350,7 @@ Then open the printed address. Other commands:
 | `npm run duel` | Checks the player's own swordplay headless: quick clicks, chained blows, the shield barge both ways, and barging on a wall |
 | `npm run sortie` | Checks the sorties: the party formed, sent out, the gate shut behind it and not opened with the enemy on its heels, engines burnt, refusals, the player's own torch, the enemy's sorties; and that men on a wall and behind it do not stand inside one another |
 | `npm run streets` | Checks the town behind the wall: that there is a way from anywhere to anywhere and never through a house, the stand in the square, the order to fall back to it, that the beaten run off through the streets, and that men waiting for a ladder have room |
+| `npm run barricade` | Checks the barricades: where they are put, that the garrison lines them and fills the openings, that they can be hacked down and nobody walks through what stands, the people on the roofs, roofs catching, and the campaign and quick battle |
 | `npm run throwers` | Checks the stone-throwers headless: the crews, what they aim at and what they spare, what a stone does to men, battlements, bolt-throwers and the gate, and the player at the windlass |
 | `npm run garrison` | Checks how a garrison fights for its town: the ladder heads barred, the reserve behind a rammed gate, the last stand in the street, and what a siege tower is worth |
 | `npm run siege` | Checks what the player can do with his own hands in a storm (pushing an engine, carrying a ladder, climbing), and the shields, stones and ladders under a wall |
@@ -603,6 +611,7 @@ Opened where the main pointer is a finger, the game gives itself buttons, roomie
 | `src/game/bluster.js` | Men beating their shields and jeering before the lines meet. |
 | `src/quick.js`, `src/battle/muster.js` | The quick battle page, and the rules behind it: what may be asked for, and the two armies made up to order. |
 | `src/soldier/labour.js`, `ik.js` | Work poses made in code: pushing an engine, swinging the ram, carrying a ladder, heaving one off, serving a bolt-thrower. |
+| `src/battle/streets.js` | The fight for the streets: barricades and those who hold them, people throwing tiles from the roofs, houses catching fire. |
 | `src/battle/throwers.js` | The besiegers' stone-throwers: crews, aim, flight of the stones and what they do. |
 | `src/soldier/mirror.js` | Turns a clip left for right, so that two recorded falls make four. |
 | `src/world/engines.js` | The ram, the siege tower, the bolt-thrower and the stone-thrower. |
@@ -885,7 +894,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 - A spearman draws his sword only when his spear is gone, not because the sword would serve him better.
 - A man draws his sword with a proper motion, standing or on the run, unless he has to strike first; but a second
   javelin appears in the fist once the first has gone. The player puts his sword away before the javelin comes up.
-- Houses are solid to men, horses and missiles, but nobody can go into one. Men take the shortest way round them (`src/battle/ways.js`), each for himself: a company does not march through a street in column, and nobody thinks of blocking one.
+- Houses are solid to men, horses and missiles, but nobody can go into one. Men take the shortest way round them (`src/battle/ways.js`), each for himself: a company does not march through a street in column. A street is blocked only at the edge of the middle of the town, and in the same places every time. Nobody puts a fire out, and a burning roof never falls in.
 - The voices, the music and the horses were made with audio models and packed by measured loudness: none of it has been mixed by ear. The
   start of each and its words have been checked, by machine. The reader says “your son” or “a great deal of silver” where the page has a name or a sum,
   and the people in a scene do not move their lips to it. One narrator does most of it.

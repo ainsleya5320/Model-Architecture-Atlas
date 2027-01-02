@@ -34,6 +34,7 @@
     "sortie": "node tools/sortie-test.mjs",
     "throwers": "node tools/throwers-test.mjs",
     "streets": "node tools/streets-test.mjs",
+    "barricade": "node tools/barricade-test.mjs",
     "lance": "node tools/lance-test.mjs",
     "rearguard": "node tools/rearguard-test.mjs",
     "fronts": "node tools/fronts-test.mjs",

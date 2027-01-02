@@ -186,6 +186,7 @@ export async function createStage() {
     return tracked(mesh);
   })();
   // stones pitched down from the walls
+  const FOLK = ['slinger', 'mahout', 'slinger_b'], tunics = [[1.05, 0.98, 0.86], [0.8, 0.62, 0.5], [0.72, 0.74, 0.7], [1, 0.86, 0.6], [0.62, 0.5, 0.44]].map((cloth, i) => ({ cloth, accent: [0.5, 0.36, 0.24], skin: [[1, 1, 1], [0.86, 0.8, 0.76], [0.94, 0.9, 0.86]][i % 3], face: i % 4 })); // the men on the roofs of a town
   const STONES = 240;
   const stones = (() => {
     const g = new THREE.IcosahedronGeometry(0.17, 1), P = g.attributes.position;
@@ -196,6 +197,14 @@ export async function createStage() {
     world.scene.add(mesh);
     return tracked(mesh);
   })();
+  // tiles off the roofs: whole ones on their way down, and what is left of them on the ground
+  const TILES = 190;
+  const tiles = (() => {
+    const g = new THREE.BoxGeometry(0.36, 0.035, 0.5, 4, 1, 1), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) - P.getX(i) ** 2 * 2.6);
+    g.computeVertexNormals();
+    const mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x9c5232, roughness: 0.95 }), TILES); mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0;
+    world.scene.add(mesh); return tracked(mesh);
+  })();
   const fire = new Fire(), lamps = new Lamps(), dust = new Dust(), crows = new Crows(), pins = new Pins(rig, bake), marks = new Marks(), hands = new Hands(); dust.cloud.ground = world.heightAt;
   const herdart = new HerdArt({ crowd, bake, beast: elephant, pins, ground: heightAt });
   const onGround = (a) => a.y < heightAt(a.x, a.z) + 0.6; // and not up on a wall
@@ -203,23 +212,25 @@ export async function createStage() {
   const own = (id, k) => { const v = Math.sin(id * 91.7 + k * 47.3) * 9341.7; return v - Math.floor(v); };
   world.scene.add(fire.group, dust.group, crows.mesh);
   const jm = new THREE.Matrix4(), jq = new THREE.Quaternion(), je = new THREE.Euler(0, 0, 0, 'YXZ'), jp = new THREE.Vector3(), js = new THREE.Vector3(1, 1, 1);
-  const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1), heavy = new THREE.Vector3(2.6, 2.6, 1.7), shot = new THREE.Vector3(0.34, 0.34, 0.34), boulder = new THREE.Vector3(1.7, 1.9, 1.7); // (a sling's shot is drawn several times its size, or nobody would know what had hit him)
-  const rubble = []; // stones lying where they fell
+  const flying = new THREE.Vector3(1.25, 1.25, 1.2), fast = new THREE.Vector3(1, 1, 1), heavy = new THREE.Vector3(2.6, 2.6, 1.7), shot = new THREE.Vector3(0.34, 0.34, 0.34), boulder = new THREE.Vector3(1.7, 1.9, 1.7), shard = new THREE.Vector3(); // (a sling's shot is drawn several times its size, or nobody would know what had hit him)
+  const rubble = [], shards = []; // stones lying where they fell, and bits of tile
   function drawJavelins() {
     let n = 0, k = 0;
     // how far a missile has come since it was last drawn
     const flown = (mesh, i, m) => { const w = m.drawn; if (w) { mesh.moved(i, m.x - w[0], m.y - w[1], m.z - w[2]); w[0] = m.x; w[1] = m.y; w[2] = m.z; } else { mesh.moved(i, m.vx / 60, m.vy / 60, m.vz / 60); m.drawn = [m.x, m.y, m.z]; } };
     const put = (x, y, z, yaw, pitch) => { if (n >= JAVELINS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, js); javelins.setMatrixAt(n, jm); javelins.moved(n++); };
     const arrow = (x, y, z, yaw, pitch, scale) => { if (k >= ARROWS) return; je.set(pitch, yaw, 0); jq.setFromEuler(je); jp.set(x, y, z); jm.compose(jp, jq, scale); arrows.setMatrixAt(k, jm); arrows.moved(k++); };
-    let r = 0;
+    let r = 0, l = 0;
     for (const m of battle.missiles) {
       if (m.rock) { if (r < STONES) { je.set(m.t * 2.6 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, boulder); stones.setMatrixAt(r, jm); flown(stones, r++, m); } continue; }
       if (m.stone || m.pot) { if (r < STONES) { je.set(m.t * 5 + m.spin, m.spin, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); stones.setMatrixAt(r, jm); flown(stones, r++, m); } continue; }
       const yaw = Math.atan2(m.vx, m.vz), pitch = Math.atan2(-m.vy, Math.hypot(m.vx, m.vz));
+      if (m.tile) { if (l < TILES) { je.set(m.t * 9 + m.spin, m.spin, m.t * 4); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, js); tiles.setMatrixAt(l, jm); flown(tiles, l++, m); } continue; }
       if (m.lead) { if (r < STONES) { jq.identity(); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, shot); stones.setMatrixAt(r, jm); flown(stones, r++, m); } continue; }
       if (m.arrow || m.bolt) { arrow(m.x, m.y, m.z, yaw, pitch, m.bolt ? heavy : flying); flown(arrows, k - 1, m); } else { put(m.x, m.y, m.z, yaw, pitch); flown(javelins, n - 1, m); }
     }
     for (let i = 0; i < rubble.length && r < STONES; i++) { const m = rubble[i]; je.set(m.a, m.b, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, m.big ? boulder : js); stones.setMatrixAt(r, jm); stones.moved(r++); }
+    for (let i = 0; i < shards.length && l < TILES; i++) { const m = shards[i]; je.set(m.tip, m.turn, 0); jq.setFromEuler(je); jp.set(m.x, m.y, m.z); jm.compose(jp, jq, shard.set(m.w, 1, m.l)); tiles.setMatrixAt(l, jm); tiles.moved(l++); }
     for (const s of battle.stuck) {
       if (!s.arrow) {
         // no two of them stand alike: most are in by the point, at whatever angle they came or sagging since; one that struck flat has skidded and lies in the grass
@@ -234,7 +245,7 @@ export async function createStage() {
     }
     for (let i = 0; i < pins.used.arrow && k < ARROWS; i++) { arrows.setMatrixAt(k, pins.out.arrow[i]); arrows.moved(k++); }
     for (let i = 0; i < pins.used.javelin && n < JAVELINS; i++) { javelins.setMatrixAt(n, pins.out.javelin[i]); javelins.moved(n++); }
-    stones.count = r; stones.instanceMatrix.needsUpdate = true;
+    stones.count = r; stones.instanceMatrix.needsUpdate = true; tiles.count = l; tiles.instanceMatrix.needsUpdate = true;
     javelins.count = n; javelins.instanceMatrix.needsUpdate = true;
     { const u = Math.min(TORCHES, pins.used.torch); for (let i = 0; i < u; i++) { torches.setMatrixAt(i, pins.out.torch[i]); torches.moved(i); } torches.count = u; torches.instanceMatrix.needsUpdate = true; }
     arrows.count = k; arrows.instanceMatrix.needsUpdate = true;
@@ -343,7 +354,7 @@ export async function createStage() {
   }
   command.onChip = (chip) => { const o = ORDERS.find((k) => hud.orders[k] === chip); if (o) command.order(o); else if (chip === hud.ranks) openOrder(); else if (chip === hud.rally) battle.input.rally = true; else if (chip === hud.groupEl) nextGroup(); };
   function nextGroup() { if (groups.length > 2) { group = groups[(groups.indexOf(group) + 1) % groups.length]; hud.setGroup(group, GROUP_LABEL[group]); } if (command.on) command.pick(group); }
-  let lullSaid = false, lullAt = -99, ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, rockSaid = false, gapSaid = false, harrySaid = false, wallHint = 0;
+  let lullSaid = false, lullAt = -99, ladderSaid = false, engineSaid = false, ramSaid = false, shovedSaid = false, boltSaid = false, rockSaid = false, tileSaid = false, gapSaid = false, harrySaid = false, wallHint = 0;
   let battle = null, tints = [], models = [], coats = [], group = 'all', groups = ['all'], arrowsAnnounced = false, overSaid = null, horseSaid = -99, spitSaid = -99, shiverSaid = -99, horseWarned = false, camLift = 0, camAside = 0, camLance = 0, camBow = 0, fovNow = 58, leans = new Float32Array(0), looks = new Float32Array(0), joy = new Float32Array(0), joyT = new Float32Array(0), joyHow = new Uint8Array(0), sets = new Float32Array(0), mode = 'idle', acc = 0, shake = 0, resultTimer = 0, orbit = 0, opts = null, done = null, running = false, chargeAnnounced = false, volleyAnnounced = false;
   let seed = +(params.get('seed') || 0) || (Date.now() % 100000), skipping = false;
 
@@ -635,8 +646,14 @@ export async function createStage() {
           for (const E of battle.rampart?.engines || []) { // (off the roof of the ram they roll to one side or the other)
             const d = battle.town.side * (e.z - battle.town.front); if (Math.abs(e.x - E.x) < E.hw + 0.2 && Math.abs(d - E.d) < E.hl + 0.2) e.x = E.x + (e.x < E.x ? -1 : 1) * (E.hw + 0.3 + 0.9 * Math.abs(Math.sin(e.z * 91)));
           }
-          const y = heightAt(e.x, e.z); rubble.push({ x: e.x, y: y + 0.07, z: e.z, a: e.x * 7, b: e.z * 5 }); if (rubble.length > 200) rubble.shift(); if (!skipping) dust.thud(e.x, y, e.z, 0.8); break; }
+          const y = heightAt(e.x, e.z); if (e.tile) { for (let k = 0; k < 4; k++) { const a = Math.random() * 6.3, d = 0.08 + Math.random() * 0.4; shards.push({ x: e.x + Math.sin(a) * d, y: y + 0.035, z: e.z + Math.cos(a) * d, tip: (Math.random() - 0.5) * 0.5, turn: a * 3, w: 0.3 + Math.random() * 0.35, l: 0.2 + Math.random() * 0.4 }); } shards.splice(0, shards.length - 150); } else { rubble.push({ x: e.x, y: y + 0.07, z: e.z, a: e.x * 7, b: e.z * 5 }); if (rubble.length > 200) rubble.shift(); } if (!skipping) dust.thud(e.x, y, e.z, 0.8); break; }
         case 'rock': struckBy(e); break;
+        case 'hew': if (!skipping && (e.x - camera.position.x) ** 2 + (e.z - camera.position.z) ** 2 < 1600) dust.splinters(e.x + (own(battle.tick, 3) - 0.5) * 1.6, heightAt(e.x, e.z) + 0.9, e.z, e.bar.nz, 6); if (e.player) shake = Math.min(1, shake + 0.12); break;
+        case 'bar': if (!skipping) { dust.splinters(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.bar.nz, 46); for (const k of [-1, 0, 1]) dust.thud(e.x + e.bar.ux * k, heightAt(e.x, e.z), e.z + e.bar.uz * k, 1.2); } if (e.by === p) shake = Math.min(1, shake + 0.3); if (e.first) hud.say(e.team === TEAM.GAUL ? 'There is a way open through the barricade!' : 'They are breaking through the barricade!', e.team === TEAM.GAUL ? 'good' : 'bad'); break;
+        case 'barred': hud.say(e.team === TEAM.GAUL ? `They have barred the way to ${heartOf('the square')}. Break it up, or go in by the gaps.` : 'They have reached the barricade.', e.team === TEAM.GAUL ? '' : 'bad'); break;
+        case 'tile': if (!tileSaid && Math.hypot(e.x - p.x, e.z - p.z) < 26) { tileSaid = true; hud.say(battle.home === TEAM.GAUL ? 'They are throwing tiles from the roofs!' : 'The people are up on their roofs, throwing tiles down on them.', battle.home === TEAM.GAUL ? 'bad' : 'good'); } break;
+        case 'roofman': if (e.mine && e.dead) hud.say('One fewer on the roofs.', 'good'); break;
+        case 'catch': hud.say(battle.home === TEAM.GAUL ? 'The houses are catching fire.' : 'They have set fire to the houses!', battle.home === TEAM.GAUL ? '' : 'bad'); break;
         case 'heave': if (!skipping) { const y = heightAt(e.x, e.z); dust.thud(e.x, y, e.z, 1.3); } if (e.mine) shake = Math.min(1, shake + 0.3); else if (!rockSaid) { rockSaid = true; hud.say(e.team === TEAM.ROME ? 'Our stone-throwers are at work.' : 'Stone-throwers! Do not bunch up on the wall.', e.team === TEAM.ROME ? '' : 'bad'); } break;
         case 'piece': if (e.up) hud.say(say('Look where you want the stone to fall, and loose with the left button. E leaves it.', 'Look where you want the stone to fall, and strike to loose it. Walk away to leave it.')); break;
         case 'ownmen': hud.say(e.n > 1 ? 'Those were our own men!' : 'That was one of ours!', 'bad'); break;
@@ -1021,6 +1038,11 @@ export async function createStage() {
       }
       show(a, x, y, z, rowA, a.blend > 0 ? poise.prior(a, clipRow(was, wasT)) : rowA, a.blend, stow);
     }
+    // the men on the roofs of the town
+    for (const f of battle.streets?.folk || []) {
+      crowd.who = -1; const C0 = f.dead ? C.deathBack : f.state === 'throw' ? C.throw : C.stand, t = f.state === 'idle' ? battle.time * 0.9 + f.look * 7 : f.stateT, row = clipRow(C0, Math.min(t, f.state === 'idle' ? 1e9 : C0.duration)), ease = f.dead ? Math.min(1, f.stateT / 0.15) : f.state === 'throw' ? Math.min(1, f.stateT / 0.2, (C0.duration - f.stateT) / 0.25) : 1 - f.low;
+      crowd.add(FOLK[f.id % FOLK.length], f.x, f.y, f.z, f.yaw, row, clipRow(f.low > 0 && !f.dead ? C.crouch : C.stand, battle.time), 1 - Math.max(0, ease), 0.95 + 0.1 * f.look, tunics[f.id % tunics.length], 10, 0.2, 0);
+    }
     // the player's own horse, under him or standing where he left it
     const ph = p.horse;
     if (ph) {
@@ -1118,7 +1140,7 @@ export async function createStage() {
     hud.reset(battle); tips.reset(); command.reset(battle);
     hud.setGroup(group, groups.length > 2 ? GROUP_LABEL[group] : null);
     watch = null; hurry = false; downT = 0; stops = 0; input.strike = false;
-    resultTimer = 0; orbit = 0; acc = 0; shake = 0; tremble = 0; faint = 0; calm = 1; calmT = 0; lens.reset(); jolts = new Jolts(battle.agents.length); took = null; ways.clear(); strays.clear(); poise.clear(battle.agents.length); elbows.clear(battle.agents.length); chargeAnnounced = false; beastSaid = {}; opening?.drop(); talk = opening = ending = null; still = 0; staging.clear(); caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = rockSaid = gapSaid = harrySaid = false; fire.clear(); rubble.length = 0; pins.clear(); herdart.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); joyHow = new Uint8Array(battle.agents.length); bluster.clear(); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance, (a) => battle.weather.night && !a.isPlayer && !a.mounted && !a.st.bow && !a.bearer && !a.crew && !a.chief && !a.mate && own(a.id, 41) < 0.18); lightUp();
+    resultTimer = 0; orbit = 0; acc = 0; shake = 0; tremble = 0; faint = 0; calm = 1; calmT = 0; lens.reset(); jolts = new Jolts(battle.agents.length); took = null; ways.clear(); strays.clear(); poise.clear(battle.agents.length); elbows.clear(battle.agents.length); chargeAnnounced = false; beastSaid = {}; opening?.drop(); talk = opening = ending = null; still = 0; staging.clear(); caption.hidden = chaseEl.hidden = true; hud.el.classList.remove('talk'); lullAt = -99; oursSaid = -99; yieldSaid = lullSaid = ladderSaid = engineSaid = ramSaid = shovedSaid = boltSaid = tileSaid = rockSaid = gapSaid = harrySaid = false; fire.clear(); rubble.length = shards.length = 0; pins.clear(); herdart.clear(); dust.clear(world.field, WEATHER[world.field.weather]?.rain || 0); wallHint = 0; volleyAnnounced = false; arrowsAnnounced = false; horseSaid = -99; spitSaid = -99; horseWarned = false; camLift = 0; frames = 0; leans = new Float32Array(battle.agents.length); looks = new Float32Array(battle.agents.length).fill(NaN); joy = new Float32Array(battle.agents.length); joyT = new Float32Array(battle.agents.length); joyHow = new Uint8Array(battle.agents.length); bluster.clear(); sets = new Float32Array(battle.agents.length); marks.clear(battle.agents.length); if (battle.rampart) marks.besieged(battle.town); hands.clear(battle.agents, bake.clips, (a) => !!TYPES[models[a.id]]?.lance, (a) => battle.weather.night && !a.isPlayer && !a.mounted && !a.st.bow && !a.bearer && !a.crew && !a.chief && !a.mate && own(a.id, 41) < 0.18); lightUp();
     litter();
     if (params.has('foot')) battle.unhorse(battle.player, 'down'); // test: begin on foot
     if (params.get('ride')) battle.player.rein = +params.get('ride'); // test: begin with the horse put to this pace

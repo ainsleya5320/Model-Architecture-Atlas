@@ -36,7 +36,7 @@ export function ditchAt(x, d, gate, half, short = 1e9) {
  * works = { ram, tower, mine, onager }: what the besiegers have built. A ram has still to break the gate and a tower to reach
  * the wall; a mine has already brought a length of the wall down. (breach, 0 to 0.6, is an older way of saying how far
  * the siege had got, kept for tests: 0.4 has broken the gate before the battle, 0.6 has also opened the wall.)
- * defences = { pitch, scorpion }: what the garrison has made ready: fire pots to throw at the engines, and bolt-throwers
+ * defences = { pitch, scorpion, barricade }: what the garrison has made ready: fire pots to throw at the engines, and bolt-throwers
  * on the two towers of the gate.
  */
 export function makeRampart({ walls, gate, half, breach = 0, works = null, defences = null, seed = 1, camp = false }) {
@@ -89,7 +89,7 @@ export function makeRampart({ walls, gate, half, breach = 0, works = null, defen
     const near = R.merlons.filter((m) => Math.abs(m.x) < 58); for (let i = R.throwers.length * 3; i > 0; i--) { const m = near[Math.floor(rnd() * near.length)]; if (!m.down) { m.down = true; R.fallen++; } }
     if (stone) for (let i = R.throwers.length * 13; i > 0; i--) { const x = (rnd() + rnd() - 1) * 58; if (Math.abs(x) > gate + 6 && !R.blocks.some((b) => Math.abs(b.x - x) < 3.4) && wallTop(R, x) >= 1) R.scars.push({ x, y: 1.2 + 3.9 * rnd(), d: R.face, k: 0.6 + 0.6 * rnd() }); }
   }
-  R.pots = defences?.pitch ? 12 : 0;
+  R.pots = defences?.pitch ? 12 : 0; R.barred = !camp && !!defences?.barricade; // (barred: a barricade about the square, see streets.js)
   // the two towers of the gate, which a man can go up: by a ladder at the back (at depth `back`) onto a platform `half` to every side of its middle
   R.towers = [-1, 1].map((k) => ({ x: k * (gate + (stone ? 2.7 : 1.6)), d: stone ? 0.4 : 0.6, y: stone ? 10.2 : 4.6, half: stone ? 2.05 : 1.25, back: stone ? 3.72 : 2.95, gun: null }));
   R.scorpions = defences?.scorpion ? [-1, 1].map((k) => ({ x: k * (gate + (stone ? 2.7 : 1.6)), d: stone ? -0.6 : -0.5, y: stone ? 10.2 : 4.6, yaw: 0, pitch: 0, t: 4 + (k > 0 ? 3.5 : 0), kick: 0, bolts: 16, by: null })) : [];

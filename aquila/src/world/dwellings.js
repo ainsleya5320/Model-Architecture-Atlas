@@ -56,6 +56,33 @@ export const small = {
   logs(B, rnd, m, x, z, yaw, n = 5) { const q = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z).premultiply(m); for (let r = 0, y = 0.11; r < 3; r++, y += 0.19) for (let i = 0; i < n - r; i++) B.add('timber', new THREE.CylinderGeometry(0.105, 0.115, 0.85 + rnd() * 0.12, 6).rotateX(Math.PI / 2).translate((i - (n - r - 1) / 2) * 0.225, y, 0), { matrix: q, mapping: 'round', su: 0.6, sv: 0.9, tint: [0.8 + rnd() * 0.3, 0.66 + rnd() * 0.2, 0.5], grime: 0.3 }); },
   bench(B, m, x, z, w = 1.5) { B.add('timber', box(w, 0.07, 0.34, x, 0.42, z), { matrix: m, tint: [0.8, 0.7, 0.58], grime: 0 }); for (const k of [-1, 1]) B.add('timber', box(0.08, 0.42, 0.3, x + k * (w / 2 - 0.15), 0, z), { matrix: m, tint: WOOD }); },
 };
+/**
+ * A length of barricade: whatever was nearest, and somebody's cart. It runs along local x, and its face towards the enemy is the way `out` (1 or -1)
+ * along z. Every thing in it is added by itself, so that it can be thrown down by itself (see the end of town.js).
+ */
+export function barricade(B, rnd, m, lot, plain, G, out = -1, cart = null) {
+  const W = lot.hw * 2, kind = Math.floor(lot.look * 4) % 4, R = (a) => (rnd() - 0.5) * a, pale = () => { const v = 0.62 + rnd() * 0.5; return [v, v * 0.92, v * 0.82]; };
+  /** A beam from one point to another. */
+  const beam = (a, b, t = 0.14, tint = pale()) => B.add('timber', box(t, t * (0.8 + rnd() * 0.3), Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])).translate(0, -t / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize())).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), { matrix: m, tint, grime: 0.3 });
+  const board = (x, y, z, w, h, lean, turn, tint = pale()) => B.add('timber', box(w, h, 0.07).rotateX(lean).rotateY(turn).translate(x, y, z), { matrix: m, tint, grime: 0.4 });
+  const lift = (x) => G(x, 0);
+  if (kind === 0 && cart) { // a cart on its side, the wheels to the enemy
+    cart(B, new THREE.Matrix4().makeRotationY(Math.PI / 2 + R(0.1)).premultiply(new THREE.Matrix4().makeRotationX(-out * 1.36)).scale(new THREE.Vector3(0.8, 0.8, 0.92)).setPosition(R(0.2), 0.78 + lift(0), -out * 0.36).premultiply(m), true);
+    for (const s of [-1, 1]) small.sack(B, m, s * (W / 2 - 0.3), -out * 0.1, rnd() * 3, lift(s)); small.barrel(B, m, W / 2 - 0.28, out * 0.2, lift(1));
+  } else if (kind === 1) { // barrels, with a beam along the top of them
+    const n = Math.round(W / 0.74); for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * W; if (rnd() < 0.8) small.barrel(B, m, x, R(0.16), lift(x)); else { small.sack(B, m, x, 0, rnd() * 3, lift(x)); small.sack(B, m, x + 0.05, 0.05, rnd() * 3, lift(x) + 0.32); small.sack(B, m, x, 0, 1.5, lift(x) + 0.62); } }
+    beam([-W / 2 - 0.1, 0.98 + lift(-1), R(0.2)], [W / 2 + 0.1, 0.98 + lift(1), R(0.2)], 0.17); board(R(0.8), 0.06 + lift(0), out * 0.42, 1.5, 1.05, out * 0.36, R(0.2));
+  } else if (kind === 2) { // crates, tables, and a door off its pins
+    for (const [x, y, s] of [[-W * 0.36, 0, 0.72], [-W * 0.1, 0, 0.66], [W * 0.17, 0, 0.74], [W * 0.38, 0, 0.64], [-W * 0.22, 0.56, 0.56], [W * 0.27, 0.56, 0.58]]) small.crate(B, m, x, R(0.14), R(0.5), s, y + lift(x));
+    board(-W * 0.12, 0.05 + lift(0), out * 0.44, 1.05, 1.5, out * 0.3, R(0.16), [0.52, 0.42, 0.34]); board(W * 0.33, 0.05 + lift(1), out * 0.44, 0.8, 1.2, out * 0.34, R(0.3)); small.sack(B, m, 0.05, 0, rnd() * 3, 0.55 + lift(0));
+  } else { // the beams of a roof, heaped anyhow
+    for (let i = 0; i < 9; i++) { const y = 0.1 + i * 0.1, a = R(0.5), e = R(0.22); beam([-W / 2 - 0.12 + rnd() * 0.3, y + lift(-1) + (i % 2) * 0.13, a], [W / 2 + 0.12 - rnd() * 0.3, y + lift(1) + ((i + 1) % 2) * 0.13, e], 0.13 + rnd() * 0.07); }
+    for (const x of [-W * 0.3, W * 0.32]) for (const s of [-1, 1]) beam([x + s * 0.34, lift(x), R(0.3)], [x - s * 0.3, 1.42 + lift(x), R(0.2)], 0.11);
+  }
+  // stakes through it, their points to the enemy
+  for (let i = 0, n = plain ? 2 : 4; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * W + R(0.2), y = 0.95 + rnd() * 0.3 + lift(x); B.add('timber', new THREE.CylinderGeometry(0.008, 0.045, 1.55, 6).rotateX(out * 1.08).rotateY(R(0.3)).translate(x, y - 0.28, out * 0.45), { matrix: m, mapping: 'round', tint: [0.95, 0.82, 0.62], grime: 0 }); }
+  for (let i = 0; i < (plain ? 1 : 3); i++) { const s = 0.15 + rnd() * 0.16, v = 0.42 + rnd() * 0.16; B.add('stone', new THREE.DodecahedronGeometry(s, 0).scale(1.35, 0.62, 1).rotateY(rnd() * 6), { matrix: m.clone().multiply(new THREE.Matrix4().makeTranslation(R(W), s * 0.3 + lift(0), out * (0.5 + rnd() * 0.3))), tint: [v, v * 0.94, v * 0.84], grime: 0.4 }); }
+}
 /** A handful of things against a wall that runs along local x at depth z, between x0 and x1; `keep` = [x, half]: the doorway to leave clear. */
 function clutter(B, rnd, at, x0, x1, z, keep, much, G = FLAT) {
   for (let i = 0; i < much; i++) {

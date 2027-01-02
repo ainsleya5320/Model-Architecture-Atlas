@@ -511,7 +511,7 @@ export async function createWorld(renderer, { assets = ASSETS, grass = 70000, sh
       town.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) { m.envMap = scene.environment; m.envMapIntensity = 1.9 * Math.min(1, scene.environmentIntensity / 1.05); weathered(m); } }); turnTown();
       if (town.grove.length) { const g = plantTrees(treeMaps, town.grove.map((o, i) => ({ ...o, kind: o.tall ? 1 : 1 + (i % 2), height: o.tall ? 8 + (i % 3) : 5 + (i % 4) * 0.7, tint: 1.3 })), WIND); g.children.forEach((c) => { c.userData.grove = true; }); town.add(g); }
     }
-    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses, heart: town.heart, fires: town.fires, blazes: town.blazes };
+    return F.town && { side: F.town.side, front: F.town.front, gate: F.town.gate, walled: F.town.walled, rampart, houses: town.houses, heart: town.heart, fires: town.fires, blazes: town.blazes, folk: town.folk };
   }
   const turnTown = () => town.traverse((o) => { if (o.userData.grove) return; for (const m of o.material ? [o.material].flat() : []) if (m.isMeshStandardMaterial) m.envMapRotation.copy(scene.environmentRotation); });
   const sunDir = noonAt;

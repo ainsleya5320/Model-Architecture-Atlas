@@ -57,7 +57,7 @@ export class Walls {
   // ---------- the last stand ----------
   /** Where the k-th company to come in draws up. */
   ground(k) {
-    const H = this.b.town.heart; if (H) return { x: H.x[k % H.x.length], z: this.Z(H.d - 5.5 * Math.floor(k / H.x.length)) }; // (more than there is room for abreast stand in front of the others)
+    const H = this.b.town.heart, n = H?.x.length, i = k % n, row = Math.floor(k / n); if (H) return { x: H.x[i], z: this.Z(H.d + (H.at?.[i] || 0) + (H.barred ? 4.6 : -5.5) * row) }; // (more than there is room for abreast stand in front of the others; or behind them, if there is a barricade to hold)
     return { x: (k % 2 ? -1 : 1) * Math.ceil(k / 2) * LAST.apart, z: this.Z(this.R.inside + LAST.deep) };
   }
   /** What it is worth to a company that it stands in the middle of its own town. */

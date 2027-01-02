@@ -7,6 +7,7 @@ import { merlonAt, rampartHeight, wallTop } from '../battle/rampart.js';
 import { makeOnager, makeRam, makeScorpion, makeTower } from './engines.js';
 import { makeScars } from './scars.js';
 import { planTown } from '../battle/townplan.js';
+import { folkOf } from '../battle/streets.js';
 import * as D from './dwellings.js';
 
 const { box, gable } = D;
@@ -246,14 +247,14 @@ function tent(B, rnd, m, big = 0) {
   return { hw: w / 2, hd: d / 2, h: wall + rise * 0.55 };
 }
 /** A baggage cart, tipped forward on its shafts. */
-function cart(B, m) {
+function cart(B, m, empty = false) {
   B.add('timber', box(1.5, 0.09, 2.5, 0, 0.75, 0), { matrix: m, grime: 0 });
   for (const s of [-1, 1]) {
     B.add('timber', box(0.06, 0.45, 2.5, s * 0.74, 0.8, 0), { matrix: m, grime: 0 }); B.add('timber', box(0.08, 0.08, 1.9, s * 0.4, 0.68, 2.1), { matrix: m, grime: 0 });
     const rim = new THREE.TorusGeometry(0.58, 0.05, 5, 16).rotateY(Math.PI / 2).translate(s * 0.88, 0.6, 0); B.add('timber', rim, { matrix: m, mapping: 'round', tint: [0.7, 0.66, 0.6], grime: 0 });
     for (let k = 0; k < 4; k++) B.add('timber', new THREE.BoxGeometry(0.045, 1.12, 0.06).rotateX((k * Math.PI) / 4).translate(s * 0.88, 0.6, 0), { matrix: m, tint: [0.7, 0.66, 0.6], grime: 0 });
   }
-  for (const [x, z, r] of [[-0.3, -0.7, 0.34], [0.32, -0.5, 0.36], [0, 0.35, 0.38]]) B.add('hide', new THREE.SphereGeometry(r, 7, 5).scale(1, 0.75, 1.25).translate(x, 1.02, z), { matrix: m, mapping: 'round', su: 1.5, sv: 1, tint: [1.2, 1.08, 0.85], grime: 0 });
+  if (!empty) for (const [x, z, r] of [[-0.3, -0.7, 0.34], [0.32, -0.5, 0.36], [0, 0.35, 0.38]]) B.add('hide', new THREE.SphereGeometry(r, 7, 5).scale(1, 0.75, 1.25).translate(x, 1.02, z), { matrix: m, mapping: 'round', su: 1.5, sv: 1, tint: [1.2, 1.08, 0.85], grime: 0 });
   return { hw: 1, hd: 1.4, h: 1.2 };
 }
 /** Where the men ate their dinner: a ring of stones, burnt wood, a pot on three sticks. */
@@ -334,14 +335,17 @@ export function makeTown(t) {
   const stand = (x, d, yaw, shape) => { const z = front + side * d; houses.push({ x, z, y: heightAt(x, z), yaw, ...shape }); };
   const masonry = culture !== 'barbarian' && !t.camp, fires = [];
   if (t.camp) pitch(B, rnd, { half, depth, inside: R ? R.inside : 3, tidy: culture !== 'barbarian', facing: side, place, stand, fires });
-  const plan = t.camp ? null : planTown({ side, half, depth, culture, walls, seed: t.seed, inside: R ? R.inside : null }), paved = [];
+  const plan = t.camp ? null : planTown({ side, half, depth, culture, walls, seed: t.seed, inside: R ? R.inside : null, barred: !!R?.barred }), paved = [], bars = []; // (bars: the pieces of the barricade, and which parts of the picture each is)
   for (const l of plan?.lots || []) {
     const z = front + side * l.d, y0 = heightAt(l.x, z), m = place(l.x, l.d, l.yaw, 0), c = Math.cos(l.yaw), n = Math.sin(l.yaw), G = (u, v) => heightAt(l.x + u * c + v * n, z - u * n + v * c) - y0;
     const own = mulberry(Math.floor((l.look ?? 0.5) * 1e6) + 7);
-    if (l.kind === 'house') D.cityHouse(B, own, m, l, culture, t.plain, G); else if (l.kind === 'temple') D.cityTemple(B, own, place(l.x, l.d, l.yaw, 0.1), culture);
+    if (l.kind === 'bar') {
+      const from = Object.fromEntries(Object.keys(B.parts).map((k) => [k, B.parts[k].length])); D.barricade(B, own, m, l, t.plain, G, -side, cart);
+      bars.push({ h: null, i: houses.length, runs: Object.keys(B.parts).filter((k) => B.parts[k].length > (from[k] || 0)).map((k) => ({ kind: k, from: from[k] || 0, to: B.parts[k].length })), at: 0 });
+    } else if (l.kind === 'house') D.cityHouse(B, own, m, l, culture, t.plain, G); else if (l.kind === 'temple') D.cityTemple(B, own, place(l.x, l.d, l.yaw, 0.1), culture);
     else ({ round: D.roundHouse, long: D.longHouse, hall: D.longHouse, granary: D.granary, stack: D.stack, pen: D.pen, fountain: D.fountain, stall: D.stall, stones: D.stones, javelins: D.javelins, brazier: D.brazier, cart: (b, r, q) => cart(b, q), hearth: (b, r, q) => hearth(b, r, q) })[l.kind](B, own, m, l, t.plain, G);
     if (l.kind === 'hearth') fires.push([l.x, l.d]); if (l.kind === 'brazier') fires.push([l.x, l.d, 0.9]);
-    stand(l.x, l.d, l.yaw, { hw: l.hw, hd: l.hd, r: l.r, h: l.h });
+    stand(l.x, l.d, l.yaw, { hw: l.hw, hd: l.hd, r: l.r, h: l.h, ...(l.bar && { bar: true }) }); if (l.bar) bars[bars.length - 1].h = houses[houses.length - 1];
   }
   // the streets, laid over the ground as it lies, with a kerb along the one from the gate
   for (const q of masonry ? plan.streets : []) {
@@ -448,6 +452,24 @@ export function makeTown(t) {
     };
   }
 
+  // the barricade: each thing in it is a run of points in one of the big meshes, and when that length of it goes each is turned over and thrown down by itself
+  const heap = bars.length ? (() => {
+    const mats = materials(), starts = {}, V = new THREE.Vector3(), C = new THREE.Vector3(), O = new THREE.Vector3(), q = new THREE.Quaternion(), ax = new THREE.Vector3(), things = new Map();
+    for (const k of new Set(bars.flatMap((b) => b.runs.map((r) => r.kind)))) { const mesh = solid.children.find((o) => o.material === mats[k]); if (!mesh) continue; let n = 0; starts[k] = { mesh, P: mesh.geometry.attributes.position, N: mesh.geometry.attributes.normal, s: [...B.parts[k].map((g) => { const a = n; n += g.attributes.position.count; return a; }), n] }; }
+    for (const b of bars) things.set(b, b.runs.filter((r) => starts[r.kind]).flatMap((r) => { const S = starts[r.kind], out = []; for (let j = r.from; j < r.to; j++) {
+      const a = S.s[j], e = S.s[j + 1], p = S.P.array.slice(a * 3, e * 3), nor = S.N.array.slice(a * 3, e * 3), c = [0, 0, 0]; let low = 1e9, high = -1e9, wide = 0; for (let i = 0; i < p.length; i += 3) { c[0] += p[i]; c[1] += p[i + 1]; c[2] += p[i + 2]; low = Math.min(low, p[i + 1]); high = Math.max(high, p[i + 1]); } for (let i = 0; i < 3; i++) c[i] /= p.length / 3;
+      for (let i = 0; i < p.length; i += 3) wide = Math.max(wide, Math.hypot(p[i] - c[0], p[i + 1] - c[1], p[i + 2] - c[2])); const u = (x) => { const v = Math.sin(j * 12.9 + x * 78.2 + a) * 43758.5; return v - Math.floor(v); };
+      out.push({ S, a, e, p, nor, c, flat: Math.min(0.24, (high - low) / 2, wide * 0.4), dx: (u(1) - 0.5) * 1.1, dz: (u(2) - 0.35) * 1.5 * side, turn: (u(3) - 0.5) * 2.6, tip: (u(4) - 0.5) * 2.2, late: u(5) * 0.35 }); } return out; }));
+    return (dt) => { for (const b of bars) {
+      const want = b.h.down ? 1 : b.h.left === undefined ? 0 : Math.floor((1 - b.h.left) * 5) * 0.05; if (want <= b.at) continue; b.at = want === 1 ? Math.min(1, Math.max(0.2, b.at) + dt / 0.75) : want;
+      for (const o of things.get(b)) {
+        const f = b.at >= 1 ? 1 : Math.max(0, Math.min(1, (b.at * 1.35 - o.late) / 1)), k = want === 1 ? f * f * (3 - 2 * f) : b.at * 0.5, y1 = heightAt(o.c[0] + o.dx, o.c[2] + o.dz) + o.flat; q.setFromAxisAngle(ax.set(Math.sin(o.turn * 3), 0, Math.cos(o.turn * 3)), o.tip * k); O.set(0, o.turn * k, 0); const r = Math.cos(O.y), t1 = Math.sin(O.y);
+        for (let i = o.a; i < o.e; i++) { const j = (i - o.a) * 3; V.set(o.p[j] - o.c[0], o.p[j + 1] - o.c[1], o.p[j + 2] - o.c[2]).applyQuaternion(q); o.S.P.setXYZ(i, o.c[0] + o.dx * k + V.x * r + V.z * t1, o.c[1] + (Math.min(y1, o.c[1]) - o.c[1]) * k + V.y * (1 - 0.3 * k), o.c[2] + o.dz * k - V.x * t1 + V.z * r); C.set(o.nor[j], o.nor[j + 1], o.nor[j + 2]).applyQuaternion(q); o.S.N.setXYZ(i, C.x * r + C.z * t1, C.y, -C.x * t1 + C.z * r); }
+        for (const A of [o.S.P, o.S.N]) { A.addUpdateRange(o.a * 3, (o.e - o.a) * 3); A.needsUpdate = true; } o.S.mesh.geometry.userData.cut = true;
+      }
+    } };
+  })() : null;
+
   if (walls === 1) {
     // the palisade itself: sharpened logs set side by side, each on its own bit of ground
     const log = mergeGeometries([new THREE.CylinderGeometry(0.15, 0.185, 3.5, 6).translate(0, 1.75, 0), new THREE.ConeGeometry(0.15, 0.55, 6).translate(0, 3.5 + 0.27, 0)]);
@@ -483,12 +505,13 @@ export function makeTown(t) {
     for (let x = -half + 1.5; x <= half - 1.49; x += 1.5) xs.push(x);
     for (const g of R.gaps) for (const k of [-1, 1]) xs.push(g.x + k * g.half, g.x + k * (g.half + R.Rx));
     xs.sort((a, b) => a - b);
-    const dA = R.stone ? 1.05 : R.d0 + 0.03, ds = [dA, dA, R.d1, R.d1 + R.B * 0.34, R.d1 + R.B * 0.67, R.inside + 0.35], nd = ds.length;
+    const dA = R.stone ? 1.05 : R.d0 + 0.03, ds = [dA, dA, R.d1, ...[1, 2, 3, 4, 5, 6].map((k) => R.d1 + R.B * k / 7), R.inside + 0.35], nd = ds.length;
+    const turf = (x, d) => { const n = Math.sin(x * 0.41 + 1.3 * Math.sin(d * 0.7)) + Math.sin(x * 1.13 + d * 0.9 + 2) * 0.7 + Math.sin(x * 2.9 - d * 1.7) * 0.45; return Math.max(0, Math.min(1, 0.55 + n * 0.3)); }; // (how much of the grass has lived: it goes where men scramble up)
     const pos = [], uv = [], col = [], idx = [];
     xs.forEach((x, i) => ds.forEach((d, j) => {
       const z = front + side * d, up = j === 0 || j === nd - 1 ? 0 : rampartHeight(R, x, Math.min(d, R.inside - 0.01)), top = up < 0.06 ? up - 0.2 : up; // (level with the ground it goes under it)
       pos.push(x, heightAt(x, z) + top, z); uv.push(x / 3, (d + (j === 0 ? -top : 0)) / 3);
-      const v = j === 0 ? 0.62 : j <= 2 ? 0.95 : 0.85; { const q = SCANS.earth?.Nor ? [0.6, 0.6, 0.47] : [1, 1, 1]; const w = R.camp ? [0.54, 0.385, 0.28] : [1, 1, 1], u = R.camp ? 0.86 + 0.28 * ((Math.sin(x * 1.7 + j * 2.1) + Math.sin(x * 0.63 + j)) * 0.25 + 0.5) : 1; col.push(v * q[0] * w[0] * u, v * q[1] * w[1] * u, v * q[2] * w[2] * u); } // (a camp's was dug this evening)
+      const v = j === 0 ? 0.62 : j <= 2 ? 0.95 : 0.85; { const g = R.camp || j <= 2 ? 0.35 : turf(x, d), q = (SCANS.earth?.Nor ? [0.43 - 0.06 * g, 0.35 + 0.1 * g, 0.27 - 0.01 * g] : [0.9, 0.9, 0.9]).map((v) => (R.camp ? v * 1.5 : v)); const w = R.camp ? [0.54, 0.385, 0.28] : [1, 1, 1], u = R.camp ? 0.86 + 0.28 * ((Math.sin(x * 1.7 + j * 2.1) + Math.sin(x * 0.63 + j)) * 0.25 + 0.5) : 1; col.push(v * q[0] * w[0] * u, v * q[1] * w[1] * u, v * q[2] * w[2] * u); } // (a camp's was dug this evening)
       if (i && j) { const a = (i - 1) * nd + j - 1, b = a + 1, c = a + nd, e = c + 1; if (side > 0) idx.push(a, b, c, b, e, c); else idx.push(a, c, b, b, c, e); }
     }));
     const bank = new THREE.BufferGeometry();
@@ -615,7 +638,7 @@ export function makeTown(t) {
       for (const e of engines) { settle(e); if (e.E.burning) char(e); }
       for (const { s, m } of scorpions) m.tick(s, side, dt);
       for (const e of throwers) { const T = e.E, to = T.yaw ?? (side > 0 ? 0 : Math.PI); if (e.yaw === null) e.yaw = to; e.yaw += Math.atan2(Math.sin(to - e.yaw), Math.cos(to - e.yaw)) * Math.min(1, dt * 10); e.pivot.rotation.y = e.yaw; e.m.tick(T.loosed === undefined ? { ...T, t: 0, loosed: 9 } : T); if (T.burning) char(e); }
-      scars?.tick(dt);
+      scars?.tick(dt); heap?.(dt);
       splinter();
       if (gap.broken && gap.ram) {
         // beaten in: the bar gives, and the leaves are torn off their pins and thrown down inside
@@ -637,7 +660,7 @@ export function makeTown(t) {
   }
 
   group.dispose = () => group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.own) o.userData.own[1].dispose(); } });
-  group.houses = houses; group.heart = plan?.heart || null; group.fires = fires.map(([x, d, up = 0]) => { const z = front + side * d; return { x, y: heightAt(x, z) + up, z, hot: up > 0 }; });
+  group.houses = houses; group.heart = plan?.heart || null; group.folk = plan ? folkOf(plan, front, side, heightAt) : []; group.fires = fires.map(([x, d, up = 0]) => { const z = front + side * d; return { x, y: heightAt(x, z) + up, z, hot: up > 0 }; });
   group.blazes = (plan?.blazes || []).map(({ lot: l, at }) => { const z = front + side * l.d; return { x: l.x, y: heightAt(l.x, z), z, yaw: l.yaw, hw: l.r ? l.r * 0.7 : l.hw, hd: l.r ? l.r * 0.7 : l.hd, h: l.h, at }; });
   group.grove = (plan?.trees || []).map(({ x, d, kind }) => { const z = front + side * d; return { x, y: heightAt(x, z), z, tall: kind === 'tall' }; });
   return group;

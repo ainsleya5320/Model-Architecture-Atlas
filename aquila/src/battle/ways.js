@@ -1,6 +1,6 @@
 // The way through the streets of a town. A man who cannot walk straight to where he is going, because there are houses between, is
 // given the furthest point he can walk straight to on the shortest way round them. The ground is laid out in squares of a metre; for each
-// place that somebody wants to get to, the distance to it from everywhere else is worked out once and kept, since houses do not move.
+// place that somebody wants to get to, the distance to it from everywhere else is worked out once and kept, since houses do not move (and is worked out again when a barricade is broken).
 import { outOf } from './houses.js';
 
 const ROOM = 0.5, GOAL = 4, KEEP = 40, FAR = 65535; // how near a wall a man goes; how finely places are told apart, in metres; how many are remembered
@@ -11,6 +11,12 @@ export class Ways {
     this.x0 = x0; this.z0 = z0; this.w = Math.ceil(x1 - x0); this.h = Math.ceil(z1 - z0); this.made = 0; this.fields = new Map();
     const { w, h } = this, shut = (this.shut = new Uint8Array(w * h));
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = x0 + i + 0.5, z = z0 + j + 0.5; if (houses.by(x, z).some((b) => outOf(b, x, z, ROOM))) shut[j * w + i] = 1; }
+  }
+  /** Something that stood in the way is gone, and every way has to be thought of again. */
+  reopen(houses, b) {
+    const R = (b.r ?? Math.hypot(b.hw, b.hd)) + 1.5, { w, h } = this;
+    for (let j = Math.max(0, Math.floor(b.z - R - this.z0)); j < Math.min(h, b.z + R - this.z0); j++) for (let i = Math.max(0, Math.floor(b.x - R - this.x0)); i < Math.min(w, b.x + R - this.x0); i++) { const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5; this.shut[j * w + i] = houses.by(x, z).some((o) => outOf(o, x, z, ROOM)) ? 1 : 0; }
+    this.fields.clear();
   }
   covers(x, z) { return x >= this.x0 && z >= this.z0 && x < this.x0 + this.w && z < this.z0 + this.h; }
   cell(x, z) { const i = Math.min(this.w - 1, Math.max(0, Math.floor(x - this.x0))), j = Math.min(this.h - 1, Math.max(0, Math.floor(z - this.z0))); return j * this.w + i; }

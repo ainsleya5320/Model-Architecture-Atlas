@@ -233,6 +233,9 @@ export class BattleAudio {
       case 'bolt': this.play('block', e.x, e.z, 1, { rate: 0.85, must: true }); this.play('swing', e.x, e.z, 1, { rate: 1.3, delay: 0.03, must: true }); break;
       case 'heave': this.play('swing', e.x, e.z, 1.2, { rate: 0.55, must: true }); this.play('block', e.x, e.z, 1.2, { rate: 0.5, delay: 0.12, must: true }); this.play('effort', e.x, e.z, 0.5); break;
       case 'rock': { const soft = e.what === 'ground'; this.play('block', e.x, e.z, soft ? 1 : 1.4, { rate: soft ? 0.34 : 0.3, must: true }); if (!soft) this.play('block', e.x, e.z, 1, { rate: 0.46, delay: 0.07, must: true }); if (e.what !== 'ground' && e.what !== 'gate') for (let i = 0; i < 3; i++) this.play('block', e.x + i - 1, e.z, 0.35, { rate: 0.7 + 0.2 * Math.random(), delay: 0.5 + i * 0.17 }); break; }
+      case 'hew': this.play('block', e.x, e.z, 0.7, { rate: 0.5 + 0.14 * Math.random() }); break;
+      case 'bar': for (let i = 0; i < 4; i++) this.play('block', e.x + i * 0.5 - 1, e.z, 1.1 - 0.15 * i, { rate: 0.34 + 0.13 * i, delay: i * 0.11, must: i < 2 }); break;
+      case 'roofman': this.play('cry', e.x, e.z, 0.9); break;
       case 'stone': this.play('block', e.x, e.z, 0.6, { rate: 0.7 }); break;
       case 'gate': this.play('block', e.x, e.z, 1.2, { rate: 0.42, must: true }); this.play('block', e.x, e.z, 1.0, { rate: 0.36, delay: 0.5, must: true }); for (let i = 0; i < 3; i++) this.play('cry', e.x + (Math.random() - 0.5) * 6, e.z, 1, { delay: 0.7 + i * 0.2, must: true }); break;
       case 'mount': if (!e.refused && !e.reining) { this.play('cloth', undefined, undefined, 0.6, { must: true }); this.play('armour', undefined, undefined, 0.3, { delay: 0.72, must: true }); } break;

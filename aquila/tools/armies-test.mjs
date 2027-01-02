@@ -76,8 +76,9 @@ console.log('   log:', state.log.slice(-4).map((l) => l.text || l.t || JSON.stri
   ok(R.nextWork(t.siege, 2) === 'ram' && R.breachOf(t.siege, 2) === 0, 'a new siege of a stone wall starts on a ram');
   const seen = [];
   for (let n = 0; n < 5; n++) { season(s, i); seen.push(`${W(t.siege)} ${R.breachOf(t.siege, 2).toFixed(1)}`); }
-  ok(seen[0] === '1/0/0 0.1' && seen[1] === '1/1/0 0.2' && seen[2] === '1/1/0 0.2' && seen[4] === '1/1/1 0.4', `left to themselves the engineers build ram, tower, mine, and the garrison answers each: ${seen.join(', ')}`);
-  ok(G(t.siege) === '1/1/1', 'the garrison has pitch, bolt-throwers and a countermine by then');
+  ok(seen[0] === '1/0/0 0.1' && seen[1] === '1/1/0 0.2' && seen[2] === '1/1/0 0.2' && seen[4] === '1/1/1 0.3', `left to themselves the engineers build ram, tower, mine, and the garrison answers each: ${seen.join(', ')}`);
+  ok(s.log.every((n) => n.text) && s.log.some((n) => /carts and doors/.test(n.text)), 'and every season of it is reported');
+  ok(G(t.siege) === '1/1/1', 'the garrison has pitch, bolt-throwers, barricades and a countermine by then');
   ({ s, i, t } = lay(2));
   ok(R.setWork(s, i, 'mine') && R.nextWork(t.siege, 2) === 'mine', 'told to mine, they mine');
   season(s, i); ok(W(t.siege) === '0/0/0' && t.siege.done.mine === 1, 'a mine under stone is half dug after a season');

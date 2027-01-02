@@ -26,6 +26,7 @@ import { Fronts, FRONT } from './fronts.js';
 import { Walls, GATE } from './walls.js';
 import { SORTIE } from './sortie.js';
 import { Throwers } from './throwers.js';
+import { Streets, BAR } from './streets.js';
 
 export const TEAM = { ROME: 0, GAUL: 1 };
 export const ORDERS = ['hold', 'follow', 'advance', 'charge', 'wall'];
@@ -181,7 +182,8 @@ export class Battle {
     this.rampart = town?.rampart || null; this.walls = this.rampart ? new Walls(this) : null; this.throwers = this.rampart?.throwers.length ? new Throwers(this) : null;
     this.houses = town?.houses?.length ? houseMap(town.houses) : null; if (this.rampart) this.ground = null;
     this.ways = this.houses && this.rampart ? new Ways(this.houses, -110, 110, Math.min(town.front, town.front + town.side * 78), Math.max(town.front, town.front + town.side * 78)) : null;
-    this.home = town ? (town.side > 0 ? TEAM.GAUL : TEAM.ROME) : -1;
+    this.home = town ? (town.side > 0 ? TEAM.GAUL : TEAM.ROME) : -1; this.streets = null;
+    if (this.ways && this.walls && (town.folk?.length || town.houses.some((h) => h.bar) || town.blazes?.some((f) => f.at === Infinity))) this.streets = new Streets(this);
     const R = this.rampart;
     if (!R) return;
     R.load = new Array(R.lanes.length + R.gaps.length).fill(0);
@@ -559,7 +561,7 @@ export class Battle {
     dt = Math.min(dt, 0.05);
     this.time += dt;
     this.rebuildGrid();
-    if (this.rampart) { this.stormStep(dt); this.walls.gateStep(dt); this.walls.sortie.step(dt); this.throwers?.step(dt); }
+    if (this.rampart) { this.stormStep(dt); this.walls.gateStep(dt); this.walls.sortie.step(dt); this.throwers?.step(dt); this.streets?.step(dt); }
     this.duel.step(dt);
     this.breather.step(dt); this.ground?.step(dt);
     this.speech.step();
@@ -588,6 +590,7 @@ export class Battle {
       if (a.isPlayer && this.walls?.hold(a)) { if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.18); continue; }
       if (a.aloft) { a.y = a.rise < 1 && !a.isPlayer ? this.gunFoot(a.aloft) + (this.heightAt(a.aloft.x, a.aloft.z) + a.aloft.y - this.gunFoot(a.aloft)) * a.rise : this.heightAt(a.aloft.x, a.aloft.z) + a.aloft.y; if (a.blend > 0) a.blend = Math.max(0, a.blend - dt / 0.18); continue; }
       if (this.town) this.townEdge(a, dt);
+      if (this.streets?.held && a.in) this.streets.hold(a, dt);
       if (this.houses) this.houseEdge(a, dt);
       a.y = a.climb > 0 ? this.heightAt(a.x, a.z) + a.climb : this.surface(a.x, a.z);
       if (a.drop > 0) { a.fallT = (a.fallT || 0) + dt; a.drop = Math.max(0, a.drop - (3 + 14 * a.fallT) * dt); a.y += a.drop; } // thrown off a ladder, and alive
@@ -848,23 +851,25 @@ export class Battle {
     if (t && (t.dead || t.gone || t.yielded || content)) t = a.target = null;
 
     // --- where to stand ---
-    let gx, gz, face = u.facing, maxSpeed = 1.5, engaging = false; a.waits = false;
+    let gx, gz, face = u.facing, maxSpeed = 1.5, engaging = false, lean = 0; a.waits = false;
     slot.x += a.jx; slot.z += a.jz;
     if (t) {
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3;
       face = Math.atan2(dx, dz);
       const leash = L ? 2.4 : C ? FRONT.leash : u.order === 'charge' ? 1e9 : u.order === 'advance' ? 7 : u.order === 'wall' ? (u.engaged ? STAND.wallEngaged : STAND.wall) : u.garrison ? 6 : u.engaged ? STAND.holdEngaged : STAND.hold;
       const fromSlot = Math.hypot(slot.x - t.x, slot.z - t.z);
-      if (!u.away && fromSlot < leash + this.reach(a)) {
+      const bar = this.streets ? this.streets.over(a, t) : undefined; // (a barricade between them: he fights over it, or stays behind it)
+      if (bar !== null && !u.away && fromSlot < leash + this.reach(a)) {
         engaging = true;
         const stand = this.reach(a) * 0.82;
         if (t.beast) { const w = this.herd.gap(t, a.x, a.z) - stand; face = this.herd.bearing(t, a); gx = a.x + Math.sin(face) * w; gz = a.z + Math.cos(face) * w; } // (to its nearest side, wherever its middle is)
         else { gx = t.x - (dx / d) * stand; gz = t.z - (dz / d) * stand; }
         // in formation, do not step further from the slot than the leash allows
         if (order !== 'charge' || C) { const ox = gx - slot.x, oz = gz - slot.z, od = Math.hypot(ox, oz); if (od > leash) { gx = slot.x + (ox / od) * leash; gz = slot.z + (oz / od) * leash; } }
+        if (bar) { gx = bar.x; gz = bar.z; lean = BAR.lean; }
         maxSpeed = order === 'charge' ? (d > 5 ? st.speed : 2.6) : 2.2;
         if (u.hunting) maxSpeed = st.speed * 1.05;
-        else if (d < 6 && d > stand + 0.3 && (!this.rampart || (a.in && a.ward == null && t.claims > this.rampart.few))) { /* (on a wall and behind it the first few press in on a man, and the rest hang back) */ const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
+        else if (d < 6 && d > stand + 0.3 && (!this.rampart || (a.in && a.ward == null && t.claims > (t.berth ? 1 : this.rampart.few)))) { /* (on a wall and behind it the first few press in on a man, and the rest hang back) */ const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
       }
     }
     if (!engaging && a.bearer && !this.rampart && !L && !C?.far && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
@@ -900,7 +905,9 @@ export class Battle {
     if (a.dead) return;
     if (a.state !== 'idle') maxSpeed *= a.state === 'attack' ? 0.25 : 0.1;
 
-    if (!busy && a.throwAt !== undefined && this.time >= a.throwAt) {
+    const axe = a.hacks ? this.streets.hew(a, t) : null; // (breaking up a barricade)
+    if (axe && a.state === 'attack') { /* (he is at it) */ }
+    else if (!busy && a.throwAt !== undefined && this.time >= a.throwAt) {
       const foe = a.throwFoe; a.throwAt = undefined;
       if (!engaging && a.ammo > 0 && foe && foe.alive > 0) this.startThrow(a, foe);
     } else if (!busy && !engaging && u.mark && a.arrows > 0 && a.cooldown <= 0 && a.speed < 0.8) {
@@ -909,9 +916,10 @@ export class Battle {
       const dx = t.x - a.x, dz = t.z - a.z, dy = t.y - a.y, d = t.beast ? this.away(a, t) + 0.35 : Math.hypot(dx, dz, dy * dy > 0.09 ? dy : 0);
       const off = Math.abs(wrap((t.beast ? this.herd.bearing(t, a) : Math.atan2(dx, dz)) - a.yaw));
       // no more than two men press one opponent at a time; the rest wait for an opening
-      if (d - (t.mounted ? 0.35 : 0) < this.reach(a) + 0.15 && off < 0.6 && a.cooldown <= 0) { if (t.isPlayer ? t.harried <= 0 : this.pressing(t) < (t.climb > 0 && !t.span ? 1 : 2)) this.startAttack(a, t); /* (only one man can get at the head of a ladder) */ else a.cooldown = 0.4 + this.rand() * 0.8; }
+      if (d - (t.mounted ? 0.35 : 0) < this.reach(a) + 0.15 + lean && off < 0.6 && a.cooldown <= 0) { const held = t.berth && !t.routing; if (t.isPlayer ? t.harried <= 0 : held && this.time < t.berth.next ? false : this.pressing(t) < ((t.climb > 0 && !t.span) || held ? 1 : 2)) { if (held) t.berth.next = this.time + BAR.turns[0] + this.rand() * BAR.turns[1]; this.startAttack(a, t); } /* (only one man can get at the head of a ladder, or at somebody with a barricade on either side of him) */ else a.cooldown = 0.4 + this.rand() * 0.8; }
     }
 
+    if (axe) { gx = axe.x; gz = axe.z; const d = Math.hypot(gx - a.x, gz - a.z); engaging = false; maxSpeed = a.state !== 'idle' ? 0.5 : d > 1.5 ? 3.2 : 1.6; face = d > 1 ? Math.atan2(gx - a.x, gz - a.z) : Math.atan2(-a.hacks.nx, -a.hacks.nz); }
     if (a.porter != null && !(t && engaging && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 9)) { // called to the gate, to open it or shut it
       const w = this.walls.post(a.porter); gx = w.x; gz = w.z; engaging = false; const d = Math.hypot(gx - a.x, gz - a.z); maxSpeed = d > 2 ? 4.2 : 1.8; face = d > 0.7 ? Math.atan2(gx - a.x, gz - a.z) : this.walls.out;
     }
@@ -922,6 +930,8 @@ export class Battle {
     if (a.ward != null && !(t && t.in && this.depth(t.z) > this.depth(a.z) + 0.3 && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 6)) { // told off to bar the head of a ladder: he fights from there, giving no ground, unless one of them has got past him
       const w = this.walls.head(a.ward), d = Math.hypot(w.x - a.x, w.z - a.z); gx = w.x; gz = w.z; if (d > 0.9) { engaging = false; maxSpeed = 3.8; face = Math.atan2(gx - a.x, gz - a.z); } else { maxSpeed = 2.4; if (!engaging) face = this.walls.out; }
     }
+    const berth = a.berth; let lined = false; // told off to line a barricade, or to stand in a way through it
+    if (berth && !a.routing && !(t && t.in && (t.x - a.x) ** 2 + (t.z - a.z) ** 2 < 6.5 && this.streets.past(t, berth))) { const d = Math.hypot(berth.x - a.x, berth.z - a.z); gx = berth.x; gz = berth.z; lined = d < 2; if (d > 0.9) { engaging = false; maxSpeed = 3.8; face = Math.atan2(gx - a.x, gz - a.z); } else { maxSpeed = 2.2; if (!engaging) face = berth.yaw; } }
     if (this.rampart) {
       // the wall is in the way: make for a ladder, the gate or a breach
       const R = this.rampart, g = this.route(a, gx, gz);
@@ -935,7 +945,8 @@ export class Battle {
       else gz = g.z;
       if (a.ladder != null && engaging && !a.descend) { const l = R.lanes[a.ladder], v = l.tower ? TUNE.bridge : TUNE.rungs; if (v) { gx = l.x; gz = this.town.front + this.town.side * (R.d0 + 1.8); maxSpeed = v; } } // (with men behind him on the rungs he does not stop to fight at the top: he fights his way off it)
     }
-    if (this.ways && a.in && !a.crew && a.ladder == null) { const w = this.street(a, gx, gz); if (w) { gx = w.x; gz = w.z; if (!engaging || Math.hypot(t.x - a.x, t.z - a.z) > 3) face = Math.atan2(gx - a.x, gz - a.z); if (order === 'charge') maxSpeed = Math.max(maxSpeed, st.speed * 0.9); } } // (round the houses)
+    if (this.ways && a.in && !a.crew && a.ladder == null && !(this.streets && (axe || lined || (engaging && (gx - a.x) ** 2 + (gz - a.z) ** 2 < 2.3)))) { const w = this.street(a, gx, gz); if (w) { gx = w.x; gz = w.z; if (!engaging || Math.hypot(t.x - a.x, t.z - a.z) > 3) face = Math.atan2(gx - a.x, gz - a.z); if (order === 'charge') maxSpeed = Math.max(maxSpeed, st.speed * 0.9); } } // (round the houses)
+    if (this.streets && a.in && a.team !== this.home && a.ladder == null && !axe) maxSpeed = this.streets.file(a, gx, gz, maxSpeed);
     a.roof = !!this.rampart && !engaging && this.roofed(a, u.order === 'wall' && a.slot >= u.cols);
     if (a.roof) maxSpeed = Math.min(maxSpeed, this.rampart.stone ? ROOF.pace : ROOF.pace * 1.4);
     // walking a ladder up: hands on its rails, in towards its foot as it rises
@@ -1023,6 +1034,7 @@ export class Battle {
       if (vn >= 0) continue;
       if (!horse) { a.vx -= vn * o.nx; a.vz -= vn * o.nz; }
       if (a.isPlayer) { if (horse && -vn > Math.abs(a.speed) * 0.5) a.speed *= Math.max(0, 1 - 4 * dt); continue; }
+      if (b.bar && !horse && !a.routing && this.streets?.held) continue; // (up against a barricade with men behind it he stays where he is, and does not shove along it through the rest)
       // square on to a wall he would stand and tread the ground: he picks an end of it, and keeps to that until he is round
       const tx = -o.nz, tz = o.nx, along = vx * tx + vz * tz;
       if (a.skirt !== b) { a.skirt = b; const w = Math.abs(along) > 0.8 ? along : (a.x - b.x) * tx + (a.z - b.z) * tz; a.skirtDir = w >= 0 ? 1 : -1; a.snagT = 0; a.snagX = a.x; a.snagZ = a.z; }
@@ -1748,7 +1760,7 @@ export class Battle {
         if (a.kind === 'throw' || a.kind === 'shoot') this.release(a); else if (a.kind === 'bash') this.resolveBash(a); else this.resolveStrike(a);
         if (a.state !== 'attack') return;
       }
-      if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : a.kind === 'shoot' ? 0.4 + this.rand() * 1.6 : (2.2 + this.rand() * 4.5) * (a.victim?.isPlayer || this.rampart || (a.mounted && !a.victim?.mounted) ? TUNE.pace : TUNE.melee); }
+      if (t >= info.duration * 0.92) { a.state = 'idle'; a.cooldown = a.isPlayer ? 0 : a.hacks && !a.victim ? BAR.rest[0] + this.rand() * BAR.rest[1] : a.kind === 'shoot' ? 0.4 + this.rand() * 1.6 : (2.2 + this.rand() * 4.5) * (a.victim?.isPlayer || this.rampart || (a.mounted && !a.victim?.mounted) ? TUNE.pace : TUNE.melee) * (a.berth ? BAR.brisk : 1); }
     } else if (a.state === 'block') {
       a.animT = Math.min(a.stateT + 0.12, T.block.duration);
       if (a.stateT > 0.5) a.state = 'idle';
@@ -1766,6 +1778,7 @@ export class Battle {
 
   /** The blade lands: who is in the way and do they stop it? */
   resolveStrike(a) {
+    if (a.hacks && !a.victim && this.streets.blow(a)) return; // (he was swinging at the barricade, not at whoever is behind it)
     const reach = this.reach(a) + (a.kind === 'thrust' ? 0.25 : 0.1) + (a.isPlayer && a.mounted ? HORSE.reach : 0) + (a.lance ? LANCE.thrust : 0);
     const arc = a.kind === 'slash' || a.kind === 'backhand' ? 0.95 : a.lance ? LANCE.arc : 0.5;
     const max = a.isPlayer && (a.kind === 'slash' || a.kind === 'backhand') ? 2 : 1;
@@ -1784,7 +1797,7 @@ export class Battle {
     hits.sort((p, q) => p[1] - q[1]);
     // a man on his knees is left alone: only the player can do it, and only if there is nobody else in front of him
     if (hits.some((h) => h[0].yielded)) { const up = hits.filter((h) => !h[0].yielded); if (!a.isPlayer || up.length) { hits.length = 0; hits.push(...up); } }
-    if (!hits.length) { if (a.isPlayer) { a.landed = 'miss'; this.events.push({ type: 'miss' }); } return; }
+    if (!hits.length) { if (this.streets?.blow(a)) return; if (a.isPlayer) { a.landed = 'miss'; this.events.push({ type: 'miss' }); } return; }
     for (let i = 0; i < Math.min(max, hits.length); i++) this.strike(a, hits[i][0], i > 0 ? 0.7 : 1);
   }
 
@@ -1847,7 +1860,7 @@ export class Battle {
       return;
     }
 
-    let dmg = a.st.damage * KIND_DAMAGE[a.kind] * (0.8 + this.rand() * 0.4) * scale * charge * TUNE.lethality;
+    let dmg = a.st.damage * KIND_DAMAGE[a.kind] * (0.8 + this.rand() * 0.4) * scale * charge * TUNE.lethality * (b.team === this.home && !b.isPlayer && this.streets?.between(a, b) ? BAR.cover : 1);
     dmg *= 1 - b.st.armour * (a.kind === 'thrust' ? 0.8 : 1) * (a.st.cleave ? CLEAVE.armour : 1);
     if (side === 'rear') dmg *= 1.5; else if (side === 'flank') dmg *= 1.2;
     if (a.sword) dmg *= SPEAR.side; else if (a.st.spear && !a.bearer && a.kind !== 'bash') { if (b.mounted) dmg *= SPEAR.horse; else if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < SPEAR.close ** 2) dmg *= SPEAR.cramped; }
@@ -2013,12 +2026,13 @@ export class Battle {
       const m = list[i];
       m.t += dt; m.x += m.vx * dt; m.z += m.vz * dt; m.y += m.vy * dt; m.vy -= MISSILE.gravity * dt;
       if (m.rock) { if (this.throwers.fly(m, dt)) list.splice(i, 1); continue; }
+      if (this.streets?.folk.length && m.team !== this.home && this.streets.pierced(m, dt)) { list.splice(i, 1); continue; }
       const ground = this.surface(m.x, m.z);
       if (this.houses && m.y < ground + 9) {
         const b = this.houses.by(m.x, m.z).find((h) => m.y < h.y + h.h && outOf(h, m.x, m.z));
         if (b) { // into a wall or a roof
           list.splice(i, 1); if (m.pot) this.burst(m, null);
-          else if (!m.stone && !m.lead) { const k = 0.5 * dt; this.stuck.push({ x: m.x - m.vx * k, y: m.y - m.vy * k, z: m.z - m.vz * k, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow }); if (this.stuck.length > 600) this.stuck.shift(); }
+          else if (!m.stone && !m.lead && !m.tile) { const k = 0.5 * dt; this.stuck.push({ x: m.x - m.vx * k, y: m.y - m.vy * k, z: m.z - m.vz * k, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow }); if (this.stuck.length > 600) this.stuck.shift(); }
           continue;
         }
       }
@@ -2063,7 +2077,7 @@ export class Battle {
       }
       if (m.y <= ground + 0.25) {
         list.splice(i, 1);
-        if (m.stone) { this.events.push({ type: 'stone', x: m.x, z: m.z }); continue; }
+        if (m.stone || m.tile) { this.events.push({ type: 'stone', x: m.x, z: m.z, tile: m.tile }); continue; }
         if (m.pot) { this.burst(m, null); continue; }
         if (m.lead) { this.events.push({ type: 'lead', x: m.x, z: m.z }); continue; }
         this.stuck.push({ x: m.x, y: ground, z: m.z, yaw: Math.atan2(m.vx, m.vz), pitch: Math.atan2(-m.vy, Math.hypot(m.vx, m.vz)), arrow: m.arrow });
@@ -2079,6 +2093,7 @@ export class Battle {
     if (gate.hp <= 0) { gate.open = gate.broken = true; this.shed(); this.events.push({ type: 'gate', team: this.home, broken: true, x: 0, z: this.town.front + this.town.side * R.gateAt }); }
   }
   missileHit(m, b) {
+    if (m.tile) return this.streets.tiled(m, b);
     if (b.unit) b.unit.pelt = (b.unit.pelt || 0) + 1;
     if (m.stone) {
       // no guarding against that; under the ram's roof he has better than even chances

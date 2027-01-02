@@ -9,7 +9,12 @@ export function houseMap(houses) {
     for (let i = Math.floor((b.x - R) / CELL); i <= Math.floor((b.x + R) / CELL); i++) for (let j = Math.floor((b.z - R) / CELL); j <= Math.floor((b.z + R) / CELL); j++) { const k = i * 4096 + j; if (!map.has(k)) map.set(k, []); map.get(k).push(b); }
   }
   const none = [];
-  return { list: houses, by: (x, z) => map.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || none };
+  const out = (l, b) => { const i = l.indexOf(b); if (i >= 0) l.splice(i, 1); };
+  return {
+    list: houses, by: (x, z) => map.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || none,
+    /** One of them is no longer there (a barricade, broken up). */
+    drop: (b) => { for (const l of map.values()) out(l, b); out(houses, b); },
+  };
 }
 
 /**

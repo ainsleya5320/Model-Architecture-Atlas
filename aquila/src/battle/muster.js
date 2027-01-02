@@ -13,10 +13,10 @@ export const KINDS = {
 };
 export const FOES = [1, 2, 3, 4]; // Celts, Carthage, Greeks, frontier tribes (see FACTIONS)
 export const WORKS = { ladders: { name: 'Ladders' }, ram: { name: 'A ram', engine: true }, tower: { name: 'Ram and towers', stone: true, engine: true }, stones: { name: 'Ram and stones', engine: true }, all: { name: 'Everything', stone: true, engine: true }, breach: { name: 'Wall down' } };
-export const GUARDS = { none: { name: 'Nothing' }, pots: { name: 'Fire pots', engine: true }, all: { name: 'Pots and bolts' } };
+export const GUARDS = { none: { name: 'Nothing' }, pots: { name: 'Fire pots', engine: true }, all: { name: 'Pots and bolts' }, streets: { name: 'Barricades' }, full: { name: 'Everything' } };
 /** Who has brought elephants. (Nobody does to a wall.) */
 export const HERDS = { none: { name: 'Nobody' }, theirs: { name: 'They have' }, ours: { name: 'You have' }, both: { name: 'Both sides' } };
-export const PLAIN = { kind: 'hold', foe: 1, foes: 300, men: 160, beasts: 'none', walls: 2, works: 'ram', guards: 'all', weather: 'any', terrain: 'any' };
+export const PLAIN = { kind: 'hold', foe: 1, foes: 300, men: 160, beasts: 'none', walls: 2, works: 'ram', guards: 'full', weather: 'any', terrain: 'any' };
 
 // who turns up, in shares of the whole, and the usual size of each band
 const HOSTS = {
@@ -57,7 +57,7 @@ export function settle(choice, most = MOST.desk) {
 export function muster(choice) {
   const c = settle(choice, 1e9), K = KINDS[c.kind], attack = c.kind !== 'hold', nerve = K.walls ? 3 + 5 * c.walls : 0;
   const all = c.works === 'all', works = { ram: +(!!WORKS[c.works].engine), tower: c.works === 'tower' || all ? 2 : 0, mine: +(c.works === 'breach'), onager: c.works === 'stones' ? c.walls : all ? 2 : 0 };
-  const ready = { pitch: +(c.guards !== 'none'), scorpion: +(c.guards === 'all') };
+  const has = (...k) => +k.includes(c.guards), ready = { pitch: has('pots', 'all', 'full'), scorpion: has('all', 'full'), barricade: has('streets', 'full') };
   return {
     mine: host(0, c.men, { most: 10, beasts: /ours|both/.test(c.beasts) }), theirs: host(c.foe, c.foes, { most: 14, beasts: /theirs|both/.test(c.beasts) }), attack, moraleBonus: attack ? [0, nerve] : [nerve, 0],
     town: K.walls ? { culture: attack ? FACTIONS[c.foe].culture : 'roman', walls: c.walls } : null,

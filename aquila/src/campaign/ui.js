@@ -456,7 +456,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
     const w = R.worksOf(s, t.b.walls), kinds = Object.keys(R.WORKS).filter((k) => R.WORKS[k].max[t.b.walls]), next = R.nextWork(s, t.b.walls), pc = Math.round(R.breachOf(s, t.b.walls) * 100);
     const have = kinds.filter((k) => w[k]).map((k) => ({ ram: 'a ram', tower: w.tower > 1 ? 'two siege towers' : 'a siege tower', mine: 'a breach in the wall', onager: w.onager > 1 ? 'two stone-throwers' : 'a stone-thrower' })[k]);
     const worth = `<p>${have.length ? `Ladders${have.length > 1 ? ', ' + have.slice(0, -1).join(', ') : ''} and ${have[have.length - 1]}: ${mineLines ? 'your' : 'their'} works cancel ${pc}% of what the walls are worth.` : s.turns ? 'Only the ladders are ready.' : mineLines ? 'The ladders will be ready next season, with whatever your engineers build.' : ''}</p>`;
-    const g = R.guardsOf(s, t.b.walls), ready = [g.pitch && 'fire pots', g.scorpion && 'bolt-throwers', g.countermine && 'a countermine'].filter(Boolean), listed = ready.length > 1 ? `${ready.slice(0, -1).join(', ')} and ${ready[ready.length - 1]}` : ready[0];
+    const g = R.guardsOf(s, t.b.walls), ready = [g.pitch && 'fire pots', g.scorpion && 'bolt-throwers', g.barricade && 'barricades', g.countermine && 'a countermine'].filter(Boolean), listed = ready.length > 1 ? `${ready.slice(0, -1).join(', ')} and ${ready[ready.length - 1]}` : ready[0];
     if (!mineLines) {
       if (t.owner !== PLAYER) return worth;
       const on = R.nextGuard(s, t.b.walls);
@@ -714,7 +714,7 @@ export function createCampaignUI({ root, fight, save, onMenu, life = () => null 
       const kit = ctx.works ? [ctx.works.ram && 'a ram', ctx.works.tower && (ctx.works.tower > 1 ? 'two siege towers' : 'a siege tower'), ctx.works.onager && (ctx.works.onager > 1 ? 'two stone-throwers' : 'a stone-thrower'), ctx.works.mine && 'a breach already made'].filter(Boolean) : [];
       const allies = attacking ? ctx.attMain !== undefined && ctx.attMain !== PLAYER ? ctx.attMain : null : ctx.defMain !== undefined && ctx.defMain !== PLAYER ? ctx.defMain : null, joined = allies !== null ? ` You fight beside ${the(allies)}${attacking ? ', and the town will be theirs' : ', whose lines these are'}.` : (attacking ? ctx.attAlso : ctx.defAlso)?.length ? ` ${the((attacking ? ctx.attAlso : ctx.defAlso)[0].f, true)} fight beside you.` : '';
       const worn = kit.length ? ` ${attacking ? 'You have' : 'They have'} ladders${kit.length > 1 ? ', ' + kit.slice(0, -1).join(', ') : ''} and ${kit[kit.length - 1]}.` : '', pots = ctx.guards?.pitch && (ctx.works?.ram || ctx.works?.tower), bolts = ctx.guards?.scorpion;
-      const met = pots || bolts ? ` ${attacking ? 'The garrison has' : 'Your garrison has'} ${[pots && 'fire pots', bolts && 'bolt-throwers'].filter(Boolean).join(' and ')} ready.` : '';
+      const made = [pots && 'fire pots', bolts && 'bolt-throwers', ctx.guards?.barricade && 'barricades in the streets'].filter(Boolean), met = made.length ? ` ${attacking ? 'The garrison has' : 'Your garrison has'} ${made.length > 1 ? `${made.slice(0, -1).join(', ')} and ` : ''}${made[made.length - 1]} ready.` : '';
       const camp = R.inCamp(ctx);
       const text = {
         assault: attacking ? [`Assault on ${name}`, `Your men stand before ${name}${walls}.`] : [`${name} is attacked`, `${R.sideName(ctx, foe, true)} ${verb(foe, ctx.sea ? 'land' : 'march')} against ${name}.`],

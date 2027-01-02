@@ -502,7 +502,7 @@ function seasonEvent(state, f) {
     const u = pick(state, t.units);
     if (u.xp >= 3) return;
     u.xp = Math.min(3, u.xp + 1);
-    say(`A season of hard drill at ${name}: the ${UNITS[u.kind].name.toLowerCase()} is the better for it.`, 'good');
+    say(`A season of hard drill at ${name}: the ${UNITS[u.kind].name.toLowerCase()} ${/(s|men)$/.test(UNITS[u.kind].name) ? 'are' : 'is'} the better for it.`, 'good');
   }
 }
 
@@ -971,12 +971,13 @@ export function worksOf(siege, walls) {
 export const GUARDS = {
   pitch: { name: 'Pitch', worth: 0.1, text: 'Fire pots for the men on the wall. Thrown at a ram or a tower, enough of them will burn it.' },
   scorpion: { name: 'Bolt-throwers', worth: 0.1, text: 'One on each tower of the gate, to thin the attackers as they come on.' },
+  barricade: { name: 'Barricades', worth: 0.05, text: 'Carts, doors and roof beams across the way to the middle of the town. Men driven off the wall make a stand behind them.' },
   countermine: { name: 'Countermine', worth: 0, text: 'A gallery dug to meet theirs. A mine not yet finished takes the besiegers a season longer.' },
 };
-/** What the garrison has ready: { pitch, scorpion, countermine }. An older save has what its seasons would have made. */
+/** What the garrison has ready: { pitch, scorpion, barricade, countermine }. An older save has what its seasons would have made. */
 export function guardsOf(siege, walls) {
-  if (siege.guards) return siege.guards;
-  siege.guards = { pitch: 0, scorpion: 0, countermine: 0 };
+  if (siege.guards) { siege.guards.barricade ??= 0; return siege.guards; } // (nobody thought of barricades when the oldest saves were made)
+  siege.guards = { pitch: 0, scorpion: 0, barricade: 0, countermine: 0 };
   for (let n = 0; walls && n < siege.turns; n++) guardSeason(siege, walls);
   return siege.guards;
 }
@@ -1012,7 +1013,7 @@ export function setWork(state, i, k) {
 export function breachOf(siege, walls) {
   if (!walls) return 0;
   const w = worksOf(siege, walls), g = guardsOf(siege, walls);
-  const answer = (g.pitch && (w.ram || w.tower) ? GUARDS.pitch.worth : 0) + (g.scorpion ? GUARDS.scorpion.worth : 0);
+  const answer = (g.pitch && (w.ram || w.tower) ? GUARDS.pitch.worth : 0) + (g.scorpion ? GUARDS.scorpion.worth : 0) + (g.barricade ? GUARDS.barricade.worth : 0);
   return Math.max(0, Math.round((Math.min(0.6, Object.keys(WORKS).reduce((s, k) => s + w[k] * WORKS[k].worth[walls], 0)) - answer) * 100) / 100);
 }
 export function canStorm(state, i) {
@@ -1033,8 +1034,8 @@ function besieged(state, i) {
   if (built && s.by === PLAYER) note(state, { ram: `Your engineers have a ram ready before ${name}.`, tower: `A siege tower stands ready before ${name}.`, mine: `Your miners have brought down a length of the wall of ${name}.`, onager: `Your engineers have a stone-thrower at work on the battlements of ${name}.` }[built], 'good', i);
   else if (built && t.owner === PLAYER) note(state, { ram: `The besiegers have built a ram before ${name}.`, tower: `The besiegers have raised a siege tower before ${name}.`, mine: `A length of the wall of ${name} has fallen in: it was undermined.`, onager: `The besiegers have a stone-thrower at work on the battlements of ${name}.` }[built], 'bad', i);
   const ready = t.b.walls && t.units.length ? guardSeason(s, t.b.walls) : null;
-  if (ready && t.owner === PLAYER) note(state, { pitch: `The garrison of ${name} has pitch on the boil and fire pots stacked along the wall.`, scorpion: `Bolt-throwers stand on the gate towers of ${name}.`, countermine: `The garrison of ${name} has dug a countermine.` }[ready], 'good', i);
-  else if (ready && s.by === PLAYER) note(state, { pitch: `Smoke over ${name}: the garrison is boiling pitch.`, scorpion: `The garrison of ${name} has mounted bolt-throwers on the gate towers.`, countermine: `The garrison of ${name} is digging a countermine. A mine there will take a season longer.` }[ready], 'bad', i);
+  if (ready && t.owner === PLAYER) note(state, { pitch: `The garrison of ${name} has pitch on the boil and fire pots stacked along the wall.`, scorpion: `Bolt-throwers stand on the gate towers of ${name}.`, barricade: `The streets of ${name} are barricaded. Men driven off the wall have somewhere to stand.`, countermine: `The garrison of ${name} has dug a countermine.` }[ready], 'good', i);
+  else if (ready && s.by === PLAYER) note(state, { pitch: `Smoke over ${name}: the garrison is boiling pitch.`, scorpion: `The garrison of ${name} has mounted bolt-throwers on the gate towers.`, barricade: `The people of ${name} are dragging carts and doors across their streets.`, countermine: `The garrison of ${name} is digging a countermine. A mine there will take a season longer.` }[ready], 'bad', i);
   const hunger = 0.05 + 0.03 * (s.turns - 1);
   for (const u of t.units) u.men = Math.max(1, Math.round(u.men * (1 - hunger)));
   t.pop = Math.max(400, Math.round(t.pop * 0.985));

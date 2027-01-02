@@ -107,6 +107,7 @@ export class PlayerView {
       if (this.took && this.info['m_' + this.took.way]) { upper = 'm_' + this.took.way; upperT = this.took.t; } // (and gives under the blow, as the rest do)
       if (p.roof && !seat) { upper = 'roof'; upperT = p.stateT; } // under a wall it goes over his head
     } else {
+      if (p.stoops && !seat && this.info.crouch) { lower = 'crouch'; lowerT = p.animT; }
       upper = lower; upperT = lowerT;
     }
     this.struckT = p.state === 'chamber' || p.state === 'attack' ? p.stateT : 9; if (this.struckT === 9) this.mine = null;

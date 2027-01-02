@@ -68,7 +68,7 @@ async function fight(ctx) {
   const attacking = ctx.attacker === PLAYER;
   const side = (units, f) => {
     const seen = {}, staff = R.generalIn(units)?.gen.staff; // (what those about the general are worth: see career.js, muster)
-    return { name: f === REBELS && ctx.band ? ctx.band : FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], by = u.merc || u.kind, n = (seen[by] = (seen[by] || 0) + 1); return { ref: u, leader: u === R.generalIn(units) ? u.gen.name : null, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, nerve: (QUIRKS[u.quirk]?.nerve || 0) + (k.role === 'horse' ? 0 : staff?.foot || 0), dash: k.role === 'horse' ? staff?.horse || 0 : 0, name: u.called || (u.merc ? `${u.merc}${n > 1 ? ' ' + (NUMERAL[n - 1] || n) : ''}` : `${k.short} ${NUMERAL[n - 1] || n}`), look: u.merc || f === REBELS ? hiredLook(u.kind, f) : LOOKS[f], fury: !!k.fury }; }) };
+    return { name: f === REBELS && ctx.band ? ctx.band : FACTIONS[f].name, colour: FACTIONS[f].colour, units: units.map((u) => { const k = UNITS[u.kind], by = u.merc || u.kind, n = (seen[by] = (seen[by] || 0) + 1); return { ref: u, leader: u === R.generalIn(units) ? u.gen.name : null, type: k.type, men: u.men, xp: u.xp, honours: u.honours?.length, nerve: (QUIRKS[u.quirk]?.nerve || 0) + (k.role === 'horse' ? 0 : staff?.foot || 0) - (u.bare ? 6 : 0), dash: k.role === 'horse' ? staff?.horse || 0 : 0, name: u.called || (u.merc ? `${u.merc}${n > 1 ? ' ' + (NUMERAL[n - 1] || n) : ''}` : `${k.short} ${NUMERAL[n - 1] || n}`), look: u.merc || f === REBELS ? hiredLook(u.kind, f) : LOOKS[f], fury: !!k.fury }; }) };
   };
   const mine = side(attacking ? ctx.att : ctx.def, PLAYER), theirs = side(attacking ? ctx.def : ctx.att, attacking ? ctx.defender : ctx.attacker);
   // what each side's position and commander are worth to its men's nerve
@@ -114,8 +114,9 @@ async function fight(ctx) {
     });
     campaign.show(true);
     const out = battleOutcome(battle), left = (list) => list.map((x) => x.men), { kills, playerFell, chiefFell, ownChief, withdrawn, duel, fair, taken, slain } = out;
-    const you = { won: out.won, kills, fell: playerFell, chiefFell, ownChief, withdrawn, duel, fair, taken, slain, foe: theirGeneral?.name, mates: out.mates || {} }; // what the player did himself
-    return attacking ? { you, taken, attackerWon: out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.mine), def: left(out.theirs) } : { you, taken, attackerWon: !out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.theirs), def: left(out.mine) };
+    const poles = { mine: out.poles.mine, lost: out.poles.lost.map((x) => ({ id: x.ref?.id, name: x.name })) }; // the standards that changed hands for good
+    const you = { won: out.won, poles, kills, fell: playerFell, chiefFell, ownChief, withdrawn, duel, fair, taken, slain, foe: theirGeneral?.name, mates: out.mates || {} }; // what the player did himself
+    return attacking ? { you, poles, taken, attackerWon: out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.mine), def: left(out.theirs) } : { you, poles, taken, attackerWon: !out.won, best: out.best, playerFell: out.playerFell, chiefFell: out.chiefFell, att: left(out.theirs), def: left(out.mine) };
   } catch (err) {
     console.error(err);
     $('overlay').hidden = true; $('view').hidden = true; $('hud').hidden = true;

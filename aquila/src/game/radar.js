@@ -44,6 +44,10 @@ export class Radar {
       if (picked?.has(u)) { const [x, y] = at(u.cx, u.cz); c.strokeStyle = INK.me; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, Math.max(8, (u.cols * u.spacing * m) / 2 + 3), 0, TAU); c.stroke(); }
     }
     if (battle.chief && !battle.chief.dead) { const [x, y] = at(battle.chief.x, battle.chief.z); c.strokeStyle = '#fff'; c.lineWidth = 1.4; c.beginPath(); c.arc(x, y, 4, 0, TAU); c.stroke(); }
+    for (const S of battle.standards.list) { // a little flag where one has fallen, and where one is being carried off
+      if (S.state !== 'down' && S.state !== 'taken') continue; if (S.state === 'taken' && S.team !== TEAM.ROME) continue;
+      const [x, y] = at(S.x, S.z); c.fillStyle = S.team !== TEAM.ROME ? '#cfc6b2' : S.state === 'taken' ? '#e0533a' : '#f0c24e'; c.strokeStyle = '#1a140a'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y + 3); c.lineTo(x, y - 8); c.lineTo(x + 7, y - 5.5); c.lineTo(x, y - 3); c.stroke(); c.fill();
+    }
     const p = battle.player;
     if (!p.dead) { // himself: an arrowhead the way he faces
       const [x, y] = at(p.x, p.z); c.save(); c.translate(x, y); c.rotate(eye.yaw - p.yaw);

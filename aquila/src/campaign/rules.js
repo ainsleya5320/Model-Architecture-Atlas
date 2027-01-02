@@ -1254,6 +1254,13 @@ export function applyBattle(state, ctx, outcome, { sack = false } = {}) {
   // the unit that did most in a battle the player led carries the name of the place from then on, and is the steadier for it
   const best = outcome.best ? [...att, ...def].find((u) => u.id === outcome.best) : null;
   if (best) { (best.honours ||= []).push(isTown(to) ? TOWNS[to].name : `${TOWNS[nearestTown(to)].name} road`); note(state, `The ${UNITS[best.kind].name.toLowerCase()} won the day ${isTown(to) ? `at ${name}` : name}, and will carry its name.`, 'good', nearestTown(to)); }
+  // a unit whose standard is in the enemy's hands has something to be ashamed of until it has won again
+  if (outcome.poles) {
+    const P = outcome.poles, home = ctx.attacker === PLAYER ? att : def, where = isTown(to) ? `at ${name}` : name;
+    for (const u of [...att, ...def]) if (u.bare && home.includes(u) === (won === (ctx.attacker === PLAYER))) delete u.bare;
+    for (const l of P.lost) { const u = home.find((x) => x.id === l.id); if (u) { u.bare = isTown(to) ? TOWNS[to].name : `${TOWNS[nearestTown(to)].name} road`; u.xp = Math.max(0, u.xp - 0.5); note(state, `The ${UNITS[u.kind].name.toLowerCase()} lost its standard ${where}, and will fight with less heart until it has won again.`, 'bad', nearestTown(to)); } }
+    if (P.mine.length) { const own = P.mine.filter((x) => x.hand).length, n = P.mine.length, by = !own ? '' : own === n ? ', by your own hand' : `, ${own} by your own hand`; note(state, `${n > 1 ? `${n} of their standards were` : 'One of their standards was'} taken ${where}${by}.`, 'good', nearestTown(to)); }
+  }
   // (where several powers stand on a side, each one's generals are its own affair)
   const friend = ctx.kind === 'relief' && town.owner !== ctx.attacker, atF = ctx.attMain ?? ctx.attacker, dfF = ctx.defMain ?? ctx.defender;
   const whose = new Map(); for (const p of [...(ctx.attAlso || []), ...(ctx.defAlso || [])]) for (const id of p.units) whose.set(id, p.f);

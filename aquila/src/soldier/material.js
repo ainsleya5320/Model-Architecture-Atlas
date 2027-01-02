@@ -28,6 +28,12 @@ export const LOOSE_CLOTH = `
     float w = looseOf(h), k = smoothstep(0.02, 0.55, w) * up;
     return vec3((-0.05 + p.x * 0.34) - p.x, w * 0.46, 0.05 * w) * vec3(k, up, up);
   }
+  // how a cloak lies as it streams out behind: in long folds, no two parts of the hem alike, the sides hanging lower than the middle and drawn in
+  vec3 billow(vec3 p, float w, float T, float pace, float own) {
+    float across = clamp(p.x / 0.27, -1.3, 1.3), up = w * w * (0.25 + 0.75 * pace);
+    float fold = sin(across * 5.2 + own * 1.9 - w * 2.2 + T * 2.6) + 0.5 * sin(across * 9.5 - own + w * 3.1 - T * 4.3);
+    return vec3(-p.x * 0.3 * up, (0.045 * fold - 0.13 * across * across * pace) * up, (0.075 * sin(across * 3.4 + own * 2.3 + T * 3.1) + 0.035 * fold) * up);
+  }
   vec3 looseTo(float w, vec3 fwd, vec3 wind, float pace, float own, float cape) {
     float T = wind.z, side = sin(T * 5.2 + own - w * 5.0) + 0.45 * sin(T * 7.3 + own * 2.7 - w * 9.0), beat = sin(T * 10.4 - w * 5.0 + own * 1.7);
     float gust = 0.55 + 0.45 * sin(T * 0.83 + own * 0.35);
@@ -39,7 +45,8 @@ export const LOOSE_CLOTH = `
 const OTHERS = (stow) => `(${stow} > 15.0 ? step(0.5, held) * step(held, 2.5) : ${stow} > 8.0 ? step(held, 0.5) : held < 0.5 ? 1.0 : held < 1.5 ? step(mod(${stow}, 2.0), 0.5) : held < 2.5 ? step(mod(${stow}, 4.0), 1.5) : held < 3.5 ? step(0.5, mod(${stow}, 2.0)) : held < 4.5 ? step(1.5, mod(${stow}, 4.0)) : held < 5.5 ? step(3.5, ${stow}) : step(${stow}, 3.5))`;
 // (32 and over: the player has his cavalry spear in his hand; what is left after taking 32 away says how he carries the rest)
 // (and 64: his bow)
-export const STOWED = (stow) => `(held > 9.5 ? (${stow} == 20.0 ? 0.0 : 1.0) : held > 8.5 ? step(${stow}, 63.5) : held > 7.5 ? step(63.5, ${stow}) : held > 6.5 ? step(31.5, mod(${stow}, 64.0)) : ${OTHERS(`mod(${stow}, 32.0)`)})`;
+// (12: he had a standard, and has dropped it; the rest of him is as it was)
+export const STOWED = (stow) => `(held > 9.5 ? (${stow} == 20.0 || (${stow} == 12.0 && held > 10.5) ? 0.0 : 1.0) : held > 8.5 ? step(${stow}, 63.5) : held > 7.5 ? step(63.5, ${stow}) : held > 6.5 ? step(31.5, mod(${stow}, 64.0)) : ${OTHERS(`(${stow} == 12.0 ? 0.0 : mod(${stow}, 32.0))`)})`;
 
 // Smooth random blotches in space, 0 to 1. They are asked for a dozen times over for every dot of a man, so they lie ready in a small block of
 // random numbers (one look at it does); soilFine works them out afresh, for what is seen so close that the block's own steps would show.
@@ -279,7 +286,7 @@ export function makeSoldierMaterial(maps, { instanced = false, tints, face = 0, 
         vSkin = vec3(uv.x - 2.0, uv.y, 1.0); if (uv.x > 1.5) vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('skin', 0.5, 0.5).map((x) => x.toFixed(5))}); else vSkin = vec3(0.5, 0.5, 0.0); // the body has a picture of its own
         if (uv.x < -0.5) { float lock = floor(uv.x / 32.0); vSkin = vec3(uv.x - lock * 32.0 - 0.5, uv.y, lock); vMapUv = vNormalMapUv = vRoughnessMapUv = vMetalnessMapUv = vec2(${tileUV('hair', 0.5, 0.5).map((x) => x.toFixed(5))}); } // hair: across the lock, along it, and which lock it is (see locks.js)`);
     if (!instanced) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 turned = vec3(0.0); openMouth(transformed, turned, faceIndex, tintMask.y); }').replace('#include <project_vertex>', `transformed *= ${STOWED('stow')}; if (held > 9.5 && uSeat > 0.0) { float lies = max(0.0, 1.05 - transformed.y) * uSeat; transformed.y += lies * 0.88 - max(0.0, abs(transformed.x) - 0.07) * 1.15 * smoothstep(0.0, 0.14, lies); transformed.z -= lies * 0.9; } // (in the saddle his cloak lies back over the horse)
-      vec3 blown = looseTo(looseOf(held), vec3(0.0, 0.0, 1.0), vec3(0.0, -0.3, uBreeze.z), pace, 1.0, capeOf(held)) * (1.0 - 0.7 * uUp) + gathered(transformed, held, uUp); transformed += blown;
+      vec3 blown = looseTo(looseOf(held), vec3(0.0, 0.0, 1.0), vec3(0.0, -0.3, uBreeze.z), pace, 1.0, capeOf(held)) * (1.0 - 0.7 * uUp) + gathered(transformed, held, uUp); if (capeOf(held) > 0.5 && uUp < 0.01) blown += billow(transformed, looseOf(held), uBreeze.z, pace, 1.0); transformed += blown;
       if (held > 9.5 && held < 10.9 && uSeat > 0.0) { float off = transformed.x / 0.38, aft = max(0.0, -0.49 - transformed.z) / 0.48, in2 = 1.0 - off * off - aft * aft; if (in2 > 0.0) transformed.y = max(transformed.y, 0.55 + 0.475 * sqrt(in2)); } // (and never sinks into it: the shape of the horse's quarters, from where the rider sits)
       #ifdef USE_SKINNING
       { vec4 at = bindMatrix * vec4(position, 1.0); wasAt = vec4((wasBone(skinIndex.x) * at * skinWeight.x + wasBone(skinIndex.y) * at * skinWeight.y + wasBone(skinIndex.z) * at * skinWeight.z + wasBone(skinIndex.w) * at * skinWeight.w).xyz + blown, 1.0); }

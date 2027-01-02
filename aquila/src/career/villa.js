@@ -2,16 +2,22 @@
 import * as THREE from 'three';
 import { Site } from './site.js';
 import { HEARTH } from './seats.js';
+import { poleParts } from './poles.js';
+import { FACTIONS } from '../campaign/data.js';
 
 const TAU = Math.PI * 2, GOLD = 'metal:#b98a34:0.3', BRONZE = 'metal:#7a5a2c', IRON = 'metal:#6d6c6a:0.45', WOOD = 'wood:#4a2f1c:0.5';
 /** Something he brought home. kinds as in career.js. */
-export function trophy(S, kind, x, z, ry = 0, y = 0) {
+export function trophy(S, kind, x, z, ry = 0, y = 0, foe = -1) {
   const stand = (h = 0.9, w = 0.62) => { S.box('marble:#8f3f34:0.35', x, y, z, w + 0.1, 0.1, w + 0.1, ry); S.box('marble:#d5cbb6', x, y + 0.1, z, w, h - 0.2, w, ry); S.box('marble:#d5cbb6', x, y + h - 0.1, z, w + 0.08, 0.1, w + 0.08, ry); S.solid(x - w / 2, z - w / 2, x + w / 2, z + w / 2); return y + h; };
   if (kind === 'arms') S.piece('arms', x, z, ry, stand(0.32, 0.86), { h: 2.0 });
   else if (kind === 'torc') S.piece('torc', x, z, ry, stand(1.05, 0.46), { w: 0.44 });
   else if (kind === 'statue') S.piece('statue', x, z, ry, stand(0.85, 0.6), { h: 1.15 });
   else if (kind === 'wolf') S.piece('wolf', x, z, ry, stand(0.75, 0.6), { h: 1.2 });
   else if (kind === 'shield') S.piece('shield', x, z, ry, y + 1.05, { h: 1.7 });
+  else if (kind === 'standard') { // one of the enemy's, upright in a block of stone
+    const F = FACTIONS[foe] || FACTIONS[1], at = stand(0.24, 0.56), stuff = { bronze: GOLD, wood: WOOD, steel: IRON, cloth: `cloth:${F.colour}`, thread: 'cloth:#c99a3c' };
+    for (const [s, g] of poleParts(F.culture === 'barbarian' ? 'boar' : F.culture === 'roman' ? 'eagle' : 'disc')) S.raw(stuff[s] || WOOD, g.clone(), x, at + 0.9, z, ry);
+  }
   else if (kind === 'eagle') S.piece('eagle', x, z, ry, stand(0.2, 0.6), { h: 2.4 });
   else if (kind === 'triumph' || kind === 'crown') S.piece(kind, x, z, ry, stand(1.0, 0.52), { w: 0.56 });
   else if (kind === 'prow') S.piece('prow', x, z, ry, stand(0.75, 0.8), { w: 1.45 });
@@ -83,7 +89,7 @@ export function villa({ has = {}, trophies = [], rich = 0, hearth = false } = {}
   // ---------- the trophy hall ----------
   const G = has.gallery; S.wall(-18, -28.4, -18, -13.6, { h: 5, a: G ? F('red') : 'plaster:#b7a684:0.8', b: 'plaster' }); S.wall(-18, -28.4, -10, -28.4, { h: 5, a: G ? F('red') : 'plaster:#b7a684:0.8', b: 'plaster' }); S.wall(-18, -13.6, -10, -13.6, { h: 5, a: 'plaster', b: G ? F('red') : 'plaster:#b7a684:0.8' }); S.floor(G ? 'opus' : 'paving', -18, -28.4, -10, -13.6); const sk = 1.3; for (const [a, b, c, d] of [[-18, -28.4, -14 - sk, -13.6], [-14 + sk, -28.4, -10, -13.6], [-14 - sk, -28.4, -14 + sk, -25.6], [-14 - sk, -16.4, -14 + sk, -13.6]]) S.box(G ? 'coffer' : 'wood', (a + c) / 2, 5, (b + d) / 2, c - a, 0.12, d - b); S.room(-18, -28.4, -10.2, -13.6, 0.3, 5, 1.2);
   const spots = G ? [[-17.1, -21, Math.PI / 2], [-17.1, -18.4, Math.PI / 2], [-17.1, -23.6, Math.PI / 2], [-17.1, -15.8, Math.PI / 2], [-17.1, -26.2, Math.PI / 2], [-14, -27.5, 0], [-11.6, -27.4, 0], [-14, -14.6, Math.PI], [-16.2, -14.6, Math.PI], [-11.8, -14.6, Math.PI], [-16.2, -27.5, 0], [-11, -25, -Math.PI / 2], [-11, -17, -Math.PI / 2], [-14, -21, Math.PI / 2]] : [[5.0, -5.2, -0.7], [-3.4, 5.3, Math.PI], [5.4, 2.0, -Math.PI / 2], [3.6, -10.6, 0.4]];
-  S.trophies = trophies.slice(-spots.length).map((t, i) => { const [x, z, r] = spots[i]; trophy(S, t.kind, G && x < -17 ? x - (t.kind === 'shield' ? 0.72 : t.kind === 'net' ? 0.35 : 0) : x, z, r); return { ...t, x, z }; });
+  S.trophies = trophies.slice(-spots.length).map((t, i) => { const [x, z, r] = spots[i]; trophy(S, t.kind, G && x < -17 ? x - (t.kind === 'shield' ? 0.72 : t.kind === 'net' ? 0.35 : 0) : x, z, r, 0, t.foe); return { ...t, x, z }; });
   if (G) { for (const z of [-19.7, -22.3, -17.1, -24.9]) S.flame(-17.72, 2.35, z, 0.035, z > -23 && z < -18 ? 5 : 0); S.flame(-12.8, 2.35, -28.12, 0.035, 5); S.brazier(-11.2, -22.9); S.brazier(-11.2, -19.1, 0, 0); } else { S.box(WOOD, -16, 0, -25, 1.4, 1, 1, 0.3); S.box(WOOD, -15.4, 0, -16, 1.1, 0.8, 1, -0.3); S.amphora(-17.2, -20); S.amphora(-17.3, -20.6); S.amphora(-16.8, -20.3); S.flame(-17.7, 2, -21, 0.03, 4); }
   // ---------- the baths ----------
   const Bt = has.baths; S.wall(17, -31, 17, -22, { h: 4.2, a: 'plaster', b: Bt ? 'marble:#c9c2ae:0.3' : 'plaster:#b7a684:0.8' }); S.wall(10, -31, 17, -31, { h: 4.2, a: Bt ? 'fresco:blue' : 'plaster:#b7a684:0.8', b: 'plaster' }); S.wall(10, -21.9, 17, -21.9, { h: 4.2, a: 'plaster', b: Bt ? 'fresco:blue' : 'plaster:#b7a684:0.8' }); S.floor(Bt ? 'mosaic:fish' : 'paving', 10, -31, 17, -21.9); S.box(Bt ? 'coffer' : 'wood', 13.5, 4.2, -26.5, 7.4, 0.12, 9.4); S.room(10.2, -31, 17, -21.9, 0.13, 4.2, 0.9);

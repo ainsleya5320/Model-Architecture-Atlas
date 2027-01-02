@@ -108,9 +108,9 @@ export function mend(h) {
 }
 
 // ---------- learning ----------
-const EARNS = { kill: 8, most: 160, won: 45, lost: 15, chief: 30, own: 30 };
+const EARNS = { kill: 8, most: 160, won: 45, lost: 15, chief: 30, own: 30, pole: 25, poles: 8 };
 /**
- * What a battle he led himself teaches him. b: { won, kills, fell (he was struck down), chiefFell, ownChief (by his own hand),
+ * What a battle he led himself teaches him. b: { won, kills, fell (he was struck down), chiefFell, ownChief (by his own hand), poles (standards taken and lost: see standards.js),
  * edge (how strong the enemy was against his own side: 1 is even), withdrawn }. Returns { lines: [[what, how much]], total }.
  */
 export function lessonsOf(b) {
@@ -119,6 +119,9 @@ export function lessonsOf(b) {
   if (b.won) lines.push([hard < 0.6 ? 'A victory nobody doubted' : hard > 1.15 ? 'A victory against the odds' : 'The victory', Math.round(EARNS.won * hard)]);
   else if (!b.withdrawn) lines.push(['What defeat has to teach', Math.round(EARNS.lost * Math.min(1, hard))]);
   if (b.chiefFell) lines.push([b.ownChief ? 'Their commander, dead at your feet' : 'Their commander dead', EARNS.chief + (b.ownChief ? EARNS.own : 0)]);
+  const own = b.poles?.mine.filter((x) => x.hand).length || 0, men = (b.poles?.mine.length || 0) - own; // standards
+  if (own) lines.push([own > 1 ? `${own} standards, taken with your own hand` : 'A standard, taken with your own hand', own * EARNS.pole]);
+  if (men) lines.push([men > 1 ? `${men} standards taken by your men` : 'A standard taken by your men', Math.min(3, men) * EARNS.poles]);
   if (b.duel === 'won') lines.push(['Single combat, with both armies watching', b.fair ? 30 : 12]);
   let total = lines.reduce((s, l) => s + l[1], 0);
   if (b.fell && total) { const cost = -Math.floor(total / 2); lines.push(['You were carried from the field', cost]); total += cost; }

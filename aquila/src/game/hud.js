@@ -126,6 +126,19 @@ export class Hud {
     el.style.transform = `translate(-50%, -100%) translate(${((this.v.x + 1) * innerWidth) / 2}px, ${((1 - this.v.y) * innerHeight) / 2}px)`;
   }
 
+  /** Where the standards are that somebody ought to be going after: one of ours that has fallen or been carried off, and one of theirs there for the taking. */
+  standards(battle, camera, p, above) {
+    const box = this.flags ||= $('chief').parentNode.appendChild(Object.assign(document.createElement('div'), { id: 'flags' })), list = battle && battle.standards.list; let n = 0;
+    if (list && list.length && !p.dead) for (const S of list) {
+      const ours = S.team === p.team, gone = S.state === 'taken'; if (S.by === p ? true : ours ? S.state !== 'down' && !gone : S.state !== 'down') continue;
+      const d = Math.hypot(S.x - p.x, S.z - p.z); if (!above && d > (ours ? (gone ? 90 : 60) : 22)) continue; if (n > 5) break;
+      this.v ||= camera.position.clone(); this.v.set(S.x, S.y + 2.35, S.z).project(camera); if (this.v.z >= 1) continue; const x = Math.max(-0.94, Math.min(0.94, this.v.x)), y = Math.max(-0.8, Math.min(0.78, this.v.y)); if (!ours && (x !== this.v.x || y !== this.v.y)) continue;
+      const el = box.children[n] || box.appendChild(document.createElement('div')); n++; const text = `${ours ? gone ? 'Our standard, taken' : 'Our standard' : 'Their standard'}${d > 12 && !above ? `, ${Math.round(d)} m` : ''}`;
+      el.hidden = false; el.className = ours ? gone ? 'lost' : 'ours' : 'theirs'; if (el.textContent !== text) el.textContent = text; el.style.transform = `translate(-50%, -100%) translate(${((x + 1) * innerWidth) / 2}px, ${((1 - y) * innerHeight) / 2}px)`;
+    }
+    for (let i = n; i < box.children.length; i++) box.children[i].hidden = true;
+  }
+
   update(battle, input, dt) {
     const r = battle.count(TEAM.ROME), g = battle.count(TEAM.GAUL);
     // what is not needed just now stands back: the names of the orders, his own state while he is whole and nobody is near, the kit he is not using
@@ -152,7 +165,7 @@ export class Hud {
     }
     this.foe.hidden = !D.phase || !battle.chief; this.el.classList.toggle('duel', !this.foe.hidden);
     if (D.phase) { const C = battle.chief; this.foe.firstChild.textContent = C.name; this.foe.querySelector('i').style.width = Math.max(0, (C.hp / C.maxHp) * 100) + '%'; }
-    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), wall = battle.walls, gun = lad || !wall ? null : wall.offer(p), edge = wall && !p.dead ? wall.edge(p) : null, task = p.dead ? null : p.work || battle.taskBy(p);
+    const mark = !p.dead && battle.potMark(p, battle.input.aim), lad = p.dead ? null : p.shove || battle.ladderBy(p), wall = battle.walls, gun = lad || !wall ? null : wall.offer(p), edge = wall && !p.dead ? wall.edge(p) : null, task = p.dead ? null : p.work || battle.taskBy(p), pole = p.dead ? null : p.stoops || battle.standards.by(p);
     this.siege(battle, dt);
     this.pila.lastChild.textContent = mark ? `Fire pot × ${battle.rampart.pots}` : `Pilum × ${p.ammo}`; this.pila.classList.toggle('cool', !mark && p.ammo === 0);
     { // spear or sword, which is a rider's choice: the chip says what X would put in his hand
@@ -175,8 +188,13 @@ export class Hud {
     // the horse: how it is, and what E would do just now
     const h = p.horse;
     $('horseMeter').style.display = h && !h.dead ? '' : 'none';
-    this.mount.style.display = (h || lad || gun || task) && !p.dead ? '' : 'none'; this.mount.classList.toggle('now', !!(lad || (gun && gun.what !== 'unpiece') || task) || (!!h && !h.dead && !p.mounted && Math.hypot(h.x - p.x, h.z - p.z) < 3));
-    if (lad) {
+    this.mount.style.display = (h || lad || gun || task || pole) && !p.dead ? '' : 'none'; this.mount.classList.toggle('now', !!(pole || lad || (gun && gun.what !== 'unpiece') || task) || (!!h && !h.dead && !p.mounted && Math.hypot(h.x - p.x, h.z - p.z) < 3));
+    if (pole) {
+      const text = p.stoops ? 'Pulling it up…' : pole.team === p.team ? 'Take up our standard' : 'Take their standard';
+      if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
+      if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;
+      this.mount.classList.remove('cool');
+    } else if (lad) {
       const text = p.shove ? 'Heaving…' : 'Throw down ladder';
       if (this.mount.firstChild.textContent !== 'E') this.mount.firstChild.textContent = 'E';
       if (this.mount.lastChild.textContent !== text) this.mount.lastChild.textContent = text;

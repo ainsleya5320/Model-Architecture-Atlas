@@ -332,6 +332,7 @@ Then open the printed address. Other commands:
 | `npm run ground` | Checks what slopes and water do, and fights matched armies on the flat, for a ridge and across a stream |
 | `npm run fair` | Fights armies of equal campaign strength at a difficulty level, attacking or defending, and counts Rome's wins |
 | `npm run levels` | Plays AI-only campaigns at each campaign difficulty and compares how Rome does |
+| `npm run standards` | Checks that standards fall, go up again, are taken and won back, and what they count for afterwards |
 | `npm run spoils` | Checks battle honours and prisoners in the campaign rules |
 | `npm run affairs` | Tries every affair of state, and every way out of it, across ten campaigns |
 | `npm run orders` | Checks the commander's orders headless: marching to a place, drawn lines, going for one unit, breaking off |
@@ -390,7 +391,7 @@ Add `?q=low` to the address on a weak GPU, or choose Lighter under Settings (few
 | Mounted: W | Hold to let the horse out: a tap gives a walk, longer a canter, longer still the gallop. It keeps the pace when you let go |
 | Mounted: Space | From a halt or a walk, puts the horse's shoulder into the man in front and staggers him; men with locked shields may stand |
 | Mounted: S, A D | Rein in (keep holding to back up); turn the horse. The view turns with it |
-| E | Get down from your horse (it is reined in first if it is moving), or back up when you are standing beside it |
+| E | Get down from your horse (it is reined in first if it is moving), or back up when you are standing beside it. Beside a fallen standard: take it up |
 | Mounted: X | Changes between your cavalry spear and your sword (see “The spear”) |
 | Q | Whistle your horse to you |
 | 1 – 5 | Orders: hold, follow me, advance, charge, shield wall |
@@ -434,8 +435,8 @@ throw until it is close.
 **Standing or charging**: a run at the enemy leaves men short of breath when they arrive. A line told to hold steps up to
 help where it is attacked; a shield wall stops more and tires less, but only thrusts and does not follow. In even test battles
 on Normal with the player standing idle, holding wins about seven times in ten and a plain charge at a waiting enemy a little under half.
- Every unit of a dozen men or more carries a standard; losing its bearer
-shakes the unit. The staff stays upright in his fist whatever his arm is doing, and goes down when he does (`upheld` in `src/soldier/crowd.js`).
+Every unit of a dozen men or more carries a standard, which stays upright in the bearer's fist whatever his arm is doing (`upheld` in
+`src/soldier/crowd.js`). What becomes of it when he is killed is under [Standards](#standards).
 
 **A battle to order**: Quick battle on the menu opens a page (`src/quick.js`) where you choose to hold a town, storm one or meet in the open; who the enemy
 is; how many of them and how many of you, ten at a time; the wall; what the besiegers bring and what the garrison has ready; the country, the weather and the
@@ -783,6 +784,24 @@ at them and four if you only look on; none of your own men give themselves up wi
 campaign (`npm run rearguard`). On foot, a raised shield and your face to the horse now keep you on your feet, at a cost in wind, and nobody can
 ride you down again for three and a half seconds.
 
+## Standards
+
+When a standard-bearer is killed the standard stays where he fell, and both sides want it (`src/battle/standards.js`; drawn by `banners.js`).
+
+- One of the company goes for it, pulls it up and is the bearer from then on, which puts heart into them. So may one of the enemy, if it is near
+  enough and nobody is on him, and he makes off to the rear with it over his shoulder.
+- While it is down the company has less heart. While the enemy has it they have a good deal less, and the whole army a little less for each one gone.
+  Cut down whoever has it, and it can be won back.
+- You can take one up too (E), on foot or from the saddle, one at a time. One of your own goes back to the first of its company that you come to.
+  One of theirs goes on your back, and is yours if you are still on your feet at the end. A label over it says whose it is and how to get it, and the small map shows it.
+- The report says which were taken and lost. In the campaign a company that has lost its own fights with less heart until it has won again.
+  In a career, one taken is worth reputation (most by your own hand) and stands in the villa; one lost costs it, and is remembered until you beat the
+  same people and bring it back.
+
+In trials it changed who wins hardly at all: 20 of 20 before and after in an easy battle, 0 and 1 of 12 in a hard one.
+At a town's wall they weigh about a seventh as much, and men go only a few steps for one:
+they fall at the foot of the ladders where nobody can get at them, and at full weight they broke storming parties early (storms last 150 s on average against 155 s without). Battles the computer settles leave the standards alone. Troopers never stop for one: only men on foot do, and you. `npm run standards` checks all this.
+
 ## Sound
 
 Everything heard on the field comes from one recording, `src/assets/sounds.mp3`; `sounds.json` says where each sound begins. `src/game/audio.js` plays it. The
@@ -839,7 +858,7 @@ wants and where (`Site.piece`) and `src/career/pieces.js` brings them in. `tools
 - Nobody but you is a marksman: bowmen shoot at a unit, not at a man you point out. A rider cannot shoot to his right rear, as his bow is in his left hand. Your fire arrows char a gate and heat an engine, but
   do nothing to a palisade or a roof.
 - Slopes and water count in the open field only, not in a storm, and a battle settled by your officers takes no notice of them. A stream has no bridge, and nobody is swept away or drowned in it.
-- Reflections are of the sky only: puddles and armour do not mirror the men beside them. Cloaks swing by a formula, not as real cloth: they never catch on anything, and
+- Reflections are of the sky only: puddles and armour do not mirror the men beside them. Cloaks stream and fold by a formula (`billow` in `material.js`), not as real cloth: they never catch on anything, and
   now and then pass through an arm or a slung shield. The country beyond the field is only scenery. The campaign map has light and shadow but none of the rest of the picture work above.
 
 - The people of the career share a small stock of faces: five men, two old men and three women stand in for every witness, client and

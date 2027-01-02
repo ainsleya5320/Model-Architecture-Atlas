@@ -23,7 +23,7 @@ export class Pursuit {
   yields(a, dt) {
     const b = this.b;
     a.ranFor = (a.ranFor || 0) + dt;
-    if (a.ranFor < QUARTER.grace || a.mounted || a.isPlayer || a.bearer || a.mate || a.chief || a.climb > 0 || a.aloft || a.state === 'attack' || (a.askT = (a.askT || 0) - dt) > 0) return false;
+    if (a.ranFor < QUARTER.grace || a.mounted || a.isPlayer || a.bearer || a.colours || a.mate || a.chief || a.climb > 0 || a.aloft || a.state === 'attack' || (a.askT = (a.askT || 0) - dt) > 0) return false;
     a.askT = 0.4;
     const hunt = this.on && a.team === this.prey, r = hunt ? QUARTER.hunted : QUARTER.near; let foe = false, friends = 0, by = null;
     b.near(a.x, a.z, 10, (o, d2) => {

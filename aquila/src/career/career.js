@@ -423,7 +423,19 @@ export function afterBattle(state, ctx, res, you) {
     const T = SPOILS[foe]; if (you?.chiefFell && chief) trophy(state, 'arms', `The arms of ${chief.name}`, `${you.duel === 'won' ? 'Taken in single combat, with both armies watching, at' : you.ownChief ? 'Taken with your own hand at' : 'Taken at'} ${where}`, foe);
     else if (T && (res.captured || killed > 90) && c.trophies.filter((t) => t.kind === T[0]).length < 3) trophy(state, T[0], T[1], `Taken at ${where}`, foe);
     if (killed > 150) record(state, `Beats ${the(foe)} at ${where}: ${killed} of them killed.`, 'good');
+    if (c.poles?.some((x) => x.foe === foe) && (res.captured || you?.poles?.mine.length)) { // (nothing pleases Rome like getting back what it was ashamed of losing)
+      const back = c.poles.filter((x) => x.foe === foe); c.poles = c.poles.filter((x) => x.foe !== foe); fx(state, { auct: 4 + 2 * Math.min(3, back.length), pop: 6, love: 6 }); trophy(state, 'eagle', back.length > 1 ? 'The standards you brought back' : 'The standard you brought back', `Lost at ${back[0].where}, and found in ${the(foe).replace(/^the /, 'the ')}${/s$/i.test(the(foe)) ? '’' : '’s'} baggage at ${where}`, foe);
+      record(state, `Recovers the standard${back.length > 1 ? 's' : ''} lost at ${back[0].where}.`, 'good');
+    }
   } else { fx(state, { auct: -2, pop: -2, love: -5 }); if (lost > 100) record(state, `Beaten by ${the(foe)} at ${where}. ${lost} men lost.`, 'bad'); }
+  // standards, which are counted in Rome more carefully than men
+  const poles = you?.poles;
+  if (poles?.mine.length) {
+    const own = poles.mine.filter((x) => x.hand).length, n = poles.mine.length, people = FACTIONS[foe].people, K = FACTIONS[foe].culture; fx(state, { auct: Math.min(3, own * 2 + (n > own ? 1 : 0)), pop: own ? 3 : 0, love: Math.min(5, own * 3 + 1) }); c.rec.poles = (c.rec.poles || 0) + n;
+    if (own || c.trophies.filter((t) => t.kind === 'standard').length < 3) trophy(state, K === 'roman' ? 'eagle' : 'standard', /^[AEIOU]/.test(people) ? `An ${people} standard` : `A ${people} standard`, `${own ? 'Taken with your own hand' : 'Taken by your men'} at ${where}`, foe);
+    if (own) record(state, `Takes ${own > 1 ? `${own} standards` : 'a standard'} from ${the(foe)} with his own hand at ${where}.`, 'good');
+  }
+  if (poles?.lost.length) { const n = poles.lost.length; (c.poles ||= []).push(...poles.lost.slice(0, 3).map((x) => ({ foe, where, name: x.name, turn: state.turn }))); fx(state, { auct: -2 * Math.min(3, n), pop: -2, love: -3 }); record(state, `Loses ${n > 1 ? `${n} standards` : 'a standard'} to ${the(foe)} at ${where}.`, 'bad'); }
   // single combat is talked about in Rome whatever became of the battle, and so is running away from it
   if (you?.duel === 'won') { fx(state, you.fair ? { auct: 5, pop: 7, love: 6 } : { auct: 1, pop: 3, love: 2 }); c.rec.duels = (c.rec.duels || 0) + 1; record(state, `Kills ${you.foe || 'their commander'} in single combat between the armies${you.fair ? '' : ', from the saddle'}.`, 'good'); }
   else if (you?.duel === 'fled' || you?.duel === 'ignored') fx(state, { love: -4, auct: you.duel === 'fled' ? -2 : -1 });

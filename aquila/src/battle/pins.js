@@ -86,6 +86,14 @@ export class Pins {
     if (e[13] + e[9] * back < floor + 0.02) return;
     this.used[k]++;
   }
+  /** Where a bone of a man of the crowd has carried whatever is fixed to it: bind to world. (The matrix is used again at the next call.) */
+  bonePose(name, x, y, z, yaw, rowA, rowB, blend, scale) {
+    const { bake } = this, { image: { data } } = bake.texture, bone = this.bone[name]; ({ a: rowA, b: rowB, w: blend } = glide(rowA, rowB, blend));
+    this.inst.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, yaw, 0, 'YXZ')), this.s.setScalar(scale));
+    const a = bakedAt(bake, rowA, bake.col[bone]), b = bakedAt(bake, rowB, bake.col[bone]), e = this.pose.elements;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = data[a + r * 4 + c] * (1 - blend) + data[b + r * 4 + c] * blend;
+    e[3] = e[7] = e[11] = 0; e[15] = 1; return this.pose.premultiply(this.inst);
+  }
   /** One of the crowd, posed as crowd.js poses him. */
   crowd(id, camera, x, y, z, yaw, rowA, rowB, blend, scale, stow, pitch = null, torch = false) {
     if ((x - camera.x) ** 2 + (z - camera.z) ** 2 > (pitch === null ? FAR : FAR * 4)) return;

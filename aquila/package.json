@@ -21,6 +21,7 @@
     "ground": "node tools/ground-test.mjs",
     "fair": "node tools/fair-test.mjs",
     "levels": "node tools/levels-test.mjs",
+    "standards": "node tools/standards-test.mjs",
     "spoils": "node tools/spoils-test.mjs",
     "affairs": "node tools/affairs-test.mjs",
     "odd-armies": "node tools/odd-armies-test.mjs",

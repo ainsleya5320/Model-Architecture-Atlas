@@ -136,5 +136,5 @@ export function battleOutcome(b) {
   });
   // prisoners: those who gave themselves up, and the wounded who could be picked up
   const foes = b.units.filter((u) => u.team === TEAM.GAUL && !u.mates), taken = won ? Math.round(foes.reduce((n, u) => n + u.agents.filter((a) => a.yielded).length + u.agents.filter((a) => a.dead).length * 0.12, 0) * (b.scale || 1)) : 0;
-  return { won, taken, slain: b.pursuit.slain, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, ownChief: !!b.chief?.dead && b.chief.slayer === b.player, duel: b.duel.outcome, fair: b.duel.fair, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, mates: Object.fromEntries((b.units.find((u) => u.mates)?.agents || []).map((a) => [a.mate, { kills: a.kills, fell: !!a.dead }])), mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
+  return { won, taken, slain: b.pursuit.slain, withdrawn: !!b.withdrawn, playerFell: !!b.player?.dead, chiefFell: !!b.chief?.dead, ownChief: !!b.chief?.dead && b.chief.slayer === b.player, duel: b.duel.outcome, fair: b.duel.fair, kills: b.player?.kills || 0, best: bestUnit(b)?.ref?.id ?? null, poles: b.standards.tally(won), mates: Object.fromEntries((b.units.find((u) => u.mates)?.agents || []).map((a) => [a.mate, { kills: a.kills, fell: !!a.dead }])), mine: tally(TEAM.ROME, won), theirs: tally(TEAM.GAUL, !won) };
 }

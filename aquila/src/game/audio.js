@@ -292,6 +292,9 @@ export class BattleAudio {
       }
       case 'rally': if (!this.say('rally', { gain: 1.05 })) this.play('shout', undefined, undefined, 0.8, { must: true }); for (let i = 0; i < 4; i++) this.play('shout', p.x + (Math.random() - 0.5) * 12, p.z + (Math.random() - 0.5) * 12, 0.9, { delay: 0.5 + i * 0.14, must: true }); break;
       case 'standard': this.play('cry', e.unit.cx, e.unit.cz, 1.0, { must: true }); this.play('hurt', e.unit.cx, e.unit.cz, 0.8, { delay: 0.3, must: true }); break;
+      case 'raised': case 'handed': case 'wonback': case 'taken': {
+        const A = e.a, glad = e.type === 'taken' ? 1 - e.team : e.team; this.play('effort', A.x, A.z, 0.7, { must: true }); this.play('cloth', A.x, A.z, 0.8, { must: true });
+        const n = A.isPlayer ? 6 : e.type === 'raised' ? 2 : 4; for (let i = 0; i < n; i++) this.play(i % 2 ? 'cry' : 'shout', A.x + (Math.random() - 0.5) * 12, A.z + (Math.random() - 0.5) * 12, glad === 0 ? 0.9 : 0.75, { delay: 0.25 + i * 0.13, must: true }); break; }
       case 'yield': this.play('hurt', e.a.x, e.a.z, 0.5, { delay: 0.1 }); break;
       case 'rout': if (e.team !== 0) this.warn('run', battle, 50); for (let i = 0; i < 3; i++) this.play('hurt', e.unit.cx + (Math.random() - 0.5) * 8, e.unit.cz, 0.9, { delay: i * 0.2, must: true }); break;
       case 'result':

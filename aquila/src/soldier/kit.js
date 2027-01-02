@@ -178,14 +178,14 @@ export function cloak(mb, { color = [0.42, 0.07, 0.05], tile = 'cloth', long = 0
     let y = lerp(ride, Math.min(ride, y1 + 0.014), smooth(k, 0.7, 1)) + fold(th, 0.6 * k); out.set(x, y, z);
     if (v <= LAP) return out;
     // past the shoulders it falls: a hand's breadth over the arms and the breast, and all the way behind
-    const s = (v - LAP) / (1 - LAP), fall = lerp(0.1, 1.42 - long, smooth(back, 0.56, 0.86)) * (1 + 0.03 * Math.sin(th * 5)), down = s * fall, Y = y - down, behind = smooth(back, 0.5, 0.8);
+    const s = (v - LAP) / (1 - LAP), fall = lerp(0.1, 1.42 - long, smooth(back, 0.63, 0.97)) * (1 + 0.03 * Math.sin(th * 5)), down = s * fall, Y = y - down, behind = smooth(back, 0.5, 0.8);
     const body = Math.max(torso(Math.max(0.95, Y), th), torso(1.3, th) * 0.96) + over + 0.035, girth = lerp(edge + 0.012 * smooth(down, 0, 0.06) * (1 - behind), Math.max(body, edge * 0.94), smooth(down, 0, 0.2) * behind) + 0.1 * behind * smooth(down, 0.1, 0.9) + fold(th, 1 + 2.2 * s);
     out.set(sx * girth * lerp(1, 0.92, behind * smooth(down, 0, 0.3)), Y, cz * girth - 0.022);
     if (seated && Y < 1.05) { const over2 = 1.05 - Y; out.y = 1.05 - over2 * 0.12 - Math.max(0, Math.abs(out.x) - 0.07) * 1.15 * smooth(over2, 0, 0.14); out.z -= over2 * 0.9; } return out;
   };
   mb.hold = HELD.cloak;
   surface(mb, { rows: pelt ? 12 : 16, segs: 40, tile, color, uv: tile === 'hair' ? [6, 3] : [10, 6], point: at,
-    loose: (u, v) => { const back = away(lerp(open, TAU - open, u)); return smooth(v, LAP + 0.04, 1) ** 1.3 * smooth(back, 0.5, 0.8); },
+    loose: (u, v) => { const back = away(lerp(open, TAU - open, u)); return smooth(v, LAP + 0.04, 1) ** 1.3 * smooth(back, 0.5, 0.8) * lerp(0.12, 1, smooth(back, 0.6, 0.97)); }, // (the short sides hardly stir)
     weights: (p, u, v) => {
       if (v <= LAP + 0.02) return soft(p); const s = smooth(v, LAP, LAP + 0.35), w = soft(p).map(([b, k]) => [b, k * (1 - s)]);
       const low = smooth(p.y, 1.3, 0.95); w.push([B.spine_02, s * (1 - low)], [B.pelvis, s * low]); const m = new Map(); for (const [b, k] of w) m.set(b, (m.get(b) || 0) + k); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 4);

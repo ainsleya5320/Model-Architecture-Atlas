@@ -26,6 +26,7 @@ import { Fronts, FRONT } from './fronts.js';
 import { Walls, GATE } from './walls.js';
 import { SORTIE } from './sortie.js';
 import { Throwers } from './throwers.js';
+import { Standards, STANDARD } from './standards.js';
 import { Streets, BAR } from './streets.js';
 
 export const TEAM = { ROME: 0, GAUL: 1 };
@@ -141,6 +142,7 @@ const KIND_GUARD_COST = { thrust: 13, slash: 18, overhead: 26, backhand: 18 };
 
 const CELL = 2, GRID = 160, HALF = (GRID * CELL) / 2;
 const TAU = Math.PI * 2;
+const WAY = { x: 0, z: 0, near: 0.5, run: false }; // (where a man on an errand is going: see standards.js)
 const wrap = (a) => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
@@ -171,6 +173,7 @@ export class Battle {
     this.whirl = new Whirl(this); this.tick = 0; // horse against horse (see whirl.js)
     this.fronts = new Fronts(this); // which stretch of the enemy each company goes for (see fronts.js)
     this.speech = new Speech(this); this.pursuit = new Pursuit(this); // what the player says to them first (see speech.js)
+    this.standards = new Standards(this); // what becomes of them when their bearers are killed (see standards.js)
     this.duel = new Challenge(this); // single combat between the lines (see challenge.js)
     this.missiles = []; // javelins in the air
     this.stuck = []; // and those that found only the ground
@@ -246,7 +249,7 @@ export class Battle {
       charge: undefined, couched: undefined, lance: undefined, bow: undefined, post: undefined, beast: undefined, champion: undefined, mate: undefined, name: undefined,
       horse: undefined, rein: undefined, getDown: undefined, saddling: undefined, hitch: undefined, bashWait: undefined, landed: undefined, worth: undefined,
       mountWait: undefined, spur: undefined, forward: undefined, hurtAt: undefined, hFlinch: undefined, snagT: undefined, snagX: undefined, snagZ: undefined,
-      surge: undefined, mad: undefined, _s: undefined,
+      surge: undefined, mad: undefined, _s: undefined, colours: null, seeks: null, stoops: null, // (the standard he has, the one he has been sent for, and the one the player is pulling up: see standards.js)
       yawWas: NaN, sinYaw: 0.5, cosYaw: 0.5, // (see turned())
     };
     this.agents.push(a); if (st.beast) (this.herd ||= new Beasts(this)).add(a);
@@ -562,7 +565,7 @@ export class Battle {
     this.time += dt;
     this.rebuildGrid();
     if (this.rampart) { this.stormStep(dt); this.walls.gateStep(dt); this.walls.sortie.step(dt); this.throwers?.step(dt); this.streets?.step(dt); }
-    this.duel.step(dt);
+    this.duel.step(dt); this.standards.step(dt);
     this.breather.step(dt); this.ground?.step(dt);
     this.speech.step();
     this.pursuit.step(dt);
@@ -763,7 +766,7 @@ export class Battle {
     if (C && u.team === C.team) { if (C.dead) m -= CHIEF.loss; else if (!C.routing && !C.gone && (C.x - u.cx) ** 2 + (C.z - u.cz) ** 2 < CHIEF.near ** 2) m += CHIEF.heart; }
     if (u.fury && this.melee && this.time - this.meleeStart < 25) m += 10; // the fury of the first rush
     if (this.herd) m -= this.herd.dread(u);
-    m += u.rally + (u.heart || 0); if (this.ground) m += this.ground.heart(u); if (this.walls) m += this.walls.hearth(u);
+    m += u.rally + (u.heart || 0) + this.standards.heart(u); if (this.ground) m += this.ground.heart(u); if (this.walls) m += this.walls.hearth(u);
     if (this.rampart && u.team !== this.home) {
       m -= THROWN.each * Math.max(0, this.thrown - THROWN.bear);
       if (u.team === TEAM.GAUL && !u.routed) { let left = 0, all = 0; for (const o of this.units) if (o.team === u.team) { all += o.start; if (!o.routed) left += o.alive; } if (left < all * THROWN.rest) m = 0; } // (the last few do not go on alone)
@@ -822,7 +825,7 @@ export class Battle {
     // --- perception ---
     if (a.think <= 0) {
       a.think = 0.3 + this.rand() * 0.2;
-      const range = L ? 3.2 : a.bearer && !this.rampart ? 2.2 : C ? (C.far ? 5 : FRONT.sight) : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
+      const range = a.seeks || (a.colours && a.colours.team !== a.team) ? STANDARD.calm + 0.2 : L ? 3.2 : a.bearer && !this.rampart ? 2.2 : C ? (C.far ? 5 : FRONT.sight) : u.order === 'charge' ? 60 : u.order === 'advance' || u.garrison ? 9 : u.engaged && u.order !== 'wall' ? 7 : 4.5;
       const behind = !!this.rampart && a.in && a.ward == null && !this.rampart.camp && this.depth(a.z) > this.rampart.d1 + 1; // he is down behind the wall
       const below = !!this.rampart && a.in === false && a.ladder == null && !(a.climb > 0);
       let best = null, bd = Infinity; a.fan = 0;
@@ -836,7 +839,7 @@ export class Battle {
         if (behind && d2 > 6 && b.claims - (b === a.target ? 1 : 0) >= TUNE.fan) continue; // there are enough at that one: he goes along and finds another
         if (u.prey && b.unit !== u.prey && d2 > 5) continue; // set on somebody else: only a man in his way will do
         const wide = C && !C.far ? Math.abs((b.x - slotX) * C.nz - (b.z - slotZ) * C.nx) - FRONT.wide : 0; // (men keep to their own part of the line, if there is anybody there)
-        const score = d2 + (wide > 0 ? wide * 5 : 0) + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0) + (this.rampart ? 0 : Math.max(0, b.claims - (b === a.target ? 2 : 1)) * 1.6); // (rather a man nobody is seeing to; but at a wall he takes whom he can reach)
+        const score = d2 + (wide > 0 ? wide * 5 : 0) + (b.routing ? 40 : 0) + (b === a.target ? -1.5 : 0) + (this.rampart ? 0 : Math.max(0, b.claims - (b === a.target ? 2 : 1)) * 1.6) - (b.colours !== null && b.colours.team === a.team ? 9 : 0); // (rather a man nobody is seeing to; but at a wall he takes whom he can reach)
         if (score < bd) { bd = score; best = b; }
       }
       if (!best && range > 14 && u.awake) {
@@ -872,7 +875,10 @@ export class Battle {
         else if (d < 6 && d > stand + 0.3 && (!this.rampart || (a.in && a.ward == null && t.claims > (t.berth ? 1 : this.rampart.few)))) { /* (on a wall and behind it the first few press in on a man, and the rest hang back) */ const w = this.waitBehind(a, t, dx / d, dz / d); if (w) { a.waits = d > 3.3; gx = w.x; gz = w.z; maxSpeed = Math.min(maxSpeed, 1.7); } }
       }
     }
-    if (!engaging && a.bearer && !this.rampart && !L && !C?.far && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
+    const way = !engaging && (a.seeks !== null || a.colours !== null) ? this.standards.errand(a, WAY) : null;
+    if (way) { // after a standard, or away with one
+      gx = way.x; gz = way.z; const d = Math.hypot(gx - a.x, gz - a.z); maxSpeed = way.run ? st.speed : d > way.near ? 1.8 : 0; if (d > way.near) face = Math.atan2(gx - a.x, gz - a.z);
+    } else if (!engaging && a.bearer && !this.rampart && !L && !C?.far && (u.order === 'charge' || u.engaged) && u.alive > 5 && !u.routed) {
       // the standard goes with the middle of them, a little to the rear, and leaves the front rank to others
       const e = this.nearestEnemyUnit(u), dx = (e ? e.cx : u.cx + Math.sin(u.facing)) - u.cx, dz = (e ? e.cz : u.cz + Math.cos(u.facing)) - u.cz, d = Math.hypot(dx, dz) || 1;
       gx = u.cx - (dx / d) * 0.9; gz = u.cz - (dz / d) * 0.9; face = Math.atan2(dx, dz); maxSpeed = Math.hypot(gx - a.x, gz - a.z) > 2.5 ? st.speed : 1.6;
@@ -1906,7 +1912,8 @@ export class Battle {
     if (b.yielded) { this.pursuit.butchered(b); b.yielded = 0; }
     if (by) { by.kills++; if (by.unit && by.team !== b.team) by.unit.kills = (by.unit.kills || 0) + 1; }
     if (b.unit) { b.unit.shock += TUNE.shockPerDeath; if (!b.mad) b.unit.alive--; }
-    if (b.bearer && b.unit && !b.unit.routed) { b.unit.shock += TUNE.standardShock; this.events.push({ type: 'standard', unit: b.unit, team: b.team }); }
+    if (b.bearer && b.unit && !b.unit.routed) { b.unit.shock += TUNE.standardShock * this.standards.blow(b); this.events.push({ type: 'standard', unit: b.unit, team: b.team }); }
+    if (b.bearer || b.colours) this.standards.drop(b);
     if (b.mate) this.events.push({ type: 'mate', a: b, by });
     if (b.chief) { b.slayer = by; this.events.push({ type: 'chief', a: b, by }); }
     this.events.push({ type: 'death', a: by, b, cause });
@@ -2232,6 +2239,7 @@ export class Battle {
     if (u.hunting && t) { // straight at him, and through him if he will not stop
       const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz) || 1e-3;
       gx = t.x + (dx / d) * 2; gz = t.z + (dz / d) * 2; max = d > 8 ? st.speed : Math.min(st.speed, 7); arrive = 0.5; face = Math.atan2(dx, dz);
+    } else if (a.colours !== null && a.colours.team !== a.team && this.standards.errand(a, WAY)) { gx = WAY.x; gz = WAY.z; max = WAY.run ? st.speed * 0.8 : 3; arrive = 2; face = Math.atan2(gx - a.x, gz - a.z);
     } else if (ring) { gx = ring.x; gz = ring.z; max = ring.pace; arrive = 0.2;
     } else if (phase === 'charge') {
       // every rider holds his place in the line and rides for a point beyond the enemy
@@ -2467,6 +2475,8 @@ export class Battle {
     p.mountWait -= dt;
     const h = p.horse, wants = I.mount, call = I.call; I.mount = I.call = false;
     if (call && h && !p.mounted) { if (!h.dead) h.called = true; this.events.push({ type: 'call', refused: h.dead ? 'dead' : null }); }
+    const fallen = wants && p.mountWait <= 0 && !p.getDown && this.standards.by(p);
+    if (fallen) { p.mountWait = 0.4; this.standards.stoop(p, fallen); return p.mounted ? this.ridePlayer(p, dt) : undefined; }
     const task = wants && (p.work ? null : p.mountWait <= 0 && this.taskBy(p));
     if (wants && p.work) { this.leaveWork(p); p.mountWait = 0.3; return; }
     if (task) { p.mountWait = 0.4; this.takeWork(p, task); return; }
@@ -2486,7 +2496,7 @@ export class Battle {
     const moving = Math.hypot(I.mx, I.mz) > 0.05;
     let max = I.sprint && p.stamina > 5 && p.state === 'idle' ? 5.0 : 3.1; if (this.heavy.deep && !p.in) max = this.going(max, false);
     if (this.rampart?.ditch && !p.in && !(p.climb > 0) && this.inDitch(p.x, p.z)) max *= DITCH.slow;
-    if (p.state === 'guard' || p.state === 'chamber') max = p.bow ? 1.5 * w.bowWalk : 1.8; else if (p.state === 'attack') max = p.kind === 'bash' && !p.struck ? 4.2 : 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5;
+    if (p.state === 'guard' || p.state === 'chamber') max = p.bow ? 1.5 * w.bowWalk : 1.8; else if (p.state === 'attack') max = p.kind === 'bash' && !p.struck ? 4.2 : 1.5; else if (p.state === 'hit' || p.state === 'stagger') max = 0.5; else if (p.stoops) max = 0.9;
     const gx = p.x + I.mx * 4, gz = p.z + I.mz * 4;
     const fighting = p.state !== 'idle';
     const face = fighting || !moving ? I.aim : Math.atan2(I.mx, I.mz);

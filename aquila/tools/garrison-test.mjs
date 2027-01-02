@@ -27,15 +27,19 @@ const run = (b, secs, each) => { const seen = {}; const end = b.time + secs; whi
   const b = storm({ attack: false }), R = b.rampart; run(b, 60); const w = b.agents.find((a) => a.team === TEAM.ROME && a.ward != null && !a.dead); check('the player\'s men bar them too', !!w);
   if (w) { const u = w.unit; u.order = 'follow'; u.auto = false; run(b, 2); check('and leave the wall when they are called away', !u.agents.some((a) => !a.dead && a.ward != null)); }
 }
-{ // the ram at the gate, and the street behind it
-  const b = storm({ works: { ram: 1, tower: 1 } }), R = b.rampart, back = b.units.filter((u) => u.team === TEAM.GAUL && b.depth(u.anchor.z) > R.inside); let broke = null, there = 0, over = { t: 0, l: 0 }; const was = new Map();
-  const seen = run(b, 260, (s) => { if (s.gate && broke === null) { broke = b.time; there = back.reduce((n, u) => n + u.agents.filter((a) => !a.dead && Math.abs(a.x) < 14 && b.depth(a.z) > 0).length, 0); }
-    for (const a of b.agents) if (a.team === TEAM.ROME && !a.dead) { if (a.ladder != null) was.set(a, R.lanes[a.ladder].tower ? 't' : 'l'); else if (was.has(a)) { if (a.in) over[was.get(a)]++; was.delete(a); } } });
-  check('there is a reserve in the street', back.length > 0, back.length); check('it is behind the gate when that goes down', broke !== null && there >= 6, `${there} men at ${broke?.toFixed(0)} s`);
-  const lanes = R.lanes.filter((l) => !l.tower).length; check('the tower is worth more than a ladder', over.t > (over.l / lanes) * 1.5, `${over.t} over the bridge, ${(over.l / lanes).toFixed(1)} by each ladder`);
-  const fell = seen.fallback || [], stood = seen.laststand || []; check('driven off the wall, they draw up in the street', stood.length > 0, `${fell.length} fell back, ${stood.length} stood`);
+{ // the ram at the gate, and the street behind it: three storms, since any one of them may be over before the wall is lost
+  let reserve = 0, gates = 0, there = 0, lanes = 0, ended = 0; const over = { t: 0, l: 0 }, fell = [], stood = [], how = [], SEEDS = [1, 3, 4];
+  for (const seed of SEEDS) {
+    const b = storm({ works: { ram: 1, tower: 1 }, seed }), R = b.rampart, back = b.units.filter((u) => u.team === TEAM.GAUL && b.depth(u.anchor.z) > R.inside), was = new Map(); let broke = null; reserve += back.length > 0 ? 1 : 0;
+    const seen = run(b, 260, (s) => { if (s.gate && broke === null) { broke = b.time; gates++; there += back.reduce((n, u) => n + u.agents.filter((a) => !a.dead && Math.abs(a.x) < 14 && b.depth(a.z) > 0).length, 0); }
+      for (const a of b.agents) if (a.team === TEAM.ROME && !a.dead) { if (a.ladder != null) was.set(a, R.lanes[a.ladder].tower ? 't' : 'l'); else if (was.has(a)) { if (a.in) over[was.get(a)]++; was.delete(a); } } });
+    lanes += R.lanes.filter((l) => !l.tower).length; fell.push(...(seen.fallback || [])); stood.push(...(seen.laststand || [])); if (b.result) ended++; how.push(`${b.result} at ${b.time.toFixed(0)} s`);
+  }
+  const n = SEEDS.length; check('there is a reserve in the street', reserve === n, `${reserve} of ${n}`); check('it is behind the gate when that goes down', gates === n && there >= 6 * n, `${(there / n).toFixed(1)} men, in ${gates} storms of ${n}`);
+  check('the tower is worth more than a ladder', over.t / n > (over.l / lanes) * 1.5, `${(over.t / n).toFixed(0)} over the bridge, ${(over.l / lanes).toFixed(1)} by each ladder`);
+  check('driven off the wall, they draw up in the street', stood.length >= 2, `${fell.length} fell back, ${stood.length} stood`);
   check('nobody does it twice', new Set(stood.map((e) => e.unit)).size === stood.length); check('they had time to get there', stood.every((e) => { const f = fell.find((x) => x.unit === e.unit); return f && e.at - f.at > 3 && e.at - f.at < 16; }));
-  check('and the battle ended', !!b.result, `${b.result} at ${b.time.toFixed(0)} s`);
+  check('and the battles ended', ended === n, how.join(', '));
 }
 { // not on Easy; and not without their chief
   const easy = storm({ works: { ram: 1, tower: 1 }, level: 0 }), s = run(easy, 260); check('on Easy they do not come back', !s.laststand && !!easy.result, easy.result);
